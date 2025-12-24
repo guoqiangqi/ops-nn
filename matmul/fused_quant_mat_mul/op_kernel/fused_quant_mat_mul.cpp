@@ -13,21 +13,39 @@
  * \brief
  */
 
-#include "fused_quant_mat_mul_swiglu.h"
-#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_abl1_full_load.h"
-#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
-#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_iterbatch.h"
-#include "arch35/fused_quant_mat_mul_tilingkey.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_init_output.h"
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_cube_basic.h"
+#if (ORIG_DTYPE_Y == DT_BF16 || ORIG_DTYPE_X2_SCALE == DT_FLOAT)
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_bf16_basic.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_bf16.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_bf16_opt.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_pertoken.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_pertoken_basic.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_pertoken_opt.h"
+#endif
+#endif
+#include "kernel_operator.h"
+#include "fused_quant_mat_mul_kernel_tilingkey.h"
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_kernel_tiling_data.h"
 
 // if run with ttk without bias, can't get DTYPE_BIAS macro
+#undef DTYPE_BIAS
 #if defined(ORIG_DTYPE_X1) && defined(DT_INT8) && ORIG_DTYPE_X1 == DT_INT8
-// s8->s32
-#define DTYPE_BIAS int32_t
+    // s8->s32
+    #define DTYPE_BIAS int32_t
 #else
-// fp8/hif8->fp32
-#define DTYPE_BIAS float
+    // fp8/hif8->fp32
+    #define DTYPE_BIAS float
 #endif
+
+#define SUPPORT_PERBLOCK false
+
+#undef ORIG_DTYPE_X1_SCALE
+#undef DTYPE_X1_SCALE
+#define ORIG_DTYPE_X1_SCALE DT_FLOAT
+#define DTYPE_X1_SCALE float
 
 using namespace AscendC;
 using namespace matmul;
@@ -54,64 +72,82 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
-template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE, int TPL_OPTYPE>
-__global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2Scale,
-                                               GM_ADDR yScale, GM_ADDR x1Offset, GM_ADDR x2Offset, GM_ADDR yOffset,
-                                               GM_ADDR x2Table, GM_ADDR x3, GM_ADDR y, GM_ADDR workSpace,
-                                               GM_ADDR tiling) {
+#if defined(ORIG_DTYPE_X1) && defined(DT_INT8) && ORIG_DTYPE_X1 == DT_INT8
+    #define DTYPE_LOC_LOCAL int32_t
+#else
+    #define DTYPE_LOC_LOCAL float
+#endif
+
+#define INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(transposeX1, transposeX2, epilogueClass)                      \
+    do {                                                                                                     \
+        const QuantBatchMatmulV3TilingData *qBmmV3TilingData = &tilingData;                                  \
+        BmmDequantPertokenBasic<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_Y, FORMAT_X1, FORMAT_X2, transposeX1, \
+                                transposeX2, QuantBatchMatmulV3Update, epilogueClass> op;                                   \
+        op.Init(x1, x2, x2_scale, bias, x1_scale, y, user1, qBmmV3TilingData, &tPipe);                     \
+        op.Process();                                                                                        \
+        tPipe.Destroy();                                                                                     \
+    } while (0)
+
+template <int TRANS, int KERNEL_TEMPLATE_TYPE, int PERTOKEN, int OPTIONATTR, int FUSED_OPTYPE>
+__global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, 
+                                               GM_ADDR y_scale, GM_ADDR x1_offset, GM_ADDR x2_offset, GM_ADDR y_offset,
+                                               GM_ADDR x2_table, GM_ADDR x3, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
+{
     if (workSpace == nullptr) {
         return;
     }
     TPipe tPipe;
-    GM_ADDR user = GetUserWorkspace(workSpace);
-    if (user == nullptr) {
+    GM_ADDR user1 = GetUserWorkspace(workSpace);
+    if (user1 == nullptr) {
         return;
     }
+    REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
+    GET_TILING_DATA(tilingData, tiling);
 
-    if (TPL_OPTYPE == F_OPTYPE_RELU) {
-        // 复用DequantBmm::QuantBatchMatmulV3TilingDataParams
-        REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
-        GET_TILING_DATA(tilingData, tiling);
-        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
-            MatMulASWKernel<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                            static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), false, FusedOpType::RELU>
-                op;
-            op.Init(x1, x2, bias, x2Scale, yScale, y, user, &tilingData, &tPipe);
-            op.Process();
-        }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI) {
-            QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<
-                DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), false, FusedOpType::RELU>
-                op;
-            op.Init(x1, x2, bias, x2Scale, yScale, y, user, &tilingData, &tPipe);
-            op.Process();
-        }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-            QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<
-            DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-            static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), false, FusedOpType::RELU>
-                op;
-            op.Init(x1, x2, bias, x2Scale, yScale, y, user, &tilingData, &tPipe);
-            op.Process();
-        }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI) {
-            QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<
-                DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), false, FusedOpType::RELU>
-                op;
-            op.Init(x1, x2, bias, x2Scale, yScale, y, user, &tilingData, &tPipe);
-            op.Process();
-        }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    } else if (TPL_OPTYPE == F_OPTYPE_SWIGLU) {
-        GET_TILING_DATA_WITH_STRUCT(FusedQuantMatmulSwigluTilingData, tilingData, tiling);
-        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-        FusedQuantMatmulSwiglu<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                static_cast<bool>(TPL_ATRANS),static_cast<bool>(TPL_BTRANS)> op;
-        op.Init(x1, x2, bias, x2Scale, x3, y, user, &tilingData, &tPipe);
-        op.Process();
-#endif
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+static constexpr FusedOpType fusedOpType = static_cast<FusedOpType>(FUSED_OPTYPE);
+using epilogueClass = typename EpilogueTypeTraits<fusedOpType>::Type;
+// 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
+#if (ORIG_DTYPE_Y == DT_FLOAT16)  // ORIG_DTYPE_Y = fp16
+
+#if (ORIG_DTYPE_X2_SCALE == DT_FLOAT)
+    if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {  // false false
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {  // false true
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, true, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_A_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {  // true false
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, false, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {  // true true
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, true, epilogueClass);
     }
+#endif // ORIG_DTYPE_X2_SCALE
+
+#else  // ORIG_DTYPE_Y = bf16
+    if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, true, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_A_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, false, epilogueClass);
+    } else if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, true, epilogueClass);
+    }
+#endif // ORIG_DTYPE_Y
+#endif
 }

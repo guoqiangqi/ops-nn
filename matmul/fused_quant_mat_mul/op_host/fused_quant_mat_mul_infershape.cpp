@@ -64,8 +64,9 @@ ge::graphStatus InferShapeForFusedQuantMatMul(InferShapeContext *context) {
     OP_CHECK_IF(strcmp(fused_op_type, "") == 0, CUBE_INNER_ERR_REPORT(op_name, "the fused_op_type must have input!"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(strcmp(fused_op_type, "relu") != 0 && strcmp(fused_op_type, "swiglu") != 0,
-                CUBE_INNER_ERR_REPORT(op_name, "the input fused_op_type:%s is illegal, only relu/swiglu support", fused_op_type),
+    OP_CHECK_IF(strcmp(fused_op_type, "relu") != 0 && strcmp(fused_op_type, "swiglu") != 0 && 
+                strcmp(fused_op_type, "gelu_tanh") != 0 && strcmp(fused_op_type, "gelu_erf") != 0,
+                CUBE_INNER_ERR_REPORT(op_name, "the input fused_op_type:%s is illegal, only relu/swiglu/gelu_tanh/gelu_erf support", fused_op_type),
                 return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "a_shape: %s, b_shape: %s, transpose_a: %d, transpose_b: %d",

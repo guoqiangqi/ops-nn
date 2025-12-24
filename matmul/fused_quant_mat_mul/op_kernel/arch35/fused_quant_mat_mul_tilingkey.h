@@ -10,7 +10,7 @@
  */
 
 /* !
- * \file quant_batch_matmul_v3_apt_tiling_key.h
+ * \file fused_quant_mat_mul_tilingkey.h
  * \brief
  */
 #ifndef FUSED_QUANT_MAT_MUL_TILINGKEY_H
