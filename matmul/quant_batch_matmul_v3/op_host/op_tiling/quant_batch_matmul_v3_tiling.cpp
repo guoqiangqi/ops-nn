@@ -1438,14 +1438,11 @@ void QuantBatchMatmulV3Tiling::CalBaseKTiling(uint64_t baseM, uint64_t baseN, ui
 uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK,
                                                   uint32_t baseN, uint32_t ubBaseM) {
     uint32_t transLength = CalTransLength(baseM, baseK, baseN, inputParams_.hasBias);
-    uint32_t l0cSize = baseM * baseN * sizeof(int32_t);
-    uint32_t aUbsize = baseM * baseK * sizeof(int8_t) + SPACE_FOR_HELP_TENSOR;
     uint32_t pertokenBrcbLocalSize = 0;
     if (inputParams_.isPertoken) {
         pertokenBrcbLocalSize = ubBaseM * ONE_BLK_SIZE * DOUBLE_SPACE;
     }
-
-    return transLength + aUbsize + l0cSize + pertokenBrcbLocalSize;
+    return transLength * DOUBLE_SPACE + pertokenBrcbLocalSize;
 }
 
 uint32_t QuantBatchMatmulV3Tiling::CalDequantUseUbSize(uint64_t baseM, uint64_t baseK, uint64_t baseN,
@@ -1462,7 +1459,7 @@ uint32_t QuantBatchMatmulV3Tiling::CalDequantUseUbSize(uint64_t baseM, uint64_t 
 }
 
 ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint64_t &baseK, uint64_t &baseN) {
-    while(CalDequantUseUbSize(baseM, baseK, baseN, 1, baseN) > compileInfo_.ubSize) {
+    while(CalDequantUseUbSize(baseM, baseK, baseN, 16, baseN) > compileInfo_.ubSize) {
         if (baseM >= baseN) {
             baseM /= DOUBLE_SPACE;
         } else {
