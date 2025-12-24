@@ -201,16 +201,40 @@ def split_list_by_num_groups(lst, num_groups):
         last = val
     return out
 
+GROUPING_CONFIGS = {
+    "default": {
+        0: ["mat_mul_v3"],
+        1: ["gemm_v3"],
+        2: ["quant_batch_matmul_v3", "conv3d_v2"],
+        3: ["weight_quant_batch_matmul_v2", "batch_mat_mul_v3", "apply_adam_w_v2"],
+        4: [
+            "scatter_elements_v2", "add_layer_norm", "layer_norm_grad_v3", 
+            "masked_softmax_with_rel_pos_bias", "group_norm_grad",
+            "group_norm_swish", "scatter_list", "group_norm_swish_grad"
+        ],
+    },
+    "ascend910_95": {
+        0: ["add_rms_norm_quant"],
+        1: ["scatter_elements_v2"],
+        2: ["quant_batch_matmul_v3"],
+        3: ["extend_conv2d", "conv3d_v2"],
+        4: ["conv2d_v2", "conv3d_transpose_v2"],
+        5: ["quant_conv3d", "conv3d_backprop_input_v2", "apply_adam_w_v2"],
+        6: ["batch_norm_grad_v3", "cross_entropy_loss_grad", "ascend_quant_v2", "dequant_swiglu_quant"],
+        7: ["mat_mul_v3", "cross_entropy_loss", "weight_quant_batch_matmul_v2", "group_norm_grad"]
+    }
+}
 
-def main(repository_path, soc, group_size):
-    result = [[], [], [], [], []]
+
+def grouped(repository_path, soc, group_size):
+    if soc in ("910_95", "ascend910_95"):
+        config = GROUPING_CONFIGS.get("ascend910_95")
+    else:
+        config = GROUPING_CONFIGS.get("default")
+    result = [[] for _ in range(len(config))]
     remain = []
-    op_map_1 = ["quant_batch_matmul_v3", "conv3d_v2"]
-    op_map_2 = ["weight_quant_batch_matmul_v2", "batch_mat_mul_v3", "apply_adam_w_v2"]
-    op_map_3 = ["scatter_elements_v2", "add_layer_norm", "layer_norm_grad_v3", 
-                "masked_softmax_with_rel_pos_bias", "group_norm_grad",
-                "group_norm_swish", "scatter_list", "group_norm_swish_grad"]
     zero_tensor_num = 0
+
     for root, dirs, files in os.walk(repository_path):
         # 过滤掉不需要的目录
         dirs[:] = [d for d in dirs if not should_skip_directory(d)]
@@ -229,29 +253,28 @@ def main(repository_path, soc, group_size):
                 # 获取三层父目录的文件名
                 parent_dir_name = os.path.basename(current_path)
                 if soc in ai_core_configs:
-                    if (op_name == "mat_mul_v3"):
-                        result[0].append(op_name)
-                    elif (op_name == "gemm_v3"):
-                        result[1].append(op_name)
-                    elif op_name in op_map_1:
-                        result[2].append(op_name)
-                    elif op_name in op_map_2:
-                        result[3].append(op_name)
-                    elif op_name in op_map_3:
-                        result[4].append(op_name)
-                    else:
+                    matched = False
+                    for idx, op_list in config.items():
+                        if op_name in op_list:
+                            result[idx].append(op_name)
+                            matched = True
+                            break
+                    if not matched:
                         remain.append(op_name)
+    
     filtered_result = []
-    for i in range(0, 5):
-        result[i] = sorted(result[i])
+    len_size = len(result)
+    for i in range(len_size):
         if len(result[i]) == 0:
             zero_tensor_num += 1
         else:
             filtered_result.append(result[i])
 
-    result = sorted(filtered_result)
     remain = sorted(remain)
-    remain = split_list_by_num_groups(remain, group_size - 5 + zero_tensor_num if group_size > 8 else group_size)
+    remain = split_list_by_num_groups(remain, group_size - len_size + zero_tensor_num if group_size > 8 else group_size)
     result.extend(remain)
-
     return result
+
+
+def main(repository_path, soc, group_size):
+    return grouped(repository_path, soc, group_size)
