@@ -15,6 +15,7 @@
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "tiling_base/tiling_util.h"
+#include "tiling/platform/platform_ascendc.h"
 
 #include "../op_kernel/softmax_grad_tiling_data.h"
 #include "../op_kernel/softmax_grad_tiling_key.h"
