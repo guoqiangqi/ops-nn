@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -16,7 +16,8 @@
 #include "kernel_operator.h"
 #include "./arch35/apply_adam_w_dag.h"
 #include "./arch35/apply_adam_w_tiling_key.h"
-#include "op_kernel/atvoss/elemwise/elementwise_sch.h"
+#include "./arch35/apply_adam_w_tiling_struct.h"
+#include "atvoss/elewise/elewise_sch.h"
 
 using namespace AscendC;
 using namespace ApplyAdamWOp;
@@ -28,8 +29,9 @@ __global__ __aicore__ void apply_adam_w(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_AD
                                         GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
                                         GM_ADDR workspace, GM_ADDR tiling)
 {
-    GET_TILING_DATA(tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(ApplyAdamWNs::ApplyAdamWTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyAdamWNs::ApplyAdamWTilingData, tilingData, tiling);
     TPipe pipe;
     if constexpr (static_cast<int>(amsgrad) == 0) {
         ElementwiseSch<schMode, ApplyAdamWDAG<DTYPE_VAR, float>::OpDag> sch(&(tilingData.eleBaseTilingData), &pipe);
