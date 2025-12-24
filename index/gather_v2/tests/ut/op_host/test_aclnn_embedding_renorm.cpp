@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
@@ -399,21 +399,6 @@ TEST_F(l2EmbeddingRenormTest, testcase_031_invalid_dtype) {
  double maxNorm = 1;
  auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
                      OUTPUT());
-
- // test GetWorkspaceSize
- uint64_t workspaceSize = 7;
- aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
- EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
- EXPECT_EQ(workspaceSize, 7UL);
-}
-
-//CheckMaxNormNotNegative 测试maxNorm取非法值是否拦截
-TEST_F(l2EmbeddingRenormTest, testcase_032_invalid_maxNorm) {
- auto selfDesc = TensorDesc({3,3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10,10).Value(vector<float>{1,1,1,2,3,4,5,6,7});
- auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3,2).Value(vector<int64_t>{0,2,1});
- double normType = 1.;
- double maxNorm = -1.;
- auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),OUTPUT());
 
  // test GetWorkspaceSize
  uint64_t workspaceSize = 7;

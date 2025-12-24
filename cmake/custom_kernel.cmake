@@ -9,18 +9,6 @@
 # ----------------------------------------------------------------------------
 #### custom to kernel build #####
 
-function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend910_95")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend910_9599")
-    list(FIND compute_unit_keys ${compute_unit} index)
-    if(NOT index EQUAL -1)
-        list(GET compute_unit_values ${index} mapped_value)
-        set(${compute_unit_long} ${mapped_value} PARENT_SCOPE)
-    else()
-        set(${compute_unit_long} ${compute_unit} PARENT_SCOPE)
-    endif()
-endfunction()
-
 function(add_custom_kernel_library ascendc_kernels)
     unset(op_def_list)
     foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
@@ -61,7 +49,7 @@ function(add_custom_kernel_library ascendc_kernels)
         npu_op_kernel_library(ascendc_kernels_lib
             SRC_BASE ${ASCEND_KERNEL_SRC_DST}
             TILING_LIBRARY cust_opmaster)
-        
+
         npu_op_kernel_options(ascendc_kernels_lib ALL OPTIONS --save-temp-files)
         foreach(i RANGE ${last_index})
             list(GET op_name_list ${i} op_name_tmp)
@@ -72,7 +60,7 @@ function(add_custom_kernel_library ascendc_kernels)
                     OP_TYPE ${op_type_tmp}
                     KERNEL_DIR ./${op_name_tmp}
                     COMPUTE_UNIT ${compute_unit_long}
-                    KERNEL_FILE ${op_name_tmp}.cpp    
+                    KERNEL_FILE ${op_name_tmp}.cpp
                 )
             endforeach()
         endforeach()

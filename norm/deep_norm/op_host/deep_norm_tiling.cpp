@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -278,9 +278,18 @@ static ge::graphStatus Tiling4DeepNorm(gert::TilingContext* context)
     tiling.set_nl_firstdim_per_core(rowWork);
     tiling.set_l_firstdim_per_core(lFirstdimPerCoreNum);
     tiling.set_first_dim_per_times(firstDimPerTime);
-    tiling.set_eps_str(*reinterpret_cast<uint32_t*>(&eps));
-    tiling.set_ave_str(*reinterpret_cast<uint32_t*>(&tempAve));
-    tiling.set_alpha_str(*reinterpret_cast<uint32_t*>(&tempAlpha));
+    uint32_t temp_eps;
+    memcpy_s(&temp_eps, sizeof(float), &eps, sizeof(float));
+    tiling.set_eps_str(temp_eps);
+
+    uint32_t temp_ave;
+    memcpy_s(&temp_ave, sizeof(float), &tempAve, sizeof(float));
+    tiling.set_ave_str(temp_ave);
+
+    uint32_t temp_alpha;
+    memcpy_s(&temp_alpha, sizeof(float), &tempAlpha, sizeof(float));
+    tiling.set_alpha_str(temp_alpha);
+
     context->SetBlockDim(numCore);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());

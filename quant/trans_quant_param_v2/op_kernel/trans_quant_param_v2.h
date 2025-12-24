@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -133,7 +133,9 @@ public:
             return;
         }
         CalOffsetValueShapeOne();
+        PipeBarrier<PIPE_ALL>();
         CalScaleValueShapeOne();
+        PipeBarrier<PIPE_ALL>();
         uint32_t eachLength = SPLIT_SIZE / sizeof(uint64_t);
         uint32_t loops = Max<uint32_t>(scaleLength_, offsetLength_) / eachLength;
         uint32_t tailLength = Max<uint32_t>(scaleLength_, offsetLength_) - loops * eachLength;
@@ -166,6 +168,7 @@ public:
                 resTensor.SetValue(idx, resTensor.GetValue(idx) | offetInt9Bit_);
             }
         }
+        PipeBarrier<PIPE_ALL>();
         if (tailLength != 0) {
             if (offsetLength_ > 1) {
                 CalOffset(tailLength, eachLength * loops, resTensor);
@@ -330,7 +333,9 @@ protected:
         DataCopyParams gm2UbParams;
         gm2UbParams.blockLen = length * sizeof(float);
         SetCopyParams(gm2UbParams);
+        PipeBarrier<PIPE_ALL>();
         DataCopyLocal(offsetFp32_, offsetGm_[gmOffset], gm2UbParams);
+        PipeBarrier<PIPE_ALL>();
         SetOffsetValue(resTensor, offsetInt32_, offsetFp32_, length);
     }
 

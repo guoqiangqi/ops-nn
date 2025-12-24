@@ -10,10 +10,10 @@
 # makeself.cmake - 自定义 makeself 打包脚本
 
 # 设置 makeself 路径
-set(MAKESELF_EXE ${CPACK_CMAKE_BINARY_DIR}/makeself/makeself.sh)
-set(MAKESELF_HEADER_EXE ${CPACK_CMAKE_BINARY_DIR}/makeself/makeself-header.sh)
+set(MAKESELF_EXE ${CPACK_MAKESELF_PATH}/makeself.sh)
+set(MAKESELF_HEADER_EXE ${CPACK_MAKESELF_PATH}/makeself-header.sh)
 if(NOT MAKESELF_EXE)
-    message(FATAL_ERROR "makeself not found! Install it with: sudo apt install makeself")
+    message(FATAL_ERROR "makeself not found!")
 endif()
 
 # 创建临时安装目录
@@ -61,17 +61,17 @@ set(NN_VERSION_OUT_PUT
 
 configure_file(
     ${SCENE_OUT_PUT}
-    ${STAGING_DIR}/ops_nn/
+    ${STAGING_DIR}/share/info/ops_nn/
     COPYONLY
 )
 configure_file(
     ${CSV_OUTPUT}
-    ${STAGING_DIR}/ops_nn/script/
+    ${STAGING_DIR}/share/info/ops_nn/script/
     COPYONLY
 )
 configure_file(
     ${NN_VERSION_OUT_PUT}
-    ${STAGING_DIR}/ops_nn/
+    ${STAGING_DIR}/share/info/ops_nn/
     COPYONLY
 )
 # makeself打包
@@ -79,14 +79,18 @@ file(STRINGS ${CPACK_CMAKE_BINARY_DIR}/makeself.txt script_output)
 string(REPLACE " " ";" makeself_param_string "${script_output}")
 string(REGEX MATCH "cann.*\\.run" package_name "${makeself_param_string}")
 
+list(LENGTH makeself_param_string LIST_LENGTH)
+math(EXPR INSERT_INDEX "${LIST_LENGTH} - 2")
+list(INSERT makeself_param_string ${INSERT_INDEX} "${STAGING_DIR}")
+
 message(STATUS "script output: ${script_output}")
 message(STATUS "makeself: ${makeself_param_string}")
 message(STATUS "package: ${package_name}")
 
 execute_process(COMMAND bash ${MAKESELF_EXE}
         --header ${MAKESELF_HEADER_EXE}
-        --help-header ops_nn/script/help.info
-        ${makeself_param_string} ops_nn/script/install.sh
+        --help-header share/info/ops_nn/script/help.info
+        ${makeself_param_string} share/info/ops_nn/script/install.sh
         WORKING_DIRECTORY ${STAGING_DIR}
         RESULT_VARIABLE EXEC_RESULT
         ERROR_VARIABLE  EXEC_ERROR

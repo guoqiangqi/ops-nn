@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,11 +27,11 @@ public:
     __aicore__ inline KernelAdaptiveAvgPool3dSplitW()
     {}
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AdaptiveAvgPool3dTilingData* tiling, TPipe* pipe);
+        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AdaptiveAvgPool3dTilingData* __restrict__ tiling, TPipe* pipe);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void InitTiling(const AdaptiveAvgPool3dTilingData* tiling);
+    __aicore__ inline void InitTiling(const AdaptiveAvgPool3dTilingData* __restrict__ tiling);
     __aicore__ inline void CopyIn(int64_t offset, uint16_t blockCount, uint32_t blockLen, uint8_t rightPadding);
     __aicore__ inline void CopyOut(int64_t outputPointIdx, int64_t len);
     __aicore__ inline void DataCopyOutNonPad(
@@ -71,7 +71,7 @@ private:
 
 template <typename T, int32_t QUEUE_DEPTH>
 __aicore__ inline void KernelAdaptiveAvgPool3dSplitW<T, QUEUE_DEPTH>::InitTiling(
-    const AdaptiveAvgPool3dTilingData* tiling)
+    const AdaptiveAvgPool3dTilingData* __restrict__ tiling)
 {
     inputShape = PoolShape(tiling->inD, tiling->inH, tiling->inW);
     outputShape = PoolShape(tiling->outD, tiling->outH, tiling->outW);
@@ -256,7 +256,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitW<T, QUEUE_DEPTH>::ReduceMean
 
 template <typename T, int32_t QUEUE_DEPTH>
 __aicore__ inline void KernelAdaptiveAvgPool3dSplitW<T, QUEUE_DEPTH>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AdaptiveAvgPool3dTilingData* tiling, TPipe* pipe)
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AdaptiveAvgPool3dTilingData* __restrict__ tiling, TPipe* pipe)
 {
     InitTiling(tiling);
 

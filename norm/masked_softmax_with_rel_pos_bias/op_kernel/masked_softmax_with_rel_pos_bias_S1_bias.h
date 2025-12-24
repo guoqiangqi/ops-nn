@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -70,7 +70,7 @@ class MaskedSoftmaxWithRelPosBiasBS1Bias {
     uint32_t elementNum = tilingData->xCopyEleNum;
     SoftMaxShapeInfo softmaxShapeInfo{stackNum, s2Aligned, stackNum, s2_};
     LocalTensor<uint8_t> softmaxSharedTmpBuffer = softmaxBuffer.Get<uint8_t>();
-    uint32_t offset = 0;
+    int64_t offset = 0;
     uint32_t loopNum = tilingData->loopNum;
     for (uint32_t loopCount = 0; loopCount < loopNum; loopCount++) {
       CopyIn(offset, stackNum, elementNum);
@@ -105,11 +105,11 @@ class MaskedSoftmaxWithRelPosBiasBS1Bias {
   }
 
  protected:
-  __aicore__ inline void CopyIn(uint32_t offset, uint32_t stackNum, uint32_t copyEleNum) {
+  __aicore__ inline void CopyIn(int64_t offset, uint32_t stackNum, uint32_t copyEleNum) {
     LocalTensor<T> xLocal = vecInQueue.AllocTensor<T>();
     LocalTensor<T> biasLocal = maskQueue.AllocTensor<T>();
-    uint32_t ns1Offset = (s1StartOffset + offset) % ns1;
-    uint32_t tmpNS1 = ns1 - ns1Offset;
+    int64_t ns1Offset = (s1StartOffset + offset) % ns1;
+    int64_t tmpNS1 = ns1 - ns1Offset;
     if constexpr (isAligend) {
       DataCopy(xLocal, xGm[offset * s2_], copyEleNum);
       if (tmpNS1 >= stackNum) {
@@ -204,7 +204,7 @@ class MaskedSoftmaxWithRelPosBiasBS1Bias {
     vecOutQueue.EnQue<T>(yLocal);
   }
 
-  __aicore__ inline void CopyOut(uint32_t offset, uint32_t stackNum, uint32_t copyEleNum) {
+  __aicore__ inline void CopyOut(int64_t offset, uint32_t stackNum, uint32_t copyEleNum) {
     LocalTensor<T> yLocal = vecOutQueue.DeQue<T>();
     if constexpr (isAligend) {
       DataCopy(yGm[offset * s2_], yLocal, copyEleNum);

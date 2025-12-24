@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -64,7 +64,7 @@ ge::graphStatus LstmBaseTiling::TilingWithAscendC(gert::TilingContext* context) 
   auto platformInfo = context->GetPlatformInfo();
 
   int32_t doubleNum = 2;
-  rnnParams.sysAicCoreNum = context->GetPlatformInfo()->GetCoreNum();
+  rnnParams.sysAicCoreNum = context->GetPlatformInfo()->GetCoreNumByType("AiCore");
   rnnParams.sysAivCoreNum = rnnParams.sysAicCoreNum * doubleNum;
   platformInfo->GetLocalMemSize(fe::LocalMemType::UB, rnnParams.ubSize);
   platformInfo->GetLocalMemSize(fe::LocalMemType::L1, rnnParams.l1Size);
@@ -163,7 +163,7 @@ ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* 
   int32_t hiddenBlock = 4;
   int64_t aivDouble = 2;
   matmul_tiling::MultiCoreMatmulTiling rnnMatmul1;
-  dynamicRnnParams.usedCoreNum = context->GetPlatformInfo()->GetCoreNum() * aivDouble;
+  dynamicRnnParams.usedCoreNum = context->GetPlatformInfo()->GetCoreNumByType("AiCore") * aivDouble;
   auto ret = rnnMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetAType fail."),
                   return ge::GRAPH_FAILED);

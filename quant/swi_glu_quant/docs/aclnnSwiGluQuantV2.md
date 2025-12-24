@@ -4,7 +4,7 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √    |
 
 ## 功能说明
@@ -60,7 +60,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSwiGluQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuantV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwiGluQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuantV2”接口执行计算。
 ```Cpp
 aclnnStatus aclnnSwiGluQuantV2GetWorkspaceSize(
   const aclTensor *x,
@@ -136,7 +136,7 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>输入</td>
       <td>公式中的offsets。</td>
       <td><ul><li>该参数在动态量化场景下不生效，用户传入空指针即可。</li><li>静态量化场景下：数据类型支持FLOAT。</li><li>per_channel模式下shape支持[G, N]。</li><li>per_tensor模式下shape支持[G, ]，且数据类型和shape需要与smoothScalesOptional保持一致。</li><li>不支持空Tensor。</li></ul></td>
-      <td>FLOAT16</td>
+      <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>groupIndexOptional</td>
       <td>输入</td>
       <td>MoE分组需要的group_index，公式中的group_index。</td>
-      <td>shape支持[G, ]，group_index内元素要求为非递减，且最大值不得超过输入x的除最后一维之外的所有维度大小之积。</li><li>不支持空Tensor。</li></td>
+      <td>shape支持[G, ]，group_index内元素要求为非递减，且最大值不得超过输入x的除最后一维之外的所有维度大小之积；G的值不得超过输入x的除最后一维之外的所有维度大小之积。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>-</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnSwiGluQuantV2(
     </tr> 
       <tr>
       <td>activateLeft</td>
-      <td>输出</td>
+      <td>输入</td>
       <td>表示左矩阵是否参与运算，用户必须传参。</td>
       <td>-</td>
       <td>BOOL</td>
@@ -163,8 +163,8 @@ aclnnStatus aclnnSwiGluQuantV2(
     </tr>
      <tr>
       <td>quantModeOptional</td>
-      <td>输出</td>
-      <td>输出张量。</td>
+      <td>输入</td>
+      <td>计算输入。</td>
       <td>用户必须传参，"static"表示静态量化、"dynamic"表示动态量化、"dynamic_msd"表示动态MSD量化。当前仅支持"dynamic"动态量化，"static"静态量化。静态量化仅支持per_tensor量化和per_channel量化。</td>
       <td>STRING</td>
       <td>-</td>
@@ -173,8 +173,8 @@ aclnnStatus aclnnSwiGluQuantV2(
     </tr>
       <tr>
       <td>groupListType</td>
-      <td>输出</td>
-      <td>输出张量。</td>
+      <td>输入</td>
+      <td>计算输入。</td>
       <td>用户必须传参，0表示cumsum模式、1表示count模式。当前仅支持0表示cumsum模式，1表示count模式。</td>
       <td>INT64</td>
       <td>-</td>
@@ -183,8 +183,8 @@ aclnnStatus aclnnSwiGluQuantV2(
     </tr>
      <tr>
       <td>dstType</td>
-      <td>输出</td>
-      <td>输出张量。</td>
+      <td>输入</td>
+      <td>计算输入。</td>
       <td>用户必须传参，2表示yOut为int8量化输出、29表示yOut为int4量化输出。当前仅支持输入2和29，默认值是2。</td>
       <td>INT64</td>
       <td>-</td>
@@ -227,7 +227,7 @@ aclnnStatus aclnnSwiGluQuantV2(
  
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -309,7 +309,7 @@ aclnnStatus aclnnSwiGluQuantV2(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 
 ## 约束说明
@@ -318,7 +318,7 @@ aclnnStatus aclnnSwiGluQuantV2(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

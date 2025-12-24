@@ -43,7 +43,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnFatreluMulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnFatreluMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFatreluMulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnFatreluMul”接口执行计算。
 ```Cpp
 aclnnStatus aclnnFatreluMulGetWorkspaceSize(
   const aclTensor *input,
@@ -142,7 +142,7 @@ aclnnStatus aclnnFatreluMul(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -210,7 +210,7 @@ aclnnStatus aclnnFatreluMul(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnFatreluMul(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -300,7 +300,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> inputShape = {2, 4}; 
+  std::vector<int64_t> inputShape = {2, 4};
 
   std::vector<float> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
 
@@ -312,7 +312,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 创建threshold aclTensor
-  std::vector<int64_t> threShape = {1}; 
+  std::vector<int64_t> threShape = {1};
 
   std::vector<float> threData = {0.01};
 
@@ -364,6 +364,7 @@ int main() {
 
   // 7.释放device资源，需要根据具体API的接口定义修改
   aclrtFree(inputDeviceAddr);
+  aclrtFree(threDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

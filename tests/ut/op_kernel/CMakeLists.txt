@@ -11,20 +11,6 @@
 cmake_minimum_required(VERSION 3.16)
 
 if(UT_TEST_ALL OR OP_KERNEL_UT)
-    ## add opName subdir
-    file(GLOB AllCase ${OPS_NN_DIR}/*/*/tests/ut/op_kernel)
-    foreach(item ${AllCase})
-        string(REGEX MATCH "/tests/ut/op_kernel(/|$)" IS_CONTAINED "${item}")
-        if(IS_CONTAINED)
-            string(REGEX MATCH "/([^/]+)/tests" match "${item}")
-            set(TestDir "${CMAKE_MATCH_1}")
-            set(testCase ${testCase} ${TestDir})
-            if (${TestDir} STREQUAL "nn")
-                continue()
-            endif()
-            add_subdirectory(${item} ${CMAKE_CURRENT_BINARY_DIR}/${TestDir})
-        endif()
-    endforeach()
     ## set variables
     set(OP_KERNEL_UT_EXE ${PKG_NAME}_op_kernel_ut)
 
@@ -36,6 +22,7 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
             $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
             $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
             )
+    target_sources(${OP_KERNEL_MODULE_NAME}_tiling PRIVATE ../op_api/empty_runtime.cpp)
     target_link_libraries(${OP_KERNEL_MODULE_NAME}_tiling PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
             -Wl,--no-as-needed
@@ -55,6 +42,9 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
         ## add opkernel ut exe for socVersion
         add_executable(${OP_KERNEL_UT_EXE}_${socVersion}
             test_op_kernel_main.cpp
+        )
+        target_include_directories(${OP_KERNEL_UT_EXE}_${socVersion} PRIVATE
+            ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc
         )
         add_dependencies(${OP_KERNEL_UT_EXE}_${socVersion} ${OP_KERNEL_MODULE_NAME}_tiling)
         target_link_libraries(${OP_KERNEL_UT_EXE}_${socVersion} PRIVATE
