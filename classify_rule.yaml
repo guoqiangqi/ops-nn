@@ -40,7 +40,7 @@ ops-nn:
       - "*/*/op_api/**/*.h"
       - "*/*/op_graph/**/*.h"
       - "*/*/op_kernel_aicpu/**/*.h"
-      - "matmul/common/matmul_act/**/*.h"
+      - "matmul/common/cmct/**/*.h"
       - "hash/*"
       - conv/common/op_host/op_tiling/arch35/*
       - conv/conv2d_v2/op_host/op_tiling/conv2d_tiling.cpp

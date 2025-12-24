@@ -180,6 +180,6 @@ endif()
 install(DIRECTORY ${OPS_ADV_ACT}/
         DESTINATION ${IMPL_INSTALL_DIR}/common/act
 )
-install(DIRECTORY ${OPS_MATMUL_ACT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/matmul_act/
+install(DIRECTORY ${OPS_CMCT}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
 )
