@@ -1,14 +1,12 @@
-    /**
-     * SoftmaxGrad tiling data struct (host/kernel shared), extracted from softmax_grad.h
-     */
-    #ifndef SOFTMAX_GRAD_TILING_DATA_H
-    #define SOFTMAX_GRAD_TILING_DATA_H
+#ifndef SOFTMAX_GRAD_TILING_DATA_H
+#define SOFTMAX_GRAD_TILING_DATA_H
 
-    struct SoftmaxGradTilingData {
-    int64_t batchSize;    // N: 行数 = ∏(非归约维)
-    int64_t lastDimSize;  // D: 每行长度 = ∏(归约维)
-    uint32_t needCoreNum; // 使用的 AICORE 核数
-    uint32_t tileSize;    // D 方向每次处理的最大元素数（可由 Host 预估）
+struct SoftmaxGradTilingData {
+    int64_t outer;      // ∏ shape[0:axis)
+    int64_t axisSize;   // shape[axis]
+    int64_t inner;      // ∏ shape(axis+1:)
+    uint32_t needCoreNum;
+    uint32_t tileSize;  // axis 方向每次处理元素数（<= PP_ELEMENT_NUM）
 };
 
-    #endif // SOFTMAX_GRAD_TILING_DATA_H
+#endif // SOFTMAX_GRAD_TILING_DATA_H

@@ -11,31 +11,30 @@ enum class SoftmaxGradTilingKeyEnum : uint32_t {
 };
 
 template <uint32_t schMode>
-__global__ __aicore__ void softmax_grad(
-    GM_ADDR softmax,        // ✅ input0
-    GM_ADDR gradSoftmax,    // ✅ input1
-    GM_ADDR gradX,          // ✅ output0
-    GM_ADDR workspace,
-    GM_ADDR tiling)
+__global__ __aicore__ void softmax_grad(GM_ADDR gradOutput,
+                                        GM_ADDR output,
+                                        GM_ADDR out,
+                                        GM_ADDR workspace,
+                                        GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftmaxGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftmaxGradTilingData, tilingData, tiling);
 
     if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_FP16)) {
         SoftmaxGradND<half> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+        op.Init(gradOutput, output, out, workspace, &tilingData);
         op.Process();
     } else if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_FP32)) {
         SoftmaxGradND<float> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+        op.Init(gradOutput, output, out, workspace, &tilingData);
         op.Process();
     } else if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_BF16)) {
         SoftmaxGradND<bfloat16_t> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+        op.Init(gradOutput, output, out, workspace, &tilingData);
         op.Process();
     } else {
         SoftmaxGradND<float> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+        op.Init(gradOutput, output, out, workspace, &tilingData);
         op.Process();
     }
 }
