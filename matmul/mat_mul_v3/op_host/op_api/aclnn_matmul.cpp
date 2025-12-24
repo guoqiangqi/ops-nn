@@ -325,6 +325,12 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     // check viewShape
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
+    if (mat2Shape.GetDim(0) == 1 || mat2Shape.GetDim(1) == 1) { // 不支持N=1 or K = 1
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Not support mat2 n = 1 or k = 1 when foramt is FRACTAL_NZ, mat2: %s",
+            op::ToString(mat2Shape).GetString());
+        return false;
+    }
     auto dimTensor1 = selfShape.GetDimNum();
     auto selfKDim = selfShape.GetDim(dimTensor1 - 1);
     auto mat2KDim = mat2Shape.GetDim(0);
