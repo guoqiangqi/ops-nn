@@ -128,6 +128,10 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
     int64_t in = rowIndex - o * inner;
     int64_t base = (o * axisSize) * inner + in; // a=0 的起点
     float s = 0.0f;
+    constexpr int32_t DMA_ALIGN_BYTES = 32;
+    constexpr int32_t ALIGN_ELEMS_T = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(T));
+    constexpr int32_t ALIGN_ELEMS_F = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(float)); // 8
+
 
     // -------- pass1: s = sum(dy*y) over axis --------
     int64_t remaining = axisSize;
@@ -137,10 +141,22 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
         if (inner == 1) {
-            DataCopy(yTmp,  outGm[base + aoff], static_cast<uint32_t>(count));
-            DataCopy(dyTmp, gradOutGm[base + aoff], static_cast<uint32_t>(count));
+            const int64_t gmOff = base + aoff;
+            const bool canDma =
+                (ALIGN_ELEMS_T > 0) &&
+                ((gmOff % ALIGN_ELEMS_T) == 0) &&
+                ((count % ALIGN_ELEMS_T) == 0);
+
+            if (canDma) {
+                DataCopy(yTmp,  outGm[gmOff], static_cast<uint32_t>(count));
+                DataCopy(dyTmp, gradOutGm[gmOff], static_cast<uint32_t>(count));
+            } else {
+                for (int32_t i = 0; i < count; ++i) {
+                    yTmp.SetValue(i, outGm.GetValue(gmOff + i));
+                    dyTmp.SetValue(i, gradOutGm.GetValue(gmOff + i));
+                }
+            }
         } else {
-            // gather
             for (int32_t i = 0; i < count; ++i) {
                 int64_t idx = base + (aoff + i) * inner;
                 yTmp.SetValue(i, outGm.GetValue(idx));
@@ -177,8 +193,21 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
         if (inner == 1) {
-            DataCopy(yTmp,  outGm[base + aoff], static_cast<uint32_t>(count));
-            DataCopy(dyTmp, gradOutGm[base + aoff], static_cast<uint32_t>(count));
+            const int64_t gmOff = base + aoff;
+            const bool canDma =
+                (ALIGN_ELEMS_T > 0) &&
+                ((gmOff % ALIGN_ELEMS_T) == 0) &&
+                ((count % ALIGN_ELEMS_T) == 0);
+
+            if (canDma) {
+                DataCopy(yTmp,  outGm[gmOff], static_cast<uint32_t>(count));
+                DataCopy(dyTmp, gradOutGm[gmOff], static_cast<uint32_t>(count));
+            } else {
+                for (int32_t i = 0; i < count; ++i) {
+                    yTmp.SetValue(i, outGm.GetValue(gmOff + i));
+                    dyTmp.SetValue(i, gradOutGm.GetValue(gmOff + i));
+                }
+            }
         } else {
             for (int32_t i = 0; i < count; ++i) {
                 int64_t idx = base + (aoff + i) * inner;
@@ -187,6 +216,7 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             }
         }
         pipe_barrier(PIPE_ALL);
+
 
         if constexpr (std::is_same_v<T, float>) {
             // ✅ tmpFp32 = dyTmp - s
@@ -200,13 +230,26 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             pipe_barrier(PIPE_ALL);
 
             if (inner == 1) {
-                DataCopy(dxGm[base + aoff], dyFp32, static_cast<uint32_t>(count));
+                const int64_t gmOff = base + aoff;
+                const bool canDma =
+                    (ALIGN_ELEMS_F > 0) &&
+                    ((gmOff % ALIGN_ELEMS_F) == 0) &&
+                    ((count % ALIGN_ELEMS_F) == 0);
+
+                if (canDma) {
+                    DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(count));
+                } else {
+                    for (int32_t i = 0; i < count; ++i) {
+                        dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
+                    }
+                }
             } else {
                 for (int32_t i = 0; i < count; ++i) {
                     int64_t idx = base + (aoff + i) * inner;
                     dxGm.SetValue(idx, dyFp32.GetValue(i));
                 }
             }
+
         } else {
             Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
@@ -230,13 +273,26 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             pipe_barrier(PIPE_ALL);
 
             if (inner == 1) {
-                DataCopy(dxGm[base + aoff], dyTmp, static_cast<uint32_t>(count));
+                const int64_t gmOff = base + aoff;
+                const bool canDma =
+                    (ALIGN_ELEMS_T > 0) &&
+                    ((gmOff % ALIGN_ELEMS_T) == 0) &&
+                    ((count % ALIGN_ELEMS_T) == 0);
+
+                if (canDma) {
+                    DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(count));
+                } else {
+                    for (int32_t i = 0; i < count; ++i) {
+                        dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                    }
+                }
             } else {
                 for (int32_t i = 0; i < count; ++i) {
                     int64_t idx = base + (aoff + i) * inner;
                     dxGm.SetValue(idx, dyTmp.GetValue(i));
                 }
             }
+
         }
 
         aoff += count;

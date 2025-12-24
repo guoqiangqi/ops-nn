@@ -66,32 +66,34 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         return ge::GRAPH_SUCCESS;
     }
 
-    // 约定 axes/dim 都在 index 0（与 example/算子定义保持一致）
-    const size_t axesIndex = 0;
-    if (axesIndex >= attrs->GetAttrNum()) {
+    const size_t idx = 0; // dim/axes 都约定在 index0
+    if (idx >= attrs->GetAttrNum()) {
         axesOut.push_back(rank - 1);
         return ge::GRAPH_SUCCESS;
     }
 
-    // 1) 先尝试读 listInt
-    const auto* axesVec = attrs->GetListInt(axesIndex);
-    if (axesVec != nullptr && axesVec->GetSize() > 0 && axesVec->GetData() != nullptr) {
-        const int64_t* data = axesVec->GetData();
-        const size_t size = axesVec->GetSize();
-        axesOut.assign(data, data + size);
-    } else {
-        // 2) 再尝试读 scalar int（很多 softmax backward 接口是 dim:int64）
-        const int64_t* pAxis = attrs->GetInt(axesIndex);
-        if (pAxis != nullptr) {
-            axesOut.push_back(*pAxis);
-        } else {
-            // 3) 都读不到：None/缺省 -> 默认 last dim
-            axesOut.push_back(rank - 1);
-            return ge::GRAPH_SUCCESS;
-        }
+    // 1) 先按“标量 dim”读（aclnnSoftmaxBackward 的第三个参数语义）
+    if (const int64_t* pDim = attrs->GetInt(idx); pDim != nullptr) {
+        int64_t a = *pDim;
+        if (a < 0) a += rank;
+        OP_CHECK_IF(a < 0 || a >= rank,
+                    OP_LOGE(context, "dim(axis)=%ld out of range [0,%ld)", a, rank),
+                    return ge::GRAPH_FAILED);
+        axesOut.push_back(a);
+        return ge::GRAPH_SUCCESS;
     }
 
-    // normalize + unique
+    // 2) 再尝试 listInt 形式（兼容某些 op 定义为 axes）
+    const auto* axesVec = attrs->GetListInt(idx);
+    if (axesVec == nullptr || axesVec->GetSize() == 0) {
+        axesOut.push_back(rank - 1);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const int64_t* data = axesVec->GetData();
+    const size_t size = axesVec->GetSize();
+    axesOut.assign(data, data + size);
+
     for (auto& a : axesOut) {
         if (a < 0) a += rank;
         OP_CHECK_IF(a < 0 || a >= rank,
@@ -102,11 +104,11 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
     std::sort(axesOut.begin(), axesOut.end());
     axesOut.erase(std::unique(axesOut.begin(), axesOut.end()), axesOut.end());
 
-    // 多轴：仅支持连续轴（否则 kernel 目前无法正确寻址）
+    // 你的 kernel 目前是 ND flatten 形式，连续 axes 才能 fold（你原逻辑保留）
     if (axesOut.size() > 1) {
         for (size_t i = 1; i < axesOut.size(); ++i) {
             OP_CHECK_IF(axesOut[i] != axesOut[i - 1] + 1,
-                        OP_LOGE(context, "only contiguous axes supported, got non-contiguous axes"),
+                        OP_LOGE(context, "only contiguous axes supported"),
                         return ge::GRAPH_FAILED);
         }
     }
