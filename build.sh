@@ -752,6 +752,9 @@ checkopts() {
     ENABLE_PACKAGE=TRUE
     ENABLE_BINARY=FALSE
   fi
+  if [[ "$COMPUTE_UNIT" == "ascend950" ]]; then
+    COMPUTE_UNIT="ascend910_95"
+  fi
   check_param
   set_create_libs
   set_ut_mode
