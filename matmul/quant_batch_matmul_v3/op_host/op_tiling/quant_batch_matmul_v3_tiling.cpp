@@ -1462,8 +1462,10 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint
     while(CalDequantUseUbSize(baseM, baseK, baseN, 16, baseN) > compileInfo_.ubSize) {
         if (baseM >= baseN) {
             baseM /= DOUBLE_SPACE;
+            baseM = baseM / 16 * 16;
         } else {
             baseN /= DOUBLE_SPACE;
+            baseN = baseN / 16 * 16;
         }
     }
     uint64_t ubBaseN = baseN;
@@ -1476,7 +1478,6 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint
         }
     }
     CalBaseKTiling(baseM, baseN, baseK, ubBaseN, ubBaseM);
-
     uint32_t ubRestBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
     uint32_t totalUseUb = CalDequantUseUbSize(baseM, baseK, baseN, ubBaseM, ubBaseN);
     tilingData_.params.set_needUbBuffer(ubRestBytes);  // in byte unit ubRestBytes
