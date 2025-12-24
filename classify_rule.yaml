@@ -89,24 +89,24 @@ ops-nn:
       - pooling/pool_3d/op_kernel/arch35/avg_pool_3d_simt.h
       - pooling/pool_3d/op_kernel/arch35/pool_3d_big_kernel_ndhwc.h
       - pooling/pool_3d/op_kernel/arch35/pool_3d_ksize_one_kernel.h
-      - pooling/pool_3d/op_host/pool_tiling_templates_registry.h
-      - pooling/pool_3d/op_host/avg_pool_3d_tiling.cpp
-      - pooling/pool_3d/op_host/avg_pool_3d_tiling_common.cpp
-      - pooling/pool_3d/op_host/avg_pool_3d_tiling_common.h
-      - pooling/pool_3d/op_host/pool_3d_simt_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_simt_tiling.h
-      - pooling/pool_3d/op_host/pool_3d_ncdhw_small_kernel_tiling.h
-      - pooling/pool_3d/op_host/pool_3d_ncdhw_small_kernel_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_one_kize_tiling.h
-      - pooling/pool_3d/op_host/pool_3d_one_kize_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_tiling_common.cpp
-      - pooling/pool_3d/op_host/pool_3d_tiling_common.h
-      - pooling/pool_3d/op_host/pool_3d_small_kernel_ndhwc_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_small_kernel_ndhwc_tiling.h
-      - pooling/pool_3d/op_host/pool_3d_big_kernel_ndhwc_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_big_kernel_ndhwc_tiling.h
-      - pooling/pool_3d/op_host/pool_3d_ncdhw_big_kernel_tiling.cpp
-      - pooling/pool_3d/op_host/pool_3d_ncdhw_big_kernel_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_tiling_templates_registry.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/avg_pool_3d_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/avg_pool_3d_tiling_common.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/avg_pool_3d_tiling_common.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_simt_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_simt_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_ncdhw_small_kernel_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_ncdhw_small_kernel_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_one_kize_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_one_kize_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_tiling_common.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_tiling_common.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_small_kernel_ndhwc_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_small_kernel_ndhwc_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_big_kernel_ndhwc_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_big_kernel_ndhwc_tiling.h
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_ncdhw_big_kernel_tiling.cpp
+      - pooling/pool_3d/op_host/op_tiling/arch35/pool_3d_ncdhw_big_kernel_tiling.h
       - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
       - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
       - optim/apply_ftrl/op_host/apply_ftrl_tiling.h
