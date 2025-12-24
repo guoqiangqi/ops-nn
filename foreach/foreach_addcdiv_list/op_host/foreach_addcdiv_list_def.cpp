@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "../../foreach_utils/op_host/foreach_proto_utils.h"
+#include "../../foreach_utils/op_host/foreach_proto_utils.h" 
 
 namespace ops {
 FOREACH_OPDEF(Atlas_A2_AND_910_93_AND_A5, POINTWISE_LIST, AddcdivList, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16);

@@ -12,7 +12,7 @@
  * \file ge_glu_v2_def.cpp
  * \brief
  */
-#include "register/op_def_registry.h"
+#include "register/op_def_registry.h" 
 
 namespace ops {
 class GeGluV2 : public OpDef

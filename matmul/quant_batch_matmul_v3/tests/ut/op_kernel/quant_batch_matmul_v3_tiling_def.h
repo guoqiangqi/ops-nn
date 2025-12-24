@@ -12,7 +12,7 @@
 #define QUANT_BATCH_MATMUL_V3_TILING_DEF_H
 
 #include <cstdint>
-#include <cstring>
+#include <cstring> 
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
