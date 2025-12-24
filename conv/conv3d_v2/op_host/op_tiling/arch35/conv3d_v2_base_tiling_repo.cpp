@@ -77,6 +77,9 @@ void Conv3dBaseTilingV2::GetTilingInputArgs(std::shared_ptr<void> &inputArgs, si
     conv3DInput->biasFlag = flagInfo_.hasBias;
     std::array<bool, UINT64_BIT_COUNT> bitValues{};
     std::array<uint8_t, UINT64_BYTE_COUNT> byteValues{};
+    if (attrInfo_.hf32Mode == 1) {
+        bitValues = {true};
+    }
     convBase_.SetBitsFromBool(conv3DInput->reserverdParam1, bitValues);
     convBase_.SetBytesFromUint8(conv3DInput->reserverdParam2, byteValues);
     convBase_.SetBytesFromUint32(conv3DInput->reserverdParam3, 0, 0);
