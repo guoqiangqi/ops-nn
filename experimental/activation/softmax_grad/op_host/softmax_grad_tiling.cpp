@@ -162,7 +162,21 @@ ge::graphStatus GetShapeInfo(gert::TilingContext *context,
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, size_t usrSize)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1); // 只允许 1 块
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
+    return ge::GRAPH_SUCCESS;
+}
+
+
 }  // namespace
+
 
 // 真实的 tiling 入口：只设置 SoftmaxGradTilingData 四个字段
 ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
@@ -201,6 +215,12 @@ ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
                 "returned nullptr.");
         return ge::GRAPH_FAILED;
     }
+
+    size_t usrSize = 0; // 如果你后续做 non-contiguous 再按需算 usrSize
+    OP_CHECK_IF(GetWorkspaceSize(context, usrSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
+    
 
     tilingData->batchSize   = batchSize;
     tilingData->lastDimSize = lastDimSize;
