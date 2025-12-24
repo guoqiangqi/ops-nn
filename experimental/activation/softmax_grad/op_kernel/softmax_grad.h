@@ -38,7 +38,8 @@ private:
     LocalTensor<T>     yTmp;      // output
     LocalTensor<T>     dyTmp;     // gradOutput
     LocalTensor<float> yFp32;
-    LocalTensor<float> dyFp32;    // also used as scratch
+    LocalTensor<float> dyFp32;    // fp32 dy or scratch
+    LocalTensor<float> tmpFp32;   // ✅ 新增：额外 scratch，避免 Mul in-place alias
 
     GlobalTensor<T> outGm;
     GlobalTensor<T> gradOutGm;
@@ -88,11 +89,13 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR gradOutput,
     elemTBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(T));
     elemFBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(float));
 
-    // layout
-    yTmp   = tmpTensor.ReinterpretCast<T>();
-    dyTmp  = tmpTensor[elemTBytes].ReinterpretCast<T>();
-    yFp32  = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
-    dyFp32 = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
+    // layout:
+    // 2*T + 3*float  （新增 tmpFp32）
+    yTmp    = tmpTensor.ReinterpretCast<T>();
+    dyTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
+    yFp32   = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
+    dyFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
+    tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
 }
 
 template <typename T>
@@ -147,17 +150,19 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         pipe_barrier(PIPE_ALL);
 
         if constexpr (std::is_same_v<T, float>) {
-            // dyFp32 = dyTmp * yTmp
-            Mul(dyFp32, dyTmp, yTmp, count);
+            // ✅ 用 tmpFp32 存 dy*y，避免复用 dyFp32
+            Mul(tmpFp32, dyTmp, yTmp, count);
             pipe_barrier(PIPE_ALL);
-            for (int32_t i = 0; i < count; ++i) s += dyFp32.GetValue(i);
+            for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
         } else {
             Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
             pipe_barrier(PIPE_ALL);
-            Mul(dyFp32, dyFp32, yFp32, count);
+
+            // ✅ tmpFp32 = dyFp32 * yFp32
+            Mul(tmpFp32, dyFp32, yFp32, count);
             pipe_barrier(PIPE_ALL);
-            for (int32_t i = 0; i < count; ++i) s += dyFp32.GetValue(i);
+            for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
         }
 
         aoff += count;
@@ -184,13 +189,14 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         pipe_barrier(PIPE_ALL);
 
         if constexpr (std::is_same_v<T, float>) {
-            // dyFp32 = dyTmp - s
+            // ✅ tmpFp32 = dyTmp - s
             for (int32_t i = 0; i < count; ++i) {
-                dyFp32.SetValue(i, dyTmp.GetValue(i) - s);
+                tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
             }
             pipe_barrier(PIPE_ALL);
-            // dyFp32 = yTmp * (dy-s)
-            Mul(dyFp32, yTmp, dyFp32, count);
+
+            // ✅ dyFp32 = yTmp * tmpFp32  （避免 Mul(dyFp32, yTmp, dyFp32) in-place）
+            Mul(dyFp32, yTmp, tmpFp32, count);
             pipe_barrier(PIPE_ALL);
 
             if (inner == 1) {
@@ -206,12 +212,14 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
             pipe_barrier(PIPE_ALL);
 
+            // ✅ tmpFp32 = dyFp32 - s
             for (int32_t i = 0; i < count; ++i) {
-                dyFp32.SetValue(i, dyFp32.GetValue(i) - s);
+                tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
             }
             pipe_barrier(PIPE_ALL);
 
-            Mul(dyFp32, yFp32, dyFp32, count);
+            // ✅ dyFp32 = yFp32 * tmpFp32 （避免 Mul(dyFp32, yFp32, dyFp32) in-place）
+            Mul(dyFp32, yFp32, tmpFp32, count);
             pipe_barrier(PIPE_ALL);
 
             if constexpr (std::is_same_v<T, bfloat16_t>) {
