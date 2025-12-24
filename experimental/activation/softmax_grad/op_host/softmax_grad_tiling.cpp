@@ -1,152 +1,272 @@
 #include <algorithm>
 #include <cstdint>
+#include <vector>
 
 #include "op_common/log/log.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "register/op_impl_registry.h"
+
 #include "../op_kernel/softmax_grad_tiling_data.h"
 #include "../op_kernel/softmax_grad_tiling_key.h"
-#include "register/op_impl_registry.h"
 
 namespace optiling {
 
-constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U; // 跟 relu_v2 对齐
+using namespace Ops::NN::OpTiling;
+
+constexpr uint32_t WS_SYS_SIZE            = 16U * 1024U * 1024U; // 参考 relu_v2，保守
+constexpr uint32_t SOFTMAX_GRAD_MAX_TILE  = 1024U;              // 必须与 kernel 侧 PP_ELEMENT_NUM 一致
+constexpr uint64_t UB_SAFE_MARGIN_BYTES   = 1024ULL;            // 给 UB 留安全余量
+
+struct SoftmaxGradCompileInfo {};
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is invalid: %ld", coreNum), return ge::GRAPH_FAILED);
+
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE + sysWorkspaceSize;
+
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = static_cast<size_t>(WS_SYS_SIZE) + static_cast<size_t>(sysWorkspaceSize);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetDimAttr(gert::TilingContext* context, int64_t rank, int64_t& axis)
+// 读取 axes(listInt) 属性：
+// - 若 axes 缺失/为空/None：默认 last dim
+// - 若 axes 有多个：仅支持“连续 axes”（例如 [k,k+1,...]），否则报错
+static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
+                                   const gert::Shape& shape,
+                                   std::vector<int64_t>& axesOut)
 {
-    axis = -1; // 默认 -1
+    axesOut.clear();
+    const int64_t rank = static_cast<int64_t>(shape.GetDimNum());
+    OP_CHECK_IF(rank <= 0, OP_LOGE(context, "invalid rank"), return ge::GRAPH_FAILED);
+
     const auto* attrs = context->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrNum() > 0) {
-        // dim 通常在 index 0（aclnnSoftmaxBackward 的第三个参数）
-        const int64_t* p = attrs->GetInt(0);
-        if (p != nullptr) axis = *p;
+    if (attrs == nullptr || attrs->GetAttrNum() == 0) {
+        axesOut.push_back(rank - 1);
+        return ge::GRAPH_SUCCESS;
     }
-    if (axis < 0) axis += rank;
-    OP_CHECK_IF(axis < 0 || axis >= rank,
-                OP_LOGE(context, "dim(axis)=%ld out of range [0,%ld)", axis, rank),
-                return ge::GRAPH_FAILED);
+
+    // 约定 axes 在 index 0
+    const size_t axesIndex = 0;
+    if (axesIndex >= attrs->GetAttrNum()) {
+        axesOut.push_back(rank - 1);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const auto* axesVec = attrs->GetListInt(axesIndex);
+    if (axesVec == nullptr || axesVec->GetSize() == 0) {
+        // value=None 也会落到这里
+        axesOut.push_back(rank - 1);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const int64_t* data = axesVec->GetData();
+    const size_t size = axesVec->GetSize();
+    axesOut.assign(data, data + size);
+
+    // normalize
+    for (auto& a : axesOut) {
+        if (a < 0) a += rank;
+        OP_CHECK_IF(a < 0 || a >= rank,
+                    OP_LOGE(context, "axis=%ld out of range [0,%ld)", a, rank),
+                    return ge::GRAPH_FAILED);
+    }
+
+    std::sort(axesOut.begin(), axesOut.end());
+    axesOut.erase(std::unique(axesOut.begin(), axesOut.end()), axesOut.end());
+
+    // 多轴：仅支持连续轴（否则你的 kernel 目前无法正确寻址）
+    if (axesOut.size() > 1) {
+        for (size_t i = 1; i < axesOut.size(); ++i) {
+            OP_CHECK_IF(axesOut[i] != axesOut[i - 1] + 1,
+                        OP_LOGE(context, "only contiguous axes supported, got non-contiguous axes"),
+                        return ge::GRAPH_FAILED);
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
+// 根据 axes 计算 outer/axisSize/inner：
+// - axes.size()==1：标准 softmax(axis)
+// - axes.size()>1 且连续：把这些轴“折叠成一个大 axisSize”
 static ge::graphStatus ComputeOuterAxisInner(gert::TilingContext* context,
-                                            const gert::Shape& shape,
-                                            int64_t axis,
-                                            int64_t& outer,
-                                            int64_t& axisSize,
-                                            int64_t& inner)
+                                             const gert::Shape& shape,
+                                             const std::vector<int64_t>& axes,
+                                             int64_t& outer,
+                                             int64_t& axisSize,
+                                             int64_t& inner)
 {
     const int64_t rank = static_cast<int64_t>(shape.GetDimNum());
-    outer = 1; inner = 1;
+    OP_CHECK_IF(rank <= 0, OP_LOGE(context, "invalid rank"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(axes.empty(), OP_LOGE(context, "axes empty"), return ge::GRAPH_FAILED);
 
-    for (int64_t i = 0; i < axis; ++i) {
+    const int64_t firstAxis = axes.front();
+    const int64_t lastAxis  = axes.back();
+
+    outer = 1;
+    inner = 1;
+    axisSize = 1;
+
+    // outer = prod(dims[0..firstAxis-1])
+    for (int64_t i = 0; i < firstAxis; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
         if (d <= 0) d = 1;
         outer *= d;
     }
-    axisSize = shape.GetDim(static_cast<size_t>(axis));
-    if (axisSize <= 0) axisSize = 1;
 
-    for (int64_t i = axis + 1; i < rank; ++i) {
+    // axisSize = prod(dims[firstAxis..lastAxis])
+    for (int64_t i = firstAxis; i <= lastAxis; ++i) {
+        int64_t d = shape.GetDim(static_cast<size_t>(i));
+        if (d <= 0) d = 1;
+        axisSize *= d;
+    }
+
+    // inner = prod(dims[lastAxis+1..rank-1])
+    for (int64_t i = lastAxis + 1; i < rank; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
         if (d <= 0) d = 1;
         inner *= d;
     }
+
+    OP_CHECK_IF(outer <= 0 || axisSize <= 0 || inner <= 0,
+                OP_LOGE(context, "computed outer/axisSize/inner invalid"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
+}
+
+static uint32_t CalcTileSize(uint64_t ubSize, uint32_t typeBytes, int64_t axisSize)
+{
+    // kernel UB 使用 4 段：yTmp(T) + dyTmp(T) + yFp32(float) + dyFp32(float)
+    // perElemBytes = 2*typeBytes + 2*4
+    uint64_t perElem = 2ULL * static_cast<uint64_t>(typeBytes) + 8ULL;
+    if (perElem == 0) perElem = 1;
+
+    uint64_t usable = (ubSize > UB_SAFE_MARGIN_BYTES) ? (ubSize - UB_SAFE_MARGIN_BYTES) : ubSize;
+    uint64_t maxElem = usable / perElem;
+    if (maxElem == 0) maxElem = 1;
+
+    maxElem = std::min<uint64_t>(maxElem, SOFTMAX_GRAD_MAX_TILE);
+    uint64_t d = static_cast<uint64_t>((axisSize > 0) ? axisSize : 1);
+    maxElem = std::min<uint64_t>(maxElem, d);
+
+    return static_cast<uint32_t>(maxElem);
 }
 
 static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
 {
+    // 0) 基本检查：两输入 dtype 必须一致（匹配 example 的 diff dtype abnormal case）
+    const auto* inDesc0 = context->GetInputDesc(0);
+    const auto* inDesc1 = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inDesc0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inDesc1);
+
+    ge::DataType dt0 = inDesc0->GetDataType();
+    ge::DataType dt1 = inDesc1->GetDataType();
+    OP_CHECK_IF(dt0 != dt1,
+                OP_LOGE(context, "input dtypes mismatch: %d vs %d", static_cast<int>(dt0), static_cast<int>(dt1)),
+                return ge::GRAPH_FAILED);
+
+    // 1) platform
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "GetPlatformInfo error"),
+                return ge::GRAPH_FAILED);
 
-    // 输入 shape（input0: gradOutput）
+    // 2) shape (input0: gradOutput)
     const auto* inShape0 = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape0);
     const gert::Shape& originShape = inShape0->GetOriginShape();
-    int64_t rank = static_cast<int64_t>(originShape.GetDimNum());
+    const int64_t rank = static_cast<int64_t>(originShape.GetDimNum());
     OP_CHECK_IF(rank <= 0, OP_LOGE(context, "rank invalid"), return ge::GRAPH_FAILED);
 
-    // dtype
-    const auto* inDesc0 = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inDesc0);
-    ge::DataType dt = inDesc0->GetDataType();
+    // 3) axes(listInt)
+    std::vector<int64_t> axes;
+    OP_CHECK_IF(GetAxesAttr(context, originShape, axes) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetAxesAttr error"),
+                return ge::GRAPH_FAILED);
 
-    // dim
-    int64_t axis = -1;
-    OP_CHECK_IF(GetDimAttr(context, rank, axis) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetDimAttr error"), return ge::GRAPH_FAILED);
+    // 4) outer/axisSize/inner
+    int64_t outer = 1, axisSize = 1, inner = 1;
+    OP_CHECK_IF(ComputeOuterAxisInner(context, originShape, axes, outer, axisSize, inner) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ComputeOuterAxisInner error"),
+                return ge::GRAPH_FAILED);
 
-    int64_t outer = 0, axisSize = 0, inner = 0;
-    OP_CHECK_IF(ComputeOuterAxisInner(context, originShape, axis, outer, axisSize, inner) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ComputeOuterAxisInner error"), return ge::GRAPH_FAILED);
+    // 5) workspace
+    OP_CHECK_IF(SetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
-    // workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    // tiling key：关键修复点（否则默认 key=0 一直走 fp16 kernel）
-    if (dt == ge::DT_FLOAT16) {
+    // 6) tiling key（必须按 dtype 设置，否则容易 executor 为空/选不到 kernel）
+    if (dt0 == ge::DT_FLOAT16) {
         context->SetTilingKey(GET_TPL_TILING_KEY(SOFTMAX_GRAD_TPL_SCH_MODE_FP16));
-    } else if (dt == ge::DT_FLOAT) {
+    } else if (dt0 == ge::DT_FLOAT) {
         context->SetTilingKey(GET_TPL_TILING_KEY(SOFTMAX_GRAD_TPL_SCH_MODE_FP32));
-    } else if (dt == ge::DT_BF16) {
+    } else if (dt0 == ge::DT_BF16) {
         context->SetTilingKey(GET_TPL_TILING_KEY(SOFTMAX_GRAD_TPL_SCH_MODE_BF16));
     } else {
-        OP_LOGE(context, "unsupported dtype");
+        OP_LOGE(context, "unsupported dtype: %d", static_cast<int>(dt0));
         return ge::GRAPH_FAILED;
     }
 
-    // core 分配：按 “row = outer*inner” 分
+    // 7) core 分配：按 row=outer*inner 分
     int64_t rows = outer * inner;
-    uint64_t coreNum64 = static_cast<uint64_t>(coreNum);
-    uint64_t need = static_cast<uint64_t>(rows);
-    if (need == 0) need = 1;
-    if (coreNum64 > need) coreNum64 = need;
-    if (coreNum64 == 0) coreNum64 = 1;
+    if (rows <= 0) rows = 1;
 
-    uint32_t needCoreNum = static_cast<uint32_t>(coreNum64);
+    uint64_t useCore = std::min<uint64_t>(static_cast<uint64_t>(rows),
+                                         static_cast<uint64_t>(coreNum));
+    if (useCore == 0) useCore = 1;
+    uint32_t needCoreNum = static_cast<uint32_t>(useCore);
 
-    // tileSize：axis 方向
-    constexpr int32_t PP_ELEMENT_NUM = 1024;
-    uint32_t tileSize = static_cast<uint32_t>(std::min<int64_t>(axisSize, PP_ELEMENT_NUM));
+    // 8) tileSize：受 UB、dtype、axisSize、以及 MAX_TILE(1024) 约束
+    uint32_t typeBytes = 0;
+    ge::TypeUtils::GetDataTypeLength(dt0, typeBytes);
+    OP_CHECK_IF(typeBytes == 0, OP_LOGE(context, "typeBytes=0"), return ge::GRAPH_FAILED);
+
+    uint32_t tileSize = CalcTileSize(ubSize, typeBytes, axisSize);
     if (tileSize == 0) tileSize = 1;
 
+    // 9) 填 tilingData（务必与 kernel 的 SoftmaxGradTilingData 对齐）
     auto* tilingData = context->GetTilingData<SoftmaxGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    tilingData->outer = outer;
-    tilingData->axisSize = axisSize;
-    tilingData->inner = inner;
-    tilingData->needCoreNum = needCoreNum;
-    tilingData->tileSize = tileSize;
+    *tilingData = {}; // POD 清零
 
+    tilingData->outer      = outer;
+    tilingData->axisSize   = axisSize;
+    tilingData->inner      = inner;
+    tilingData->needCoreNum = needCoreNum;
+    tilingData->tileSize   = tileSize;
+
+    // 10) blockDim
     context->SetBlockDim(needCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SoftmaxGrad).Tiling(SoftmaxGradTilingFunc);
+static ge::graphStatus TilingParseForSoftmaxGrad([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(SoftmaxGrad)
+    .Tiling(SoftmaxGradTilingFunc)
+    .TilingParse<SoftmaxGradCompileInfo>(TilingParseForSoftmaxGrad);
 
 } // namespace optiling
