@@ -480,7 +480,7 @@ protected:
                 if (unlikely(offsetM + vecBaseM >= curCubeSingleM)) { 
                     curVecBaseM = curCubeSingleM - offsetM; 
                 }
-                LocalTensor<int32_t> mmOutInUbOffst = mmOutInUb[offsetN + offsetM * n_];
+                LocalTensor<int32_t> mmOutInUbOffst = mmOutInUb[offsetN + offsetM * curCubeSingleN];
                 DequantComputeImpl(mmOutInUbOffst, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
                 uint64_t outOffset = offsetC_ + offsetN + offsetM * n_;
                 DataCopyOut(curVecBaseM, curVecBaseN, alignBaseN, outOffset);
