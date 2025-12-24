@@ -22,10 +22,9 @@
 
 namespace optiling {
 
-namespace {
 
 // 读取 axes 属性（采用 RuntimeAttrs 新接口：GetListInt(size_t)）
-ge::graphStatus GetAxesAttr(gert::TilingContext *context,
+static ge::graphStatus GetAxesAttr(gert::TilingContext *context,
                             const gert::Shape &shape,
                             std::vector<int64_t> &axes)
 {
@@ -84,7 +83,7 @@ ge::graphStatus GetAxesAttr(gert::TilingContext *context,
 // 根据 shape + axes 计算：
 //   batchSize = 非 softmax 轴上维度乘积
 //   lastDimSize = softmax 轴上维度乘积
-ge::graphStatus ComputeNAndDFromShapeAndAxes(gert::TilingContext *context,
+static ge::graphStatus ComputeNAndDFromShapeAndAxes(gert::TilingContext *context,
                                              const gert::Shape &shape,
                                              const std::vector<int64_t> &axes,
                                              int64_t &batchSize,
@@ -127,7 +126,7 @@ ge::graphStatus ComputeNAndDFromShapeAndAxes(gert::TilingContext *context,
 }
 
 // 获取 softmax_grad 的逻辑 N / D
-ge::graphStatus GetShapeInfo(gert::TilingContext *context,
+static ge::graphStatus GetShapeInfo(gert::TilingContext *context,
                              int64_t &batchSize,
                              int64_t &lastDimSize)
 {
@@ -175,11 +174,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-
-}  // namespace
-
 // 真实的 tiling 入口：只设置 SoftmaxGradTilingData 四个字段
-ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
+static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
 {
     int64_t batchSize   = 0;
     int64_t lastDimSize = 0;
