@@ -160,6 +160,7 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->vocabSize = vocabSize;
     tiling->batchSize = batchSize;
     tiling->maxTargetLength = maxTargetLength;
+    tiling->ubSize = ubSize;
     
     // 注意：posStart, posEnd, sampleStart, sampleEnd 无法在 tiling function 中计算
     // 这些值需要每个 aicore 根据自己的 blockid 在运行时动态计算
