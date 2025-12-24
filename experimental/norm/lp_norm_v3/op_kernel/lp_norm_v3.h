@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -17,7 +18,6 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-
 
 /*!
  * \file lp_norm_v3.h
@@ -37,7 +37,7 @@ constexpr int32_t DATA_CACHE_CLEAN_NEED = 64 ;//64B
 constexpr int32_t SLOT_STRIDE = DATA_CACHE_CLEAN_NEED / sizeof(float);
 constexpr uint32_t POS_INF_BITS = 0x7F800000u;
 constexpr uint32_t NEG_INF_BITS = 0xFF800000u;
-template <typename T>
+template <typename T, uint32_t schMode>
 class LpNormV3 {
 public:
     __aicore__ inline LpNormV3(){};
@@ -46,11 +46,11 @@ public:
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Reduce(int32_t progress, int32_t axis);
-    __aicore__ inline void ReduceInf(int32_t progress, int32_t axis);
-    __aicore__ inline void SumAndSyncAll(int32_t axis);
-    __aicore__ inline void SumAndSyncAllInf(int32_t axis);
-    __aicore__ inline void Normalization(int32_t progress, int32_t axis);
+    __aicore__ inline void Reduce(int32_t progress);
+    __aicore__ inline void ReduceInf(int32_t progress);
+    __aicore__ inline void SumAndSyncAll();
+    __aicore__ inline void SumAndSyncAllInf();
+    __aicore__ inline void Normalization(int32_t progress);
     __aicore__ inline void NormalProcess();
     __aicore__ inline void InfProcess();
     __aicore__ inline bool IsPosInf(float val);
@@ -61,13 +61,13 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
     GlobalTensor<T> xGm;
     GlobalTensor<T> yGm;
-    GlobalTensor<float> workGm; 
+    GlobalTensor<float> workGm;
     TBuf<TPosition::VECCALC> poweredBuf;  // 存储abs(x)^p结果
     TBuf<TPosition::VECCALC> tmp_norm;    // 存储范数向量
     TBuf<TPosition::VECCALC> tmp_base;    // 存储sum+epsilon
-    TBuf<TPosition::VECCALC> row_base; 
-    TBuf<TPosition::VECCALC> col_base; 
-    TBuf<TPosition::VECCALC> all_base; 
+    TBuf<TPosition::VECCALC> row_base;
+    TBuf<TPosition::VECCALC> col_base;
+    TBuf<TPosition::VECCALC> all_base;
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;
@@ -77,33 +77,33 @@ private:
     bool isposinf;
     bool isneginf;
     float p;
-    int32_t axis;
     uint32_t rows;
     uint32_t cols;
     float epsilon = 1e-6;
     LocalTensor<float> localSum;
 };
-template <typename T>
-__aicore__ inline bool LpNormV3<T>::IsPosInf(float val)
+template <typename T, uint32_t schMode>
+__aicore__ inline bool LpNormV3<T, schMode>::IsPosInf(float val)
 {
     uint32_t bits = *reinterpret_cast<uint32_t*>(&val);
     return bits == POS_INF_BITS;
 }
-template <typename T>
-__aicore__ inline bool LpNormV3<T>::IsNegInf(float val)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline bool LpNormV3<T, schMode>::IsNegInf(float val)
 {
     uint32_t bits = *reinterpret_cast<uint32_t*>(&val);
     return bits == NEG_INF_BITS;
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, LpNormV3TilingData* tilingData)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, LpNormV3TilingData* tilingData)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint32_t coreNum = GetBlockIdx();
     this->globalBufferIndex = tilingData->bigCoreDataNum * GetBlockIdx();
     this->tileDataNum = tilingData->tileDataNum;
     this->p = tilingData->p;
-    this->axis = tilingData->axis;
     this->rows = tilingData->rows;
     this->cols = tilingData->cols;
     this->isposinf = IsPosInf( tilingData->p);
@@ -123,11 +123,11 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
     yGm.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
     // 全局工作区内存绑定（严格按axis分配）
     uint32_t workGmSize = 0;
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         workGmSize = 1 * SLOT_STRIDE;
-    }else if(axis == 0){
+    }else if constexpr (schMode == LP_NORM_AXIS_0){
         workGmSize = rows * SLOT_STRIDE;
-    }else if(axis == 1){
+    }else if constexpr (schMode == LP_NORM_AXIS_1){
         workGmSize = cols * SLOT_STRIDE;
     }
     //多核操作时，更新全局缓存以64B为一个整体，若多核在64B内同时操作会导致随机覆写，故workGm设置大小为范数数量*16（范数以float存储）
@@ -139,14 +139,14 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
     // 初始化计算缓冲区
     pipe.InitBuffer(poweredBuf, tileDataNum * sizeof(float));  // 存储abs(x)^p结果
    
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         pipe.InitBuffer(tmp_norm, tileDataNum * sizeof(T));    // 存储范数结果（向量归一化适配）
     }else{
-        pipe.InitBuffer(tmp_norm, tileDataNum * sizeof(float)); 
+        pipe.InitBuffer(tmp_norm, tileDataNum * sizeof(float));
     }
 
     pipe.InitBuffer(tmp_base, workGmSize);             // 存储sum+epsilon（范数计算用）+ 原子加操作临时缓冲
-    if(axis == 0) {
+    if constexpr (schMode == LP_NORM_AXIS_0) {
         pipe.InitBuffer(row_base, rows * sizeof(float));
         this->localSum = row_base.Get<float>();
         if(this->isposinf){
@@ -156,9 +156,9 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
         }else{
             Duplicate(this->localSum, 0.0f, rows);
         }
-    } else if(axis == 1) {
+    } else if constexpr (schMode == LP_NORM_AXIS_1) {
         pipe.InitBuffer(col_base, cols * sizeof(float));
-        this->localSum = col_base.Get<float>();    
+        this->localSum = col_base.Get<float>();
         if(this->isposinf){
             Duplicate(this->localSum, -1 * this->p, cols);
         }else if(this->isneginf){
@@ -166,7 +166,7 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
         }else{
             Duplicate(this->localSum, 0.0f, cols);
         }
-    }else if(axis == -1){
+    }else if constexpr (schMode == LP_NORM_AXIS_NONE){
         pipe.InitBuffer(all_base, 8 * sizeof(float));
         this->localSum = all_base.Get<float>();
         if(this->isposinf){
@@ -178,24 +178,25 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
         }
     }
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::CopyIn(int32_t progress)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::CopyIn(int32_t progress)
 {
     LocalTensor<T> xLocal = inQueue.AllocTensor<T>();
     DataCopy(xLocal, xGm[progress * this->tileDataNum], this->processDataNum);
     inQueue.EnQue(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void LpNormV3<T>::CopyOut(int32_t progress)
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::CopyOut(int32_t progress)
 {
     LocalTensor<T> yLocal = outQueue.DeQue<T>();
     DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
     outQueue.FreeTensor(yLocal);
 }
 
-template <typename T>
-__aicore__ inline void LpNormV3<T>::Reduce(int32_t progress, int32_t axis)
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::Reduce(int32_t progress)
 {
     LocalTensor<T> tileLocal = inQueue.DeQue<T>();
     // half -> float 转换
@@ -209,20 +210,20 @@ __aicore__ inline void LpNormV3<T>::Reduce(int32_t progress, int32_t axis)
     Abs(tileFloat, tileFloat, this->processDataNum);
     Power(tileFloat, tileFloat, this->p, this->processDataNum);
     // 累加到localSum
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         float tileSum = 0.0f;
         for (uint32_t i = 0; i < this->processDataNum; ++i) {
             tileSum += tileFloat.GetValue(i);
         }
         this->localSum.SetValue(0, localSum.GetValue(0) + tileSum);
-    }else if(axis == 0){
+    }else if constexpr (schMode == LP_NORM_AXIS_0){
         for (uint32_t i = 0; i < this->processDataNum; ++i) {
             uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
             uint32_t rowIdx = globalIdx / this->cols;
             float prev = localSum.GetValue(rowIdx);
             localSum.SetValue(rowIdx, prev + tileFloat.GetValue(i));
         }
-    }else if(axis == 1){
+    }else if constexpr (schMode == LP_NORM_AXIS_1){
         for (uint32_t i = 0; i < this->processDataNum; ++i) {
             uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
             uint32_t colIdx = globalIdx % this->cols;
@@ -232,8 +233,8 @@ __aicore__ inline void LpNormV3<T>::Reduce(int32_t progress, int32_t axis)
     }
     inQueue.FreeTensor(tileLocal);
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::ReduceInf(int32_t progress)
 {
     LocalTensor<T> tileLocal = inQueue.DeQue<T>();
     // half -> float 转换
@@ -245,9 +246,10 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
     }
     Abs(tileFloat, tileFloat, this->processDataNum);
     // 累加到localSum
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         if(this->isposinf){//正无穷范数
-            float tileSum = static_cast<float>(NEG_INF_BITS);
+            uint32_t negInfTmp = NEG_INF_BITS;
+            float tileSum = *reinterpret_cast<float*>(&negInfTmp);
             for (uint32_t i = 0; i < this->processDataNum; ++i) {
                 if( tileFloat.GetValue(i) > tileSum ){
                     tileSum = tileFloat.GetValue(i);
@@ -255,7 +257,8 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
             }
             this->localSum.SetValue(0, tileSum > localSum.GetValue(0) ? tileSum : localSum.GetValue(0));
         }else{
-            float tileSum = static_cast<float>(POS_INF_BITS);
+            uint32_t posInfTmp = POS_INF_BITS;
+            float tileSum = *reinterpret_cast<float*>(&posInfTmp);
             for (uint32_t i = 0; i < this->processDataNum; ++i) {
                 if( tileFloat.GetValue(i) < tileSum ){
                     tileSum = tileFloat.GetValue(i);
@@ -265,9 +268,8 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
         }
         
     }else {
-        uint32_t realow = this->axis == 0 ? this->rows : this->cols;
         if(this->isposinf){
-            if(this->axis == 0){
+            if constexpr (schMode == LP_NORM_AXIS_0){
                 for (uint32_t i = 0; i < this->processDataNum; ++i) {
                     uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
                     uint32_t Idx = globalIdx / this->cols;
@@ -283,7 +285,7 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
                 }
             }
         }else{
-            if(this->axis == 0){
+            if constexpr (schMode == LP_NORM_AXIS_0){
                 for (uint32_t i = 0; i < this->processDataNum; ++i) {
                     uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
                     uint32_t Idx = globalIdx / this->cols;
@@ -302,12 +304,13 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
     }
     inQueue.FreeTensor(tileLocal);
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::SumAndSyncAllInf()
 {
     LocalTensor<float> base = tmp_base.Get<float>();
     uint32_t totalWorkSize = SLOT_STRIDE;
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         Duplicate(base, 0.0f, 8);           // 清零
         base.SetValue(0, localSum.GetValue(0) + this->epsilon);      // 只放第一个值
         if(this->isposinf){//max
@@ -318,7 +321,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
         SetAtomicAdd<float>();
         DataCopy(workGm[0], base, 8);       // 搬 8 个 float (32B 对齐)
         SetAtomicNone();
-    }else if (axis == 0){
+    }else if constexpr (schMode == LP_NORM_AXIS_0){
         totalWorkSize *= this->rows;
         for (uint32_t r = 0; r < this->rows; ++r) {
             uint32_t index = r * SLOT_STRIDE;
@@ -331,7 +334,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
         }
         DataCopy(workGm, base, totalWorkSize);
         SetAtomicNone();
-    }else if(axis == 1){
+    }else if constexpr (schMode == LP_NORM_AXIS_1){
         totalWorkSize *= this->cols;
         for (uint32_t c = 0; c < this->cols; ++c) {
             uint32_t index = c * SLOT_STRIDE;
@@ -349,13 +352,13 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
     PipeBarrier<PIPE_V>();
     // 无穷范数直接使用最大/最小值，无需额外运算
     if ( GetBlockIdx() == 0) {//核0刷新缓存
-        if(axis == -1){
+        if constexpr (schMode == LP_NORM_AXIS_NONE){
             DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
-        }else if( axis == 0){
+        }else if constexpr (schMode == LP_NORM_AXIS_0){
             for (uint32_t r = 0; r < this->rows; ++r) {
                 DataCacheCleanAndInvalid<float,CacheLine::SINGLE_CACHE_LINE,DcciDst::CACHELINE_OUT>(workGm[r * SLOT_STRIDE]);
             }
-        }else if ( axis == 1){
+        }else if constexpr (schMode == LP_NORM_AXIS_1){
             for (uint32_t c = 0; c < this->cols; ++c) {
                 DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[c * SLOT_STRIDE]);
             }
@@ -364,18 +367,19 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
     PipeBarrier<PIPE_V>();
     SyncAll();
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::SumAndSyncAll()
 {
     LocalTensor<float> base = tmp_base.Get<float>();
      uint32_t totalWorkSize = SLOT_STRIDE;
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         Duplicate(base, 0.0f, 8);           // 清零
         base.SetValue(0, localSum.GetValue(0));      // 只放第一个值
         SetAtomicAdd<float>();
         DataCopy(workGm[0], base, 8);       // 搬 8 个 float (32B 对齐)
         SetAtomicNone();
-    }else if (axis == 0){
+    }else if constexpr (schMode == LP_NORM_AXIS_0){
         totalWorkSize *= this->rows;
         for (uint32_t r = 0; r < this->rows; ++r) {
             uint32_t index = r * SLOT_STRIDE;
@@ -384,7 +388,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
         SetAtomicAdd<float>();
         DataCopy(workGm, base, totalWorkSize);
         SetAtomicNone();
-    }else if(axis == 1){ 
+    }else if constexpr (schMode == LP_NORM_AXIS_1){
         totalWorkSize *= this->cols;
         for (uint32_t c = 0; c < this->cols; ++c) {
             uint32_t index = c * SLOT_STRIDE;
@@ -398,14 +402,14 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
     PipeBarrier<PIPE_V>();
     if ( GetBlockIdx() == 0) {//核0计算开方
 
-        if(axis == -1){
+        if constexpr (schMode == LP_NORM_AXIS_NONE){
             base.SetValue(0, workGm.GetValue(0) + this->epsilon);
             Ln(base, base, 1);
             Muls(base, base, 1.0f / this->p, 1);
             Exp(base, base, 1);
             workGm.SetValue(0, base.GetValue(0));
             DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
-        }else if( axis == 0){
+        }else if constexpr (schMode == LP_NORM_AXIS_0){
             for (uint32_t r = 0; r < this->rows; ++r) {
                 uint32_t index = r * SLOT_STRIDE;
                 base.SetValue(0, workGm.GetValue(r * SLOT_STRIDE) + this->epsilon);
@@ -415,7 +419,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
                 workGm.SetValue(r * SLOT_STRIDE, base.GetValue(0));
                 DataCacheCleanAndInvalid<float,CacheLine::SINGLE_CACHE_LINE,DcciDst::CACHELINE_OUT>(workGm[r * SLOT_STRIDE]);
             }
-        }else if ( axis == 1){
+        }else if constexpr (schMode == LP_NORM_AXIS_1){
             for (uint32_t c = 0; c < this->cols; ++c) {
                 uint32_t index = c * SLOT_STRIDE;
                 base.SetValue(0, workGm.GetValue(index) + this->epsilon);
@@ -430,26 +434,27 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
     PipeBarrier<PIPE_V>();
     SyncAll();
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::Normalization(int32_t progress, int32_t axis)
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::Normalization(int32_t progress)
 {
     LocalTensor<T> tileLocal = inQueue.DeQue<T>();
     LocalTensor<T> tileOut = outQueue.AllocTensor<T>();
-    if(axis == -1){
+    if constexpr (schMode == LP_NORM_AXIS_NONE){
         LocalTensor<T> normTensor = tmp_norm.Get<T>();
         Duplicate(normTensor, static_cast<T>(workGm.GetValue(0)), this->processDataNum);
         Div(tileOut, tileLocal, normTensor, this->processDataNum);
-    }else if (axis == 0){
+    }else if constexpr (schMode == LP_NORM_AXIS_0){
         for (uint32_t i = 0; i < this->processDataNum; ++i) {
             uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
             uint32_t rowIdx = globalIdx / this->cols;
             float norm = workGm.GetValue(rowIdx * SLOT_STRIDE);
             tileOut.SetValue(i, static_cast<T>( static_cast<float>( tileLocal.GetValue(i) ) / norm ));
         }
-    }else if (axis == 1){
+    }else if constexpr (schMode == LP_NORM_AXIS_1){
         for (uint32_t i = 0; i < this->processDataNum; ++i) {
             uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
-            uint32_t colIdx = globalIdx % this->cols; 
+            uint32_t colIdx = globalIdx % this->cols;
             float norm = workGm.GetValue(colIdx * SLOT_STRIDE);
             tileOut.SetValue(i, static_cast<T>( static_cast<float>( tileLocal.GetValue(i) ) / norm ));
         }
@@ -457,61 +462,64 @@ __aicore__ inline void LpNormV3<T>::Normalization(int32_t progress, int32_t axis
     outQueue.EnQue(tileOut);
     inQueue.FreeTensor(tileLocal);
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::NormalProcess()
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::NormalProcess()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
         CopyIn(i);
-        Reduce(i, this->axis);
+        Reduce(i);
     }
     this->processDataNum = this->tailDataNum;
     CopyIn(loopCount-1);
-    Reduce(loopCount-1, this->axis);
+    Reduce(loopCount-1);
 
-    SumAndSyncAll(this->axis);
+    SumAndSyncAll();
 
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
         CopyIn(i);
-        Normalization(i, this->axis);
+        Normalization(i);
         CopyOut(i);
     }
     this->processDataNum = this->tailDataNum;
     CopyIn(loopCount-1);
-    Normalization(loopCount-1, this->axis);
+    Normalization(loopCount-1);
     CopyOut(loopCount-1);
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::InfProcess()
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::InfProcess()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
         CopyIn(i);
-        ReduceInf(i, this->axis);
+        ReduceInf(i);
     }
     this->processDataNum = this->tailDataNum;
     CopyIn(loopCount-1);
-    ReduceInf(loopCount-1, this->axis);
+    ReduceInf(loopCount-1);
 
-    SumAndSyncAllInf(this->axis);
+    SumAndSyncAllInf();
 
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
         CopyIn(i);
-        Normalization(i, this->axis);
+        Normalization(i);
         CopyOut(i);
     }
     this->processDataNum = this->tailDataNum;
     CopyIn(loopCount-1);
-    Normalization(loopCount-1, this->axis);
+    Normalization(loopCount-1);
     CopyOut(loopCount-1);
 }
-template <typename T>
-__aicore__ inline void LpNormV3<T>::Process()
-{   
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void LpNormV3<T, schMode>::Process()
+{
     //当P不为负无穷和正无穷时
     if( !(this->isposinf) && !(this->isneginf)){
         NormalProcess();

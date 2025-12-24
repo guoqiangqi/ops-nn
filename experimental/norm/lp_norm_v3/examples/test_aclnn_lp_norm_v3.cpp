@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -29,8 +30,8 @@
 #include "aclnn_lp_norm_v3.h"
 
 // ===================== 算子配置常量 =====================
-// constexpr float DEFAULT_P = 2.0f;          // Lp范数默认p值（L2）
-constexpr float DEFAULT_P = std::numeric_limits<float>::infinity();
+constexpr float DEFAULT_P = 2.0f;          // Lp范数默认p值（L2）
+// constexpr float DEFAULT_P = std::numeric_limits<float>::infinity();
 constexpr int64_t DEFAULT_AXIS = 0;       // 默认计算轴（1=按列）
 constexpr float EPS = 1e-6f;              // 精度验证阈值 + 除零保护
 // 测试输入Shape [2,3] (N=2, C=3)，沿axis=1计算L2范数后归一化
@@ -207,18 +208,18 @@ void GenerateInputData(std::vector<T>& hostData)
     }
 
     // 打印输入信息
-    LOG_PRINT("Input Shape: [%lld", INPUT_SHAPE[0]);
+    LOG_PRINT("Input Shape: [%ld", INPUT_SHAPE[0]);
     for (size_t i = 1; i < INPUT_SHAPE.size(); i++) {
-        printf(", %lld", INPUT_SHAPE[i]);
+        printf(", %ld", INPUT_SHAPE[i]);
     }
     printf("]\n");
-    LOG_PRINT("Input Element Num: %lld", elemNum);
-    LOG_PRINT("LpNorm Config: p=%.1f, axis=%lld (归一化模式)", DEFAULT_P, DEFAULT_AXIS);
+    LOG_PRINT("Input Element Num: %ld", elemNum);
+    LOG_PRINT("LpNorm Config: p=%.1f, axis=%ld (归一化模式)", DEFAULT_P, DEFAULT_AXIS);
 
     // 打印前几个输入元素（方便调试）
     LOG_PRINT("Input Sample (first 6 elements):");
     for (int64_t i = 0; i < std::min<int64_t>(6, elemNum); i++) {
-        LOG_PRINT("  input[%lld] = %.6f", i, static_cast<float>(hostData[i]));
+        LOG_PRINT("  input[%ld] = %.6f", i, static_cast<float>(hostData[i]));
     }
 }
 
@@ -236,7 +237,7 @@ void ComputeGoldenData(
     int64_t axis = DEFAULT_AXIS)
 {
     const int64_t dimNum = INPUT_SHAPE.size();
-    CHECK_RET(axis >= 0 && axis < dimNum, LOG_PRINT("Invalid axis: %lld", axis); return);
+    CHECK_RET(axis >= 0 && axis < dimNum, LOG_PRINT("Invalid axis: %ld", axis); return);
     CHECK_RET(dimNum == 2, LOG_PRINT("Only support 2D input for normalization"); return);
 
     const int64_t rows = INPUT_SHAPE[0];    // 行数（第0维）
@@ -301,17 +302,17 @@ void ComputeGoldenData(
     }
 
     // 打印Golden信息
-    LOG_PRINT("Golden Data Shape: [%lld, %lld] (与输入一致)", rows, cols);
-    LOG_PRINT("Golden Data Element Num: %lld", goldenData.size());
+    LOG_PRINT("Golden Data Shape: [%ld, %ld] (与输入一致)", rows, cols);
+    LOG_PRINT("Golden Data Element Num: %ld", goldenData.size());
     LOG_PRINT("Golden Data Sample (first 6 elements):");
     for (int64_t i = 0; i < std::min<int64_t>(6, totalElem); i++) {
-        LOG_PRINT("  golden[%lld] = %.6f", i, goldenData[i]);
+        LOG_PRINT("  golden[%ld] = %.6f", i, goldenData[i]);
     }
 
     // 打印范数信息（方便调试）
-    LOG_PRINT("Computed Norms (沿axis=%lld):", axis);
+    LOG_PRINT("Computed Norms (沿axis=%ld):", axis);
     for (size_t i = 0; i < norms.size(); i++) {
-        LOG_PRINT("  norm[%lld] = %.6f", i, norms[i]);
+        LOG_PRINT("  norm[%ld] = %.6f", i, norms[i]);
     }
 }
 
@@ -377,7 +378,7 @@ int VerifyResult(
             }
             const float goldenVal = goldenData[i];
             if (std::fabs(outputVal - goldenVal) > errorThreshold) {
-                LOG_PRINT("  idx=%lld: output=%.6f, golden=%.6f, error=%.6f",
+                LOG_PRINT("  idx=%ld: output=%.6f, golden=%.6f, error=%.6f",
                         i, outputVal, goldenVal, std::fabs(outputVal - goldenVal));
             }
         }

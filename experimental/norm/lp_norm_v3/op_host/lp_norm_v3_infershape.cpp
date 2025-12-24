@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -18,7 +19,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
-
 /*!
  * \file lp_norm_v3_infer.cpp
  * \brief
@@ -29,20 +29,16 @@
 using namespace ge;
 
 namespace ops {
-
-    static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_0 = 0;
 static ge::graphStatus InferShapeLpNormV3(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeLpNormV3");
-
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
     // 填充输出shape大小
     auto xShapeSize = xShape->GetDimNum();
     yShape->SetDimNum(xShapeSize);
@@ -50,7 +46,6 @@ static ge::graphStatus InferShapeLpNormV3(gert::InferShapeContext* context)
         int64_t dim = xShape->GetDim(i);
         yShape->SetDim(i, dim);
     }
-
     OP_LOGD(context->GetNodeName(), "End to do InferShapeLpNormV3");
     return GRAPH_SUCCESS;
 }

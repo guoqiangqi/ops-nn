@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -18,7 +19,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
-
 /*!
  * \file lp_norm_v3_tiling.cpp
  * \brief
@@ -26,19 +26,19 @@
 
 #include "log/log.h"
 #include "util/math_util.h"
+#include "util/platform_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_data.h"
 #include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_key.h"
 
 namespace optiling {
 
-constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t BUFFER_NUM = 2;
-constexpr uint32_t WS_SYS_SIZE =  16U * 1024U* 1024U; // 16MB
 constexpr uint64_t UB_DATA_NUMBER_FLOAT = 10;
 constexpr uint32_t DATA_CACHE_CLEAN_NEED = 64;//64B
-constexpr uint32_t SLOT_STRIDE = DataCacheClean_Need /sizeof(float) ;        
+constexpr uint32_t SLOT_STRIDE = DATA_CACHE_CLEAN_NEED / sizeof(float) ;        
 
 struct LpNormV3CompileInfo {};
 
@@ -55,7 +55,8 @@ struct LpNormV3CompileInfoShapeInfo{
         uint64_t finalSmallTileNum{0};
         uint64_t finalBigTileNum{0};
         uint64_t tailBlockNum{0};
-        
+        uint64_t blockSize{0};
+
         float p{2.0f};
         int64_t axis{0};
         uint64_t rows{0};
@@ -112,21 +113,15 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
     info.inputBytes = inputLength / info.inputNum;
     auto dataType = context->GetInputDesc(0)->GetDataType();
     uint64_t ubDataNumber = UB_DATA_NUMBER_FLOAT;
-    switch (dataType) {
-        case ge::DT_FLOAT16:
-        case ge::DT_FLOAT:
-            ubDataNumber = UB_DATA_NUMBER_FLOAT;
-            break;
-        default:
-            break;
-    }
-    
-    info.tileBlockNum = (ubSize / BUFFER_NUM / BLOCK_SIZE) / ubDataNumber;
+     OP_CHECK_IF(
+       dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT, OP_LOGE(context, "dataType is error"),
+        return ge::GRAPH_FAILED);
+    info.tileBlockNum = (ubSize / BUFFER_NUM / info.blockSize) / ubDataNumber;
     if (info.inputBytes == 0) {
         return ge::GRAPH_FAILED;
     }
-    info.tileDataNum = (info.tileBlockNum * BLOCK_SIZE) / info.inputBytes;
-    info.inputLengthAlign32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    info.tileDataNum = (info.tileBlockNum * info.blockSize) / info.inputBytes;
+    info.inputLengthAlign32 = (((inputLength + info.blockSize - 1) / info.blockSize) * info.blockSize);
 
     auto attrs = context->GetAttrs();
     if(attrs) {
@@ -147,16 +142,16 @@ static ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileIn
     if( 0 == coreNum || 0 == info.tileBlockNum || 0 == info.inputBytes) {
         return ge::GRAPH_FAILED;
     }
-    uint64_t everyCoreInputBlockNum = info.inputLengthAlign32 / BLOCK_SIZE / coreNum;
-    info.tailBlockNum = (info.inputLengthAlign32 / BLOCK_SIZE) % coreNum;
-    info.smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / info.inputBytes;
+    uint64_t everyCoreInputBlockNum = info.inputLengthAlign32 / info.blockSize / coreNum;
+    info.tailBlockNum = (info.inputLengthAlign32 / info.blockSize) % coreNum;
+    info.smallCoreDataNum = everyCoreInputBlockNum * info.blockSize / info.inputBytes;
     uint64_t smallTileNum = everyCoreInputBlockNum / info.tileBlockNum;
     info.finalSmallTileNum = (everyCoreInputBlockNum % info.tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
     info.smallTailDataNum = info.smallCoreDataNum - (info.tileDataNum * smallTileNum);
     info.smallTailDataNum = info.smallTailDataNum == 0 ? info.tileDataNum : info.smallTailDataNum;
 
     everyCoreInputBlockNum += 1;
-    info.bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / info.inputBytes;
+    info.bigCoreDataNum = everyCoreInputBlockNum * info.blockSize / info.inputBytes;
     uint64_t bigTileNum = everyCoreInputBlockNum / info.tileBlockNum;
     info.finalBigTileNum = (everyCoreInputBlockNum % info.tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
     info.bigTailDataNum = info.bigCoreDataNum - info.tileDataNum * bigTileNum;
@@ -172,6 +167,7 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(
         memset_s(tiling, sizeof(LpNormV3TilingData), 0, sizeof(LpNormV3TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    
     //获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -179,6 +175,7 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     //获取输入数据信息
     LpNormV3CompileInfoShapeInfo shapeInfo;
+    shapeInfo.blockSize = Ops::Base::GetUbBlockSize(context);
     ret = GetShapeAttrsInfo(context, ubSize, shapeInfo);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     //计算coreNum
@@ -187,7 +184,7 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     }
     else {
         // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of audits is the actual number of audits
-        coreNum = (static_cast<uint64_t>(coreNum) < shapeInfo.inputLengthAlign32 / BLOCK_SIZE) ? coreNum : shapeInfo.inputLengthAlign32 / BLOCK_SIZE;
+        coreNum = (static_cast<uint64_t>(coreNum) < shapeInfo.inputLengthAlign32 / shapeInfo.blockSize) ? coreNum : shapeInfo.inputLengthAlign32 / shapeInfo.blockSize;
     }
     //计算每个core处理的数据块数
     ret = CalculateCoreBlockNums(coreNum, shapeInfo);
@@ -204,7 +201,6 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = static_cast<uint32_t>(shapeInfo.finalBigTileNum);
     tiling->tailBlockNum = static_cast<uint32_t>(shapeInfo.tailBlockNum);
     tiling->p = static_cast<float>(shapeInfo.p);
-    tiling->axis = static_cast<int32_t>(shapeInfo.axis);
     tiling->rows = static_cast<uint32_t>(shapeInfo.rows);
     tiling->cols = static_cast<uint32_t>(shapeInfo.cols);
     //计算workspace大小
@@ -212,10 +208,12 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     context->SetBlockDim(coreNum);
     // 设置tilingKey.
     uint32_t tilingKey = 0;
-    if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
-    }else if(context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16){
-        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
+    if (shapeInfo.axis == -1) {
+        tilingKey = GET_TPL_TILING_KEY(LP_NORM_AXIS_NONE);
+    } else if (shapeInfo.axis == 0) {
+        tilingKey = GET_TPL_TILING_KEY(LP_NORM_AXIS_0);
+    } else if (shapeInfo.axis == 1) {
+        tilingKey = GET_TPL_TILING_KEY(LP_NORM_AXIS_1);
     }
 
     context->SetTilingKey(tilingKey);
