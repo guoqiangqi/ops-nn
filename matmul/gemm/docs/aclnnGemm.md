@@ -105,7 +105,7 @@ aclnnStatus aclnnGemm(
         <td>C</td>
         <td>输入</td>
         <td>Device侧的aclTensor。</td>
-        <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li><li>shape需要与A@B计算后的结果 一致或满足<a href=../../../docs/zh/context/broadcast关系.md>broadcast关系</a>。</li></ul></td>
+        <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li><li>shape需要与A@B计算后的结果 一致或满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li></ul></td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
