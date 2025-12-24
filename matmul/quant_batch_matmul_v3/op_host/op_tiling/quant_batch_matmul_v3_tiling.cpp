@@ -1399,8 +1399,14 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcPertokenOptUbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint32_t NdWithNzNeedSpace(uint32_t baseM, uint32_t baseK, uint32_t baseN) {
-  return std::max(baseM * baseK * DOUBLE_SPACE, baseM * baseN * FP32_DATATYPE_SIZE);
+uint32_t CalTransLength(uint32_t baseM, uint32_t baseK, uint32_t baseN, bool haveBias) {
+  uint32_t aLength = baseM * baseK * sizeof(int8_t) + SPACE_FOR_HELP_TENSOR;
+  uint32_t cLength = baseM * baseN * sizeof(int32_t);
+  uint32_t biasLength = 0;
+  if (haveBias) {
+    biasLength = baseN * sizeof(int32_t);
+  }
+  return std::max(std::max(aLength, cLength), biasLength);
 }
 
 bool QuantBatchMatmulV3Tiling::CheckCubeBufferSizeDequant(uint64_t baseM, uint64_t baseN, uint64_t baseK) {
@@ -1431,18 +1437,15 @@ void QuantBatchMatmulV3Tiling::CalBaseKTiling(uint64_t baseM, uint64_t baseN, ui
 
 uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK,
                                                   uint32_t baseN, uint32_t ubBaseM) {
-    uint32_t localTensorSize = NdWithNzNeedSpace(baseM, baseK, baseN);
-    constexpr uint32_t helpTensorOneSize = SPACE_FOR_HELP_TENSOR * DOUBLE_SPACE;
+    uint32_t transLength = CalTransLength(baseM, baseK, baseN, inputParams_.hasBias);
+    uint32_t l0cSize = baseM * baseN * sizeof(int32_t);
+    uint32_t aUbsize = baseM * baseK * sizeof(int8_t) + SPACE_FOR_HELP_TENSOR;
     uint32_t pertokenBrcbLocalSize = 0;
-    uint32_t biasSize = 0;
     if (inputParams_.isPertoken) {
         pertokenBrcbLocalSize = ubBaseM * ONE_BLK_SIZE * DOUBLE_SPACE;
     }
 
-    if (inputParams_.hasBias) {
-        biasSize = baseN * sizeof(int32_t);
-    }
-    return localTensorSize + helpTensorOneSize + pertokenBrcbLocalSize + biasSize;
+    return transLength + aUbsize + l0cSize + pertokenBrcbLocalSize;
 }
 
 uint32_t QuantBatchMatmulV3Tiling::CalDequantUseUbSize(uint64_t baseM, uint64_t baseK, uint64_t baseN,
@@ -1482,7 +1485,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint
     tilingData_.params.set_needUbBuffer(ubRestBytes);  // in byte unit ubRestBytes
     tilingData_.params.set_ubCalcM(static_cast<uint32_t>(ubBaseM));
     tilingData_.params.set_ubCalcN(static_cast<uint32_t>(ubBaseN));
-    tilingData_.matmulTiling.set_transLength(static_cast<uint32_t>(baseM * baseK) + SPACE_FOR_HELP_TENSOR);
+    tilingData_.matmulTiling.set_transLength(CalTransLength(baseM, baseK, baseN, inputParams_.hasBias));
     return ge::GRAPH_SUCCESS;
 }
 
