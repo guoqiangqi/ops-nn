@@ -1,14 +1,22 @@
-    /**
-     * SoftmaxGrad tiling data struct (host/kernel shared), extracted from softmax_grad.h
-     */
-    #ifndef SOFTMAX_GRAD_TILING_DATA_H
-    #define SOFTMAX_GRAD_TILING_DATA_H
+/**
+ * SoftmaxGrad tiling data struct (host/kernel shared), extracted from softmax_grad.h
+ */
+#ifndef SOFTMAX_GRAD_TILING_DATA_H
+#define SOFTMAX_GRAD_TILING_DATA_H
 
-    struct SoftmaxGradTilingData {
-    int64_t batchSize;    // N: 行数 = ∏(非归约维)
-    int64_t lastDimSize;  // D: 每行长度 = ∏(归约维)
-    uint32_t needCoreNum; // 使用的 AICORE 核数
-    uint32_t tileSize;    // D 方向每次处理的最大元素数（可由 Host 预估）
-};
+#pragma once
+#include "tiling/tiling_data.h"
 
-    #endif // SOFTMAX_GRAD_TILING_DATA_H
+namespace optiling {
+BEGIN_TILING_DATA_DEF(SoftmaxGradTilingData)
+  TILING_DATA_FIELD_DEF(uint64_t, batchSize);
+  TILING_DATA_FIELD_DEF(uint64_t, lastDimSize);
+  TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
+  TILING_DATA_FIELD_DEF(uint32_t, tileSize);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SoftmaxGrad, SoftmaxGradTilingData)
+}  // namespace optiling
+
+
+#endif // SOFTMAX_GRAD_TILING_DATA_H
