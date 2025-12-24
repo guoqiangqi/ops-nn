@@ -4,6 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 
@@ -58,6 +59,7 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     const aclTensor     *input,
     const aclTensor     *weight,
     const aclIntArray   *biasSizes,
+    const aclIntArray   *stride,
     const aclIntArray   *padding,
     const aclIntArray   *dilation,
     bool                 transposed,
@@ -162,7 +164,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>stride</td>
@@ -174,20 +176,20 @@ aclnnStatus aclnnConvolutionBackward(
       <td>INT64</td>
       <td>-</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>padding</td>
       <td>输入</td>
       <td>反向传播过程中对于输入填充。</td>
       <td>
-       <ul><li>数组长度可以为weight维度减2，在2d场景下数组长度可以为4。</li>
+       <ul><li>数组长度可以为weight维度减2，代表每维填充长度（前后方向填充长度一致）。在2d场景下数组长度可以为4，为每维的前后两个方向设置不同的填充长度。</li>
        <li>数值必须大于等于0。</li>
       </td>
       <td>INT64</td>
       <td>-</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>dilation</td>
@@ -200,7 +202,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>INT64</td>
       <td>-</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>transposed</td>
@@ -210,7 +212,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>outputPadding</td>
@@ -223,7 +225,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>groups</td>
@@ -235,7 +237,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>INT32</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>outputMask</td>
@@ -248,7 +250,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>cubeMathType</td>
@@ -265,7 +267,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>gradInput</td>
@@ -279,7 +281,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>gradWeight</td>
@@ -292,7 +294,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>FLOAT、FLOAT16、BFLOAT16、</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>gradBias</td>
@@ -305,7 +307,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -315,7 +317,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -325,7 +327,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
    </tbody>
   </table>
@@ -443,6 +445,7 @@ aclnnStatus aclnnConvolutionBackward(
    <thead>
     <tr>
      <th><term>约束类型</term></th>
+     <th><term>昇腾910_95 AI处理器</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
    </tr>
    </thead>
@@ -528,7 +531,7 @@ aclnnStatus aclnnConvolutionBackward(
 
   - 公式一：
     $$
-        (input_{dim} + pad_{dim} \times 2) \ge ((weight_{dim}  - 1) \times dilation_{dim} + 1)
+        (input_{dim} + padding_{dim} \times 2) \ge ((weight_{dim}  - 1) \times dilation_{dim} + 1)
     $$
 
 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
