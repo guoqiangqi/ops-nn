@@ -36,6 +36,7 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 constexpr uint64_t notTanhx = 0;
 constexpr uint64_t Tanhx = 1;
+constexpr uint64_t tanhxIndex = 2;
 
 struct MishGradCompileInfo {};
 
@@ -79,7 +80,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-    haveTanhx = context->GetInputShape(2) == nullptr ? notTanhx : Tanhx;
+    haveTanhx = context->GetInputShape(tanhxIndex) == nullptr ? notTanhx : Tanhx;
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
