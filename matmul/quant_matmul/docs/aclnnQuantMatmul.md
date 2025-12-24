@@ -28,54 +28,203 @@ $$
 
 ## 函数原型
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmul”接口执行计算。
-
-- `aclnnStatus aclnnQuantMatmulGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *bias, float deqScale, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-
-- `aclnnStatus aclnnQuantMatmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
+```cpp
+aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
+  const aclTensor *x1, 
+  const aclTensor *x2, 
+  const aclTensor *bias, 
+  float            deqScale, 
+  aclTensor       *out, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```cpp
+aclnnStatus aclnnQuantMatmul(
+  void              *workspace, 
+  uint64_t           workspaceSize, 
+  aclOpExecutor     *executor, 
+  const aclrtStream  stream)
+```
 
 ## aclnnQuantMatmulGetWorkspaceSize
 
 - **参数说明**
-
-  - x1(aclTensor*, 计算输入)：Device侧的2维至3维aclTensor，维度与x2一致，不支持broadcast，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据类型支持INT8，且数据类型需要与x2满足[数据类型推导规则](../../../docs/zh/context/互推导关系.md)。各个维度表示：（batch，m，k），batch可不存在。
-  - x2(aclTensor*, 计算输入)：Device侧的2维至3维aclTensor，维度与x1一致，不支持broadcast，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据类型支持INT8，且数据类型需要与x1满足[数据类型推导规则](../../../docs/zh/context/互推导关系.md)。各个维度表示：（batch，k，n），batch可不存在，其中k与x1的shape中的k一致。
-  - bias(aclTensor*, 计算输入)：Device侧的1维Tensor，shape支持一维(n, )，n与x2的n一致。公式输入bias，数据类型支持INT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。该Bias是经过量化特殊处理过的Bias。
-  量化特殊处理过程：
-  $$
-  biasINT32 = round(round(biasFLOAT16/deqScale) - offsetX * wINT8)
-  $$
-  - deqScale(float, 计算输入)：公式中的输入deqScale，量化参数。
-  - out(aclTensor*, 计算输出)：Device侧的aclTensor，数据类型支持FLOAT16，Shape需要是x1与x2经过推导之后的Shape，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - workspaceSize(uint64_t *, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor \**, 出参)：返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
+  <col style="width: 159px">
+  <col style="width: 127px">
+  <col style="width: 230px">
+  <col style="width: 400px">
+  <col style="width: 249px">
+  <col style="width: 117px">
+  <col style="width: 117px">
+  <col style="width: 153px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>Device侧的2维至3维aclTensor，维度与x2一致，不支持broadcast。</td>
+      <td>数据类型需要与x2满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a></td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>2-3</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>Device侧的2维至3维aclTensor，维度与x1一致，不支持broadcast。</td>
+      <td>数据类型需要与x1满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a></td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>2-3</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>bias</td>
+      <td>输入</td>
+      <td>Device侧的1维Tensor，shape支持一维(n, )，n与x2的n一致。公式输入bias。</td>
+      <td>量化特殊处理过程：biasINT32 = round(round(biasFLOAT16/deqScale) - offsetX * wINT8)</td>
+      <td>INT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>deqScale</td>
+      <td>输入</td>
+      <td>公式中的输入deqScale，量化参数</td>
+      <td>-</td>
+      <td>float</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>Device侧的aclTensor，数据类型支持FLOAT16，Shape需要是x1与x2经过推导之后的Shape</td>
+      <td>-</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR): 1. 传入的x1、x2或out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID): 1. x1、x2、bias或out的数据类型/数据格式/维度不在支持的范围之内。
-                                   2. x1和x2的数据类型无法做数据类型推导。
-                                   3. x1和x2的输入shape不满足矩阵乘关系。
-                                   4. x2与bias的shape不一致。
-                                   5. bias存在且m和n均不为0但k为0的空tensor。
-  ```
 
+  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 700px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x1、x2或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>x1、x2、bias或out的数据类型/数据格式/维度不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x1和x2的数据类型无法做数据类型推导。</td>
+    </tr>
+    <tr>
+      <td>x1和x2的输入shape不满足矩阵乘关系。</td>
+    </tr>
+    <tr>
+      <td>x2与bias的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>bias存在且m和n均不为0但k为0的空tensor。</td>
+    </tr>
+  </tbody>
+  </table>
 ## aclnnQuantMatmul
 - **参数说明：**
-  - workspace(void *, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulGetWorkspaceSize获取。
-  - executor(aclOpExecutor *, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 230px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 - **返回值：**
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 - 确定性计算
-  - aclnnQuantMatmul默认确定性实现。
+  - aclnnQuantMatmul默认确定性实现
 
 该接口迁移到aclnnQuantMatmulV4接口的方法：
 - 输入x1，x2，bias可以直接转为aclnnQuantMatmulV4接口中的x1，x2，bias。

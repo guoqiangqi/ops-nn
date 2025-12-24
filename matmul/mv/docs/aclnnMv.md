@@ -38,30 +38,124 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMv”接口执行计算。
-
-- `aclnnStatus aclnnMvGetWorkspaceSize(const aclTensor *self, const aclTensor *vec, aclTensor *out, int8_t cubeMathType, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnMv(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnMvGetWorkspaceSize(
+  const aclTensor *self, 
+  const aclTensor *vec, 
+  aclTensor       *out, 
+  int8_t          cubeMathType, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```cpp
+aclnnStatus aclnnMv(
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
+  aclrtStream    stream)`
+```
 
 ## aclnnMvGetWorkspaceSize
 
 - **输入参数：**
+  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
+  <col style="width: 159px">
+  <col style="width: 127px">
+  <col style="width: 230px">
+  <col style="width: 400px">
+  <col style="width: 249px">
+  <col style="width: 117px">
+  <col style="width: 117px">
+  <col style="width: 153px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>公式中的输入input。</td>
+      <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>vec</td>
+      <td>输入</td>
+      <td>公式中的vec,数据类型与self保持一致。</td>
+      <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>公式中的输出out。</td>
+      <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
+      <td>FLOAT、FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>用于指定Cube单元的计算逻辑。</td>
+      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
+        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
+        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+      </td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  - self(aclTensor *,计算输入)：公式中的$input$，数据类型支持FLOAT、FLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，shape为n\*m的二维张量，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。
-  - vec(aclTensor *,计算输入)：公式中的$vec$，数据类型支持FLOAT、FLOAT16。数据类型与self保持一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，shape为长度为m的一维张量，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。
-  - out(aclTensor *，计算输出)：公式中的$out$，数据类型支持FLOAT、FLOAT16。且数据类型与self保持一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，shape为长度为n的一维张量，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。
-  - cubeMathType(int8_t，计算输入)：判断Cube单元使用哪种计算逻辑进行运算，数据类型支持INT8，支持的枚举值如下：
-    * 0：KEEP_DTYPE，保持输入数据类型进行计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时不支持该选项。
-    * 1：ALLOW_FP32_DOWN_PRECISION，允许转换输入数据类型降低精度计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-      * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
-    * 2：USE_FP16，允许转换输入数据类型至FLOAT16计算。
-    * 3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
-  - workspaceSize(uint64_t *，出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor \**，出参)：返回op执行器，包含了算子计算流程。
-
+    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -75,16 +169,79 @@
                                    4. 传入的cubeMathType不符合约束。
   ```
 
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 700px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、vec或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>self,vec和out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>self，vec和out的数据类型不同。</td>
+    </tr>
+    <tr>
+      <td>self，vec和out的shape不符合约束。</td>
+    </tr>
+    <tr>
+      <td>传入的cubeMathType不符合约束。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnMv
 
 - **参数说明：**
-
-  - workspace(void *，入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t，入参)：在Device侧申请的workspace大小，由第一段接口aclnnMvGetWorkspaceSize获取。
-  - executor(aclOpExecutor *，入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream，入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 230px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMvGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

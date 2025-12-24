@@ -26,47 +26,275 @@
 ## 函数原型
 
 - [两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnWeightQuantBatchMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnWeightQuantBatchMatmul”接口执行计算。
-  - `aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *diagonalMatrix, const aclTensor *deqOffset, const aclTensor *deqScale, const aclTensor *addOffset, const aclTensor *mulScale, const aclTensor *bias, bool transposeX1, bool transposeX2, float antiquantScale, float antiquantOffset, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-  - `aclnnStatus aclnnWeightQuantBatchMatmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
+```cpp
+aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
+  const aclTensor *x1, 
+  const aclTensor *x2, 
+  const aclTensor *diagonalMatrix, 
+  const aclTensor *deqOffset, 
+  const aclTensor *deqScale, 
+  const aclTensor *addOffset, 
+  const aclTensor *mulScale, 
+  const aclTensor *bias, 
+  bool             transposeX1, 
+  bool             transposeX2, 
+  float            antiquantScale, 
+  float            antiquantOffset, 
+  aclTensor       *out, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```cpp
+aclnnStatus aclnnWeightQuantBatchMatmul(
+  void              *workspace, 
+  uint64_t           workspaceSize, 
+  aclOpExecutor     *executor, 
+  const aclrtStream  stream)
+```
 
 ## aclnnWeightQuantBatchMatmulGetWorkspaceSize
 
 - **参数说明**
-
-  - x1(aclTensor\*, 计算输入)：公式中的输入`self`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，与x2需满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
-  - x2(aclTensor\*, 计算输入)：经处理能得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，但与x1需满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
-  - diagonalMatrix(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度固定为2维，shape为（32, 32），为单位矩阵，m > 64时不参与计算且可以为空。
-  - deqOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码，数据类型支持INT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
-  - deqScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由接口aclnnTransQuantParam计算得到，计算方式见示例代码，数据类型支持UINT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
-  - addOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
-  - mulScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
-  - bias(aclTensor\*, 计算输入)：公式中的输入`bias`，数据类型支持FLOAT，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度为1维且值等于N，可以为空。
-  - transposeX1(bool, 计算输入)：用于描述x1是否转置。
-  - transposeX2(bool, 计算输入)：用于描述x2是否转置。
-  - antiquantScale(float, 计算输入)：对x2反量化得到公式中的输入`mat2`。
-  - antiquantOffset(float, 计算输入)：对x2反量化得到公式中的输入`mat2`。
-  - out(aclTensor\*, 计算输出)：公式中的`result`，数据类型支持FLOAT16和INT8，且数据类型需要是x1与x2推导之后可转换的数据类型，shape需要是x1与x2 broadcast之后的shape。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - workspaceSize(uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor\**, 出参)：返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
+  <col style="width: 159px">
+  <col style="width: 127px">
+  <col style="width: 230px">
+  <col style="width: 400px">
+  <col style="width: 249px">
+  <col style="width: 117px">
+  <col style="width: 117px">
+  <col style="width: 153px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>公式中的输入`self`</td>
+      <td>维度仅支持2维不支持batch轴，与x2需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>经处理能得到公式中的输入`mat2`</td>
+      <td>维度仅支持2维不支持batch轴，但与x1需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a></td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>diagonalMatrix</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>shape为（32, 32），为单位矩阵，m > 64时不参与计算且可以为空。</td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>2维，shape为（32, 32）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>deqOffset</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
+      <td>INT32</td>
+      <td>ND</td>
+      <td>n或者（1, 1）或者（1, n）或者（n, 1）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>deqScale</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`，由接口aclnnTransQuantParam计算得到，计算方式见示例代码</td>
+      <td>shape支持 1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
+      <td>UINT64</td>
+      <td>ND</td>
+      <td>1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>addOffset</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m < 64时不参与计算, 任意情况都可以为空。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1 或者 n 或者（1, 1）或者（1, n）或者（n, 1）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>mulScale</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m < 64时不参与计算, 任意情况都可以为空。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1 或者 n 或者（1, 1）或者（1, n）或者（n, 1）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>bias</td>
+      <td>输入</td>
+      <td>公式中的输入`bias`</td>
+      <td>维度为1维且值等于N，可以为空。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>transposeX1</td>
+      <td>输入</td>
+      <td>用于描述x1是否转置。</td>
+      <td>-</td>
+      <td>bool</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>transposeX2</td>
+      <td>输入</td>
+      <td>用于描述x2是否转置。</td>
+      <td>-</td>
+      <td>bool</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>antiquantScale</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`。</td>
+      <td>-</td>
+      <td>float</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>antiquantOffset</td>
+      <td>输入</td>
+      <td>对x2反量化得到公式中的输入`mat2`。</td>
+      <td>-</td>
+      <td>float</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>公式中的`result`</td>
+      <td>数据类型需要是x1与x2推导之后可转换的数据类型，shape需要是x1与x2 broadcast之后的shape。</td>
+      <td>FLOAT16,INT8</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的x1或x2，diagonalMatrix（m < 64时），deqOffset（m < 64时），deqScale（m < 64时）是空指针。
-  161002 (ACLNN_ERR_PARAM_INVALID): 1. 传入非空tensor的数据类型不在支持的范围之内。
-  ```
+  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 700px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x1或x2，diagonalMatrix（m < 64时），deqOffset（m < 64时），deqScale（m < 64时）是空指针。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>传入非空tensor的数据类型不在支持的范围之内。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnWeightQuantBatchMatmul
 
 - **参数说明**
-
-  - workspace(void\*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnWeightQuantBatchMatmulGetWorkspaceSize获取。
-  - executor(aclOpExecutor\*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 230px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnWeightQuantBatchMatmulGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 

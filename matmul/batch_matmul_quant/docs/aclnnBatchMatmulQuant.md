@@ -26,55 +26,233 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatmulQuantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatmulQuant”接口执行计算。
-
-- `aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* quantParam, const aclTensor* bias, bool transposeX1, bool transposeX2, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnBatchMatmulQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
+```cpp
+aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(
+  const aclTensor* x1, 
+  const aclTensor* x2, 
+  const aclTensor* quantParam, 
+  const aclTensor* bias, 
+  bool             transposeX1, 
+  bool             transposeX2, 
+  aclTensor*       out, 
+  uint64_t*        workspaceSize, 
+  aclOpExecutor**  executor)
+```
+```cpp
+aclnnStatus aclnnBatchMatmulQuant(
+  void*             workspace, 
+  uint64_t          workspaceSize, 
+  aclOpExecutor*    executor, 
+  const aclrtStream stream)
+```
 
 ## aclnnBatchMatmulQuantGetWorkspaceSize
 
 - **参数说明：**
-  * x1(aclTensor*, 计算输入): 公式中的输入x1, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度支持2维。
-  * x2(aclTensor*, 计算输入): 公式中的输入x2, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度支持2维。
-  * bias(aclTensor*, 计算输入): 公式中的输入bias, 数据类型支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度只支持一维。shape的大小等于输出tensor(out)最后一个维度的大小，输入可以为空。
-  * quantParam(aclTensor*, 计算输入): 硬件完成量化计算的量化参数，可以通过aclnnTransQuantParam接口获取, 数据类型支持uint64, [数据格式](../../../docs/zh/context/数据格式.md)支持NC1HWC0。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度只支持一维, shape的大小（即元素个数）需要满足以下场景中任意一种:
-    1. shape的大小为1。
-    2. shape的大小等于输出tensor(out)最后一个维度的大小向上对齐到16的倍数。
-  * transposeX1(bool, 计算输入): 用于描述x1是否转置。
-  * transposeX2(bool, 计算输入): 用于描述x2是否转置。
-  * out(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。数据类型支持int8。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，与x1保持一致。
-  * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
-  * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
+  <col style="width: 159px">
+  <col style="width: 127px">
+  <col style="width: 230px">
+  <col style="width: 400px">
+  <col style="width: 249px">
+  <col style="width: 117px">
+  <col style="width: 117px">
+  <col style="width: 153px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>公式中的输入x1。</td>
+      <td>-</td>
+      <td>FLOAT16</td>
+      <td>-</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>公式中的输入x2。</td>
+      <td>-</td>
+      <td>FLOAT16</td>
+      <td>-</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>bias</td>
+      <td>输入</td>
+      <td>公式中的输入bias。</td>
+      <td>shape的大小等于输出tensor(out)最后一个维度的大小，输入可以为空</td>
+      <td>FLOAT16</td>
+      <td>-</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>quantParam</td>
+      <td>输入</td>
+      <td>硬件完成量化计算的量化参数，可以通过aclnnTransQuantParam接口获取。</td>
+      <td>shape的大小（即元素个数）需要满足以下场景中任意一种:<ul><li>shape的大小为1</li>
+      <li>shape的大小等于输出tensor(out)最后一个维度的大小向上对齐到16的倍数</li></ul></td>
+      <td>UINT64</td>
+      <td>NC1HWC0</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>transposeX1</td>
+      <td>输入</td>
+      <td>用于描述x1是否转置。</td>
+      <td>-</td>
+      <td>bool</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>transposeX2</td>
+      <td>输入</td>
+      <td>用于描述x2是否转置。</td>
+      <td>-</td>
+      <td>bool</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>输出Tensor，是Device侧aclTensor。</td>
+      <td>-</td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 - **返回值：**
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的x1、x2、quantParam或out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. x1、x2、quantParam或out的数据类型不在支持的范围内。
-                                   2. x1、x2、quantParam或out的数据格式不在支持的范围内。
-                                   3. quantParam的维度值不为1, 或者不为输出tensor(out)最后一个维度的大小向上对齐到16的倍数。
-                                   4. x1和x2的输入shape在根据输入transpose描述处理后不满足矩阵乘的关系。
-                                   5. shape中存在0，即空tensor。
-                                   6. bias存在时，bias shape与输出tensor(out)最后一个维度的大小不一致。
-  ```
+
+  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 700px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x1、x2、quantParam或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x1、x2、quantParam或out的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、quantParam或out的数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>quantParam的维度值不为1, 或者不为输出tensor(out)最后一个维度的大小向上对齐到16的倍数。</td>
+    </tr>
+    <tr>
+      <td>x1和x2的输入shape在根据输入transpose描述处理后不满足矩阵乘的关系。</td>
+    </tr>
+    <tr>
+      <td>shape中存在0，即空tensor。</td>
+    </tr>
+    <tr>
+      <td>bias存在时，bias shape与输出tensor(out)最后一个维度的大小不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnBatchMatmulQuant
 
 - **参数说明：**
-  * workspace(void \*, 入参): 在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnBatchMatmulQuantGetWorkspaceSize获取。
-  * executor(aclOpExecutor \*, 入参): op执行器，包含了算子计算流程。
-  * stream(aclrtStream, 入参): 指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 230px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnBatchMatmulQuantGetWorkspaceSize。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性计算
-  - aclnnBatchMatmulQuant默认确定性实现。
+- 确定性说明
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>：aclnnBatchMatmulQuant默认确定性实现。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

@@ -24,43 +24,174 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnConvertWeightToINT4PackGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvertWeightToINT4Pack”接口执行计算。
 
-  - `aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack, uint64_t *workspaceSize, aclOpExecutor **executor)`
-  - `aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
+  const aclTensor *weight,
+  aclTensor       *weightInt4Pack,
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```Cpp
+aclnnStatus aclnnConvertWeightToINT4Pack(
+  const aclTensor *weight,
+  aclTensor       *weightInt4Pack,
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
 
 - **参数说明**
-  - weight（aclTensor*，计算输入）：输入数据，Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值，是Device侧的aclTensor。维度支持2维或3维并支持转置，shape支持(dim0, dim1)或(dim1, dim0)或(dim0, dim1, dim2)，维度为3维时不支持转置。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - weightInt4Pack（aclTensor*，计算输出）：输出数据，Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
+  <col style="width: 149px">
+  <col style="width: 121px">
+  <col style="width: 264px">
+  <col style="width: 183px">
+  <col style="width: 183px">
+  <col style="width: 148px">
+  <col style="width: 135px">
+  <col style="width: 146px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值</td>
+      <td>-</td>
+      <td>INT32</td>
+      <td>ND,FRACTAL_NZ</td>
+      <td>2-3</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>weightInt4Pack</td>
+      <td>输出</td>
+      <td>Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布</td>
+      <td>-</td>
+      <td>INT4,INT32</td>
+      <td>ND,FRACTAL_NZ</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：如果传入的必选输入、输出、属性是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：
-    - 传入weight、weightInt4Pack的shape维度不符合要求。
-    - 传入weight、weightInt4Pack的数据类型不在支持的范围之内。
-    - 传入weight、weightInt4Pack的shape大小不符合约束要求。
-    - 传入空tensor场景。
-    - 输入tensor的Format不是ND。
-  返回361001（ACLNN_ERR_RUNTIME_ERROR）：
-    - 数据从host侧拷贝到device侧异常。
-    - 数据从device侧拷贝到host侧异常。
-  ```
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+  <col style="width: 267px">
+  <col style="width: 124px">
+  <col style="width: 775px">
+  </colgroup>
+    <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入的必选输入、输出、属性是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>传入weight、weightInt4Pack的shape维度不符合要求。</td>
+    </tr>
+    <tr>
+      <td>传入weight、weightInt4Pack的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>传入weight、weightInt4Pack的shape大小不符合约束要求。</td>
+    </tr>
+    <tr>
+      <td>传入空tensor场景。</td>
+    </tr>
+    <tr>
+      <td>输入tensor的Format不是ND。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_RUNTIME_ERROR</td>
+      <td rowspan="2">361001</td>
+      <td>数据从host侧拷贝到device侧异常。</td>
+    </tr>
+    <tr>
+      <td>数据从device侧拷贝到host侧异常。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnConvertWeightToINT4Pack
 
 - **参数说明**
-
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnConvertWeightToINT4PackGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 133px">
+  <col style="width: 860px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnConvertWeightToINT4PackGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
@@ -74,22 +205,122 @@
 参数间数据类型、数据格式间关系如下：
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
-  |weight数据类型|weight数据格式|weightInt4Pack数据类型|weightInt4Pack数据格式|weight shape|weightInt4Pack view shape|weightInt4Pack storage shape|
-  |:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）|ND|INT4|ND|最后一维度为2对齐|和输入weight保持一致，即(dim0, dim1)|同view shape|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）|ND|INT4|FRACTAL_NZ|最后一维度为2对齐|和输入weight保持一致，即(dim0, dim1)|(⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64)|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）|ND|INT32（1个INT32数据存储8个INT4数据）|ND|最后一维度为8对齐|最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)|同view shape|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）|ND|INT32（1个INT32数据存储8个INT4数据）|FRACTAL_NZ|最后一维度为8对齐|最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)|(⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8)|
+  <table style="undefined;table-layout: fixed; width: 1532px"><colgroup>
+  <col style="width: 200px">
+  <col style="width: 121px">
+  <col style="width: 175px">
+  <col style="width: 170px">
+  <col style="width: 160px">
+  <col style="width: 208px">
+  <col style="width: 185px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>weight数据类型</th>
+      <th>weight数据格式</th>
+      <th>weightInt4Pack数据类型</th>
+      <th>weightInt4Pack数据格式</th>
+      <th>weight shape</th>
+      <th>weightInt4Pack view shape</th>
+      <th>weightInt4Pack storage shape</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）</td>
+      <td>ND</td>
+      <td>INT4</td>
+      <td>ND</td>
+      <td>最后一维度为2对齐</td>
+      <td>和输入weight保持一致，即(dim0, dim1)</td>
+      <td>同view shape</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）</td>
+      <td>ND</td>
+      <td>INT4</td>
+      <td>FRACTAL_NZ</td>
+      <td>最后一维度为2对齐</td>
+      <td>和输入weight保持一致，即(dim0, dim1)</td>
+      <td>(⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64)</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）</td>
+      <td>ND</td>
+      <td>INT32（1个INT32数据存储8个INT4数据）</td>
+      <td>ND</td>
+      <td>最后一维度为8对齐</td>
+      <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
+      <td>同view shape</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）</td>
+      <td>ND</td>
+      <td>INT32（1个INT32数据存储8个INT4数据）</td>
+      <td>FRACTAL_NZ</td>
+      <td>最后一维度为8对齐</td>
+      <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
+      <td>(⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8)</td>
+    </tr>
+  </tbody></table>
 
 - <term>昇腾910_95 AI处理器</term>：
-
-  |weight数据类型|weight数据格式|weightInt4Pack数据类型|weightInt4Pack数据格式|weight shape|weightInt4Pack view shape|weightInt4Pack storage shape|
-  |:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）|ND|INT4或FLOAT4_E2M1|ND|最后一维度为2对齐|和输入weight保持一致，即(dim0, dim1)|同view shape|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）|ND|INT4或FLOAT4_E2M1|FRACTAL_NZ|最后一维度为2对齐|和输入weight保持一致，即(dim0, dim1)|(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 16)|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）|ND|INT32（1个INT32数据存储8个INT4数据）或FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）|ND|最后一维度为8对齐|最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)|同view shape|
-  |INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）|ND|INT32（1个INT32数据存储8个INT4数据）或FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）|FRACTAL_NZ|最后一维度为8对齐|最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)|(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 2)|
+  <table style="undefined;table-layout: fixed; width: 1532px"><colgroup>
+  <col style="width: 200px">
+  <col style="width: 121px">
+  <col style="width: 175px">
+  <col style="width: 170px">
+  <col style="width: 160px">
+  <col style="width: 208px">
+  <col style="width: 185px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>weight数据类型</th>
+      <th>weight数据格式</th>
+      <th>weightInt4Pack数据类型</th>
+      <th>weightInt4Pack数据格式</th>
+      <th>weight shape</th>
+      <th>weightInt4Pack view shape</th>
+      <th>weightInt4Pack storage shape</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）</td>
+      <td>ND</td>
+      <td>INT4或FLOAT4_E2M1</td>
+      <td>ND</td>
+      <td>最后一维度为2对齐</td>
+      <td>和输入weight保持一致，即(dim0, dim1)</td>
+      <td>同view shape</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）</td>
+      <td>ND</td>
+      <td>INT4或FLOAT4_E2M1</td>
+      <td>FRACTAL_NZ</td>
+      <td>最后一维度为2对齐</td>
+      <td>和输入weight保持一致，即(dim0, dim1)</td>
+      <td>(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 16)</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）</td>
+      <td>ND</td>
+      <td>INT32（1个INT32数据存储8个INT4数据）或FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）</td>
+      <td>ND</td>
+      <td>最后一维度为8对齐</td>
+      <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
+      <td>同view shape</td>
+    </tr>
+    <tr>
+      <td>INT32（承载INT4类型数据，数据表示范围[-8, 7]）或FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6.0, 6.0]）</td>
+      <td>ND</td>
+      <td>INT32（1个INT32数据存储8个INT4数据）或FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）</td>
+      <td>FRACTAL_NZ</td>
+      <td>最后一维度为8对齐</td>
+      <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
+      <td>(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 2)</td>
+    </tr>
+  </tbody></table>
 
 ## 调用示例
 
