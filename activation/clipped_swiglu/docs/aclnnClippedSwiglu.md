@@ -81,9 +81,9 @@ aclnnStatus aclnnClippedSwigluGetWorkspaceSize(
     const aclTensor *x, 
     const aclTensor *groupIndexOptional, 
     int64_t          dim, 
-    float            alpha, 
-    float            limit, 
-    float            bias, 
+    double           alpha, 
+    double           limit, 
+    double           bias, 
     bool             interleaved, 
     const aclTensor *out, 
     uint64_t        *workspaceSize, 
@@ -155,7 +155,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>输入</td>
       <td>公式中的输入alpha，表示变体SwiGlu使用的参数。</td>
       <td>建议为1.702。</td>
-      <td>FLOAT</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>输入</td>
       <td>公式中的输入limit，表示变体SwiGlu使用的门限值。</td>
       <td>建议为7.0。</td>
-      <td>FLOAT</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>输入</td>
       <td>公式中的输入bias，表示变体SwiGlu使用的偏差参数。</td>
       <td>建议为1.0。</td>
-      <td>FLOAT</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
