@@ -12,7 +12,7 @@
 
 namespace op {
 
-SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
@@ -60,7 +60,7 @@ int64_t PlatformInfo::GetBlockSize() const
 
 uint32_t PlatformInfo::GetCubeCoreNum() const
 {
-    return 0;
+    return GetCurrentPlatformInfoMock().coreNum_;
 }
 
 uint32_t PlatformInfo::GetVectorCoreNum() const
@@ -83,6 +83,11 @@ const PlatformInfo& GetCurrentPlatformInfo()
     return *g_platformInfo;
 }
 
+PlatformInfo& GetCurrentPlatformInfoMock()
+{
+    return *g_platformInfo;
+}
+
 ge::AscendString ToString(SocVersion socVersion)
 {
     static const std::map<SocVersion, std::string> kSocVersionMap = {
@@ -96,6 +101,7 @@ ge::AscendString ToString(SocVersion socVersion)
         {SocVersion::ASCEND310B, "Ascend310B"},
         {SocVersion::ASCEND310C, "Ascend310C"},
         {SocVersion::ASCEND610LITE, "Ascend610LITE"},
+        {SocVersion::KIRINX90, "KirinX90"},
         {SocVersion::RESERVED_VERSION, "UnknowSocVersion"},
     };
     static const std::string reserved("UnknowSocVersion");
@@ -107,9 +113,24 @@ ge::AscendString ToString(SocVersion socVersion)
     }
 }
 
-void SetPlatformSocVersion(SocVersion socVersion)
+SocVersionManager::SocVersionManager(SocVersion newVersion) : originalVersion_(GetCurrentPlatformInfo().GetSocVersion())
+{
+    SetPlatformSocVersion(newVersion);
+}
+
+SocVersionManager::~SocVersionManager()
+{
+    SetPlatformSocVersion(originalVersion_);
+}
+
+void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+}
+
+void SetCubeCoreNum(uint32_t coreNum)
+{
+    GetCurrentPlatformInfoMock().coreNum_ = coreNum;
 }
 
 } // namespace op
