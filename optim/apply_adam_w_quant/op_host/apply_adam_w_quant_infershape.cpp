@@ -16,15 +16,16 @@
 #include "register/op_impl_registry.h"
 
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
-static constexpr int64_t IDX_1 = 1;
-static constexpr int64_t IDX_2 = 2;
-static constexpr int64_t IDX_3 = 3;
-static constexpr int64_t IDX_4 = 4;
-static constexpr int64_t IDX_5 = 5;
-static constexpr int64_t IDX_6 = 6;
-static constexpr int64_t IDX_7 = 7;
-static constexpr int64_t IDX_8 = 8;
+static constexpr int64_t IDX_0 = 0; // INPUT_VAR
+static constexpr int64_t IDX_2 = 2; // INPUT_STATE_M
+static constexpr int64_t IDX_3 = 3; // INPUT_STATE_V
+static constexpr int64_t IDX_6 = 6; // INPUT_ABSMAX_M
+static constexpr int64_t IDX_7 = 7; // INPUT_ABSMAX_V
+static constexpr int64_t OUT_IDX_0 = 0; // OUTPUT_VAR
+static constexpr int64_t OUT_IDX_1 = 1; // OUTPUT_STATE_M
+static constexpr int64_t OUT_IDX_2 = 2; // OUTPUT_STATE_V
+static constexpr int64_t OUT_IDX_3 = 3; // OUTPUT_ABSMAX_M
+static constexpr int64_t OUT_IDX_4 = 4; // OUTPUT_ABSMAX_V
 static ge::graphStatus InferShape4ApplyAdamWQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4ApplyAdamWQuant");
@@ -42,11 +43,11 @@ static ge::graphStatus InferShape4ApplyAdamWQuant(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, absVShape);
 
     // get output shapes
-    auto y1Shape = context->GetOutputShape(IDX_0);
-    auto y2Shape = context->GetOutputShape(IDX_1);
-    auto y3Shape = context->GetOutputShape(IDX_2);
-    auto y4Shape = context->GetOutputShape(IDX_3);
-    auto y5Shape = context->GetOutputShape(IDX_4);
+    auto y1Shape = context->GetOutputShape(OUT_IDX_0);
+    auto y2Shape = context->GetOutputShape(OUT_IDX_1);
+    auto y3Shape = context->GetOutputShape(OUT_IDX_2);
+    auto y4Shape = context->GetOutputShape(OUT_IDX_3);
+    auto y5Shape = context->GetOutputShape(OUT_IDX_4);
     OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, y3Shape);
@@ -68,10 +69,15 @@ static ge::graphStatus InferDataType4ApplyAdamWQuant(gert::InferDataTypeContext*
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWQuant");
 
     auto inputVarDtype = context->GetInputDataType(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputVarDtype);
     auto inputStateMDtype = context->GetInputDataType(IDX_2);
-    auto InputStateVDtype = context->GetInputDataType(IDX_3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputStateMDtype);
+    auto inputStateVDtype = context->GetInputDataType(IDX_3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputStateVDtype);
     auto inputAbsMDtype = context->GetInputDataType(IDX_6);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputAbsMDtype);
     auto inputAbsVDtype = context->GetInputDataType(IDX_7);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputAbsVDtype);
 
     context->SetOutputDataType(IDX_0, inputVarDtype);
     context->SetOutputDataType(IDX_1, inputStateMDtype);
