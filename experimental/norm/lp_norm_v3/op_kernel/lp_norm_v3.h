@@ -520,8 +520,12 @@ __aicore__ inline void LpNormV3<T, schMode>::InfProcess()
 template <typename T, uint32_t schMode>
 __aicore__ inline void LpNormV3<T, schMode>::Process()
 {
+<<<<<<< HEAD
     //当P不为负无穷和正无穷时
     if( !(this->isposinf) && !(this->isneginf)){
+=======
+    if( !(this->isposinf) && !(this->isneginf)){ //当P不为负无穷和正无穷时
+>>>>>>> 91bf2069 (Update)
         NormalProcess();
     }else{
         InfProcess();
