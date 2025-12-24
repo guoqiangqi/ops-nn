@@ -158,6 +158,10 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     if (mmad_.m * mmad_.n <2560) {
         PipeBarrier<PIPE_M>();
     }
+    //添加MTE1到M的同步,防止清零后MTE1操作和当前MMAD冲突
+    eventId = GetTPipePtr()->FetchEventID<HardEvent::M_MTE1>();
+    SetFlag<HardEvent::M_MTE1>(eventId);
+    WaitFlag<HardEvent::M_MTE1>(eventId);
 }
 
 template <class Intf>

@@ -37,6 +37,7 @@ public:
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetFmap, Intf);
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetOutBackprop, Intf);
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetSingleShape, Intf);
+    DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetSingleShapeK, Intf);
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetStartIdx, Intf);
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetDeterministicCoreInfo, Intf);
     DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, DeterministicReduceKInUb, Intf);

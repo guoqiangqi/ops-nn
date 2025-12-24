@@ -203,7 +203,6 @@ protected:
     uint64_t singleShapeK_ = 0;
     uint64_t coutG_ = 0;
     uint64_t cinG_ = 0;
-    uint64_t hoCal_ = 0;
     uint32_t dkDim_ = 0;
     uint32_t singleShapeCin_ = 0;
     uint32_t groupCoreIndx_ = 0;
@@ -303,7 +302,7 @@ protected:
     }
 
 #if defined(__DAV_C310__)
-    __aicore__ inline void CalcBlockOffsetA(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx)
+    __aicore__ inline void CalcBlockOffsetA(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx, uint64_t hoCal)
     {
         uint64_t groupOffsetA = 0;
         uint64_t hoOffset = 0;
@@ -315,7 +314,7 @@ protected:
                 // group将cin和cout分为多个组，每轮处理一组cin和cout，因此，每轮group的偏移计算仅算分组扩维后的cinG或coutG
                 groupOffsetA =  static_cast<uint64_t>(groupIdx) * coutG_ * dout_ * ho_ * wo_;
             }
-            hoOffset = hoCal_ * wo_;
+            hoOffset = hoCal * wo_;
             doOffset = static_cast<uint64_t>(doutIdx) * ho_ * wo_;
             coutOffset = static_cast<uint64_t>(mCoreIndx_) * singleCoreCout_ * dout_ * ho_ * wo_;
             batchOffsetA = static_cast<uint64_t>(batchIdx) * cout_ * dout_ * ho_ * wo_;
@@ -324,7 +323,7 @@ protected:
                 // group将cin和cout分为多个组，每轮处理一组cin和cout，因此，每轮group的偏移计算仅算分组扩维后的cinG或coutG
                 groupOffsetA = static_cast<uint64_t>(groupIdx) * coutG_;
             }
-            hoOffset = hoCal_ * wo_ * cout_;
+            hoOffset = hoCal * wo_ * cout_;
             doOffset = static_cast<uint64_t>(doutIdx) * ho_ * wo_ * cout_;
             coutOffset = static_cast<uint64_t>(mCoreIndx_) * singleCoreCout_;
             batchOffsetA = static_cast<uint64_t>(batchIdx) * dout_ * ho_ * wo_ * cout_;
@@ -333,7 +332,7 @@ protected:
     }
 
     __aicore__ inline void CalcBlockOffsetB(uint64_t batchIdx, uint64_t doutIdx,
-            uint32_t groupIdx, uint32_t dkIdx, uint64_t &dinCurIdx)
+            uint32_t groupIdx, uint32_t dkIdx, uint64_t hoCal,uint64_t &dinCurIdx)
     {
         uint64_t groupOffsetB = 0;
         dinCurIdx = static_cast<uint64_t>(doutIdx) * strideD_;
@@ -349,8 +348,8 @@ protected:
         }
 
         uint64_t hiIdx = 0;
-        if (hoCal_ * strideH_ > padUp_) {
-            hiIdx = hoCal_ * strideH_ - padUp_;
+        if (hoCal * strideH_ > padUp_) {
+            hiIdx = hoCal * strideH_ - padUp_;
         }
 
         uint64_t hiOffset = 0;
@@ -431,10 +430,17 @@ protected:
 
     __aicore__ inline void CalcOffset(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx, uint32_t dkIdx)
     {
-        hoCal_ = basicBlockFlag_ ? (kCoreIndx_ * singleShapeK_) / wo_ : kCoreIndx_ * singleCoreHo_;
-        CalcBlockOffsetA(batchIdx, doutIdx, groupIdx);
+        //该函数当前仅为模板0保留
+        uint64_t hoCal = basicBlockFlag_ ? (kCoreIndx_ * singleShapeK_) / wo_ : kCoreIndx_ * singleCoreHo_;
+        CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoCal);
+    }
+
+    __aicore__ inline void CalcOffset(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx, uint32_t dkIdx,
+                                      uint64_t hoCal)
+    {
+        CalcBlockOffsetA(batchIdx, doutIdx, groupIdx, hoCal);
         uint64_t dinCurIdx = 0;
-        CalcBlockOffsetB(batchIdx, doutIdx, groupIdx, dkIdx, dinCurIdx);
+        CalcBlockOffsetB(batchIdx, doutIdx, groupIdx, dkIdx, hoCal, dinCurIdx);
         CalcBlockOffsetC(doutIdx, groupIdx, dkIdx, dinCurIdx);
     }
 

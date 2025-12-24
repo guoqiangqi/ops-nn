@@ -75,6 +75,13 @@ public:
         }
     }
 
+    __aicore__ inline void SetSingleShapeK(uint64_t singleCoreK) {
+        using Local = typename Ext::SetSingleShapeK;
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreK)) {
+            Local::call(this, singleCoreK);
+        }
+    }
+
     __aicore__ inline void SetStartIdx(uint64_t batchDoutIdx, uint32_t hoStartIdx, int32_t dkIdx)
     {
         using Local = typename Ext::SetStartIdx;
