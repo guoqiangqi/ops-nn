@@ -152,7 +152,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnTopKTopPSampleGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnTopKTopPSample`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnTopKTopPSampleGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnTopKTopPSample`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(
@@ -160,11 +160,11 @@ aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(
   const aclTensor *topK, 
   const aclTensor *topP, 
   const aclTensor *q, 
+  double           eps, 
+  bool             isNeedLogits, 
+  int64_t          topKGuess, 
   const aclTensor *logitsSelectIdx, 
   const aclTensor *logitsTopKPSelect, 
-  float            eps, 
-  uint32_t         isNeedLogits, 
-  uint32_t         topKGuess, 
   uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 
@@ -250,7 +250,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td>输入</td>
         <td>表示在softmax和权重采样中防止除零，建议设置为1e-8。</td>
         <td>-</td>
-        <td>FLOAT32</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -259,7 +259,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td>输入</td>
         <td>表示控制logitsTopKPselect的输出条件，建议设置为0。</td>
         <td>-</td>
-        <td>UINT32</td>
+        <td>BOOL</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -269,7 +269,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td>输入</td>
         <td>表示每个batch在尝试topP部分遍历采样logits时的候选logits大小，必须为正整数。</td>
         <td>-</td>
-        <td>UINT32</td>
+        <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -319,7 +319,7 @@ aclnnStatus aclnnTopKTopPSample(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -396,7 +396,7 @@ aclnnStatus aclnnTopKTopPSample(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 - 对于所有采样参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
@@ -410,7 +410,7 @@ aclnnStatus aclnnTopKTopPSample(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
   ```Cpp
   #include <iostream>

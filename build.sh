@@ -10,7 +10,8 @@
 
 set -e
 RELEASE_TARGETS=("ophost" "opapi")
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910")
+
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "kirinx90")
 TRIGER_UTS=()
 
 # 所有支持的短选项
@@ -1292,9 +1293,6 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
 
 main() {
   checkopts "$@"
-  if [[ "$OP_KERNEL" == "TRUE" ]]; then
-    exit 0
-  fi
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
     gen_op
     exit $?
