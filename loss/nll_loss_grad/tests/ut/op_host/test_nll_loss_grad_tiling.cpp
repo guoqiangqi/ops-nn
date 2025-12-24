@@ -22,7 +22,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "loss/nll_loss_grad/op_host/op_tiling/arch35/nll_loss_grad_tiling_arch35.h"
+#include "loss/nll_loss_grad/op_host/arch35/nll_loss_grad_tiling_arch35.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
