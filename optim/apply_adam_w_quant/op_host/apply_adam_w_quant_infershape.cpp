@@ -69,21 +69,16 @@ static ge::graphStatus InferDataType4ApplyAdamWQuant(gert::InferDataTypeContext*
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWQuant");
 
     auto inputVarDtype = context->GetInputDataType(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputVarDtype);
     auto inputStateMDtype = context->GetInputDataType(IDX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputStateMDtype);
     auto inputStateVDtype = context->GetInputDataType(IDX_3);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputStateVDtype);
     auto inputAbsMDtype = context->GetInputDataType(IDX_6);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputAbsMDtype);
     auto inputAbsVDtype = context->GetInputDataType(IDX_7);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputAbsVDtype);
 
-    context->SetOutputDataType(IDX_0, inputVarDtype);
-    context->SetOutputDataType(IDX_1, inputStateMDtype);
-    context->SetOutputDataType(IDX_2, inputStateVDtype);
-    context->SetOutputDataType(IDX_3, inputAbsMDtype);
-    context->SetOutputDataType(IDX_4, inputAbsVDtype);
+    context->SetOutputDataType(OUT_IDX_0, inputVarDtype);
+    context->SetOutputDataType(OUT_IDX_1, inputStateMDtype);
+    context->SetOutputDataType(OUT_IDX_2, inputStateVDtype);
+    context->SetOutputDataType(OUT_IDX_3, inputAbsMDtype);
+    context->SetOutputDataType(OUT_IDX_4, inputAbsVDtype);
 
     OP_LOGD(context, "End to do InferDataType4ApplyAdamWQuant");
 
