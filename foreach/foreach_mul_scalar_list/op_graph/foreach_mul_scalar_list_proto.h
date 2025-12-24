@@ -23,7 +23,8 @@ namespace ge {
  * in scalar list
  * @par Inputs:
  * Two inputs:
- * @li x: A tensor list containing multiple tensors
+ * @li x: A tensor list containing multiple tensors,
+ * maximum length of x is 50
  * @li scalars: A scalar list in form of tensor with only multiple elements
  * @par Outputs:
  * @li y: A tensor list which store the tensors whose value are mul by the scalars in scalar list
