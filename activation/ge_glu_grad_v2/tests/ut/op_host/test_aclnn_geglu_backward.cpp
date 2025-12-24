@@ -42,6 +42,7 @@ TEST_F(l2_geglu_backward_test, l2_geglu_backward_normal_FLOAT16_ND_SHAPE1)
     auto gradOutputDesc = TensorDesc({2, 920, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto selfDesc = TensorDesc({2, 920, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto geluDesc = TensorDesc({2, 920, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+
     int64_t dimDesc = -1;
     int64_t approximateDesc = 1;
     auto gradInputDesc = TensorDesc({2, 920, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);

@@ -61,6 +61,7 @@ protected:
     static map<string, string> aicoreSpec;
     static map<string, string> intrinsics;
     static string compileInfoStr;
+
     // platform info
     static fe::PlatFormInfos platformInfo;
     // compile info
