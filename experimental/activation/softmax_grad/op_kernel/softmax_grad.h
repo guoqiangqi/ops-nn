@@ -140,8 +140,8 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             // gather
             for (int32_t i = 0; i < count; ++i) {
                 int64_t idx = base + (aoff + i) * inner;
-                yTmp.SetValue(i, outGm[idx]);
-                dyTmp.SetValue(i, gradOutGm[idx]);
+                yTmp.SetValue(i, outGm.GetValue(idx));
+                dyTmp.SetValue(i, gradOutGm.GetValue(idx));
             }
         }
         pipe_barrier(PIPE_ALL);
@@ -198,7 +198,7 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             } else {
                 for (int32_t i = 0; i < count; ++i) {
                     int64_t idx = base + (aoff + i) * inner;
-                    dxGm[idx] = dyFp32.GetValue(i);
+                    dxGm.SetValue(idx, dyFp32.GetValue(i));
                 }
             }
         } else {
@@ -226,7 +226,7 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             } else {
                 for (int32_t i = 0; i < count; ++i) {
                     int64_t idx = base + (aoff + i) * inner;
-                    dxGm[idx] = dyTmp.GetValue(i);
+                    dxGm.SetValue(idx, dyTmp.GetValue(i));
                 }
             }
         }
