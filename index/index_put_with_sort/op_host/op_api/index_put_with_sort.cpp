@@ -31,6 +31,9 @@ static const uint64_t SLICESIZE_LIMIT = 1024;
 static const uint64_t SLICESIZE_BASE = 128;
 static const uint64_t INDICES_MIN_LIMIT = 100;
 static const uint64_t SLICESIZE_FP16_LIMIT = 30000;
+static const uint64_t MEMORY_LIMIT = 250 * 1024 * 1024; // 250M
+static const uint64_t SIZE_OF_FLOAT = 4;
+static const uint64_t SIZE_OF_HALF = 2;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDEX_PUT_WITH_SORT = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -202,6 +205,11 @@ static bool IndexPutWithSortBetter(aclTensor *selfRef, const aclTensorList *indi
     // 索引多 或 尾轴大 或 尾轴较大且索引较多
     if (indicesNums >= INDICES_LIMIT || sliceSize >= INDICES_LIMIT ||
         (indicesNums >= INDICES_MIN_LIMIT && sliceSize >= SLICESIZE_FP16_LIMIT)) {
+      return true;
+    }
+    // self和values升精度前后总内存超过250M
+    uint64_t dataNums = selfRef->GetViewShape().GetShapeSize() + values->GetViewShape().GetShapeSize();
+    if (dataNums * (SIZE_OF_FLOAT + SIZE_OF_HALF) > MEMORY_LIMIT) {
       return true;
     }
   }
