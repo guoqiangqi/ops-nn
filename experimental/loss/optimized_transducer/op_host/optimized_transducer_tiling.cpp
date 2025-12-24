@@ -17,13 +17,12 @@
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "optimized_transducer/op_kernel/optimized_transducer_tiling_data.h"
 #include "optimized_transducer/op_kernel/optimized_transducer_tiling_key.h"
 
 namespace optiling {
 
-const uint32_t BLOCK_DIM = 8;
-const int64_t TILE_NUM = 8;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint32_t INDEX_ZERO = 0;
 constexpr uint32_t INDEX_ONE = 1;
@@ -56,7 +55,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto storageShape = logitsShape->GetStorageShape();
     totalLength = storageShape.GetShapeSize();
     
-    // logits shape: [Σ(t,u), V]，获取V（vocabSize）
+    // logits shape: [Σ(t,u), V]
     if (storageShape.GetDimNum() == 2) {
         vocabSize = storageShape.GetDim(1);
     } else {
@@ -153,7 +152,6 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->totalPositions = totalLength / vocabSize;
-    tiling->tileNum = TILE_NUM;
     tiling->blank = blank;
     tiling->clamp = clamp;
     tiling->fusedLogSoftmax = fusedLogSoftmax;
@@ -161,11 +159,18 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->batchSize = batchSize;
     tiling->maxTargetLength = maxTargetLength;
     tiling->ubSize = ubSize;
-    
-    // 注意：posStart, posEnd, sampleStart, sampleEnd 无法在 tiling function 中计算
-    // 这些值需要每个 aicore 根据自己的 blockid 在运行时动态计算
+    tiling->blockSize = Ops::Base::GetUbBlockSize(context);
 
-    context->SetBlockDim(BLOCK_DIM);
+    // 按 Sample 切分，coreNum 最多为 batchSize
+    int64_t usedCoreNum = (batchSize < coreNum) ? batchSize : coreNum;
+    if (usedCoreNum == 0) {
+        usedCoreNum = 1;
+    }
+    context->SetBlockDim(usedCoreNum);
+    
+    // [Fix] 设置 BlockDim 后，必须同步更新 tiling 中的 blockNum 信息吗？
+    // 虽然 tiling 结构体中没有 blockNum 字段，但在 kernel 中 GetBlockNum() 会读取 context 中的值。
+    // 这里确保逻辑一致性。
 
     // 5. 设置tiling key
     uint64_t tilingKey = GET_TPL_TILING_KEY(TRANSDUCER_TPL_SCH_MODE_0);

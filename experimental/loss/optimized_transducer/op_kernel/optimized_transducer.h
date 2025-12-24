@@ -25,7 +25,6 @@ namespace NsOptimizedTransducer {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
-constexpr uint32_t SCALAR_BUF_SIZE = 32;
 
 class OptimizedTransducer {
 public:
@@ -39,13 +38,13 @@ private:
     __aicore__ inline float ScalarLog(float x);
     __aicore__ inline float ScalarExp(float x);
     __aicore__ inline float ScalarAbs(float x);
-    __aicore__ inline void ComputeLogSoftmax();
-    __aicore__ inline void ComputeAlpha();
-    __aicore__ inline void ComputeBeta();
-    __aicore__ inline void ComputeGrad();
+    __aicore__ inline void ComputeLogSoftmax(int32_t sampleIdx);
+    __aicore__ inline void ComputeAlpha(int32_t sampleIdx);
+    __aicore__ inline void ComputeBeta(int32_t sampleIdx);
+    __aicore__ inline void ComputeGrad(int32_t sampleIdx);
     __aicore__ inline float LogAdd(float a, float b);
     __aicore__ inline void ComputeLogSoftmaxForVector(const LocalTensor<float>& inputFloat, LocalTensor<float>& outputFloat);
-    __aicore__ inline int64_t GetPosOffset(int32_t sampleIdx, int32_t t, int32_t u);
+    __aicore__ inline int64_t GetPosOffsetLocal(int32_t U, int32_t t, int32_t u);
     __aicore__ inline GlobalTensor<float>& GetLogProbGm();
     __aicore__ inline int32_t GetTargetLabel(int32_t sample, int32_t targetIdx);
     __aicore__ inline void SyncAll();
@@ -65,12 +64,15 @@ private:
     bool fusedLogSoftmax_ = true;
     int64_t vocabSize_ = 0;
     int64_t vocabSizeAligned_ = 0;
+    uint32_t blockSize_ = 32;
+    uint32_t scalarBufSize_ = 32;
     int64_t batchSize_ = 0;
-    int64_t posStart_ = 0;
-    int64_t posEnd_ = 0;
+    
     int64_t sampleStart_ = 0;
     int64_t sampleEnd_ = 0;
     int64_t maxTargetLength_ = 0;
+    
+    int64_t currentSampleOffset_ = 0;
     
     TPipe pipe;
     TBuf<TPosition::VECCALC> tempBuf1;
@@ -84,8 +86,13 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
                                                      GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
                                                      const OptimizedTransducerTilingData* tilingData)
 {
+    blockSize_ = tilingData->blockSize;
+    scalarBufSize_ = blockSize_;  
+    
     vocabSize_ = tilingData->vocabSize;
-    vocabSizeAligned_ = (vocabSize_ + 8 - 1) / 8 * 8;  // 32字节对齐（8个float）
+    uint32_t elementsPerBlock = blockSize_ / sizeof(float);
+    vocabSizeAligned_ = (vocabSize_ + elementsPerBlock - 1) / elementsPerBlock * elementsPerBlock;
+    
     int64_t totalPositions = tilingData->totalPositions;
     int32_t blockIdx = GetBlockIdx();
     int32_t blockNum = GetBlockNum();
@@ -98,14 +105,9 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     batchSize_ = tilingData->batchSize;
     maxTargetLength_ = tilingData->maxTargetLength;
     
-    int64_t positionsPerBlock = totalPositions / blockNum;
-    int64_t remainder = totalPositions % blockNum;
-    posStart_ = blockIdx * positionsPerBlock + (blockIdx < remainder ? blockIdx : remainder);  //前 remainder 个 block 多处理 1 个位置
-    posEnd_ = posStart_ + positionsPerBlock + (blockIdx < remainder ? 1 : 0);
-    
     int64_t samplesPerBlock = batchSize_ / blockNum;
     int64_t sampleRemainder = batchSize_ % blockNum;
-    sampleStart_ = blockIdx * samplesPerBlock + (blockIdx < sampleRemainder ? blockIdx : sampleRemainder);  // 同上
+    sampleStart_ = blockIdx * samplesPerBlock + (blockIdx < sampleRemainder ? blockIdx : sampleRemainder);
     sampleEnd_ = sampleStart_ + samplesPerBlock + (blockIdx < sampleRemainder ? 1 : 0);
 
     int64_t totalElements = totalPositions * vocabSize_;
@@ -120,14 +122,23 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace), totalPositions);
     betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace) + totalPositions, totalPositions);
     
-    uint64_t mainBufSize = (ubsize - SCALAR_BUF_SIZE) / 3;
+    uint64_t mainBufSize = (ubsize - scalarBufSize_) / 3;
     pipe.InitBuffer(tempBuf1, mainBufSize);
     pipe.InitBuffer(tempBuf2, mainBufSize);
     pipe.InitBuffer(tempBuf3, mainBufSize);
-    pipe.InitBuffer(scalarBuf_, SCALAR_BUF_SIZE);
+    pipe.InitBuffer(scalarBuf_, scalarBufSize_);
     
-    // 初始化标量运算的 LocalTensor
     scalarLocal_ = scalarBuf_.Get<float>();
+    
+    // 等待所有核心完成初始化
+    PipeBarrier<PIPE_ALL>();
+    
+    currentSampleOffset_ = 0;
+    for (int32_t s = 0; s < sampleStart_; ++s) {
+        int32_t T = logitLengthsGm.GetValue(s);
+        int32_t U = targetLengthsGm.GetValue(s) + 1;
+        currentSampleOffset_ += T * U;
+    }
 }
 
 
@@ -140,16 +151,17 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(
     LocalTensor<float> xShifted = tempBuf3.GetWithOffset<float>(vocabSizeAligned_, bufOffset);
     bufOffset += vocabSizeAligned_ * sizeof(float);
     
-    LocalTensor<float> maxReduceBuf = tempBuf3.GetWithOffset<float>(8, bufOffset);
-    bufOffset += 8 * sizeof(float);
+    uint32_t elementsPerBlock = blockSize_ / sizeof(float);
+    LocalTensor<float> maxReduceBuf = tempBuf3.GetWithOffset<float>(elementsPerBlock, bufOffset);
+    bufOffset += elementsPerBlock * sizeof(float);
     
-    LocalTensor<float> maxWorkBuf = tempBuf3.GetWithOffset<float>(8, bufOffset);
-    bufOffset += 8 * sizeof(float);
+    LocalTensor<float> maxWorkBuf = tempBuf3.GetWithOffset<float>(elementsPerBlock, bufOffset);
+    bufOffset += elementsPerBlock * sizeof(float);
     
-    LocalTensor<float> sumReduceBuf = tempBuf3.GetWithOffset<float>(8, bufOffset);
-    bufOffset += 8 * sizeof(float);
+    LocalTensor<float> sumReduceBuf = tempBuf3.GetWithOffset<float>(elementsPerBlock, bufOffset);
+    bufOffset += elementsPerBlock * sizeof(float);
     
-    LocalTensor<float> sumWorkBuf = tempBuf3.GetWithOffset<float>(8, bufOffset);
+    LocalTensor<float> sumWorkBuf = tempBuf3.GetWithOffset<float>(elementsPerBlock, bufOffset);
     AscendC::ReduceMax(maxReduceBuf, inputFloat, maxWorkBuf, vocabSizeAligned_);
     float maxVal = maxReduceBuf.GetValue(0);
     
@@ -161,43 +173,51 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(
     float sumExp = sumReduceBuf.GetValue(0);
     float logSum = ScalarLog(sumExp);
     
+    // [DEBUG] 打印 LogSoftmax 中间结果
+    // if (AscendC::GetBlockIdx() == 0 && bufOffset == 0) {
+    //      AscendC::printf("Block %d: maxVal=%f, sumExp=%f, logSum=%f\n", AscendC::GetBlockIdx(), maxVal, sumExp, logSum);
+    // }
+
     AscendC::Adds(xShifted, inputFloat, -maxVal, vocabSizeAligned_);
     AscendC::Adds(outputFloat, xShifted, -logSum, vocabSizeAligned_);
 }
 
-__aicore__ inline void OptimizedTransducer::ComputeLogSoftmax()
+__aicore__ inline void OptimizedTransducer::ComputeLogSoftmax(int32_t sampleIdx)
 {
     if (!fusedLogSoftmax_) {
         return;
     }
     
+    int32_t T = logitLengthsGm.GetValue(sampleIdx);
+    int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
+    int64_t totalPos = T * U;
+
     LocalTensor<float> inputFloat = tempBuf1.Get<float>(vocabSizeAligned_);
     LocalTensor<float> outputFloat = tempBuf2.Get<float>(vocabSizeAligned_);
     
     AscendC::DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(vocabSize_ * sizeof(float)), 0, 0, 0};
     
-    for (int64_t pos = posStart_; pos < posEnd_; ++pos) {
-        AscendC::DataCopy(inputFloat, logitsGm[pos * vocabSize_], vocabSizeAligned_);
+    for (int64_t i = 0; i < totalPos; ++i) {
+        int64_t offset = (currentSampleOffset_ + i) * vocabSize_;
+        AscendC::DataCopy(inputFloat, logitsGm[offset], vocabSizeAligned_);
         ComputeLogSoftmaxForVector(inputFloat, outputFloat);
-        AscendC::DataCopyPad(gradGm[pos * vocabSize_], outputFloat, copyOutParams);
+        AscendC::DataCopyPad(gradGm[offset], outputFloat, copyOutParams);
     }
+    
+    // [DEBUG] 检查 ComputeLogSoftmax 写入是否完成
+    // int64_t testOffset = (currentSampleOffset_) * vocabSize_;
+    // float testVal = gradGm.GetValue(testOffset);
+    // AscendC::printf("Sample %d: LogSoftmax finish. First value: %f\n", sampleIdx, testVal);
+
+    // 确保 LogSoftmax 全部写回 GM
+    AscendC::SetAtomicOp();
+    PipeBarrier<PIPE_ALL>();
 }
 
 
-__aicore__ inline int64_t OptimizedTransducer::GetPosOffset(int32_t sampleIdx, int32_t t, int32_t u)
+__aicore__ inline int64_t OptimizedTransducer::GetPosOffsetLocal(int32_t U, int32_t t, int32_t u)
 {
-    int32_t T = logitLengthsGm.GetValue(sampleIdx);
-    int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
-    
-    int64_t offset = 0;
-    for (int32_t s = 0; s < sampleIdx; ++s) {
-        int32_t Ts = logitLengthsGm.GetValue(s);
-        int32_t Us = targetLengthsGm.GetValue(s) + 1;  //logits 的 U 维度是 target_length + 1
-        offset += Ts * Us;
-    }
-    
-    offset += t * U + u;
-    return offset * vocabSize_;
+    return (currentSampleOffset_ + t * U + u) * vocabSize_;
 }
 
 __aicore__ inline GlobalTensor<float>& OptimizedTransducer::GetLogProbGm()
@@ -245,215 +265,175 @@ __aicore__ inline float OptimizedTransducer::LogAdd(float a, float b)
 
 __aicore__ inline void OptimizedTransducer::SyncAll()
 {
-    AscendC::SyncAll<>();
+    // AscendC::SyncAll<>(); // 不需要核间同步
     PipeBarrier<PIPE_ALL>();
 }
     
-__aicore__ inline void OptimizedTransducer::ComputeAlpha()
+__aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
 {
     GlobalTensor<float>& logProbGm = GetLogProbGm();
+    int32_t T = logitLengthsGm.GetValue(sampleIdx);
+    int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
     
-    for (int32_t sample = sampleStart_; sample < sampleEnd_; ++sample) {
-        int32_t T = logitLengthsGm.GetValue(sample);
-        int32_t U = targetLengthsGm.GetValue(sample) + 1;
-        
-        int64_t offset00 = GetPosOffset(sample, 0, 0);
-        alphaGm.SetValue(offset00 / vocabSize_, 0.0f);
+    int64_t offset00 = GetPosOffsetLocal(U, 0, 0);
+    alphaGm.SetValue(offset00 / vocabSize_, 0.0f);
+
+    // [DEBUG] 打印初始 alpha(0,0)
+    // AscendC::printf("Sample %d: Init Alpha(0,0) = %f\n", sampleIdx, 0.0f);
+
+    for (int32_t u = 1; u < U; ++u) {
+        int64_t offsetCur = GetPosOffsetLocal(U, 0, u);
+        int64_t offsetPrev = GetPosOffsetLocal(U, 0, u - 1);
+        int32_t label = GetTargetLabel(sampleIdx, u - 1);
+        float logPLabel = logProbGm.GetValue(offsetPrev + label);
+        float alphaPrev = alphaGm.GetValue(offsetPrev / vocabSize_);
+        alphaGm.SetValue(offsetCur / vocabSize_, alphaPrev + logPLabel);
+    }
     
-        // 边界: alpha(0, u) = alpha(0, u-1) + log_prob(0, u-1).symbol
+    for (int32_t t = 1; t < T; ++t) {
+        int64_t offsetCur = GetPosOffsetLocal(U, t, 0);
+        int64_t offsetPrev = GetPosOffsetLocal(U, t - 1, 0);
+        float logPBlank = logProbGm.GetValue(offsetPrev + blankIdx_);
+        float alphaPrev = alphaGm.GetValue(offsetPrev / vocabSize_);
+        alphaGm.SetValue(offsetCur / vocabSize_, alphaPrev + logPBlank);
+    }
+    
+    for (int32_t t = 1; t < T; ++t) {
         for (int32_t u = 1; u < U; ++u) {
-            int64_t offsetCur = GetPosOffset(sample, 0, u);
-            int64_t offsetPrev = GetPosOffset(sample, 0, u - 1);
-            int32_t label = GetTargetLabel(sample, u - 1);
-            float logPLabel = logProbGm.GetValue(offsetPrev + label);
-            float alphaPrev = alphaGm.GetValue(offsetPrev / vocabSize_);
-            alphaGm.SetValue(offsetCur / vocabSize_, alphaPrev + logPLabel);
+            int64_t offsetCur = GetPosOffsetLocal(U, t, u);
+            int64_t offsetFromT = GetPosOffsetLocal(U, t - 1, u);
+            int64_t offsetFromU = GetPosOffsetLocal(U, t, u - 1);
+            float logPBlank = logProbGm.GetValue(offsetFromT + blankIdx_);
+            int32_t label = GetTargetLabel(sampleIdx, u - 1);
+            float logPLabel = logProbGm.GetValue(offsetFromU + label);
+            float alphaFromT = alphaGm.GetValue(offsetFromT / vocabSize_) + logPBlank;
+            float alphaFromU = alphaGm.GetValue(offsetFromU / vocabSize_) + logPLabel;
+            float alphaCur = LogAdd(alphaFromT, alphaFromU);
+            alphaGm.SetValue(offsetCur / vocabSize_, alphaCur);
         }
-        
-        // 边界: alpha(t, 0) = alpha(t-1, 0) + log_prob(t-1, 0).blank
-        for (int32_t t = 1; t < T; ++t) {
-            int64_t offsetCur = GetPosOffset(sample, t, 0);
-            int64_t offsetPrev = GetPosOffset(sample, t - 1, 0);
-            float logPBlank = logProbGm.GetValue(offsetPrev + blankIdx_);
-            float alphaPrev = alphaGm.GetValue(offsetPrev / vocabSize_);
-            alphaGm.SetValue(offsetCur / vocabSize_, alphaPrev + logPBlank);
-        }
-        
-        // 一般情况: alpha(t, u) = LogAdd(alpha(t-1, u) + log_prob(t-1, u).blank,
-        //                                alpha(t, u-1) + log_prob(t, u-1).symbol)
-        for (int32_t t = 1; t < T; ++t) {
-            for (int32_t u = 1; u < U; ++u) {
-                int64_t offsetCur = GetPosOffset(sample, t, u);
-                int64_t offsetFromT = GetPosOffset(sample, t - 1, u);
-                int64_t offsetFromU = GetPosOffset(sample, t, u - 1);
-                float logPBlank = logProbGm.GetValue(offsetFromT + blankIdx_);
-                int32_t label = GetTargetLabel(sample, u - 1);
-                float logPLabel = logProbGm.GetValue(offsetFromU + label);
-                float alphaFromT = alphaGm.GetValue(offsetFromT / vocabSize_) + logPBlank;
-                float alphaFromU = alphaGm.GetValue(offsetFromU / vocabSize_) + logPLabel;
-                float alphaCur = LogAdd(alphaFromT, alphaFromU);
-                alphaGm.SetValue(offsetCur / vocabSize_, alphaCur);
-            }
-        }
-        
-        // 修复: loss = -(alpha(T-1, U-1) + log_prob(T-1, U-1).blank)
-        // 需要加上最后一个 blank 转移的概率
-        int64_t offsetEnd = GetPosOffset(sample, T - 1, U - 1);
-        float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
-        float loss = -(alphaGm.GetValue(offsetEnd / vocabSize_) + logPBlankEnd);
-        lossGm.SetValue(sample, loss);
     }
-}
-
-__aicore__ inline void OptimizedTransducer::ComputeBeta()
-{
-    GlobalTensor<float>& logProbGm = GetLogProbGm();
     
-    for (int32_t sample = sampleStart_; sample < sampleEnd_; ++sample) {
-        int32_t T = logitLengthsGm.GetValue(sample);
-        int32_t U = targetLengthsGm.GetValue(sample) + 1;
-        
-        // 修复: beta(T-1, U-1) = log_prob(T-1, U-1).blank (不是 0！)
-        int64_t offsetEnd = GetPosOffset(sample, T - 1, U - 1);
-        float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
-        betaGm.SetValue(offsetEnd / vocabSize_, logPBlankEnd);
-        
-        // 边界: beta(T-1, u) = beta(T-1, u+1) + log_prob(T-1, u).symbol
-        // 修复: 使用当前位置 offsetCur 的概率，不是 offsetNext
-        for (int32_t u = U - 2; u >= 0; --u) {
-            int64_t offsetCur = GetPosOffset(sample, T - 1, u);
-            int64_t offsetNext = GetPosOffset(sample, T - 1, u + 1);
-            int32_t label = GetTargetLabel(sample, u);
-            float logPLabel = logProbGm.GetValue(offsetCur + label);  // 修复: 使用 offsetCur
-            float betaNext = betaGm.GetValue(offsetNext / vocabSize_);
-            betaGm.SetValue(offsetCur / vocabSize_, betaNext + logPLabel);
-        }
-        
-        // 边界: beta(t, U-1) = beta(t+1, U-1) + log_prob(t, U-1).blank
-        // 修复: 使用当前位置 offsetCur 的概率，不是 offsetNext
-        for (int32_t t = T - 2; t >= 0; --t) {
-            int64_t offsetCur = GetPosOffset(sample, t, U - 1);
-            int64_t offsetNext = GetPosOffset(sample, t + 1, U - 1);
-            float logPBlank = logProbGm.GetValue(offsetCur + blankIdx_);  // 修复: 使用 offsetCur
-            float betaNext = betaGm.GetValue(offsetNext / vocabSize_);
-            betaGm.SetValue(offsetCur / vocabSize_, betaNext + logPBlank);
-        }
-        
-        // 一般情况: beta(t, u) = LogAdd(beta(t+1, u) + log_prob(t, u).blank,
-        //                               beta(t, u+1) + log_prob(t, u).symbol)
-        // 修复: 使用当前位置 offsetCur 的概率
-        for (int32_t t = T - 2; t >= 0; --t) {
-            for (int32_t u = U - 2; u >= 0; --u) {
-                int64_t offsetCur = GetPosOffset(sample, t, u);
-                int64_t offsetToT = GetPosOffset(sample, t + 1, u);
-                int64_t offsetToU = GetPosOffset(sample, t, u + 1);
-                float logPBlank = logProbGm.GetValue(offsetCur + blankIdx_);  // 修复: 使用 offsetCur
-                int32_t label = GetTargetLabel(sample, u);
-                float logPLabel = logProbGm.GetValue(offsetCur + label);  // 修复: 使用 offsetCur
-                float betaToT = betaGm.GetValue(offsetToT / vocabSize_) + logPBlank;
-                float betaToU = betaGm.GetValue(offsetToU / vocabSize_) + logPLabel;
-                float betaCur = LogAdd(betaToT, betaToU);
-                betaGm.SetValue(offsetCur / vocabSize_, betaCur);
-            }
-        }
-    }
+    int64_t offsetEnd = GetPosOffsetLocal(U, T - 1, U - 1);
+    float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
+    float alphaEnd = alphaGm.GetValue(offsetEnd / vocabSize_);
+    float loss = -(alphaEnd + logPBlankEnd);
+    
+    // [DEBUG] 打印最终 Loss 计算
+    // AscendC::printf("Sample %d: T=%d, U=%d, Alpha(T-1, U-1)=%f, LogPBlankEnd=%f, Loss=%f\n", 
+    //                sampleIdx, T, U, alphaEnd, logPBlankEnd, loss);
+
+    // [Fix] 使用 DataCopy 替代 SetValue 以强制刷新 Cache，解决 Host 读取为 0 的问题
+    // 注意：DataCopy 需要 32 字节对齐，这里我们复用 scalarLocal_ (大小为 blockSize >= 32)
+    scalarLocal_.SetValue(0, loss);
+    
+    // 构造 DataCopyExtParams 进行非连续/小数据搬运
+    // frameCount=1, elementCount=1*sizeof(float), srcStride=0, dstStride=0, dstOffset=0
+    AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+    AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, copyParams);
+    
+    // 确保 Alpha 和 Loss 写回 GM
+    // 增加一个额外的 fence 保证写入可见
+    AscendC::SetAtomicOp();
+    
+    PipeBarrier<PIPE_ALL>();
 }
 
-__aicore__ inline void OptimizedTransducer::ComputeGrad()
+__aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
 {
     GlobalTensor<float>& logProbGm = GetLogProbGm();
+    int32_t T = logitLengthsGm.GetValue(sampleIdx);
+    int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
+    
+    int64_t offsetEnd = GetPosOffsetLocal(U, T - 1, U - 1);
+    float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
+    betaGm.SetValue(offsetEnd / vocabSize_, logPBlankEnd);
+    
+    for (int32_t u = U - 2; u >= 0; --u) {
+        int64_t offsetCur = GetPosOffsetLocal(U, T - 1, u);
+        int64_t offsetNext = GetPosOffsetLocal(U, T - 1, u + 1);
+        int32_t label = GetTargetLabel(sampleIdx, u);
+        float logPLabel = logProbGm.GetValue(offsetCur + label);
+        float betaNext = betaGm.GetValue(offsetNext / vocabSize_);
+        betaGm.SetValue(offsetCur / vocabSize_, betaNext + logPLabel);
+    }
+    
+    for (int32_t t = T - 2; t >= 0; --t) {
+        int64_t offsetCur = GetPosOffsetLocal(U, t, U - 1);
+        int64_t offsetNext = GetPosOffsetLocal(U, t + 1, U - 1);
+        float logPBlank = logProbGm.GetValue(offsetCur + blankIdx_);
+        float betaNext = betaGm.GetValue(offsetNext / vocabSize_);
+        betaGm.SetValue(offsetCur / vocabSize_, betaNext + logPBlank);
+    }
+    
+    for (int32_t t = T - 2; t >= 0; --t) {
+        for (int32_t u = U - 2; u >= 0; --u) {
+            int64_t offsetCur = GetPosOffsetLocal(U, t, u);
+            int64_t offsetToT = GetPosOffsetLocal(U, t + 1, u);
+            int64_t offsetToU = GetPosOffsetLocal(U, t, u + 1);
+            float logPBlank = logProbGm.GetValue(offsetCur + blankIdx_);
+            int32_t label = GetTargetLabel(sampleIdx, u);
+            float logPLabel = logProbGm.GetValue(offsetCur + label);
+            float betaToT = betaGm.GetValue(offsetToT / vocabSize_) + logPBlank;
+            float betaToU = betaGm.GetValue(offsetToU / vocabSize_) + logPLabel;
+            float betaCur = LogAdd(betaToT, betaToU);
+            betaGm.SetValue(offsetCur / vocabSize_, betaCur);
+        }
+    }    
+    // 确保 Beta 写回 GM
+    PipeBarrier<PIPE_ALL>();
+}
+
+__aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
+{
+    GlobalTensor<float>& logProbGm = GetLogProbGm();
+    int32_t T = logitLengthsGm.GetValue(sampleIdx);
+    int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
+    
+    int64_t offset00 = GetPosOffsetLocal(U, 0, 0);
+    float beta00 = betaGm.GetValue(offset00 / vocabSize_);
+    float loss = -beta00;
     
     LocalTensor<float> gradVec = tempBuf2.Get<float>(vocabSizeAligned_);
     LocalTensor<float> logProbVec = tempBuf1.Get<float>(vocabSizeAligned_);
     
     AscendC::DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(vocabSize_ * sizeof(float)), 0, 0, 0};
     
-    // 计算第一个 position 的 sample, t, u
-    int32_t sample = 0;
-    int32_t t = 0;
-    int32_t u = 0;
-    int64_t accumulatedPos = 0;
-    for (int32_t s = 0; s < batchSize_; ++s) {
-        int32_t Ts = logitLengthsGm.GetValue(s);
-        int32_t Us = targetLengthsGm.GetValue(s) + 1;
-        int64_t positionsInSample = Ts * Us;
-        
-        if (posStart_ < accumulatedPos + positionsInSample) {
-            sample = s;
-            int64_t posInSample = posStart_ - accumulatedPos;
-            t = static_cast<int32_t>(posInSample / Us);
-            u = static_cast<int32_t>(posInSample % Us);
-            break;
-        }
-        accumulatedPos += positionsInSample;
-    }
-    
-    // 获取当前 sample 的 T 和 U
-    int32_t T = logitLengthsGm.GetValue(sample);
-    int32_t U = targetLengthsGm.GetValue(sample) + 1;
-    
-    // 获取当前 sample 的 beta(0, 0) 用于计算 loss
-    int64_t offset00 = GetPosOffset(sample, 0, 0);
-    float beta00 = betaGm.GetValue(offset00 / vocabSize_);
-    
-    for (int64_t pos = posStart_; pos < posEnd_; ++pos) {
-        int64_t offset = pos * vocabSize_;
-        
-        // 读取 log_prob
-        AscendC::DataCopy(logProbVec, logProbGm[offset], vocabSizeAligned_);
-        
-        float alpha = alphaGm.GetValue(pos);
-        
-        // CUDA 版本的 loss = -beta(0, 0)，而不是 lossGm 中存储的值
-        float loss = -beta00;
-        
-        // 如果 loss 是 inf 或 nan，则梯度全为 0
-        if (loss > 1e30f || loss < -1e30f || loss != loss) {
-            // 将 gradVec 设置为 0
-            for (int64_t v = 0; v < vocabSize_; ++v) {
-                gradVec.SetValue(v, 0.0f);
+    bool lossInvalid = (loss > 1e30f || loss < -1e30f || loss != loss);
+
+    for (int32_t t = 0; t < T; ++t) {
+        for (int32_t u = 0; u < U; ++u) {
+            int64_t offset = GetPosOffsetLocal(U, t, u);
+            
+            if (lossInvalid) {
+                AscendC::Duplicate(gradVec, 0.0f, vocabSizeAligned_);
+                AscendC::DataCopyPad(gradGm[offset], gradVec, copyOutParams);
+                continue;
             }
-            AscendC::DataCopyPad(gradGm[offset], gradVec, copyOutParams);
-        } else {
-            // c = alpha(t, u) + loss = alpha(t, u) - beta(0, 0)
+            
+            AscendC::DataCopy(logProbVec, logProbGm[offset], vocabSizeAligned_);
+            float alpha = alphaGm.GetValue(offset / vocabSize_);
             float c = alpha + loss;
             
-            // 获取目标 label
-            int32_t targetLabel = (u < U - 1) ? GetTargetLabel(sample, u) : -1;
+            AscendC::Duplicate(gradVec, 0.0f, vocabSizeAligned_);
             
-            // 对于 log-softmax 的情况，梯度计算逻辑：
-            // - blank (t < T-1): grad = -exp(log_prob[blank] + alpha + beta(t+1,u) - beta(0,0))
-            // - symbol (u < U-1): grad = -exp(log_prob[symbol] + alpha + beta(t,u+1) - beta(0,0))
-            // - 最后的 blank (t==T-1, u==U-1): grad = -exp(log_prob[blank] + alpha - beta(0,0))
-            // - 其他词: grad = 0
-            
-            // 初始化梯度向量为 0
-            for (int64_t v = 0; v < vocabSizeAligned_; ++v) {
-                gradVec.SetValue(v, 0.0f);
-            }
-            
-            // 计算 blank 的梯度
             float logPBlank = logProbVec.GetValue(blankIdx_);
             float gBlank = logPBlank + c;
             
             if (t == T - 1 && u == U - 1) {
-                // 最后一个 blank 转移
                 float gradBlank = -ScalarExp(gBlank);
                 gradVec.SetValue(blankIdx_, gradBlank);
             } else if (t < T - 1) {
-                // 非最后一行，需要加 beta(t+1, u)
-                int64_t offsetNextT = GetPosOffset(sample, t + 1, u);
+                int64_t offsetNextT = GetPosOffsetLocal(U, t + 1, u);
                 float betaNextT = betaGm.GetValue(offsetNextT / vocabSize_);
                 float gradBlank = -ScalarExp(gBlank + betaNextT);
                 gradVec.SetValue(blankIdx_, gradBlank);
             }
-            // 否则 t == T-1 但 u < U-1，blank 的梯度为 0
             
-            // 计算 symbol 的梯度
-            if (u < U - 1 && targetLabel >= 0 && targetLabel < vocabSize_) {
+            int32_t targetLabel = (u < U - 1) ? GetTargetLabel(sampleIdx, u) : -1;
+            if (targetLabel >= 0 && targetLabel < vocabSize_) {
                 float logPLabel = logProbVec.GetValue(targetLabel);
                 float gLabel = logPLabel + c;
-                int64_t offsetNextU = GetPosOffset(sample, t, u + 1);
+                int64_t offsetNextU = GetPosOffsetLocal(U, t, u + 1);
                 float betaNextU = betaGm.GetValue(offsetNextU / vocabSize_);
                 float gradLabel = -ScalarExp(gLabel + betaNextU);
                 gradVec.SetValue(targetLabel, gradLabel);
@@ -466,45 +446,30 @@ __aicore__ inline void OptimizedTransducer::ComputeGrad()
             
             AscendC::DataCopyPad(gradGm[offset], gradVec, copyOutParams);
         }
-        
-        // 更新 sample, t, u, T, U
-        if (u < U - 1) {
-            ++u;
-        } else if (t < T - 1) {
-            ++t;
-            u = 0;
-        } else {
-            // 移动到下一个 sample
-            ++sample;
-            if (sample < batchSize_) {
-                T = logitLengthsGm.GetValue(sample);
-                U = targetLengthsGm.GetValue(sample) + 1;
-                t = 0;
-                u = 0;
-                // 更新 beta(0, 0)
-                offset00 = GetPosOffset(sample, 0, 0);
-                beta00 = betaGm.GetValue(offset00 / vocabSize_);
-            }
-        }
     }
 }
 
 __aicore__ inline void OptimizedTransducer::Process()
 {
-    ComputeLogSoftmax();
-    SyncAll();
-    
-    ComputeAlpha();
-    SyncAll();
-    
-    if (clamp_ == -2.0f) {
-        return;
+    for (int32_t sample = sampleStart_; sample < sampleEnd_; ++sample) {
+        ComputeLogSoftmax(sample);
+        SyncAll();
+        
+        ComputeAlpha(sample);
+        SyncAll();
+        
+        if (clamp_ != -2.0f) {
+            ComputeBeta(sample);
+            SyncAll();
+            
+            ComputeGrad(sample);
+            SyncAll();
+        }
+        
+        int32_t T = logitLengthsGm.GetValue(sample);
+        int32_t U = targetLengthsGm.GetValue(sample) + 1;
+        currentSampleOffset_ += T * U;
     }
-    
-    ComputeBeta();
-    SyncAll();
-
-    ComputeGrad();
 }
 
 } // namespace NsOptimizedTransducer

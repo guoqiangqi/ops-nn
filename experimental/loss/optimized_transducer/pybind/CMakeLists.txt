@@ -1,3 +1,10 @@
+# 如果没有由 setup.py 传递的 Torch_DIR 定义，说明是在构建算子包，直接退出
+
+if(NOT Torch_DIR AND NOT ENV{Torch_DIR})
+    message(STATUS "Torch_DIR not found, skipping pybind build during operator package compilation.")
+    return()
+endif()
+
 cmake_minimum_required(VERSION 3.18)
 project(optimized_transducer_ascend_ops)
 set(CMAKE_CXX_STANDARD 17)
@@ -13,17 +20,12 @@ if(EXISTS "${ASCEND}/compiler/ccec_compiler/bin/bisheng")
     set(CMAKE_CXX_COMPILER "${ASCEND}/compiler/ccec_compiler/bin/bisheng")
 endif()
 
-# Python & Torch
+# Python & Torch (由 setup.py 传值)
 find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
-execute_process(COMMAND python3 -c "import torch; print(torch.utils.cmake_prefix_path)" OUTPUT_VARIABLE TORCH_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
-set(Torch_DIR "${TORCH_PATH}/Torch")
 find_package(Torch REQUIRED)
 
-# Torch-NPU
-execute_process(COMMAND python3 -c "import torch_npu,os; print(os.path.dirname(torch_npu.__file__))" OUTPUT_VARIABLE NPU_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
-
 # 模块后缀
-execute_process(COMMAND python3 -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX') or '.so')" OUTPUT_VARIABLE PY_SUFFIX OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX') or '.so')" OUTPUT_VARIABLE PY_SUFFIX OUTPUT_STRIP_TRAILING_WHITESPACE)
 
 add_library(optimized_transducer_ascend_ops SHARED pybind_wrapper.cpp)
 
