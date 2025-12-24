@@ -307,7 +307,7 @@ conv_backward-c@ops-conv:
       non_delivery: null
       open_source: null
 
-activation-c@ops-conv:
+activation-c@ops-nn:
   src:
     release:
       huawei_style:
