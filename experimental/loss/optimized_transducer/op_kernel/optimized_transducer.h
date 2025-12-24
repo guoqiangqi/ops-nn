@@ -47,7 +47,6 @@ private:
     __aicore__ inline int64_t GetPosOffsetLocal(int32_t U, int32_t t, int32_t u);
     __aicore__ inline GlobalTensor<float>& GetLogProbGm();
     __aicore__ inline int32_t GetTargetLabel(int32_t sample, int32_t targetIdx);
-    __aicore__ inline void SyncAll();
 
 private:
     GlobalTensor<float> logitsGm;
@@ -65,7 +64,6 @@ private:
     int64_t vocabSize_ = 0;
     int64_t vocabSizeAligned_ = 0;
     uint32_t blockSize_ = 32;
-    uint32_t scalarBufSize_ = 32;
     int64_t batchSize_ = 0;
     
     int64_t sampleStart_ = 0;
@@ -80,6 +78,7 @@ private:
     TBuf<TPosition::VECCALC> tempBuf3;
     TBuf<TPosition::VECCALC> scalarBuf_;
     LocalTensor<float> scalarLocal_;
+
 };
 
 __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths,
@@ -87,7 +86,6 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
                                                      const OptimizedTransducerTilingData* tilingData)
 {
     blockSize_ = tilingData->blockSize;
-    scalarBufSize_ = blockSize_;  
     
     vocabSize_ = tilingData->vocabSize;
     uint32_t elementsPerBlock = blockSize_ / sizeof(float);
@@ -95,7 +93,7 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     
     int64_t totalPositions = tilingData->totalPositions;
     int32_t blockIdx = GetBlockIdx();
-    int32_t blockNum = GetBlockNum();
+    int32_t blockNum = tilingData->usedCoreNum;
     uint64_t ubsize = tilingData->ubSize;
     int64_t blank = tilingData->blank;
     
@@ -118,20 +116,19 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     logitLengthsGm.SetGlobalBuffer((__gm__ int32_t*)logitLengths, batchSize_);
     targetLengthsGm.SetGlobalBuffer((__gm__ int32_t*)targetLengths, batchSize_);
     
-    auto userWorkspace = GetUserWorkspace(workspace);
-    alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace), totalPositions);
-    betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace) + totalPositions, totalPositions);
+    alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), totalPositions);
+    betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) + totalPositions, totalPositions);
     
-    uint64_t mainBufSize = (ubsize - scalarBufSize_) / 3;
+    uint64_t scalarSizeAligned = 128; // Ensure enough space for vector ops and alignment
+    uint64_t mainBufSize = (ubsize - scalarSizeAligned) / 3;
+    mainBufSize = (mainBufSize / 32) * 32; // Align to 32 bytes
+
     pipe.InitBuffer(tempBuf1, mainBufSize);
     pipe.InitBuffer(tempBuf2, mainBufSize);
     pipe.InitBuffer(tempBuf3, mainBufSize);
-    pipe.InitBuffer(scalarBuf_, scalarBufSize_);
+    pipe.InitBuffer(scalarBuf_, scalarSizeAligned);
     
     scalarLocal_ = scalarBuf_.Get<float>();
-    
-    // 等待所有核心完成初始化
-    PipeBarrier<PIPE_ALL>();
     
     currentSampleOffset_ = 0;
     for (int32_t s = 0; s < sampleStart_; ++s) {
@@ -173,10 +170,6 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(
     float sumExp = sumReduceBuf.GetValue(0);
     float logSum = ScalarLog(sumExp);
     
-    // [DEBUG] 打印 LogSoftmax 中间结果
-    // if (AscendC::GetBlockIdx() == 0 && bufOffset == 0) {
-    //      AscendC::printf("Block %d: maxVal=%f, sumExp=%f, logSum=%f\n", AscendC::GetBlockIdx(), maxVal, sumExp, logSum);
-    // }
 
     AscendC::Adds(xShifted, inputFloat, -maxVal, vocabSizeAligned_);
     AscendC::Adds(outputFloat, xShifted, -logSum, vocabSizeAligned_);
@@ -200,17 +193,12 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmax(int32_t sampleIdx)
     for (int64_t i = 0; i < totalPos; ++i) {
         int64_t offset = (currentSampleOffset_ + i) * vocabSize_;
         AscendC::DataCopy(inputFloat, logitsGm[offset], vocabSizeAligned_);
+        PipeBarrier<PIPE_ALL>();
         ComputeLogSoftmaxForVector(inputFloat, outputFloat);
         AscendC::DataCopyPad(gradGm[offset], outputFloat, copyOutParams);
     }
     
-    // [DEBUG] 检查 ComputeLogSoftmax 写入是否完成
-    // int64_t testOffset = (currentSampleOffset_) * vocabSize_;
-    // float testVal = gradGm.GetValue(testOffset);
-    // AscendC::printf("Sample %d: LogSoftmax finish. First value: %f\n", sampleIdx, testVal);
 
-    // 确保 LogSoftmax 全部写回 GM
-    AscendC::SetAtomicOp();
     PipeBarrier<PIPE_ALL>();
 }
 
@@ -255,7 +243,7 @@ __aicore__ inline float OptimizedTransducer::LogAdd(float a, float b)
     // LogAdd(a, b) = log(exp(a) + exp(b)) = max(a,b) + log(1 + exp(-|a-b|))
     float maxVal = (a > b) ? a : b;
     float diff = ScalarAbs(a - b);
-    if (diff > 10.0f) {
+    if (diff > 50.0f) {
         return maxVal;
     }
     float expNegDiff = ScalarExp(-diff);
@@ -263,11 +251,6 @@ __aicore__ inline float OptimizedTransducer::LogAdd(float a, float b)
     return maxVal + logTerm;
 }
 
-__aicore__ inline void OptimizedTransducer::SyncAll()
-{
-    // AscendC::SyncAll<>(); // 不需要核间同步
-    PipeBarrier<PIPE_ALL>();
-}
     
 __aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
 {
@@ -277,9 +260,6 @@ __aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
     
     int64_t offset00 = GetPosOffsetLocal(U, 0, 0);
     alphaGm.SetValue(offset00 / vocabSize_, 0.0f);
-
-    // [DEBUG] 打印初始 alpha(0,0)
-    // AscendC::printf("Sample %d: Init Alpha(0,0) = %f\n", sampleIdx, 0.0f);
 
     for (int32_t u = 1; u < U; ++u) {
         int64_t offsetCur = GetPosOffsetLocal(U, 0, u);
@@ -317,25 +297,10 @@ __aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
     float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
     float alphaEnd = alphaGm.GetValue(offsetEnd / vocabSize_);
     float loss = -(alphaEnd + logPBlankEnd);
-    
-    // [DEBUG] 打印最终 Loss 计算
-    // AscendC::printf("Sample %d: T=%d, U=%d, Alpha(T-1, U-1)=%f, LogPBlankEnd=%f, Loss=%f\n", 
-    //                sampleIdx, T, U, alphaEnd, logPBlankEnd, loss);
 
-    // [Fix] 使用 DataCopy 替代 SetValue 以强制刷新 Cache，解决 Host 读取为 0 的问题
-    // 注意：DataCopy 需要 32 字节对齐，这里我们复用 scalarLocal_ (大小为 blockSize >= 32)
     scalarLocal_.SetValue(0, loss);
-    
-    // 构造 DataCopyExtParams 进行非连续/小数据搬运
-    // frameCount=1, elementCount=1*sizeof(float), srcStride=0, dstStride=0, dstOffset=0
-    AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-    AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, copyParams);
-    
-    // 确保 Alpha 和 Loss 写回 GM
-    // 增加一个额外的 fence 保证写入可见
-    AscendC::SetAtomicOp();
-    
-    PipeBarrier<PIPE_ALL>();
+    AscendC::DataCopyExtParams lossCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+    AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, lossCopyParams);
 }
 
 __aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
@@ -379,8 +344,6 @@ __aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
             betaGm.SetValue(offsetCur / vocabSize_, betaCur);
         }
     }    
-    // 确保 Beta 写回 GM
-    PipeBarrier<PIPE_ALL>();
 }
 
 __aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
@@ -411,23 +374,34 @@ __aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
             }
             
             AscendC::DataCopy(logProbVec, logProbGm[offset], vocabSizeAligned_);
+            PipeBarrier<PIPE_ALL>();
             float alpha = alphaGm.GetValue(offset / vocabSize_);
+            float beta = betaGm.GetValue(offset / vocabSize_);
             float c = alpha + loss;
             
-            AscendC::Duplicate(gradVec, 0.0f, vocabSizeAligned_);
+            // 计算 Gamma * Softmax 部分
+            // log(Gamma) = alpha + beta + loss
+            // grad = exp(log_softmax + logGamma)
+            float logGamma = c + beta;
+            
+            AscendC::Adds(gradVec, logProbVec, logGamma, vocabSizeAligned_);
+            AscendC::Exp(gradVec, gradVec, vocabSizeAligned_);
             
             float logPBlank = logProbVec.GetValue(blankIdx_);
             float gBlank = logPBlank + c;
             
+            float gradBlankPosterior = 0.0f;
             if (t == T - 1 && u == U - 1) {
-                float gradBlank = -ScalarExp(gBlank);
-                gradVec.SetValue(blankIdx_, gradBlank);
+                gradBlankPosterior = ScalarExp(gBlank);
             } else if (t < T - 1) {
                 int64_t offsetNextT = GetPosOffsetLocal(U, t + 1, u);
                 float betaNextT = betaGm.GetValue(offsetNextT / vocabSize_);
-                float gradBlank = -ScalarExp(gBlank + betaNextT);
-                gradVec.SetValue(blankIdx_, gradBlank);
+                gradBlankPosterior = ScalarExp(gBlank + betaNextT);
             }
+            
+            // 减去 Posterior
+            float currentGradBlank = gradVec.GetValue(blankIdx_);
+            gradVec.SetValue(blankIdx_, currentGradBlank - gradBlankPosterior);
             
             int32_t targetLabel = (u < U - 1) ? GetTargetLabel(sampleIdx, u) : -1;
             if (targetLabel >= 0 && targetLabel < vocabSize_) {
@@ -435,8 +409,10 @@ __aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
                 float gLabel = logPLabel + c;
                 int64_t offsetNextU = GetPosOffsetLocal(U, t, u + 1);
                 float betaNextU = betaGm.GetValue(offsetNextU / vocabSize_);
-                float gradLabel = -ScalarExp(gLabel + betaNextU);
-                gradVec.SetValue(targetLabel, gradLabel);
+                float gradLabelPosterior = ScalarExp(gLabel + betaNextU);
+                
+                float currentGradLabel = gradVec.GetValue(targetLabel);
+                gradVec.SetValue(targetLabel, currentGradLabel - gradLabelPosterior);
             }
             
             if (clamp_ > 0.0f) {
@@ -453,17 +429,12 @@ __aicore__ inline void OptimizedTransducer::Process()
 {
     for (int32_t sample = sampleStart_; sample < sampleEnd_; ++sample) {
         ComputeLogSoftmax(sample);
-        SyncAll();
         
         ComputeAlpha(sample);
-        SyncAll();
         
         if (clamp_ != -2.0f) {
             ComputeBeta(sample);
-            SyncAll();
-            
             ComputeGrad(sample);
-            SyncAll();
         }
         
         int32_t T = logitLengthsGm.GetValue(sample);

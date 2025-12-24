@@ -23,11 +23,11 @@
 
 namespace optiling {
 
-const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint32_t INDEX_ZERO = 0;
 constexpr uint32_t INDEX_ONE = 1;
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
+const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
 struct OptimizedTransducerCompileInfo {};
 
@@ -107,11 +107,15 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, int64_t totalPositions)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    
     size_t alphaBetaSize = 2 * totalPositions * sizeof(float);
-    currentWorkspace[0] = WS_SYS_SIZE + alphaBetaSize;
+    currentWorkspace[0] = sysWorkspaceSize + alphaBetaSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -161,16 +165,14 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->ubSize = ubSize;
     tiling->blockSize = Ops::Base::GetUbBlockSize(context);
 
-    // 按 Sample 切分，coreNum 最多为 batchSize
-    int64_t usedCoreNum = (batchSize < coreNum) ? batchSize : coreNum;
-    if (usedCoreNum == 0) {
-        usedCoreNum = 1;
+    // 设置核心数
+    uint32_t usedCoreNum = coreNum;
+    // uint32_t usedCoreNum = 1;
+    if (batchSize > 0 && batchSize < usedCoreNum) {
+        usedCoreNum = batchSize;
     }
+    tiling->usedCoreNum = usedCoreNum;
     context->SetBlockDim(usedCoreNum);
-    
-    // [Fix] 设置 BlockDim 后，必须同步更新 tiling 中的 blockNum 信息吗？
-    // 虽然 tiling 结构体中没有 blockNum 字段，但在 kernel 中 GetBlockNum() 会读取 context 中的值。
-    // 这里确保逻辑一致性。
 
     // 5. 设置tiling key
     uint64_t tilingKey = GET_TPL_TILING_KEY(TRANSDUCER_TPL_SCH_MODE_0);

@@ -46,4 +46,4 @@ target_link_libraries(optimized_transducer_ascend_ops PRIVATE
 set_target_properties(optimized_transducer_ascend_ops PROPERTIES
     PREFIX "" SUFFIX "${PY_SUFFIX}"
     BUILD_WITH_INSTALL_RPATH TRUE
-    INSTALL_RPATH "${ASCEND}/lib64;${NPU_PATH}/lib")
+    INSTALL_RPATH "${ASCEND}/lib64;${NPU_PATH}/lib;${ASCEND}/opp/vendors/custom_nn/op_api/lib")

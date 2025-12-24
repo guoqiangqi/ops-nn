@@ -27,6 +27,7 @@ struct OptimizedTransducerTilingData {
     int64_t maxTargetLength;   // targets 的最大长度（从 shape 获取）
     uint64_t ubSize;           // UB内存大小，单位：字节
     uint32_t blockSize;
+    uint32_t usedCoreNum;      // 显式记录计划使用的核心数
 };
 
 #endif

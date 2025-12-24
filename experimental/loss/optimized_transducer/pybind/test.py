@@ -6,7 +6,7 @@ torch_npu.npu.set_device(0)
 import optimized_transducer_ascend_ops as ops
 
 # 测试参数
-B, T, U, V = 10, 10, 10, 1024  # U = max_target_len + 1
+B, T, U, V = 10, 10, 100, 1024  # U = max_target_len + 1
 torch.manual_seed(42)
 
 # 1. 构造 torchaudio 格式输入: (B, T, U, V)
