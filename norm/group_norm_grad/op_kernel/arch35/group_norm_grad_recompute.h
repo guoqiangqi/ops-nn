@@ -161,11 +161,13 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
     uint32_t unFoldAddNum = 0;
     uint32_t sregvl = this->VecLen_;
 
+    constexpr uint16_t ulongBitLenOfClzInstr = 64;
+
     if (loopIdx < this->mode2FoldLoopCnt_ - 1) {
         foldAddNum = mainReduceNum;
         overLapLoopTimes = mainReduceNum / this->VecLen_;
         binaryAddLoop = ((mainReduceNum / this->VecLen_) / this->VecLen_);
-        binaryAddKLoop = binaryAddLoop == 0 ? 0 : this->VecLen_ - ScalarCountLeadingZero(binaryAddLoop - 1);
+        binaryAddKLoop = binaryAddLoop == 0 ? 0 : ulongBitLenOfClzInstr - ScalarCountLeadingZero(binaryAddLoop - 1);
         binaryUbLastNum = overLapLoopTimes <= this->VecLen_ ? overLapLoopTimes : this->VecLen_;
     } else if (loopIdx == this->mode2FoldLoopCnt_ - 1) {
         foldAddNum = foldReduceNum;
@@ -175,13 +177,13 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
         unFoldLoopTimes = unFoldAddNum / this->VecLen_;
         uint32_t foldLoopTimes = overLapLoopTimes + remainerLoopTimes + unFoldLoopTimes;
         binaryAddLoop = ((mainReduceNum / this->VecLen_) / this->VecLen_);
-        binaryAddKLoop = binaryAddLoop == 0 ? 0 : this->VecLen_ - ScalarCountLeadingZero(binaryAddLoop - 1);
+        binaryAddKLoop = binaryAddLoop == 0 ? 0 : ulongBitLenOfClzInstr - ScalarCountLeadingZero(binaryAddLoop - 1);
         binaryUbLastNum = foldLoopTimes <= this->VecLen_ ? foldLoopTimes : this->VecLen_;
     } else {
         unFoldAddNum = Aligned(mainReduceNum, this->VecLen_);
         unFoldLoopTimes = mainReduceNum / this->VecLen_;
         binaryAddLoop = ((mainReduceNum / this->VecLen_) / this->VecLen_);
-        binaryAddKLoop = binaryAddLoop == 0 ? 0 : this->VecLen_ - ScalarCountLeadingZero(binaryAddLoop - 1);
+        binaryAddKLoop = binaryAddLoop == 0 ? 0 : ulongBitLenOfClzInstr - ScalarCountLeadingZero(binaryAddLoop - 1);
         binaryUbLastNum = unFoldLoopTimes <= this->VecLen_ ? unFoldLoopTimes : this->VecLen_;
     }
 
