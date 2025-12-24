@@ -967,9 +967,27 @@ build_binary() {
   echo "--------------- prepare build end ---------------"
 
   echo "--------------- binary build start ---------------"
+  local UNITS=(${COMPUTE_UNIT_SHORT//;/ })
+  if [[ ${#UNITS[@]} -eq 0 ]]; then
+    UNITS+=("ascend910b")
+  fi
+  for unit in "${UNITS[@]}"; do
+    remove_opc_cmd="rm -rf ${BUILD_PATH}/binary/${unit}/bin/opc_cmd"
+    ${remove_opc_cmd}
+    if grep -wq "prepare_binary_compile_${unit}" <<< "${all_targets}"; then
+      cmake --build . --target prepare_binary_compile_${unit} -- ${VERBOSE} -j 1
+      if [ $? -ne 0 ]; then
+        print_error "opc gen failed!" && exit 1
+      fi
+    fi
+    OPC_CMD_FILE="${BUILD_PATH}/binary/${unit}/bin/opc_cmd/opc_cmd.sh"
+    [[ -f "$OPC_CMD_FILE" ]] && opc_list_num=$(wc -l < "$OPC_CMD_FILE") || opc_list_num=0
+    CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
+  done
+  cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS}
+
   if grep -wq "binary" <<< "${all_targets}"; then
-    export ASCENDC_PER_COMPILE_JOB_THREAD=$THREAD_NUM
-    cmake --build . --target binary -- ${VERBOSE} -j1
+    cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then
       print_error "Kernel compile failed!" && exit 1
     fi

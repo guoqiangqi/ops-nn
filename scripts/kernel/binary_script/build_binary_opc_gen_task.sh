@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -206,10 +206,6 @@ main() {
     mkdir -p "${binary_temp_conf_dir}"
   fi
   local opc_info_csv="${binary_temp_conf_dir}/_${soc_version_lower}_tmp.csv"
-  local gen_file="${workdir}/${SCRIPT_NAME_OF_GEN_OPCINFO}"
-  local cmd="bash ${gen_file} ${soc_version} ${opc_info_csv}"
-  ${cmd}
-  echo "[INFO] end to gen opcinfo use ${SCRIPT_NAME_OF_GEN_OPCINFO}"
 
   # step0: gen task
   opc_task_cmd_file="${task_path}/${OPC_TASK_NAME}"
@@ -379,12 +375,7 @@ main() {
   opc_soc_version=$(trans_soc ${soc_version})
 
   # 所有算子的kernel  onebyone 进行编译
-  get_thread_num_with_json_config ${binary_config_file}
-  local thread_num=$?
-  local ascendc_per_compile_job_thread=${ASCENDC_PER_COMPILE_JOB_THREAD}
-  local ascendc_per_compile_job=$((ascendc_per_compile_job_thread / thread_num))
-  echo "[INFO] op:${op_type} thread_num = ${thread_num}"
-  echo "ascendc_per_compile_job=${ascendc_per_compile_job}"
+  local thread_num=$(cat ${binary_config_file} | grep bin_filename | wc -l)
   for impl_mode in ${impl_list_array[@]}; do
     impl_mode_name=$impl_mode
     if [ ${#var_array[@]} -ge 2 ]; then
