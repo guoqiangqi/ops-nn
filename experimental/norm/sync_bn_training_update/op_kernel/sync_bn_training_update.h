@@ -235,13 +235,13 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::Process()
     CopyOut(loopCount-1);
 
     if (GetBlockIdx() == 0) {
-            float new_running_mean = this->momentum * x2Gm.GetValue(0) + (1 - this->momentum) * workGm.GetValue(0);
-            float new_running_var = this->momentum * x2Gm.GetValue(1) + (1 - this->momentum) * workGm.GetValue(1);
-            y2Gm.SetValue(0, new_running_mean);
-            y2Gm.SetValue(1, new_running_var);
-            // 确保y2写回GM缓存（必须！）
-            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(y2Gm[0]);
-        }
+        float new_running_mean = this->momentum * x2Gm.GetValue(0) + (1 - this->momentum) * workGm.GetValue(0);
+        float new_running_var = this->momentum * x2Gm.GetValue(1) + (1 - this->momentum) * workGm.GetValue(1);
+        y2Gm.SetValue(0, new_running_mean);
+        y2Gm.SetValue(1, new_running_var);
+        // 确保y2写回GM缓存（必须！）
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(y2Gm[0]);
+    }
 }
 
 } // namespace NsSyncBnTrainingUpdate
