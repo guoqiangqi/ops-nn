@@ -46,22 +46,47 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 // 获取shape、属性信息
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalLength, ge::DataType& dataType,
-                                          int64_t& blank, float& clamp, bool& fusedLogSoftmax)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalLength, int64_t& vocabSize,
+                                          int64_t& batchSize, int64_t& maxTargetLength, int64_t& blank, float& clamp,
+                                          bool& fusedLogSoftmax)
 {
     // 获取输入shape信息
     auto logitsShape = context->GetInputShape(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context, logitsShape);
     auto storageShape = logitsShape->GetStorageShape();
     totalLength = storageShape.GetShapeSize();
+    
+    // logits shape: [Σ(t,u), V]，获取V（vocabSize）
+    if (storageShape.GetDimNum() == 2) {
+        vocabSize = storageShape.GetDim(1);
+    } else {
+        OP_LOGE(context, "logits shape should be 2D [Σ(t,u), V]");
+        return ge::GRAPH_FAILED;
+    }
+    
+    // 获取batchSize（从logitLengths）
+    auto logitLengthsShape = context->GetInputShape(INDEX_TWO);
+    OP_CHECK_NULL_WITH_CONTEXT(context, logitLengthsShape);
+    auto logitLengthsStorageShape = logitLengthsShape->GetStorageShape();
+    if (logitLengthsStorageShape.GetDimNum() == 1) {
+        batchSize = logitLengthsStorageShape.GetDim(0);
+    } else {
+        OP_LOGE(context, "logitLengths shape should be 1D [B]");
+        return ge::GRAPH_FAILED;
+    }
 
-    // dtype校验
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
+    // 获取targets shape: [B, maxTargetLen]
+    auto targetsShape = context->GetInputShape(INDEX_ONE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetsShape);
+    auto targetsStorageShape = targetsShape->GetStorageShape();
+    maxTargetLength = targetsStorageShape.GetDim(1);
+
+    // dtype校验 - 只支持 float32
     auto inputDesc = context->GetInputDesc(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    dataType = inputDesc->GetDataType();
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
+    ge::DataType dataType = inputDesc->GetDataType();
+    if (dataType != ge::DT_FLOAT) {
+        OP_LOGE(context, "only support DT_FLOAT dtype");
         return ge::GRAPH_FAILED;
     }
 
@@ -81,11 +106,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, int64_t totalPositions)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    
+    size_t alphaBetaSize = 2 * totalPositions * sizeof(float);
+    currentWorkspace[0] = WS_SYS_SIZE + alphaBetaSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -101,17 +128,21 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
 
     // 2. 获取shape、属性信息
     int64_t totalLength;
-    ge::DataType dataType;
+    int64_t vocabSize;
+    int64_t batchSize;
+    int64_t maxTargetLength;
     int64_t blank;
     float clamp;
     bool fusedLogSoftmax;
     OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalLength, dataType, blank, clamp, fusedLogSoftmax) != ge::GRAPH_SUCCESS,
+        GetShapeAttrsInfo(context, totalLength, vocabSize, batchSize, maxTargetLength, blank, clamp, fusedLogSoftmax) !=
+            ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. 获取WorkspaceSize信息
+    int64_t totalPositions = totalLength / vocabSize;
     OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        GetWorkspaceSize(context, totalPositions) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
 
     // 4. 设置tiling信息
@@ -121,26 +152,24 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
         memset_s(tiling, sizeof(OptimizedTransducerTilingData), 0, sizeof(OptimizedTransducerTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    tiling->totalLength = totalLength;
+    tiling->totalPositions = totalLength / vocabSize;
     tiling->tileNum = TILE_NUM;
     tiling->blank = blank;
     tiling->clamp = clamp;
     tiling->fusedLogSoftmax = fusedLogSoftmax;
+    tiling->vocabSize = vocabSize;
+    tiling->batchSize = batchSize;
+    tiling->maxTargetLength = maxTargetLength;
+    tiling->ubSize = ubSize;
+    
+    // 注意：posStart, posEnd, sampleStart, sampleEnd 无法在 tiling function 中计算
+    // 这些值需要每个 aicore 根据自己的 blockid 在运行时动态计算
 
     context->SetBlockDim(BLOCK_DIM);
 
-    // 5. 区分dtype走不同的tiling key分支
-    uint64_t tilingKey = 0;
-    if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(TRANSDUCER_TPL_SCH_MODE_0);
-        context->SetTilingKey(tilingKey);
-    } else if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(TRANSDUCER_TPL_SCH_MODE_1);
-        context->SetTilingKey(tilingKey);
-    } else {
-        OP_LOGE(context, "get dtype error");
-        return ge::GRAPH_FAILED;
-    }
+    // 5. 设置tiling key
+    uint64_t tilingKey = GET_TPL_TILING_KEY(TRANSDUCER_TPL_SCH_MODE_0);
+    context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }
