@@ -166,6 +166,7 @@ TEST_F(ForeachCommonTiling, foreach_abs_test_tiling_float32_2)
                                             "CORE_NUM": 48
                                         }
                                     })";
+                                    
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
