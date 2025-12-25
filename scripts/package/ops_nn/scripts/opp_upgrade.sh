@@ -557,8 +557,6 @@ for dir in ${subdirs}; do
         chown -R "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${install_version_dir}/ops_nn/${dir}" 2> /dev/null
     fi
 done
-chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${install_version_dir}/${ops_nn_platform_dir}" 2> /dev/null
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change ops_nn onwership failed.."
 
 #chmod to support copy
 if [ -d "${install_version_dir}/${ops_nn_platform_dir}/vendors" ] && [ "$(id -u)" != "0" ]; then
@@ -567,14 +565,8 @@ fi
 
 logandprint "[INFO]: upgradePercentage:100%"
 logandprint "[INFO]: Installation information listed below:"
-logandprint "[INFO]: Install path: (${install_version_dir}/${ops_nn_platform_dir})"
 logandprint "[INFO]: Install log file path: (${_INSTALL_LOG_FILE})"
 logandprint "[INFO]: Operation log file path: (${_OPERATE_LOG_FILE})"
-if [ "${is_setenv}" != "y" ];then
-    logandprint "[INFO]: Using requirements: when ops_nn module install finished or \
-before you run the ops_nn module, execute the command \
-[ export ASCEND_OPS_NN_PATH=${install_version_dir}/${ops_nn_platform_dir} ] to set the environment path."
-fi
 logandprint "[INFO]: OpsNN package upgraded successfully! The new version takes effect immediately."
 exit 0
 
