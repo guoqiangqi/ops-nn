@@ -62,6 +62,8 @@ ops-nn:
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
+      - index/index/op_kernel
+      - index/index/op_host
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_common.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_sum.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_mean.h
