@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -96,7 +96,6 @@ static inline bool CheckDtypeValid(
             op::ToString(out->GetDataType()).GetString());
         return false;
     }
-
     return true;
 }
 
@@ -265,6 +264,13 @@ static const aclTensor* AddMatmulProcess(
     }
 
     // matmul
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    bool isSupportSocVersion = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
+    if (((addmmTensor.mat1->GetDataType() == op::DataType::DT_FLOAT16 && addmmTensor.mat2->GetDataType() == op::DataType::DT_FLOAT16) ||
+         (addmmTensor.mat1->GetDataType() == op::DataType::DT_BF16 && addmmTensor.mat2->GetDataType() == op::DataType::DT_BF16)) &&
+        (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportSocVersion) {
+        cubeMathType = USE_HIGH_PREC_MODE;
+    }
     auto matmulOut = ExecMmOp(addmmTensor.mat1, addmmTensor.mat2, cubeMathType, uniqueExecutor);
     CHECK_RET(matmulOut != nullptr, nullptr);
 
@@ -333,6 +339,7 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "invalid mat1 dtype [%s] or mat2 dtype [%s] ",
             op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+        return false;
     }
     auto storageShape = mat2->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
@@ -475,7 +482,7 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnAddmm);
     // 固定写法，调用框架能力，完成计算
@@ -491,7 +498,7 @@ aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
 }
 
 aclnnStatus aclnnInplaceAddmm(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     // 固定写法，调用框架能力，完成计算
     L2_DFX_PHASE_2(aclnnInplaceAddmm);
@@ -539,7 +546,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
 }
 
 ACLNN_API aclnnStatus
-aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnAddmmWeightNz);
     // 固定写法，调用框架能力，完成计算

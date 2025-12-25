@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file conv3d_base_tiling.cpp
@@ -1235,7 +1235,7 @@ bool Conv3dBaseTiling::GetTilingFromRepo()
     GetTilingInputArgs(inputArgs, inputArgsSize);
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    uint32_t ret = RuntimeKb::QueryBank(
+    uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3D", opRunInfo_.socVersion, opRunInfo_.aicoreNum, tuningTiling);
     if (ret != VALID_VALUE || tuningTiling == nullptr) {
         return false;
