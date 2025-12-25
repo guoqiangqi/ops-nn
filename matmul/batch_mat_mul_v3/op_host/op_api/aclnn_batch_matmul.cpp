@@ -593,9 +593,13 @@ const aclTensor* GetBatchMatmulOp(
     bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
+    bool is910B_or_910_93 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                            GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    bool is910_95 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    bool isFp16_or_Bf16 = matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+                          matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16;
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
-        if (GetCurrentPlatformInfo().GetSocVersion() ==
-                SocVersion::ASCEND910_95 && // 1.多维*2维(左非转置)2.多维*多维batch为1
+        if (is910_95 && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
              (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) { // 仅910_95路由该场景
             int64_t opImplModeEnumV3 = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x0);
@@ -603,11 +607,8 @@ const aclTensor* GetBatchMatmulOp(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
-        bool is910B_or_910_93 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
-        if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
-             matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) &&
-            isBaddbmm && is910B_or_910_93) { // 仅910B 910_93路由该场景
+        
+        if (isFp16_or_Bf16 && isBaddbmm && is910B_or_910_93) { // 仅910B 910_93路由该场景
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
