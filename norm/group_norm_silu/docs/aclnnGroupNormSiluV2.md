@@ -4,13 +4,8 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -18,6 +13,7 @@
 - 计算公式：
   - **GroupNorm:**
   记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
+
   $$
   \left\{
   \begin{array} {rcl}
@@ -27,15 +23,18 @@
   \end{array}
   \right.
   $$
+
   - **Silu:**
+
   $$
   out = \frac{x}{1+e^{-x}}
   $$
+
       当activateSilu为True时，会计算Silu， 此时Silu计算公式的x为GroupNorm公式得到的out。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGroupNormSiluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupNormSiluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluV2”接口执行计算。
 
 - `aclnnStatus aclnnGroupNormSiluV2GetWorkspaceSize(const aclTensor *self, const aclTensor *gamma, const aclTensor *beta, int64_t group, double eps, bool activateSilu, aclTensor *out, aclTensor *meanOut, aclTensor *rstdOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGroupNormSiluV2(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -44,35 +43,27 @@
 
 - **参数说明：**
 
-  * self(aclTensor*, 计算输入)：`out`计算公式中的$x$，维度需大于一维且小于等于八维，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * gamma(aclTensor*, 计算输入):可选参数，`out`计算公式中的$\gamma$，维度为一维，元素数量需与输入$self$的第1维度相同，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * beta(aclTensor*, 计算输入):可选参数，`out`计算公式中的$\beta$，维度为一维，元素数量需与输入$self$的第1维度相同，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
+  * self(aclTensor*, 计算输入)：`out`计算公式中的$x$，维度需大于一维且小于等于八维，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
+  * gamma(aclTensor*, 计算输入):可选参数，`out`计算公式中的$\gamma$，维度为一维，元素数量需与输入$self$的第1维度相同，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
+  * beta(aclTensor*, 计算输入):可选参数，`out`计算公式中的$\beta$，维度为一维，元素数量需与输入$self$的第1维度相同，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
   * group(int, 计算输入): INT32或者INT64常量，表示将输入$self$的第1维度分为group组。
   * eps(double, 计算输入): DOUBLE常量，`out`和`rstdOut`计算公式中的$eps$值。
   * activateSilu(bool, 计算输入): BOOL常量，是否支持silu计算。如果设置为true，则表示groupnorm计算后继续silu计算。
-  * out(aclTensor*, 计算输出): 输出张量，数据类型和shape与$self$相同，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * meanOut(aclTensor*, 计算输出): 输出张量，shape为`(N, group)`，其中`N`与$self$的第0维度保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型与self相同。
+  * out(aclTensor*, 计算输出): 输出张量，数据类型和shape与$self$相同，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
+  * meanOut(aclTensor*, 计算输出): 输出张量，shape为`(N, group)`，其中`N`与$self$的第0维度保持一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型与self相同。
-    - <term>昇腾910_95 AI处理器</term>：数据类型与gamma和beta相同。
-  * rstdOut(aclTensor*, 计算输出): 输出张量，shape为`(N, group)`，其中`N`与$self$的第0维度保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型与self相同。
+  * rstdOut(aclTensor*, 计算输出): 输出张量，shape为`(N, group)`，其中`N`与$self$的第0维度保持一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型与self相同。
-    - <term>昇腾910_95 AI处理器</term>：数据类型与gamma和beta相同。
   * workspaceSize(uint64_t\*, 出参): 返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor **, 出参): 返回op执行器，包含算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -102,14 +93,14 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

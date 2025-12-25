@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef OP_API_INC_ADDMM_H_
@@ -37,13 +37,13 @@ ACLNN_API aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
  * @brief aclnnAddmm的第二段接口，用于执行计算。
  */
 ACLNN_API aclnnStatus
-aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 /**
  * @brief aclnnInplaceAddmm的第二段接口，用于执行计算。
  */
 ACLNN_API aclnnStatus
-aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 /**
  * @brief aclnnAddmmWeightNz的第一段接口，根据具体的计算流程，计算workspace大小。
@@ -51,7 +51,7 @@ aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* execut
  * 算子功能：相对于aclnnAddmm, mat2为NZ格式。
  * @param [in] self: bias矩阵，数据类型支持：float16, bfloat16, float32，format只支持ND。
  * @param [in] mat1: matmul左矩阵，数据类型支持：float16, bfloat16, format只支持ND。
- * @param [in] mat2: matmul右矩阵，数据类型支持：float16, bfloat16, 支持昇腾亲和数据排布格式（NZ）。
+ * @param [in] mat2: matmul右矩阵，数据类型支持：float16, bfloat16, 支持AI处理器亲和数据排布格式（NZ）。
  * @param [in] beta: self矩阵系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
  * @param [in] alpha: (mat1 @ mat2)矩阵计算结果系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
  * @param [in] cubeMathType: 用于指定Cube单元的计算逻辑，类型为Host侧的整型int8_t。
@@ -72,7 +72,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus
-aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 #ifdef __cplusplus
 }
 #endif
