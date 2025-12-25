@@ -664,7 +664,6 @@ aclnnStatus aclnnQuantMatmulV5(
       - 当x1的m大于1且x1Scale的shape为（1, ），x2Scale的shape为（1, ）;
       - 当x1Scale输入nullptr或x1Scale的shape是1维（m, ）其中m与x1的m一致，x2Scale的shape是1维（1, ）或（n, ）其中n与x2的n一致;
       - 当x1Scale的维度大于1时，x2Scale的维度也大于1为2到6维（batch, t, d），其中batch可不存在，与x2的batch保持一致，transposeX2为false时t = ceil（k / 128），d = ceil（n / 128），transposeX2为true时t = ceil（n / 128），d = ceil（k / 128），其中n与x2的n一致, k与x2的k一致。
-    - 当x1的类型为FLOAT8_E4M3FN、FLOAT8_E5M2, x1Scale的类型为FLOAT8_E8M0，并且x2的类型为FLOAT4_E2M1、FLOAT4_E1M2，x2Scale的类型为FLOAT8_E8M0时，x2Scale的数值会由量化工具放大64倍进行偏差补偿，再传入算子进行计算。
   - yScale的约束如下：
     - 仅当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时支持。其他场景暂不支持。
     - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/zh/context/量化介绍.md)。
