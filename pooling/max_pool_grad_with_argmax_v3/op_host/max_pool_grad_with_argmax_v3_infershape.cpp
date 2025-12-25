@@ -29,6 +29,20 @@ static constexpr size_t ATTR_INDEX_DILATION = 4;
 static constexpr size_t ATTR_INDEX_CEIL_MODE = 5;
 static constexpr size_t ATTR_INDEX_DATA_FORMAT = 6;
 static constexpr size_t ATTR_LIST_SHAPE_SIZE = 2;
+static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
+
+inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
+{
+    OP_CHECK_IF(
+        output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
+        return ge::GRAPH_FAILED);
+    output_shape->SetDimNum(rank);
+    for (int64_t i = 0; i < rank; ++i) {
+        output_shape->SetDim(i, UNKNOWN_DIM_VALUE_);
+    }
+    OP_LOGD("SetAllUnknownDim", "set all dim = -1, output = %s", Ops::Base::ToString(*output_shape).c_str());
+    return ge::GRAPH_SUCCESS;
+}
 
 ge::graphStatus InferShapeForMaxPoolGradWithArgmaxV3(gert::InferShapeContext* context)
 {
@@ -80,14 +94,23 @@ ge::graphStatus InferShapeForMaxPoolGradWithArgmaxV3(gert::InferShapeContext* co
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
+    const gert::Shape* gradShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    const gert::Shape* argmaxShape = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShape);
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    size_t xDimNum = xShape->GetDimNum();
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) || Ops::Base::IsUnknownShape(*argmaxShape)) {
+        SetAllUnknownDim(xDimNum, yShape);
+        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGradWithArgmaxV3 infershape handle unknown rank or shape.");
+        return ge::GRAPH_SUCCESS;
+    }
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*yShape);
         return GRAPH_SUCCESS;
     }
-    size_t xDimNum = xShape->GetDimNum();
     yShape->SetDimNum(xDimNum);
     *yShape = *xShape;
 
