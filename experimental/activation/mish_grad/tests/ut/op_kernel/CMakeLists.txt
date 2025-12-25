@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 
-if (UT_TEST_ALL OR OP_KERNEL_UT)
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     # 需要将Tiling依赖的文件添加到CMakeLists.txt中
     # set(elewise_common_tiling_files
     #         ${CANN_ROOT}/ops/built-in/op_tiling/runtime/elewise_tiling.cc
@@ -18,7 +18,7 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     set(mish_grad_tiling_files
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/mish_grad_tiling.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/mish_grad_infershape.cpp
-        # ${elewise_common_tiling_files}
+    #    ${elewise_common_tiling_files}
         )
     # 使用AddOpTestCase
     # param1：算子名称，以kernel方式命名
@@ -26,4 +26,5 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
     # param4：该算子依赖的所有tiling源码文件
     # # AddOpTestCase(mish_grad "ascend910B1 "" "${mish_grad_tiling_files}")
+    AddOpTestCase(mish_grad "ascend910B1" "-DDTYPE_X=float" "${mish_grad_tiling_files}")
 endif()

@@ -43,7 +43,7 @@ TEST_F(mish_grad_test, test_case_0)
     size_t xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t x_gradByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(MishGradTilingData);
-    uint32_t blockDim = 8;
+    uint32_t blockDim = 1;
 
     uint8_t* grad = (uint8_t*)AscendC::GmAlloc(gradByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
@@ -58,8 +58,15 @@ TEST_F(mish_grad_test, test_case_0)
 
     MishGradTilingData* tilingDatafromBin = reinterpret_cast<MishGradTilingData*>(tiling);
 
-    tilingDatafromBin->totalLength = 32 * 4 * 4 * 4;
-    tilingDatafromBin->tileNum = 8;
+    tilingDatafromBin->smallCoreDataNum = 2048;
+    tilingDatafromBin->bigCoreDataNum = 2112;
+    tilingDatafromBin->tileDataNum = 4032;
+    tilingDatafromBin->smallTailDataNum = 2048;
+    tilingDatafromBin->bigTailDataNum = 2112;
+    tilingDatafromBin->finalSmallTileNum = 1;
+    tilingDatafromBin->finalBigTileNum = 1;
+    tilingDatafromBin->tailBlockNum = 0;
+    tilingDatafromBin->haveTanhx = 0;
 
     auto KernelMishGrad = [](GM_ADDR grad, GM_ADDR x, GM_ADDR tanhx, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling) {
         ::mish_grad<0>(grad, x, tanhx, x_grad, workspace, tiling);
