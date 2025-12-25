@@ -28,6 +28,7 @@
 
 namespace optiling {
 using namespace Ops::Base;
+struct SwishCompileInfo {};
 
 class SwishTiling
 {

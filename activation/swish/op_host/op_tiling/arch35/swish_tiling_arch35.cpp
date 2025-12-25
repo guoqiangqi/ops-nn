@@ -177,16 +177,14 @@ ge::graphStatus SwishTiling::RunTiling()
 ge::graphStatus TilingForSwish(gert::TilingContext *tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "TilingForSwish rt2.0 is running");
-    auto compileInfo = reinterpret_cast<const ElewiseCompileInfo *>(tilingContextGen->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
     SwishTiling baseOpTiling(tilingContextGen);
     return baseOpTiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepareForElewise([[maybe_unused]] gert::TilingParseContext* context)
+ge::graphStatus TilingPrepare4Swish([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Swish).Tiling(TilingForSwish).TilingParse<ElewiseCompileInfo>(TilingPrepareForElewise);
+IMPL_OP_OPTILING(Swish).Tiling(TilingForSwish).TilingParse<SwishCompileInfo>(TilingPrepare4Swish);
 } // namespace optiling
