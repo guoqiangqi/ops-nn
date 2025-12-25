@@ -291,6 +291,11 @@ void ConvBase::ConvBaseInit(ConvAscendcShapesInfo shapeInfo, ConvAscendcDescInfo
     context_ = context;
 }
 
+void ConvBase::UpdateFlagInfo(const ConvAscendcTilingFlag& flagInfo)
+{
+    flagInfo_ = flagInfo;
+}
+
 void ConvBase::ConvBaseInitAttrInfo(ConvAscendcAttrInfo attrInfo)
 {
     attrInfo_ = attrInfo;
@@ -680,6 +685,9 @@ uint32_t ConvBase::GetWeightBandWidthCoeff()
         if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
             return BW_COEFF;
         }
+    }
+    if (flagInfo_.enableC04Flag && descInfo_.fMapFormat == ge::Format::FORMAT_NHWC) {
+        return BW_COEFF_C04;
     }
     return BW_COEFF_UB;
 }

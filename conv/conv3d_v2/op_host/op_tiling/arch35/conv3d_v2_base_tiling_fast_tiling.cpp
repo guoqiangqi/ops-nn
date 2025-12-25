@@ -73,6 +73,7 @@ ge::graphStatus Conv3dBaseTilingV2::CheckL1SizeLimits()
 
 void Conv3dBaseTilingV2::BlockDimDecision()
 {
+    convBase_.UpdateFlagInfo(flagInfo_);
     if (flagInfo_.mSplitModeFlag) { // M split mode
         blockDimRes = convBase_.BlockDimDecisionMsplitMode();
         OP_LOGD(context_->GetNodeName(),

@@ -27,6 +27,7 @@ constexpr uint32_t CONST_VALUE_6 = 6;
 constexpr uint32_t CONST_VALUE_7 = 7;
 constexpr uint32_t BW_COEFF = 4;
 constexpr uint32_t BW_COEFF_UB = 1;
+constexpr uint32_t BW_COEFF_C04 = 10;
 constexpr uint32_t C0_SIZE = 32;
 constexpr uint32_t MIN_M_L1_SIZE = 16;
 constexpr uint64_t MIN_L2_BAND_WIDTH = 128;

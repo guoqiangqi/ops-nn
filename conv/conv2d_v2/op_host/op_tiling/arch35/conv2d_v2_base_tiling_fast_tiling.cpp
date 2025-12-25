@@ -47,6 +47,7 @@ ge::graphStatus Conv2dBaseTiling::PrepareTiling()
 ge::graphStatus Conv2dBaseTiling::GetTilingFromFastTiling()
 {
     Conv2dOpTilingSetShape();
+    convBase_.UpdateFlagInfo(flagInfo_);
     OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from fast_tiling.", paramInfo_.nodeType.c_str());
     if (flagInfo_.mSplitModeFlag) { // M split mode
         if (flagInfo_.mBasicBlockFlag) {

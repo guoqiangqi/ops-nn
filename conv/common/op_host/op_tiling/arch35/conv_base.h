@@ -507,6 +507,7 @@ public:
     void SetAiCoreNum(uint32_t aicoreNum);
     void InitBlockDimConstParas();
     void SetMKN(uint32_t m0, uint32_t k0, uint32_t n0);
+    void UpdateFlagInfo(const ConvAscendcTilingFlag& flagInfo);
 
     void SetParams(uint64_t l2Rate);
     uint64_t GetMinBurstNum();
