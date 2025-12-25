@@ -21,7 +21,7 @@ $$
 - aclnnSigmoid和aclnnInplaceSigmoid实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnSigmoid：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceSigmoid：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用 “aclnnSigmoidGetWorkspaceSize” 或者 “aclnnInplaceSigmoidGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小，再调用 “aclnnSigmoid” 或者 “aclnnInplaceSigmoid” 接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnSigmoidGetWorkspaceSize” 或者 “aclnnInplaceSigmoidGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小，再调用 “aclnnSigmoid” 或者 “aclnnInplaceSigmoid” 接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSigmoidGetWorkspaceSize(
@@ -58,11 +58,11 @@ aclnnStatus aclnnInplaceSigmoid(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1303px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1393px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 200px">
+  <col style="width: 220px">
   <col style="width: 200px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -123,10 +123,9 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
   
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -149,13 +148,12 @@ aclnnStatus aclnnInplaceSigmoid(
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>self和out的数据类型不在支持的范围之内。</td>
+      <td>self和out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self和out的shape不匹配。</td>
     </tr>
    </tbody></table>
-
 
 ## aclnnSigmoid
 
@@ -196,19 +194,18 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceSigmoidGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1235px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1355px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
-  <col style="width: 247px">
+  <col style="width: 297px">
   <col style="width: 108px">
   <col style="width: 177px">
   <col style="width: 104px">
@@ -260,10 +257,9 @@ aclnnStatus aclnnInplaceSigmoid(
     </tbody>
   </table>
   
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -286,10 +282,9 @@ aclnnStatus aclnnInplaceSigmoid(
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>selfRef的数据类型和数据格式不在支持的范围之内。</td>
+      <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
    </tbody></table>
-
 
 ## aclnnInplaceSigmoid
 
@@ -330,17 +325,17 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnSigmoid&aclnnInplaceSigmoid默认确定性实现。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

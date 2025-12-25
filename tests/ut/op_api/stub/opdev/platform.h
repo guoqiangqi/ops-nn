@@ -27,6 +27,7 @@ enum class SocVersion {
     ASCEND310B,
     ASCEND310C,
     ASCEND610LITE,
+    KIRINX90,
     RESERVED_VERSION = 99999
 };
 
@@ -54,6 +55,7 @@ class PlatformThreadLockCtx;
 
 class PlatformInfo {
     friend const PlatformInfo& GetCurrentPlatformInfo();
+    friend PlatformInfo& GetCurrentPlatformInfoMock();
     friend class PlatformThreadLockCtx;
 
 public:
@@ -81,6 +83,8 @@ public:
 
     fe::PlatFormInfos *GetPlatformInfos() const;
 
+    uint32_t coreNum_ = 0;
+
 private:
     PlatformInfo &operator=(const PlatformInfo &other) = delete;
 
@@ -101,9 +105,28 @@ private:
 
 const PlatformInfo& GetCurrentPlatformInfo();
 
+PlatformInfo& GetCurrentPlatformInfoMock();
+
 ge::AscendString ToString(SocVersion socVersion);
 
-void SetPlatformSocVersion(SocVersion socVersion);
+class SocVersionManager {
+public:
+    explicit SocVersionManager(SocVersion newVersion);
+
+    ~SocVersionManager();
+
+private:
+    SocVersion originalVersion_; //保存原始的Soc版本
+
+    SocVersionManager(const SocVersionManager&) = delete;
+    SocVersionManager(const SocVersionManager&&) = delete;
+    SocVersionManager& operator=(const SocVersionManager&) = delete;
+    SocVersionManager& operator=(const SocVersionManager&&) = delete;
+
+    void SetPlatformSocVersion(SocVersion socVersion);
+};
+
+void SetCubeCoreNum(uint32_t coreNum);
 
 } // namespace op
 
