@@ -136,4 +136,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式 | [test_geir_ctc_loss_v2](examples/test_geir_ctc_loss_v2.cpp)  | 通过[算子IR](op_graph/ctc_loss_v2_proto.h)构图方式调用CTCLossV2算子。    |
+| aclnn接口 | [test_aclnn_ctc_loss](examples/arch35/test_aclnn_ctc_loss.cpp) | 通过[aclnnCtcLoss](docs/aclnnCtcLoss.md)接口方式调用CtclossV2算子。 |

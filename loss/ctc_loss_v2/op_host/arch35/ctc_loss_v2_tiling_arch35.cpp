@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -26,7 +26,6 @@ using namespace AscendC;
 
 namespace optiling {
 const std::string OP_NAME = "CTCLossV2";
-const std::string OP_GRAD_NAME = "CTCLossV2Grad";
 static const size_t LOG_PROBS_IDX = 0;
 static const size_t TARGETS_IDX = 1;
 static const size_t INPUT_LENGTHS_IDX = 2;
@@ -43,12 +42,12 @@ constexpr int32_t SIMT_RESERVED_SIZE = 32 * 1024;
 constexpr int32_t THREAD_NUM_64 = 64;
 constexpr int32_t THREAD_NUM_512 = 512;
 constexpr int32_t THREAD_NUM_1024 = 1024;
-constexpr uint32_t SCHEDULE_MODE = 1;       // batchmode
+constexpr uint32_t SCHEDULE_MODE = 1; // batchmode
 
-static const vector<DataType> SUPPORTED_DTYPE = { DT_FLOAT, DT_FLOAT16, DT_BF16 };
+static const vector<DataType> SUPPORTED_DTYPE = {DT_FLOAT, DT_FLOAT16, DT_BF16};
 
-inline static ge::graphStatus CTCLossV2SetTilingData(gert::TilingContext *context,
-    CTCLossV2TilingData4AscendC &tilingData)
+inline static ge::graphStatus CTCLossV2SetTilingData(
+    gert::TilingContext* context, CTCLossV2TilingData4AscendC& tilingData)
 {
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
@@ -56,7 +55,7 @@ inline static ge::graphStatus CTCLossV2SetTilingData(gert::TilingContext *contex
     return ge::GRAPH_SUCCESS;
 }
 
-static inline void PrintTilingData(CTCLossV2TilingData4AscendC &tilingData)
+static inline void PrintTilingData(CTCLossV2TilingData4AscendC& tilingData)
 {
     OP_LOGI("CTCLossV2", "maxInputLength: %ld", tilingData.get_maxInputLength());
     OP_LOGI("CTCLossV2", "maxTargetLength: %ld", tilingData.get_maxTargetLength());
@@ -78,7 +77,8 @@ static inline void PrintTilingData(CTCLossV2TilingData4AscendC &tilingData)
     OP_LOGI("CTCLossV2", "usedCoreNum: %ld", tilingData.get_usedCoreNum());
 }
 
-template <typename T> inline static int64_t GetMaxTargetLength(const gert::Tensor *targetLengths, int64_t batchSize)
+template <typename T>
+inline static int64_t GetMaxTargetLength(const gert::Tensor* targetLengths, int64_t batchSize)
 {
     int64_t maxTargetLength = 0;
     auto targetLengthsData = targetLengths->GetData<T>();
@@ -91,7 +91,7 @@ template <typename T> inline static int64_t GetMaxTargetLength(const gert::Tenso
 }
 
 template <typename T>
-inline static bool IsInputeLengthValid(const gert::Tensor *inputLengths, int64_t batchSize, int64_t maxInputLength)
+inline static bool IsInputeLengthValid(const gert::Tensor* inputLengths, int64_t batchSize, int64_t maxInputLength)
 {
     auto inputLengthsData = inputLengths->GetData<T>();
     for (int64_t b = 0; b < batchSize; b++) {
@@ -102,14 +102,16 @@ inline static bool IsInputeLengthValid(const gert::Tensor *inputLengths, int64_t
     return true;
 }
 
-inline static bool IsLargeSize(int64_t logProbsDimSize0, int64_t logProbsDimSize1, int64_t logProbsDimSize2, int64_t maxTargetLength) 
+inline static bool IsLargeSize(
+    int64_t logProbsDimSize0, int64_t logProbsDimSize1, int64_t logProbsDimSize2, int64_t maxTargetLength)
 {
-    return (logProbsDimSize0 > INT32_MAX) || (logProbsDimSize1 > INT32_MAX) || (logProbsDimSize2 > INT32_MAX) || (maxTargetLength > INT32_MAX) ||
-            (logProbsDimSize0 * logProbsDimSize1 > INT32_MAX) || (logProbsDimSize0 * logProbsDimSize1 * logProbsDimSize2 > INT32_MAX) ||
-            (logProbsDimSize0 * logProbsDimSize1 * (DIM2 * maxTargetLength + DIM1) > INT32_MAX);
+    return (logProbsDimSize0 > INT32_MAX) || (logProbsDimSize1 > INT32_MAX) || (logProbsDimSize2 > INT32_MAX) ||
+           (maxTargetLength > INT32_MAX) || (logProbsDimSize0 * logProbsDimSize1 > INT32_MAX) ||
+           (logProbsDimSize0 * logProbsDimSize1 * logProbsDimSize2 > INT32_MAX) ||
+           (logProbsDimSize0 * logProbsDimSize1 * (DIM2 * maxTargetLength + DIM1) > INT32_MAX);
 }
 
-ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
+ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4CTCLossV2ForAscendC running begin");
     CTCLossV2TilingData4AscendC tilingData;
@@ -118,9 +120,10 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
     OP_CHECK_NULL_WITH_CONTEXT(context, logProbs);
     auto logProbsDesc = context->GetInputDesc(LOG_PROBS_IDX);
     DataType logProbsDtype = logProbsDesc->GetDataType();
-    OP_CHECK_IF(find(SUPPORTED_DTYPE.begin(), SUPPORTED_DTYPE.end(), logProbsDtype) == SUPPORTED_DTYPE.end(),
-        OP_LOGE(context->GetNodeName(),
-        "CTCLossV2 dtype is not support, should be one of {float32, float16, bfloat16}."),
+    OP_CHECK_IF(
+        find(SUPPORTED_DTYPE.begin(), SUPPORTED_DTYPE.end(), logProbsDtype) == SUPPORTED_DTYPE.end(),
+        OP_LOGE(
+            context->GetNodeName(), "CTCLossV2 dtype is not support, should be one of {float32, float16, bfloat16}."),
         return ge::GRAPH_FAILED);
     auto logProbsShape = logProbs->GetStorageShape();
     size_t logProbsDimNum = logProbsShape.GetDimNum();
@@ -152,8 +155,8 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
     DataType inputLengthsDtype = inputLengthsDesc->GetDataType();
     if (inputLengthsDtype == DT_INT32 && !IsInputeLengthValid<int32_t>(inputLengths, batchSize, maxInputLength)) {
         return ge::GRAPH_FAILED;
-    } else if (inputLengthsDtype == DT_INT64 &&
-        !IsInputeLengthValid<int64_t>(inputLengths, batchSize, maxInputLength)) {
+    } else if (
+        inputLengthsDtype == DT_INT64 && !IsInputeLengthValid<int64_t>(inputLengths, batchSize, maxInputLength)) {
         return ge::GRAPH_FAILED;
     }
     tilingData.set_maxInputLength(maxInputLength);
@@ -169,7 +172,7 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
         maxTargetLength = GetMaxTargetLength<int64_t>(targetLengths, batchSize);
     }
     tilingData.set_maxTargetLength(maxTargetLength);
-    
+
     // set targetDim、tgBatchStride
     int64_t targetsDim = 0;
     int64_t tgBatchStride = 0;
@@ -195,12 +198,12 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
     tilingData.set_tgTargetStride(tgTargetStride);
     // set blank
     auto attrs = context->GetAttrs();
-    const int64_t *blankPtr = attrs->GetAttrPointer<int64_t>(0);
+    const int64_t* blankPtr = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
     int64_t blank = *blankPtr;
     tilingData.set_blank(blank);
 
-    //set Local Memory Size and Total Core Num
+    // set Local Memory Size and Total Core Num
     uint64_t ubSize = 0;
     auto compileInfo = reinterpret_cast<const CTCLossV2ForCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -212,7 +215,7 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
     context->SetLocalMemorySize(ubSize - SIMT_RESERVED_SIZE);
     context->SetScheduleMode(SCHEDULE_MODE);
 
-    // set TilingKey 
+    // set TilingKey
 #ifdef DAVID_FPGA
     int64_t MAX_THREAD = THREAD_NUM_64;
 #else
@@ -221,13 +224,13 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
     size_t EXTRA_WORKSPACE_SIZE = 0;
     uint64_t threadTypeInt32 = CTC_LOSS_V2_TPL_KEY_FALSE;
     uint64_t isFP32 = CTC_LOSS_V2_TPL_KEY_FALSE;
-    if (logProbsDtype == DT_FLOAT) { 
+    if (logProbsDtype == DT_FLOAT) {
         isFP32 = CTC_LOSS_V2_TPL_KEY_TRUE;
     } else {
-        EXTRA_WORKSPACE_SIZE = Ops::Base::CeilAlign((DIM2 * maxTargetLength + 1) * FLOAT32_SIZE * batchSize * logProbsDimSize0,
-                                         BLOCK);
+        EXTRA_WORKSPACE_SIZE =
+            Ops::Base::CeilAlign((DIM2 * maxTargetLength + 1) * FLOAT32_SIZE * batchSize * logProbsDimSize0, BLOCK);
     }
-    if(!IsLargeSize(logProbsDimSize0, logProbsDimSize1, logProbsDimSize2, maxTargetLength)) {
+    if (!IsLargeSize(logProbsDimSize0, logProbsDimSize1, logProbsDimSize2, maxTargetLength)) {
         MAX_THREAD = THREAD_NUM_1024;
         threadTypeInt32 = CTC_LOSS_V2_TPL_KEY_TRUE;
     }
@@ -239,9 +242,8 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
         threadsTarget = DIM2 * maxTargetLength + 1;
     }
     int32_t threadsMaxBatch = MAX_THREAD / threadsTarget;
-    OP_CHECK_IF(totalCoreNum == 0,
-                    OP_LOGE("Tiling4CTCLossV2ForAscendC", "totalCoreNum is zero."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        totalCoreNum == 0, OP_LOGE("Tiling4CTCLossV2ForAscendC", "totalCoreNum is zero."), return ge::GRAPH_FAILED);
     int32_t threadsPerBlockBatch = (logProbsDimSize1 + totalCoreNum - 1) / totalCoreNum;
     blockDimX = threadsTarget;
     blockDimY = threadsPerBlockBatch < threadsMaxBatch ? threadsPerBlockBatch : threadsMaxBatch;
@@ -260,42 +262,44 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext *context)
 
     // set workspace
     size_t SYSTEM_WORKSPACE_SIZE = 16 * 1024 * 1024;
-    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = SYSTEM_WORKSPACE_SIZE + EXTRA_WORKSPACE_SIZE;
     tilingData.set_workspaceSize(currentWorkspace[0]);
-    OP_CHECK_IF(CTCLossV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "CTCLossV2SetTilingData set tiling data fail."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CTCLossV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "CTCLossV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
     PrintTilingData(tilingData);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SetTotalCoreNum(gert::TilingParseContext *context)
+ge::graphStatus SetTotalCoreNum(gert::TilingParseContext* context)
 {
-  auto compileInfo4AscendC = context->GetCompiledInfo<CTCLossV2ForCompileInfo>();
-  OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo4AscendC);
-  auto platformInfo = context->GetPlatformInfo();
-  OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-  auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-  compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-  OP_CHECK_IF((compileInfo4AscendC->totalCoreNum <= 0),
-                  OP_LOGE(context->GetNodeName(),
-                  "TilingPrepare4CTCLossV2 fail to get core num."),
-                  return ge::GRAPH_FAILED);
-  return ge::GRAPH_SUCCESS;
+    auto compileInfo4AscendC = context->GetCompiledInfo<CTCLossV2ForCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo4AscendC);
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(
+        (compileInfo4AscendC->totalCoreNum <= 0),
+        OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV2 fail to get core num."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4CTCLossV2(gert::TilingContext *context) {
-  OP_LOGD(OP_NAME.c_str(), "Tiling4CTCLossV2 rt2.0 is running.");
-  
-  return Tiling4CTCLossV2ForAscendC(context);
+static ge::graphStatus Tiling4CTCLossV2(gert::TilingContext* context)
+{
+    OP_LOGD(OP_NAME.c_str(), "Tiling4CTCLossV2 rt2.0 is running.");
+
+    return Tiling4CTCLossV2ForAscendC(context);
 }
 
-static ge::graphStatus TilingPrepare4CTCLossV2([[maybe_unused]] gert::TilingParseContext *context) {
+static ge::graphStatus TilingPrepare4CTCLossV2([[maybe_unused]] gert::TilingParseContext* context)
+{
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(CTCLossV2)
-  .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX})
-  .Tiling(Tiling4CTCLossV2).TilingParse<CTCLossV2CompileInfo>(TilingPrepare4CTCLossV2);
+    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX})
+    .Tiling(Tiling4CTCLossV2)
+    .TilingParse<CTCLossV2CompileInfo>(TilingPrepare4CTCLossV2);
 } // namespace optiling
