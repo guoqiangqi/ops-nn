@@ -1,63 +1,58 @@
-# aclnnFastGelu
-
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/fast_gelu)
+# aclnnModulate
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     √     |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |      ×    |
-|  <term>Atlas 推理系列产品 </term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Atlas 200/300/500 推理产品</term>       |      ×    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 
 ## 功能说明
-快速高斯误差线性单元激活函数。
-FastGelu定义如下：
-$$
-FastGelu(x_i) = \frac {x_i} {1 + e^{-1.702 x_i}}
-$$                   
- 
-其中$x_{i}$是输入的元素。
+
+- 算子功能：实现特征的自适应缩放（scale）和平移（shift）
+- 计算公式：
+
+  $$
+  out = self \times (1 + scaleOptional) + shiftOptional
+  $$
+
+  其中 $self \in R ^ {B \times L \times D}$，$scaleOptional \in R ^ {B \times 1 \times D}$，$shiftOptional \in R ^ {B \times 1 \times D}$（或者 $scaleOptional \in R ^ {B \times D}$，$shiftOptional \in R ^ {B \times D}$）
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFastGeluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFastGelu”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnModulateGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnModulate”接口执行计算。
 
 ```Cpp
-aclnnStatus aclnnFastGeluGetWorkspaceSize(
-  const aclTensor *self,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+aclnnStatus aclnnModulateGetWorkspaceSize(
+    const aclTensor* self, 
+    const aclTensor* scaleOptional, 
+    const aclTensor* shiftOptional, 
+    aclTensor*       out, 
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
 ```
-
 ```Cpp
-aclnnStatus aclnnFastGelu(
-  void            *workspace,
-  uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
-  aclrtStream      stream)
+aclnnStatus aclnnModulate(
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
+    aclrtStream    stream)
 ```
 
-## aclnnFastGeluGetWorkspaceSize
+## aclnnModulateGetWorkspaceSize
 
-- **参数说明：**
-
-  <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
-  <col style="width: 171px">
-  <col style="width: 115px">
-  <col style="width: 220px">
+- **参数说明**：
+  <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 120px">
+  <col style="width: 300px">
   <col style="width: 250px">
-  <col style="width: 177px">
-  <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  <col style="width: 300px">
   <col style="width: 145px">
   </colgroup>
-  <thead>
+    <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -66,30 +61,50 @@ aclnnStatus aclnnFastGelu(
       <th>数据类型</th>
       <th>数据格式</th>
       <th>维度(shape)</th>
-      <th>非连续Tensor</th>
+      <th>非连续tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self</td>
       <td>输入</td>
-      <td>表示输入张量，公式中的x_{i}。</td>
-      <td><ul><li>数据格式需要与out一致。</li><li>shape需要与out一致。</li><li>数据类型需要与out一致。</li></ul></td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>表示传入的特征张量，公式中的self。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>(batch_size, seq_len, hidden_dim)</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scaleOptional</td>
+      <td>输入</td>
+      <td>可选参数，表示缩放的系数，公式中的scaleOptional。</td>
+      <td>数据类型需要与self相同。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>(batch_size, 1, hidden_dim)或(batch_size, hidden_dim)</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>shiftOptional</td>
+      <td>输入</td>
+      <td>可选参数，表示平移的系数，公式中的shiftOptional。</td>
+      <td>数据类型需要与self相同。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>(batch_size, 1, hidden_dim)或(batch_size, hidden_dim)</td>
       <td>√</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>表示输出张量，公式中的FastGelu(x_i)。</td>
-      <td><ul><li>数据格式需要与self一致。</li><li>shape需要与self一致。</li><li>数据格式需要与self一致。</li></ul></td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>表示缩放后的输出张量，公式中的out。</td>
+      <td>数据类型和shape需要与self相同。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
-     <tr>
+    <tr>
       <td>workspaceSize</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
@@ -99,7 +114,7 @@ aclnnStatus aclnnFastGelu(
       <td>-</td>
       <td>-</td>
     </tr>
-      <tr>
+    <tr>
       <td>executor</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
@@ -109,59 +124,49 @@ aclnnStatus aclnnFastGelu(
       <td>-</td>
       <td>-</td>
     </tr>
-  </tbody>
-  </table>
+  </tbody></table>
+- **返回值**：
   
-
-- **返回值：**
-
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  第一段接口会完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 272px">
-  <col style="width: 103px">
-  <col style="width: 604px">
+  
+  第一段接口完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
   </colgroup>
   <thead>
     <tr>
-      <th>返回码</th>
+      <th>返回值</th>
       <th>错误码</th>
       <th>描述</th>
-    </tr>
-  </thead>
+    </tr></thead>
   <tbody>
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>self或out是空指针。</td>
+      <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>self与out的数据类型、数据格式不一致。</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>self、scaleOptional、shiftOptional的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self或out的数据类型不在支持的范围内。</td>
+      <td>self、scaleOptional、shiftOptional之间的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>self与out的shape不一致。</td>
+      <td>self为空tensor，且scaleOptional或shiftOptional不为空tensor。</td>
     </tr>
-      <tr>
-      <td>self的shape维度大于8维。</td>
-    </tr>
-   </tbody></table>
+  </tbody>
+  </table>
 
 
-## aclnnFastGelu
+## aclnnModulate
 
-- **参数说明：**
-
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
-  </colgroup>
-  <thead>
+- **参数说明**：
+  
+  <table><thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -176,7 +181,7 @@ aclnnStatus aclnnFastGelu(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnFastGeluGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -190,26 +195,23 @@ aclnnStatus aclnnFastGelu(
     </tr>
   </tbody>
   </table>
-
-
-- **返回值：**
-
+- **返回值**：
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnFastGelu默认确定性实现。
+  - aclnnModulate默认确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-
 ```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_fast_gelu.h"
+#include "aclnnop/aclnn_modulate.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -272,39 +274,57 @@ int main() {
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {3, 3};
-  std::vector<int64_t> outShape = {3, 3};
+  std::vector<int64_t> selfShape = {2, 1, 1};
+  std::vector<int64_t> scaleOptionalShape = {2, 1, 1};
+  std::vector<int64_t> shiftOptionalShape = {2, 1, 1};
+  std::vector<int64_t> outShape = {2, 1, 1};
   void* selfDeviceAddr = nullptr;
-  aclTensor* self = nullptr;
+  void* scaleOptionalDeviceAddr = nullptr;
+  void* shiftOptionalDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
+  aclTensor* self = nullptr;
+  aclTensor* scaleOptional = nullptr;
+  aclTensor* shiftOptional = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> selfHostData(9, 0);
-  std::vector<float> outHostData(9, 0);
-  // 创建self和out aclTensor
+  std::vector<float> selfHostData{10, 20};
+  std::vector<float> scaleOptionalHostData{20, 30};
+  std::vector<float> shiftOptionalHostData{30, 40};
+  std::vector<float> outHostData{0, 0};
+  // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建scaleOptional aclTensor
+  ret = CreateAclTensor(scaleOptionalHostData, scaleOptionalShape, &scaleOptionalDeviceAddr, aclDataType::ACL_FLOAT, &scaleOptional);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建shiftOptional aclTensor
+  ret = CreateAclTensor(shiftOptionalHostData, shiftOptionalShape, &shiftOptionalDeviceAddr, aclDataType::ACL_FLOAT, &shiftOptional);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
-  // 调用aclnnFastGelu第一段接口
-  ret = aclnnFastGeluGetWorkspaceSize(self, out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFastGeluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  aclOpExecutor* executor = nullptr;
+  // 调用aclnnModulate第一段接口
+  ret = aclnnModulateGetWorkspaceSize(self, scaleOptional, shiftOptional, out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnModulateGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnFastGelu第二段接口
-  ret = aclnnFastGelu(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFastGelu failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnModulate第二段接口
+  ret = aclnnModulate(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnModulate failed. ERROR: %d\n", ret); return ret);
+
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
@@ -315,12 +335,16 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
+  aclDestroyTensor(scaleOptional);
+  aclDestroyTensor(shiftOptional);
   aclDestroyTensor(out);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
+  aclrtFree(scaleOptionalDeviceAddr);
+  aclrtFree(shiftOptionalDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
@@ -331,4 +355,3 @@ int main() {
   return 0;
 }
 ```
-
