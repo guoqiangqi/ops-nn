@@ -92,8 +92,7 @@ static bool IsAscend91055iCoreSupport(const aclTensor* logProbs, const aclTensor
 
 // 根据size判断算子是否支持走aicore CTCLossV2Grad
 static bool IsV2AiCoreSupport(
-    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets,
-    const aclTensor* inputLengthsTensor)
+    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets, const aclTensor* inputLengthsTensor)
 {
     if (targets->IsEmpty()) {
         return false;
