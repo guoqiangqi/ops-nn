@@ -1,7 +1,5 @@
 # aclnnDynamicQuantV3
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_quant)
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -16,13 +14,13 @@
 
 ## 功能说明
 
-- 接口功能：为输入张量进行动态量化。在MOE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor量化模式。相较aclnnDynamicQuantV2，新增了pertensor量化模式，通过quantMode参数指定。
+- 接口功能：为输入张量进行动态量化。在MOE场景下，每个专家的smoothScalesOptional是不同的，根据输入的groupIndexOptional进行区分。支持对称/非对称量化。支持pertoken/pertensor/perchannel量化模式。相较aclnnDynamicQuantV2，新增了pertensor/perchannel量化模式，通过quantMode参数指定。
 
 - 计算公式：
   - 对称量化：
     - 若不输入smoothScalesOptional，则
       $$
-        scaleOut=row\_max(abs(x))/DTYPE_MAX
+        scaleOut=\max_{t}(abs(x))/DTYPE_{MAX}
       $$
       $$
         yOut=round(x/scaleOut)
@@ -32,7 +30,7 @@
         input = x\cdot smoothScalesOptional
       $$
       $$
-        scaleOut=row\_max(abs(input))/DTYPE_MAX
+        scaleOut=\max_{t}(abs(input))/DTYPE_{MAX}
       $$
       $$
         yOut=round(input/scaleOut)
@@ -40,10 +38,10 @@
   - 非对称量化：
     - 若不输入smoothScalesOptional，则
       $$
-        scaleOut=(row\_max(x) - row\_min(x))/(DTYPE_MAX - DTYPE_MIN)
+        scaleOut=(\max_{t}(x) - \min_{t}(x))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
       $$
-        offset=DTYPE_MAX-row\_max(x)/scaleOut
+        offset=DTYPE_{MAX}-\max_{t}(x)/scaleOut
       $$
       $$
         yOut=round(x/scaleOut+offset)
@@ -53,18 +51,19 @@
         input = x\cdot smoothScalesOptional
       $$
       $$
-        scaleOut=(row\_max(input) - row\_min(input))/(DTYPE_MAX - DTYPE_MIN)
+        scaleOut=(\max_{t}(input) - \min_{t}(input))/(DTYPE_{MAX} - DTYPE_{MIN})
       $$
       $$
-        offset=DTYPE_MAX-row\_max(input)/scaleOut
+        offset=DTYPE_{MAX}-\max_{t}(input)/scaleOut
       $$
       $$
         yOut=round(input/scaleOut+offset)
       $$
-  其中row_max/row_min代表每行求最大/最小值；如果quantMode为“pertensor”，表示求整个tensor的最大/最小值。DTYPE_MAX是输出类型的最大值，DTYPE_MIN是输出类型的最小值。
+  其中$\max_{t}$/$\min_{t}$代表求最大/最小值的模式，如果quantMode为“pertoken”，则$t=row$，表示对每个token计算最大/最小值；如果quantMode为“pertensor”，则$t=all$，表示求整个tensor的最大/最小值；如果quantMode为“perchannel”，则$t=col$，表示对每个channel求最大/最小值。$DTYPE_{MAX}$是输出类型的最大值，$DTYPE_{MIN}$是输出类型的最小值。
 
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicQuantV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuantV3”接口执行计算。
 
 * `aclnnStatus aclnnDynamicQuantV3GetWorkspaceSize(const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexOptional, int64_t dstType, bool isSymmetrical, const char* quantMode, const aclTensor* yOut, const aclTensor* scaleOut, const aclTensor* offsetOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
@@ -74,17 +73,17 @@
 
 - **参数说明：**
 
-  - x（aclTensor*, 计算输入）：算子输入的Tensor，shape维度要大于1，不超过8。Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - smoothScalesOptional（aclTensor*, 计算输入）：算子输入的smoothScales，当没有groupIndexOptional时，shape维度是x的最后一维；当有groupIndexOptional时，shape是两维，第一维大小是专家数，不能超过1024。第二维大小是x的最后一维。Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，并且数据类型要和x保持一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - x（aclTensor*, 计算输入）：算子输入的Tensor，shape维度要大于1，不超过8。Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。当对应yOut的数据类型为INT4时，x最后一维的大小必须能被2整除。
+  - smoothScalesOptional（aclTensor*, 计算输入）：算子输入的smoothScales，在pertoken/pertensor场景下，当没有groupIndexOptional时，shape维度是x的最后一维；当有groupIndexOptional时，shape是两维，第一维的大小对应专家数，其值不能超过1024，第二维的大小等于x的最后一维的大小；在perchannel场景下，shape大小是x的倒数第二维的大小。Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，并且数据类型要和x保持一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - groupIndexOptional（aclTensor*, 计算输入）：算子输入的groupIndex，Device侧的aclTensor，数据类型支持INT32，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape只支持一维，且维度大小等于smoothScalesOptional的第一维。groupIndexOptional非nullptr时，smoothScalesOptional必须非nullptr。
   - dstType (int64_t, 计算输入)：输出yOut的数据类型对应的枚举值，Host侧的int。
     - <term>昇腾910_95 AI处理器</term>：支持取值2、3、29、34、35、36，分别表示INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。INT32实际为8个INT4拼接。
   - isSymmetrical (bool, 计算输入)：指定是否对称量化，Host侧的bool。
-  - quantMode (char*, 计算输入)：用于指定量化的模式，Host侧的char*。当前支持"pertoken"和"pertensor"。当quantMode取"pertensor"时，groupIndexOptional必须是nullptr。
-  - yOut（aclTensor*, 计算输出）：量化后的输出Tensor，类型由dstType指定。数据类型为INT32时，最后一维是x最后一维的1/8，其他数据类型时shape和x保持一致。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - quantMode (char*, 计算输入)：用于指定量化的模式，Host侧的char*。当前支持"pertoken"、"pertensor"和"perchannel"。当quantMode取"pertensor"或"perchannel"时，groupIndexOptional必须是nullptr。
+  - yOut（aclTensor*, 计算输出）：量化后的输出Tensor，类型由dstType指定。数据类型为INT4时，最后一维的大小必须能被2整除；数据类型为INT32时，最后一维是x最后一维的1/8，其他数据类型时shape和x保持一致。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持INT4、INT8、INT32（实际为8个INT4拼接）、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
   - scaleOut（aclTensor*, 计算输出）：量化使用的scale，Device侧的aclTensor，数据类型支持FLOAT，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - quantMode是pertoken时，shape为x的shape剔除最后一维。quantMode是pertensor时，shape为(1,)。
+    - quantMode是pertoken时，shape为x的shape剔除最后一维；quantMode是pertensor时，shape为(1,)；quantMode是perchannel时，shape为x的shape剔除倒数第二维。
   - offsetOut（aclTensor*, 计算输出）：非对称量化使用的offset，shape和scale一致，Device侧的aclTensor，数据类型支持FLOAT，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。仅在isSymmetrical是false时支持，如果isSymmetrical是true，offsetOut需要传nullptr。
   - workspaceSize（uint64_t\*, 出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor\*\*, 出参）：返回op执行器，包含了算子计算流程。
