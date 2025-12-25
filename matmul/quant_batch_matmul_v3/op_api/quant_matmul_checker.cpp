@@ -624,7 +624,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     if (biasDimNum == 1) {
         OP_CHECK(biasFirstDim == x2NDim_,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of bias's 1st dimension should be equal to the size of \
-    x2's n dimension %ld, but it is %ld.",
+x2's n dimension %ld, but it is %ld.",
                          x2NDim_, biasFirstDim),
                  return false);
         return true;
@@ -1203,7 +1203,7 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, OUT_NAME, out_, FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST), false);
     if (IsPerblock(x1_, x2_, x1Scale_, x2Scale_)) {
         if (bias_ != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input bias is unsupported in perblock scenarion.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input bias is unsupported in perblock scenario.");
             return false;
         }
     }
