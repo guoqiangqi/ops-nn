@@ -1,7 +1,5 @@
 # aclnnMatmulWeightNz
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/mat_mul_v3)
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -85,8 +83,8 @@ aclnnStatus aclnnMatmulWeightNz(
         当B矩阵转置时， AI处理器亲和数据排布格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>ND</td>
-        <td>2</td>
+        <td>NZ</td>
+        <td>4</td>
         <td>√</td>
       </tr>
       <tr>
@@ -139,7 +137,6 @@ aclnnStatus aclnnMatmulWeightNz(
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到AI处理器亲和数据排布格式的转换。
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -179,7 +176,6 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - **参数说明：**
 
-
   <div style="overflow-x: auto;">
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
   <col style="width: 250px">
@@ -216,7 +212,6 @@ aclnnStatus aclnnMatmulWeightNz(
   </tbody>
   </table>
   </div>
-
 
 - **返回值：**
 
