@@ -40,15 +40,17 @@ public:
     __aicore__ inline float exp(float a);
     __aicore__ inline float logsumexp(LocalTensor<float> &a, int32_t count);
     __aicore__ inline void ComputeLogProbs(uint64_t idx);
+    __aicore__ inline void ComputeLogProbsForLogSoftmax(uint64_t idx);
     __aicore__ inline void ComputeAlpha(uint64_t idx);
     __aicore__ inline void ComputeBeta(uint64_t idx);
     __aicore__ inline void ComputeGrad(uint64_t idx);
+    __aicore__ inline void ComputeGradForLogSoftmax(uint64_t idx);
 
  private:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> Qin_logits;
     TQue<QuePosition::VECOUT, BUFFER_NUM> Qout_loss, Qout_grad;
-    TBuf<QuePosition::VECCALC> B1, B2, B3, B_probs, B_den, B_alpha, B_beta, B_cast;
+    TBuf<QuePosition::VECCALC> B1, B2, B_cast;
     GlobalTensor<T> logitsGm, lossGm, gradGm;
     GlobalTensor<int32_t> targetsGm, logitLengthsGm, targetLengthsGm;
     GlobalTensor<float> probsGm, denGm, alphaGm, betaGm;
@@ -118,20 +120,33 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     pipe.InitBuffer(Qout_grad, BUFFER_NUM, V * sizeof(T));
     pipe.InitBuffer(B1, V * sizeof(float));
     pipe.InitBuffer(B2, 32);
-    if constexpr (std::is_same_v<T, half>)
-        pipe.InitBuffer(B_cast, V * sizeof(float));
+    pipe.InitBuffer(B_cast, V * sizeof(float));
 }
 
 template <typename T>
 __aicore__ inline void OptimizedTransducer<T>::Process()
 {
-    for (uint64_t i = 0; i < processNum; i ++)
+    if (fused_log_softmax)
     {
-        ComputeLogProbs(i);
-        ComputeAlpha(i);
-        ComputeBeta(i);
-        if (requires_grad)
-            ComputeGrad(i);
+        for (uint64_t i = 0; i < processNum; i ++)
+        {
+            ComputeLogProbs(i);
+            ComputeAlpha(i);
+            ComputeBeta(i);
+            if (requires_grad)
+                ComputeGrad(i);
+        }
+    }
+    else
+    {
+        for (uint64_t i = 0; i < processNum; i ++)
+        {
+            ComputeLogProbsForLogSoftmax(i);
+            ComputeAlpha(i);
+            ComputeBeta(i);
+            if (requires_grad)
+                ComputeGradForLogSoftmax(i);
+        }
     }
 }
 
@@ -181,30 +196,47 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbs(uint64_t idx)
 }
 
 template <typename T>
+__aicore__ inline void OptimizedTransducer<T>::ComputeLogProbsForLogSoftmax(uint64_t idx)
+{
+    int32_t len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
+    uint64_t idx_probs = 0, offset = idx * maxT * maxU;
+    if constexpr (std::is_same_v<T, float>)
+    {
+        for (int32_t t = 0; t != len_T; t ++)
+            for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
+            {
+                uint64_t offset_logits = offset * V + t * maxU * V + u * V;
+                probsGm.SetValue(offset * 2 + idx_probs, logitsGm.GetValue(offset_logits + blank));
+                if (u < len_U - 1)
+                    probsGm.SetValue(offset * 2 + idx_probs + 1, logitsGm.GetValue(offset_logits + targetsGm.GetValue(idx * (maxU - 1) + u)));
+            }
+    }
+    else
+    {
+        for (int32_t t = 0; t != len_T; t ++)
+            for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
+            {
+                uint64_t offset_logits = offset * V + t * maxU * V + u * V;
+                probsGm.SetValue(offset * 2 + idx_probs, (float)logitsGm.GetValue(offset_logits + blank));
+                if (u < len_U - 1)
+                    probsGm.SetValue(offset * 2 + idx_probs + 1, (float)logitsGm.GetValue(offset_logits + targetsGm.GetValue(idx * (maxU - 1) + u)));
+            }
+    }
+}
+
+template <typename T>
 __aicore__ inline void OptimizedTransducer<T>::ComputeAlpha(uint64_t idx)
 {
     int32_t len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
     uint64_t offset = idx * maxT * maxU;
     alphaGm.SetValue(offset, (float)0);
     for (int32_t t = 1; t != len_T; t ++)
-    {
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(alphaGm[offset + (t - 1) * len_U]);
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (t - 1) * len_U * 2]);
         alphaGm.SetValue(offset + t * len_U, alphaGm.GetValue(offset + (t - 1) * len_U) + probsGm.GetValue(offset * 2 + (t - 1) * len_U * 2));
-    }
     for (int32_t u = 1; u != len_U; u ++)
-    {
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(alphaGm[offset + u - 1]);
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (u - 1) * 2 + 1]);
         alphaGm.SetValue(offset + u, alphaGm.GetValue(offset + u - 1) + probsGm.GetValue(offset * 2 + (u - 1) * 2 + 1));
-    }
     for (int32_t t = 1; t != len_T; t ++)
         for (int32_t u = 1; u != len_U; u ++)
         {
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(alphaGm[offset + (t - 1) * len_U + u]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(alphaGm[offset + t * len_U + u - 1]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + ((t - 1) * len_U + u) * 2]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (t * len_U + u - 1) * 2 + 1]);
             LocalTensor<float> buf2 = B2.Get<float>();
             buf2.SetValue(0, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
             buf2.SetValue(1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
@@ -218,41 +250,27 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeBeta(uint64_t idx)
 {
     int len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
     uint64_t offset = idx * maxT * maxU;
-    DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + 2 * len_T * len_U - 2]);
     betaGm.SetValue(offset + (len_T - 1) * len_U + len_U - 1, probsGm.GetValue(offset * 2 + 2 * len_T * len_U - 2));
     for (int32_t t = len_T - 2; t >= 0; t --)
-    {
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(betaGm[offset + (t + 1) * len_U + len_U - 1]);
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (t + 1) * len_U * 2 - 2]);
         betaGm.SetValue(offset + t * len_U + len_U - 1, betaGm.GetValue(offset + (t + 1) * len_U + len_U - 1) + probsGm.GetValue(offset * 2 + (t + 1) * len_U * 2 - 2));
-    }
     for (int32_t u = len_U - 2; u >= 0; u --)
-    {
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(betaGm[offset + (len_T - 1) * len_U + u + 1]);
-        DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + ((len_T - 1) * len_U + u) * 2 + 1]);
         betaGm.SetValue(offset + (len_T - 1) * len_U + u, betaGm.GetValue(offset + (len_T - 1) * len_U + u + 1) + probsGm.GetValue(offset * 2 + ((len_T - 1) * len_U + u) * 2 + 1));
-    }
     for (int32_t t = len_T - 2; t >= 0; t --)
         for (int32_t u = len_U - 2; u >= 0; u --)
         {
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(betaGm[offset + (t + 1) * len_U + u]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(betaGm[offset + t * len_U + u + 1]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (t * len_U + u) * 2]);
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(probsGm[offset * 2 + (t * len_U + u) * 2 + 1]);
             LocalTensor<float> buf2 = B2.Get<float>();
             buf2.SetValue(0, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
             buf2.SetValue(1, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
             float res = logsumexp(buf2, 2);
             betaGm.SetValue(offset + t * len_U + u, res);
         }
-    DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(betaGm[offset]);
     LocalTensor<T> loss = Qout_loss.AllocTensor<T>();
     if constexpr (std::is_same_v<T, float>)
-        loss.SetValue(0, betaGm.GetValue(offset));
+        loss.SetValue(0, -betaGm.GetValue(offset));
     else
     {
         LocalTensor<float> beta = B2.Get<float>();
-        beta.SetValue(0, betaGm.GetValue(offset));
+        beta.SetValue(0, -betaGm.GetValue(offset));
         Cast(loss, beta, RoundMode::CAST_RINT, 1);
     }
     DataCopyExtParams copyParams{1, (uint32_t)(sizeof(T)), 0, 0, 0};
@@ -341,6 +359,54 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
     }
     Qin_logits.FreeTensor(logits);
     Qout_grad.FreeTensor(grad);
+}
+
+template <typename T>
+__aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t idx)
+{
+    int len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
+    uint64_t offset = idx * maxT * maxU;
+    float loss = -1 * betaGm.GetValue(offset);
+    if constexpr (std::is_same_v<T, float>)
+    {
+        for (int32_t t = 0; t != len_T; t ++)
+            for (int32_t u = 0; u != len_U; u ++)
+            {
+                float c = alphaGm.GetValue(offset + t * len_U + u) + loss;
+                int32_t target_u = (u < len_U - 1) ? targetsGm.GetValue(idx * (maxU - 1) + u) : -1;
+                uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
+                float g_blank = logitsGm.GetValue(idx_logits + blank) + c;
+                float g_target;
+                if (target_u != -1)
+                    g_target = logitsGm.GetValue(idx_logits + target_u) + c;
+                if (t == len_T - 1 && u == len_U - 1)
+                    gradGm.SetValue(idx_logits + blank, -exp(g_blank));
+                if (t < len_T - 1)
+                    gradGm.SetValue(idx_logits + blank, -exp(g_blank + betaGm.GetValue(offset + (t + 1) * len_U + u)));
+                if (u < len_U - 1)
+                    gradGm.SetValue(idx_logits + target_u, -exp(g_target + betaGm.GetValue(offset + t * len_U + u + 1)));
+            }
+    }
+    else
+    {
+        for (int32_t t = 0; t != len_T; t ++)
+            for (int32_t u = 0; u != len_U; u ++)
+            {
+                float c = alphaGm.GetValue(offset + t * len_U + u) + loss;
+                int32_t target_u = (u < len_U - 1) ? targetsGm.GetValue(idx * (maxU - 1) + u) : -1;
+                uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
+                float g_blank = (float)logitsGm.GetValue(idx_logits + blank) + c;
+                float g_target;
+                if (target_u != -1)
+                    g_target = (float)logitsGm.GetValue(idx_logits + target_u) + c;
+                if (t == len_T - 1 && u == len_U - 1)
+                    gradGm.SetValue(idx_logits + blank, -exp(g_blank));
+                if (t < len_T - 1)
+                    gradGm.SetValue(idx_logits + blank, -exp(g_blank + betaGm.GetValue(offset + (t + 1) * len_U + u)));
+                if (u < len_U - 1)
+                    gradGm.SetValue(idx_logits + target_u, -exp(g_target + betaGm.GetValue(offset + t * len_U + u + 1)));
+            }
+    }
 }
 
 } // namespace NsOptimizedTransducer
