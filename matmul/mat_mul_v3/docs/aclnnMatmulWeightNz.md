@@ -86,7 +86,7 @@ aclnnStatus aclnnMatmulWeightNz(
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>2</td>
+        <td>4</td>
         <td>√</td>
       </tr>
       <tr>
