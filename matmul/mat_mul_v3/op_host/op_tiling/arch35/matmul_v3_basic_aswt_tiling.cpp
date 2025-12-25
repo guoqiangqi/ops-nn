@@ -88,6 +88,9 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad91095(uint64_t kAlignedValue, uint
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad()
 {
+    if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
+        return false;
+    }
     if (args_.nValue < CACHELINE) {
         return false;
     }
