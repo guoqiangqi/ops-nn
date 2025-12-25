@@ -20,9 +20,9 @@ public:
     TPipe pipe;
     __aicore__ SoftmaxGradND() {}
 
-    __aicore__ void Init(GM_ADDR gradOutput,
-                         GM_ADDR output,
-                         GM_ADDR out,
+    __aicore__ void Init(GM_ADDR softmax,
+                         GM_ADDR grad_softmax,
+                         GM_ADDR grad_x,
                          GM_ADDR workspace,
                          const SoftmaxGradTilingData* tilingData);
 
