@@ -32,7 +32,7 @@ if(UT_TEST_ALL OR OP_API_UT)
   set_target_properties(opapi_lib PROPERTIES IMPORTED_LOCATION ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi.so)
   target_link_libraries(${OPHOST_NAME}_opapi PRIVATE
           $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-          opapi_stub
+          opapi_math_stub
           opapi_lib
           )
 

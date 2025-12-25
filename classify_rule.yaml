@@ -277,6 +277,7 @@ conv_backward-c@ops-conv:
         - ops/ops-nn/conv/convolution_backward/
         - ops/ops-nn/common/inc/
         - ops/ops-nn/common/stub/
+        - ops/ops-nn/common/src/legacy_common_manager.cpp
 
       opensource_style: null
       kernel_style: null
@@ -286,6 +287,8 @@ conv_backward-c@ops-conv:
         - ops/ops-nn/experimental/
         - ops/ops-nn/examples/
         - ops/ops-nn/build.sh
+        - ops/ops-nn/cmake/
+        - ops/ops-nn/tests/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/examples/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/tests/

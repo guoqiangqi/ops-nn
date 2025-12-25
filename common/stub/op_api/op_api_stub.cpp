@@ -42,8 +42,6 @@
 #include "level0/max_pool3d_grad_with_argmax.h"
 #include "level0/reduce_mean_with_count.h"
 #include "level0/rsqrt.h"
-#include "level0/matmul_v2tov3.h"
-#include "level0/batch_matmul_v2tov3.h"
 #include "level0/ones_like.h"
 #include "level0/div.h"
 #include "level0/realdiv.h"
@@ -335,21 +333,6 @@ const aclTensor* ReduceMeanWithCount(
 const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
 {
     return self;
-}
-
-__attribute__((weak)) bool MmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
-                                             const aclTensor* /*bias*/, const bool /*transposeX1*/,
-                                             const bool /*transposeX2*/, op::Format /*mat2_format*/,
-                                             bool /*supportSplitK*/)
-{
-    return false;
-}
-
-__attribute__((weak)) bool BmmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
-                                              const aclTensor* /*bias*/, const bool /*adjX1*/, const bool /*adjX2*/,
-                                              op::Format /*self_format*/, op::Format /*mat2_format*/, const bool /*enableFp16Bf16InFp32Out*/)
-{
-    return false;
 }
 
 const aclTensor* OnesLike(const aclTensor* self, aclOpExecutor* /*executor*/)
