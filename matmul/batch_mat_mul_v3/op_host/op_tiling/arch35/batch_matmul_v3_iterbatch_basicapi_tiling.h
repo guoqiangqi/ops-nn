@@ -53,6 +53,7 @@ private:
     uint64_t iterBatchL0C_{0};
     uint64_t iterBatchL1_{0};
     bool l0CanLoadBatch_{false};
+    MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
 };
 }
 }

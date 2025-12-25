@@ -41,6 +41,7 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::MULTI_BATCH_MODEL)
+        .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
@@ -220,10 +221,19 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
         runInfo_.baseN = ops::FloorAlign(std::max(runInfo_.baseN, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_16);
         runInfo_.baseK = ops::FloorAlign(std::max(runInfo_.baseK, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_16);
     }
-    OP_LOGI(args_.opName, "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, \
+
+    // enable Fixpipe optimization
+    if (args_.nValue * args_.bDtypeSize > BASIC_BLOCK_SIZE_256 &&
+        args_.nValue % (BASIC_BLOCK_SIZE_256 / args_.bDtypeSize) != 0) {
+        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+    }
+    OP_LOGI(
+        args_.opName,
+        "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, \
             temp iterBatchL0C is %lu, temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, \
-            runInfo_.iterBatchL1 is %lu, runInfo_.baseM is %lu, runInfo_.baseN is %lu,", iterBatchL0A_, iterBatchL0B_,
-            iterBatchL0C_, iterBatchL1_, runInfo_.iterBatchL0, runInfo_.iterBatchL1, runInfo_.baseM, runInfo_.baseN);
+            runInfo_.iterBatchL1 is %lu, runInfo_.baseM is %lu, runInfo_.baseN is %lu",
+        iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_, runInfo_.iterBatchL0, runInfo_.iterBatchL1,
+        runInfo_.baseM, runInfo_.baseN);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace batch_matmul_v3_advanced
