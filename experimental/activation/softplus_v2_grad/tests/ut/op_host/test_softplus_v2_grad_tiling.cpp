@@ -11,7 +11,7 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
-#include "select_v2_tiling.h"
+#include "softplus_v2_grad_tiling.h"
 #include "../../../op_kernel/softplus_v2_grad_tiling_data.h"
 #include "../../../op_kernel/softplus_v2_grad_tiling_key.h"
 #include "tiling_context_faker.h"
@@ -35,20 +35,25 @@ protected:
 
 TEST_F(SoftplusV2GradTiling, ascend9101_test_tiling_fp16_001)
 {
+    // float beta;
+    // float threshold;
     optiling::SoftplusV2GradCompileInfo compileInfo = {40, 196608, false};
     gert::TilingContextPara tilingContextPara(
         "SoftplusV2Grad",
         {
-            {{{1, 64, 2, 64}, {1, 64, 2, 64}}, ge::DT_BOOL, ge::FORMAT_ND},
-            {{{1, 64, 2, 64}, {1, 64, 2, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-            {{{1, 64, 2, 64}, {1, 64, 2, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{2,8}, {2,8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // input
+            {{{2,8}, {2,8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // input
         },
         {
-            {{{1, 64, 2, 64}, {1, 64, 2, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{2,8}, {2,8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // output
+        },
+        {
+            gert::TilingContextPara::OpAttr("beta", Ops::Math::AnyValue::CreateFrom<float>(1.0)),
+            gert::TilingContextPara::OpAttr("threshold", Ops::Math::AnyValue::CreateFrom<float>(20.0)),
         },
         &compileInfo);
     uint64_t expectTilingKey = 0;
-    string expectTilingData = "8192 8208 1 1 15872 8192 8208 0 ";
-    std::vector<size_t> expectWorkspaces = {16777216};
+    string expectTilingData = "256 512 1 1 5376 256 512 0 5376 5376 512 256 0 2 4728779609804374016 ";
+    std::vector<size_t> expectWorkspaces = {512};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }

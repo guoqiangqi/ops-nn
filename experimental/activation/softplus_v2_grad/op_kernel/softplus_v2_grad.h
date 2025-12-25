@@ -53,16 +53,16 @@ private:
     GlobalTensor<bfloat16_t> selfGmBf16;
     GlobalTensor<bfloat16_t> gradInputGmBf16;
     
-    uint32_t dataType;
-    uint32_t typeLength;
-    uint32_t coreDataNum;
-    uint32_t tileNum;
-    uint32_t tileDataNum;
-    uint32_t tailDataNum;
-    uint32_t processDataNum;
-    uint32_t processDataNum_computes;
-    uint32_t tailprocessDataNum_computes;
-    uint32_t currentProcessDataNumComputes;
+    uint64_t dataType;
+    uint64_t typeLength;
+    uint64_t coreDataNum;
+    uint64_t tileNum;
+    uint64_t tileDataNum;
+    uint64_t tailDataNum;
+    uint64_t processDataNum;
+    uint64_t processDataNum_computes;
+    uint64_t tailprocessDataNum_computes;
+    uint64_t currentProcessDataNumComputes;
     float betaVal;
     float thresholdVal;
 };

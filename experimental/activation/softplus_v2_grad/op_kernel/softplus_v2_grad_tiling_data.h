@@ -20,20 +20,20 @@
 
 // Kernel端纯结构体：与Host端TilingData字段一一对应，但不依赖任何Host头文件
 struct SoftplusV2GradTilingData  {
-    uint32_t smallCoreDataNum;
-    uint32_t bigCoreDataNum;
-    uint32_t finalBigTileNum;
-    uint32_t finalSmallTileNum;
-    uint32_t tileDataNum;
-    uint32_t smallTailDataNum;
-    uint32_t bigTailDataNum;
-    uint32_t tailBlockNum;
-    uint32_t bigprocessDataNum_computes;
-    uint32_t smallprocessDataNum_computes;
-    uint32_t tailbigprocessDataNum_computes;
-    uint32_t tailsmallprocessDataNum_computes;
-    uint32_t dataType;       // 0=float16, 1=float32, 2=bfloat16
-    uint32_t typeLength;
+    uint64_t smallCoreDataNum;
+    uint64_t bigCoreDataNum;
+    uint64_t finalBigTileNum;
+    uint64_t finalSmallTileNum;
+    uint64_t tileDataNum;
+    uint64_t smallTailDataNum;
+    uint64_t bigTailDataNum;
+    uint64_t tailBlockNum;
+    uint64_t bigprocessDataNum_computes;
+    uint64_t smallprocessDataNum_computes;
+    uint64_t tailbigprocessDataNum_computes;
+    uint64_t tailsmallprocessDataNum_computes;
+    uint64_t dataType;       // 0=float16, 1=float32, 2=bfloat16
+    uint64_t typeLength;
     float beta;
     float threshold;
 };

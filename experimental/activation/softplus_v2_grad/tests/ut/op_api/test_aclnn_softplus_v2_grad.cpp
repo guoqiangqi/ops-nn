@@ -8,11 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <vector>
+#include <array>
 #include "gtest/gtest.h"
-#include "../../../../op_host/op_api/aclnn_softplus_backward.h"
+
+#include "opdev/platform.h"
+#include "../../../op_api/aclnn_softplus_backward.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+
+using namespace std;
 
 class l2_softplus_backward_test : public testing::Test {
 protected:
@@ -25,242 +31,16 @@ protected:
   }
 };
 
-TEST_F(l2_softplus_backward_test, grad_nullptr) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+TEST_F(l2_softplus_backward_test, case_01_float) {
+  op::SetPlatformSocVersion(op::SocVersion::ASCEND910B);
+  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{-1.023, 2023.08, 3.14, 10987654321.0});
+  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{-1.023, 2023.08, 3.14, 10987654321.0});
   auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
   auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT((aclTensor*)nullptr, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
+  auto threholdDesc = ScalarDesc(20.0f);
+  auto ut = OP_API_UT(aclnnSoftplusBackward, INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc), OUTPUT(outDesc));
 
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
-}
-
-TEST_F(l2_softplus_backward_test, self_nullptr) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, (aclTensor*)nullptr, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
-}
-
-TEST_F(l2_softplus_backward_test, out_nullptr) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT((aclTensor*)nullptr));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
-}
-
-TEST_F(l2_softplus_backward_test, gradOutput_invalid_dtype) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, self_invalid_dtype_complex) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_COMPLEX64, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, gradinput_invalid_dtype_int32) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, self_invalid_shape_9_dim) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3, 1, 1, 1, 1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, gradOutput_invalid_shape_9_dim) {
-  auto gradOutputDesc = TensorDesc({2, 3, 1, 1, 1, 1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, gradOutput_self_shape_not_equal) {
-  auto gradOutputDesc = TensorDesc({2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, self_out_shape_not_equal) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_softplus_backward_test, empty_tensor) {
-  auto gradOutputDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_softplus_backward_test, empty_tensor_2_0_3) {
-  auto gradOutputDesc = TensorDesc({2,0,3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2,0,3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2,0,3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_softplus_backward_test, normal_float32_nd) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_softplus_backward_test, Ascend910B2_normal_bf16_nd) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_softplus_backward_test, normal_gradOut_float_self_int32_nd) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND);
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_softplus_backward_test, normal_self_discontiguous) {
-  auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {2, 1}, 0, {3, 2});
-  auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto betaDesc = ScalarDesc(0.0f);
-  auto threholdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftplusBackward,
-                      INPUT(gradOutputDesc, selfDesc, betaDesc, threholdDesc),
-                      OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }

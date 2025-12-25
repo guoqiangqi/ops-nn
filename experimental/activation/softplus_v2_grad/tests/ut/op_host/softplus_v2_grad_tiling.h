@@ -20,7 +20,7 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-struct SelectV2CompileInfo {
+struct SoftplusV2GradCompileInfo {
     int32_t totalCoreNum = 0;
     int64_t ubSize = 0;
     bool isRegbase = false;

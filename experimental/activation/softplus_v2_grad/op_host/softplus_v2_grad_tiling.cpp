@@ -143,18 +143,18 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     // 填充Tiling参数
     tiling->dataType = dataTypeFlag;
     tiling->typeLength = typeLength;
-    tiling->smallCoreDataNum = static_cast<uint32_t>(smallCoreDataNum);
-    tiling->bigCoreDataNum = static_cast<uint32_t>(bigCoreDataNum);
-    tiling->tileDataNum = static_cast<uint32_t>(tileDataNum);
-    tiling->smallTailDataNum = static_cast<uint32_t>(smallTailDataNum);
-    tiling->bigTailDataNum = static_cast<uint32_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<uint32_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<uint32_t>(finalBigTileNum);
-    tiling->tailBlockNum = static_cast<uint32_t>(tailBlockNum);
-    tiling->bigprocessDataNum_computes = bigprocessDataNum_computes;
-    tiling->smallprocessDataNum_computes = smallprocessDataNum_computes;
-    tiling->tailbigprocessDataNum_computes = tailbigprocessDataNum_computes;
-    tiling->tailsmallprocessDataNum_computes = tailsmallprocessDataNum_computes;
+    tiling->smallCoreDataNum = static_cast<uint64_t>(smallCoreDataNum);
+    tiling->bigCoreDataNum = static_cast<uint64_t>(bigCoreDataNum);
+    tiling->tileDataNum = static_cast<uint64_t>(tileDataNum);
+    tiling->smallTailDataNum = static_cast<uint64_t>(smallTailDataNum);
+    tiling->bigTailDataNum = static_cast<uint64_t>(bigTailDataNum);
+    tiling->finalSmallTileNum = static_cast<uint64_t>(finalSmallTileNum);
+    tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
+    tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
+    tiling->bigprocessDataNum_computes = static_cast<uint64_t>(bigprocessDataNum_computes);
+    tiling->smallprocessDataNum_computes = static_cast<uint64_t>(smallprocessDataNum_computes);
+    tiling->tailbigprocessDataNum_computes = static_cast<uint64_t>(tailbigprocessDataNum_computes);
+    tiling->tailsmallprocessDataNum_computes = static_cast<uint64_t>(tailsmallprocessDataNum_computes);
     
     // 获取SoftplusBackward算子属性
     float beta = 1.0f;

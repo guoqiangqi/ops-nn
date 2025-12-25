@@ -10,13 +10,19 @@
 #include "aclnn_softplus_backward.h"
 #include "softplus_v2_grad.h"
 #include "aclnn_kernels/cast.h"
+#include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
-#include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
+#include "common/level2_base.h"
 
 using namespace op;
 #ifdef __cplusplus
