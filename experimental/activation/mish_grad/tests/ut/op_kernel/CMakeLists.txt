@@ -15,9 +15,9 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     #         ${CANN_ROOT}/ops/built-in/op_tiling/runtime/elewise_tiling.cc
     #         )
     # 算子自己的tiling文件路径
-    set(sqrt_tiling_files
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/sqrt_tiling.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/sqrt_infershape.cpp
+    set(mish_grad_tiling_files
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/mish_grad_tiling.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/mish_grad_infershape.cpp
         # ${elewise_common_tiling_files}
         )
     # 使用AddOpTestCase
