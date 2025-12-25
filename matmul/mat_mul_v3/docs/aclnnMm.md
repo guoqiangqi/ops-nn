@@ -217,6 +217,10 @@ aclnnStatus aclnnMm(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+## 约束说明
+- 确定性说明:
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMm默认确定性实现。
+  
 
 ## 调用示例
 
