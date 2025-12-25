@@ -25,7 +25,7 @@ static ge::graphStatus InferShapeMishGrad(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMishGrad");
 
     // get input shapes
-    gert::Shape* xShape = context->GetInputShape(IDX_0);
+    const gert::Shape* xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
     // get output shapes
