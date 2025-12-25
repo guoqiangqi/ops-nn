@@ -90,8 +90,8 @@ aclnnStatus aclnnMatmulWeightNz(
         当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>ND</td>
-        <td>2</td>
+        <td>NZ</td>
+        <td>4</td>
         <td>√</td>
       </tr>
       <tr>
@@ -146,6 +146,9 @@ aclnnStatus aclnnMatmulWeightNz(
     - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到NZ格式的转换。
   - <term>昇腾910_95 AI处理器</term>:
     - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
+    - 不支持 cubeMathType为1：ALLOW_FP32_DOWN_PRECISION 的选项
+    - 不支持 cubeMathType为3：USE_HF32 的选项
+    - 不支持 cubeMathType为4：FORCE_GRP_ACC_FOR_FP32 的选项
 
 - **返回值：**
 
