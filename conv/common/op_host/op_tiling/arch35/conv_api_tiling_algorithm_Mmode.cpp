@@ -266,56 +266,80 @@ void ConvTilingAlgorithmMmode::InitABL1TilingMode()
 {
     auto fullLoadML1 = tilingIns_->cubeInfo.m0 * tilingIns_->shapeInfo.singleM1;
     bool mL1ExceedInstrLimit = fullLoadML1 > LOAD3D_M_START_POS_LIMIT;
-    // init L1 fmap weight full load case and init mode
-    if (this->l1TilingCalc.fmapFullLoadL1Size + this->l1TilingCalc.weightFullLoadL1Size +
-        this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
-        tilingIns_->platformInfo.l1Size && !mL1ExceedInstrLimit) {
+
+    // Check if all full load is possible
+    if (IsAllFullLoadPossible(mL1ExceedInstrLimit)) {
         this->l1TilingFlag.abL1Mode = L1TilingMode::ALL_FULL_LOAD;
         this->dbValue.pbAL1 = 1;
-        if(tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
+        if (tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
             this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
             this->dbValue.pbAL1 = CONST_VALUE_2;
         }
         return;
     }
-    if (this->l1TilingCalc.fmapFullLoadL1Size <= this->l1TilingCalc.weightFullLoadL1Size *
-        tilingIns_->platformInfo.abL1mte2BandWidthCof) {
-        if (this->l1TilingCalc.weightFullLoadL1Size + this->l1TilingCalc.fmapMinLoadL1Size +
-            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
-            tilingIns_->platformInfo.l1Size) {
-            this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
-            return;
-        } else if (this->l1TilingCalc.weightMinLoadL1Size + this->l1TilingCalc.fmapFullLoadL1Size +
-            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
-            tilingIns_->platformInfo.l1Size && !mL1ExceedInstrLimit) {
-            this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_AL1;
-            this->dbValue.pbAL1 = 1;
-            if(tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
-                this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
-                this->dbValue.pbAL1 = CONST_VALUE_2;
-            }
-            return;
+
+    // weightFullLoadL1Size is bigger than fmapFullLoadL1Size
+    if (IsWeightFullLoadDominant() && IsWeightFullLoadPossible()) {
+        this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
+        return;
+    } else if (IsWeightFullLoadDominant() && IsFmapFullLoadPossible(mL1ExceedInstrLimit)) {
+        this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_AL1;
+        this->dbValue.pbAL1 = 1;
+        if(tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
+            this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
+            this->dbValue.pbAL1 = CONST_VALUE_2;
         }
-    } else {
-        if (this->l1TilingCalc.weightMinLoadL1Size + this->l1TilingCalc.fmapFullLoadL1Size + this->l1TilingCalc.biasMinLoadL1Size +
-            this->l1TilingCalc.fixpMinLoadL1Size <= tilingIns_->platformInfo.l1Size && !mL1ExceedInstrLimit) {
-            this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_AL1;
-            this->dbValue.pbAL1 = 1;
-            if(tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
-                this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
-                this->dbValue.pbAL1 = CONST_VALUE_2;
-            }
-            return;
-        } else if (this->l1TilingCalc.weightFullLoadL1Size + this->l1TilingCalc.fmapMinLoadL1Size +
-            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
-            tilingIns_->platformInfo.l1Size) {
-            this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
-            return;
-        }
+        return;
     }
-    // other case None can full load in L1 case
+
+    // weightFullLoadL1Size is smaller than fmapFullLoadL1Size
+    if (IsFmapFullLoadPossible(mL1ExceedInstrLimit)) {
+        this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_AL1;
+        this->dbValue.pbAL1 = 1;
+        if (tilingIns_->enableInnerBatch && CeilDiv(tilingIns_->shapeInfo.singleBatch, tilingIns_->innerBatch) > 1) {
+            if (IsWeightFullLoadPossible()) {
+                this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
+                this->dbValue.pbAL1 = CONST_VALUE_2;
+                return;
+            }
+            this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
+            this->dbValue.pbAL1 = CONST_VALUE_2;
+        }
+        return;
+    } else if (IsWeightFullLoadPossible()) {
+        this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
+        return;
+    }
+    // If none of the above conditions are met, set to NONE_FULL_L
     this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
     return;
+}
+
+bool ConvTilingAlgorithmMmode::IsAllFullLoadPossible(bool mL1ExceedInstrLimit)
+{
+    return (this->l1TilingCalc.fmapFullLoadL1Size + this->l1TilingCalc.weightFullLoadL1Size +
+            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
+            tilingIns_->platformInfo.l1Size) && !mL1ExceedInstrLimit;
+}
+
+bool ConvTilingAlgorithmMmode::IsWeightFullLoadDominant()
+{
+    return (this->l1TilingCalc.fmapFullLoadL1Size <= this->l1TilingCalc.weightFullLoadL1Size *
+           tilingIns_->platformInfo.abL1mte2BandWidthCof);
+}
+
+bool ConvTilingAlgorithmMmode::IsWeightFullLoadPossible()
+{
+    return (this->l1TilingCalc.weightFullLoadL1Size + this->l1TilingCalc.fmapMinLoadL1Size +
+            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
+            tilingIns_->platformInfo.l1Size);
+}
+
+bool ConvTilingAlgorithmMmode::IsFmapFullLoadPossible(bool mL1ExceedInstrLimit)
+{
+    return (this->l1TilingCalc.weightMinLoadL1Size + this->l1TilingCalc.fmapFullLoadL1Size +
+            this->l1TilingCalc.biasMinLoadL1Size + this->l1TilingCalc.fixpMinLoadL1Size <=
+            tilingIns_->platformInfo.l1Size) && !mL1ExceedInstrLimit;
 }
 
 void ConvTilingAlgorithmMmode::FmapL1FullLoadIter()
