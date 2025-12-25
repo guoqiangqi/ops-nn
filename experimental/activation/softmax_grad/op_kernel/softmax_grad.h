@@ -57,11 +57,46 @@ private:
 };
 
 template <typename T>
-__aicore__ void SoftmaxGradND<T>::Init(GM_ADDR gradOutput,
-                                      GM_ADDR output,
-                                      GM_ADDR out,
+__aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
+                                      GM_ADDR grad_softmax,
+                                      GM_ADDR grad_x,
                                       GM_ADDR workspace,
                                       const SoftmaxGradTilingData* tilingData)
+{
+    (void)workspace;
+
+    outer          = tilingData->outer;
+    axisSize       = tilingData->axisSize;
+    inner          = tilingData->inner;
+    needCoreNumber = tilingData->needCoreNum;
+
+    tileSize = static_cast<int32_t>(tilingData->tileSize);
+    if (tileSize <= 0 || tileSize > PP_ELEMENT_NUM) tileSize = PP_ELEMENT_NUM;
+
+    // ✅ 空张量：直接让 Process 快速返回（不要把 total 强行设成 1）
+    const int64_t total = outer * axisSize * inner;
+
+    gradOutGm.SetGlobalBuffer((__gm__ T*)grad_softmax, total);
+    outGm.SetGlobalBuffer((__gm__ T*)softmax, total);
+    dxGm.SetGlobalBuffer((__gm__ T*)grad_x, total);
+
+    blockIdx = GetBlockIdx();
+
+    // ✅ 按 tileSize 申请刚好够用的 UB
+    const uint32_t elemTBytes = static_cast<uint32_t>(tileSize) * sizeof(T);
+    const uint32_t elemFBytes = static_cast<uint32_t>(tileSize) * sizeof(float);
+    const uint32_t needUbBytes = 2 * elemTBytes + 3 * elemFBytes;
+
+    pipe.InitBuffer(ubTBuf, needUbBytes);
+    tmpTensor = ubTBuf.Get<uint8_t>();
+
+    yTmp    = tmpTensor.ReinterpretCast<T>();
+    dyTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
+    yFp32   = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
+    dyFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
+    tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
+}
+
 {
     (void)workspace;
 

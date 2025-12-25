@@ -139,21 +139,21 @@ static ge::graphStatus ComputeOuterAxisInner(gert::TilingContext* context,
     // outer = prod(dims[0..firstAxis-1])
     for (int64_t i = 0; i < firstAxis; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
-        if (d <= 0) d = 1;
+        if (d < 0) d = 1;
         outer *= d;
     }
 
     // axisSize = prod(dims[firstAxis..lastAxis])
     for (int64_t i = firstAxis; i <= lastAxis; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
-        if (d <= 0) d = 1;
+        if (d < 0) d = 1;
         axisSize *= d;
     }
 
     // inner = prod(dims[lastAxis+1..rank-1])
     for (int64_t i = lastAxis + 1; i < rank; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
-        if (d <= 0) d = 1;
+        if (d < 0) d = 1;
         inner *= d;
     }
 
@@ -166,8 +166,9 @@ static ge::graphStatus ComputeOuterAxisInner(gert::TilingContext* context,
 static uint32_t CalcTileSize(uint64_t ubSize, uint32_t typeBytes, int64_t axisSize)
 {
     // kernel UB 使用 4 段：yTmp(T) + dyTmp(T) + yFp32(float) + dyFp32(float)
-    // perElemBytes = 2*typeBytes + 2*4
-    uint64_t perElem = 2ULL * static_cast<uint64_t>(typeBytes) + 8ULL;
+    // perElemBytes = 2*typeBytes + 3*4
+    uint64_t perElem = 2ULL * typeBytes + 12ULL; // 2*T + 3*float
+
     if (perElem == 0) perElem = 1;
 
     uint64_t usable = (ubSize > UB_SAFE_MARGIN_BYTES) ? (ubSize - UB_SAFE_MARGIN_BYTES) : ubSize;
@@ -221,6 +222,19 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "ComputeOuterAxisInner error"),
                 return ge::GRAPH_FAILED);
 
+    // 处理空值返回
+    const int64_t total = outer * axisSize * inner;
+    if (total == 0 || axisSize == 0) {
+        auto* td = context->GetTilingData<SoftmaxGradTilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, td);
+        memset_s(td, sizeof(*td), 0, sizeof(*td));
+        context->SetBlockDim(1);
+        // tilingKey 也设一个默认值
+        context->SetTilingKey(GET_TPL_TILING_KEY(SOFTMAX_GRAD_TPL_SCH_MODE_FP16));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    
     // 5) workspace
     OP_CHECK_IF(SetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "SetWorkspaceSize error"),
