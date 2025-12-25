@@ -63,6 +63,9 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
                                       GM_ADDR workspace,
                                       const SoftmaxGradTilingData* tilingData)
 {
+    
+    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+
     (void)workspace;
 
     outer          = tilingData->outer;
