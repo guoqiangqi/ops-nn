@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef TEST_FATRELU_MUL_H
-#define TEST_FATRELU_MUL_H
+#ifndef LOGIT_TILING_DEF_H
+#define LOGIT_TILING_DEF_H
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -22,18 +22,18 @@
 
 #define __aicore__
 
-struct LogitTilingDataTest {
+struct LogitTilingData {
     int32_t elementNum = 8;
     float eps = -1.0;
     uint32_t needCoreNum = 1;
 };
 
-inline void ILogitTilingData(uint8_t* tiling, LogitTilingDataTest* const_data)
+inline void ILogitTilingData(uint8_t* tiling, LogitTilingData* const_data)
 {
-    memcpy(const_data, tiling, sizeof(LogitTilingDataTest));
+    memcpy(const_data, tiling, sizeof(LogitTilingData));
 }
 
 #define GET_TILING_DATA(tilingData, tilingPointer) \
-    LogitTilingDataTest tilingData;                    \
+    LogitTilingData tilingData;                    \
     ILogitTilingData(tilingPointer, &tilingData)
 #endif
