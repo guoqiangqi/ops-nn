@@ -44,8 +44,8 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueGrad, inQueueX, inQueueY;  // 输入数据Queue队列管理对象，TPosition为VECIN
-    AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueGrad;  // 输出数据Queue队列管理对象，TPosition为VECOUT
+    AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueGrad, inQueueX, inQueueY;
+    AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueGrad;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2;
 
     AscendC::GlobalTensor<TYPE_X> gradGm, xGm, yGm, outputGm;
@@ -181,4 +181,4 @@ __aicore__ inline void KernelSwishGrad<TYPE_X>::Process()
 }
 
 } // namespace NsSwishGrad
-#endif // MISH_GRAD_H
+#endif // SWISH_GRAD_H

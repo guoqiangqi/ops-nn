@@ -13,8 +13,8 @@
  * \brief tiling data struct
  */
 
-#ifndef SWISH_GRAD_ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
-#define SWISH_GRAD_ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
+#ifndef SWISH_GRAD_TILING_DATA_H_
+#define SWISH_GRAD_TILING_DATA_H_
 
 struct SwishGradTilingData {
     uint64_t smallCoreDataNum;

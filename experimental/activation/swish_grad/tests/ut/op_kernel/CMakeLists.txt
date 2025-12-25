@@ -25,6 +25,5 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     # param2：soc版本，多个以分号分隔，例如："ascend910_9599;AscendB1"
     # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
     # param4：该算子依赖的所有tiling源码文件
-    # # AddOpTestCase(is_finite "ascend910_9599" "-DDTYPE_X=float" "${is_finite_tiling_files}")
-    AddOpTestCase(erf "ascend910b" "-DDTYPE_SELF=float -DDTYPE_OUT=float" "${erf_tiling_files}")
+    # AddOpTestCase(swish_grad "ascend910b" "${swish_grad_tiling_files}")
 endif()
