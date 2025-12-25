@@ -97,41 +97,6 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
     tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
 }
 
-{
-    (void)workspace;
-
-    outer          = tilingData->outer;
-    axisSize       = tilingData->axisSize;
-    inner          = tilingData->inner;
-    needCoreNumber = tilingData->needCoreNum;
-
-    tileSize = static_cast<int32_t>(tilingData->tileSize);
-    if (tileSize <= 0 || tileSize > PP_ELEMENT_NUM) tileSize = PP_ELEMENT_NUM;
-
-    int64_t total = outer * axisSize * inner;
-    if (total <= 0) total = 1;
-
-    // 关键：SetGlobalBuffer 带 size，避免一些版本下 size=0 导致 copy/索引异常
-    gradOutGm.SetGlobalBuffer((__gm__ T*)gradOutput, total);
-    outGm.SetGlobalBuffer((__gm__ T*)output, total);
-    dxGm.SetGlobalBuffer((__gm__ T*)out, total);
-
-    blockIdx = GetBlockIdx();
-
-    pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
-    tmpTensor = ubTBuf.Get<uint8_t>();
-
-    elemTBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(T));
-    elemFBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(float));
-
-    // layout:
-    // 2*T + 3*float  （新增 tmpFp32）
-    yTmp    = tmpTensor.ReinterpretCast<T>();
-    dyTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
-    yFp32   = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
-    dyFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
-    tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
-}
 
 template <typename T>
 __aicore__ void SoftmaxGradND<T>::Process()
