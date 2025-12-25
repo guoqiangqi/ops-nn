@@ -2,7 +2,7 @@
     "op_type": "SoftmaxGrad",
     "op_list": [
       {
-        "bin_filename": "SoftmaxGrad_fp16_binary",
+        "bin_filename": "SoftmaxGrad_11132827238e1555db7b997c7bce2929",
         "inputs": [
           {
             "name": "softmax",
@@ -39,7 +39,7 @@
         ]
       },
       {
-        "bin_filename": "SoftmaxGrad_fp32_binary",
+        "bin_filename": "SoftmaxGrad_11132827238e1555db7b997c7bce2930",
         "inputs": [
           {
             "name": "softmax",
@@ -76,7 +76,7 @@
         ]
       },
       {
-        "bin_filename": "SoftmaxGrad_bf16_binary",
+        "bin_filename": "SoftmaxGrad_11132827238e1555db7b997c7bce2931",
         "inputs": [
           {
             "name": "softmax",
