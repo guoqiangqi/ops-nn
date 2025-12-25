@@ -18,7 +18,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
-#include "../../../../max_pool_with_argmax_v3/op_host/op_tiling/arch35/max_pool_with_argmax_v3_tiling.h"
+#include "../../../max_pool_with_argmax_v3/op_host/arch35/max_pool_with_argmax_v3_tiling.h"
 #include "max_pool_grad_with_argmax_v3_tiling_base.h"
 
 using namespace AscendC;

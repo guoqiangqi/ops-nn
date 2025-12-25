@@ -42,6 +42,16 @@ ops-nn:
       - "*/*/op_kernel_aicpu/**/*.h"
       - "matmul/common/cmct/**/*.h"
       - "hash/*"
+      - "activation/fast_gelu/*"
+      - "activation/fast_gelu_grad/*"
+      - "index/unique_consecutive/*"
+      - "index/index_put_with_sort_v2/*"
+      - "loss/ctc_loss_v2/*"
+      - "loss/ctc_loss_v2_grad/*"
+      - "loss/mse_loss_grad/*"
+      - "pooling/max_pool_with_argmax_v3/*"
+      - "pooling/max_pool_grad_with_argmax_v3/*"
+      - "quant/dynamic_mx_quant/*"
       - conv/common/op_host/op_tiling/arch35/*
       - conv/conv2d_v2/op_host/op_tiling/conv2d_tiling.cpp
       - conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
