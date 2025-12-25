@@ -82,7 +82,7 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->maxT = maxT;
     tiling->maxU = maxU;
     tiling->V = V;
-    tiling->sumTU = sumTU;
+    tiling->batch_size = batch_size;
     tiling->bigCoreNum = bigCoreNum;
     tiling->bigCoreProcessNum = bigCoreProcessNum;
     tiling->smallCoreProcessNum = smallCoreProcessNum;
@@ -99,7 +99,7 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     else
         return ge::GRAPH_FAILED;
     OP_CHECK_IF(
-        GetWorkspaceSize(context, sumTU * 4) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        GetWorkspaceSize(context, batch_size * (maxT * maxU * 4 + 63) / 64 * 64 * 5) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
     uint64_t tilingKey = 0;
     auto dataType = context->GetInputTensor(0)->GetDataType();
