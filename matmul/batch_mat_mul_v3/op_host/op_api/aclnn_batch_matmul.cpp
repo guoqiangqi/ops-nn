@@ -311,7 +311,7 @@ static aclnnStatus SetBatchMatMulOpSupportInfo(
     // 判断传入L0接口，用于计算的Dtype
     SetMmSupportDType(matmulOpInfo, cubeMathType);
 
-    // 1971场景 ACLNN中BMM全部走ND格式，1980场景进入函数路由
+    // 910B场景 ACLNN中BMM全部走ND格式，910场景进入函数路由
     if (CheckSocVersionIsSupportBf16()) {
         matmulOpInfo.support_info.output_format = Format::FORMAT_ND;
         matmulOpInfo.support_info.self_format = Format::FORMAT_ND;

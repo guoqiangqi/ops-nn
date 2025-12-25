@@ -100,7 +100,7 @@ static aclnnStatus SetBatchMatMulOpSupportInfoV2(
     aclnnStatus status = socRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, matmulOpInfo);
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
-    // 1971场景 ACLNN中BMM全部走ND格式，1980场景进入函数路由
+    // 910B场景 ACLNN中BMM全部走ND格式，910场景进入函数路由
     if (CheckSocVersionIsSupportBf16()) {
         matmulOpInfo.support_info.output_format = Format::FORMAT_ND;
         matmulOpInfo.support_info.self_format = Format::FORMAT_ND;
