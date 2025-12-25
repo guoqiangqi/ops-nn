@@ -239,8 +239,8 @@ aclnnStatus aclnnBatchMatMul(
 
 ## 约束说明
 - 确定性计算
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBaddbmm&aclnnInplaceBaddbmm默认确定性实现。
-  - <term>昇腾910_95 AI处理器</term>: aclnnBaddbmm&aclnnInplaceBaddbmm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>: aclnnBatchMatMul默认确定性实现。
 
 
 ## 调用示例
