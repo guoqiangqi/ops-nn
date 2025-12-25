@@ -1074,7 +1074,7 @@ build_ut() {
     done
   else
     enable_cov=TRUE
-    if echo "${UT_TARGES[@]}" | grep -q "op_kernel"; then
+    if echo "${UT_TARGES[@]}" | grep -v "aicpu_op_kernel" | grep -q "op_kernel"; then
       echo "exec pre_op_kernel_ut..."
       cmake --build . --target pre_op_kernel_ut -- ${VERBOSE} -j $THREAD_NUM
       cmake ${CMAKE_ARGS} ..
