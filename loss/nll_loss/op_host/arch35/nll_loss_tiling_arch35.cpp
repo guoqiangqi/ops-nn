@@ -29,6 +29,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
+#include "../../op_kernel/arch35/nll_loss_tiling_key.h"
 
 using namespace Ops::Base;
 
@@ -36,8 +37,8 @@ namespace optiling {
 
 constexpr uint32_t THREAD_DIM = 512;
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
-constexpr int64_t SIMT_TILINGKEY = 100;
-constexpr int64_t SIMD_TILINGKEY = 200;
+constexpr int64_t SIMT_TILINGKEY = 0;
+constexpr int64_t SIMD_TILINGKEY = 1;
 constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 constexpr uint32_t REDUCTION_NONE = 0;
@@ -106,6 +107,9 @@ static void SetTilingData(NLLLossACTilingData& tiling, NLLLossACTilingParam& til
     tiling.set_tailRemainSize(tilingParam.tailRemainSize);
     tiling.set_loopNum3(tilingParam.loopNum3);
     tiling.set_tailNum3(tilingParam.tailNum3);
+    tiling.set_dealingNumOneCore(tilingParam.dealingNumOneCore);
+    tiling.set_frontCore(tilingParam.frontCore);
+    tiling.set_dealingNumOnce(tilingParam.dealingNumOnce);
 
     OP_LOGI(
         "NLLLoss",
@@ -140,7 +144,7 @@ static void Tiling4NLLLossSimt(gert::TilingContext* context, NLLLossACTilingPara
 {
     OP_LOGD(context->GetNodeName(), "Tiling4NLLLossSimt is begin");
     tilingParams.usedThread = std::min(tilingParams.maxThread, THREAD_DIM);
-    tilingParams.tilingKey += SIMT_TILINGKEY;
+    tilingParams.tilingKey = SIMT_TILINGKEY;
     if (tilingParams.xDims == INPUT_ONE_DIM || tilingParams.xDims == INPUT_TWO_DIM) {
         tilingParams.coreNumSum = CeilDiv(tilingParams.xDimN, static_cast<int64_t>(tilingParams.usedThread));
     } else if (tilingParams.xDims == INPUT_FOUR_DIM) {
@@ -149,13 +153,16 @@ static void Tiling4NLLLossSimt(gert::TilingContext* context, NLLLossACTilingPara
             static_cast<int64_t>(tilingParams.usedThread));
     }
     tilingParams.coreNum = std::min(tilingParams.coreNumSum, tilingParams.maxCoreNum);
+    tilingParams.dealingNumOneCore = (tilingParams.xDimN * tilingParams.xDimH * tilingParams.xDimW) / static_cast<int64_t>(tilingParams.coreNum);
+    tilingParams.frontCore = (tilingParams.xDimN * tilingParams.xDimH * tilingParams.xDimW) % static_cast<int64_t>(tilingParams.coreNum);
+    tilingParams.dealingNumOnce = tilingParams.ubSize / tilingParams.dtypeSize;
     tilingParams.fullIndex = tilingParams.coreNumSum % tilingParams.coreNum;
     tilingParams.calNumInterBlock = LargestPowerOfTwo(tilingParams.coreNum);
 }
 
 static void Tiling4NLLLossSimd(gert::TilingContext* context, NLLLossACTilingParam& tilingParams)
 {
-    tilingParams.tilingKey += SIMD_TILINGKEY;
+    tilingParams.tilingKey = SIMD_TILINGKEY;
     tilingParams.mainReduceSize = DATA_NUM_SINGLE_CORE;
     if (tilingParams.xDims == INPUT_ONE_DIM || tilingParams.xDims == INPUT_TWO_DIM) {
         tilingParams.usedLogicCore = CeilDiv(tilingParams.xDimN, tilingParams.mainReduceSize);
@@ -204,7 +211,7 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
     uint64_t ubSizePlatForm{0};
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-
+    tilingParams.ubSize = ubSizePlatForm - DCACHE_SIZE;
     auto xTensorShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xTensorShape);
     const gert::Shape& xShape = xTensorShape->GetStorageShape();
@@ -268,6 +275,7 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
         OP_LOGE(
             context->GetNodeName(), "xType not support this data type, just support float32, bfloat16 and float16."),
         return ge::GRAPH_FAILED);
+    tilingParams.dtypeSize = sizeof(xType);
 
     auto targetTensorType = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetTensorType);
@@ -316,8 +324,10 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
 
     SetTilingData(tiling, tilingParams);
     context->SetBlockDim(tilingParams.coreNum);
-    context->SetTilingKey(tilingParams.tilingKey);
+    const uint64_t tilingKeyTemp = GET_TPL_TILING_KEY(tilingParams.tilingKey, tilingParams.xDims, tilingParams.reduction);
+    context->SetTilingKey(tilingKeyTemp);
     context->SetLocalMemorySize(ubSizePlatForm - DCACHE_SIZE);
+    context->SetScheduleMode(1);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 

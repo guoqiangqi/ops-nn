@@ -34,6 +34,7 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {};
 
 constexpr int64_t THREAD_DIM = 512;
+constexpr uint32_t REDUCTION_NONE =0;
 constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 constexpr uint32_t BINARY_HALF = 2;
@@ -63,10 +64,10 @@ __aicore__ inline void SimtComputeBinaryReduction(__ubuf__ float* tmpOut_, __ubu
     }
 }
 
-template <typename U, typename T>
+template <typename U, typename T, uint64_t reduction>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss1d(
     __gm__ U* targetGm_, int64_t ignoreIndex_, __gm__ T* yGm_, __gm__ T* totalWeight_, uint32_t isWeightPresent_,
-    __gm__ T* weightGm_, __gm__ T* xGm_, uint32_t xDimC_, uint32_t reduction_)
+    __gm__ T* weightGm_, __gm__ T* xGm_, uint32_t xDimC_)
 {
     U targetIndex = targetGm_[0];
     T curWeight = 0;
@@ -81,7 +82,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss1d
             curWeight = static_cast<T>(1);
         }
         totalWeight_[0] = curWeight;
-        if (reduction_ == REDUCTION_MEAN) {
+        if constexpr (reduction == REDUCTION_MEAN) {
             if (curWeight == 0) {
                 yGm_[0] = NAN;
             } else {
@@ -107,7 +108,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss2d
             continue;
         }
         TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
+        T curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
         yGm_[i] = -static_cast<T>(static_cast<float>(curWeight) * static_cast<float>(xGm_[(i)*xDimC_ + targetIndex]));
     }
 }
@@ -126,7 +127,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss2d
             continue;
         }
         TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
+        T curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
         tmpOut_[ubIdx] =
             tmpOut_[ubIdx] - static_cast<float>(curWeight) * static_cast<float>(xGm_[i * xDimC_ + targetIndex]);
         tmpWeight_[ubIdx] = static_cast<float>(curWeight) + tmpWeight_[ubIdx];
@@ -154,7 +155,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss2d
             continue;
         }
         TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
+        T curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
         tmpOut_[ubIdx] =
             tmpOut_[ubIdx] - static_cast<float>(curWeight) * static_cast<float>(xGm_[i * xDimC_ + targetIndex]);
         tmpWeight_[ubIdx] = static_cast<float>(curWeight) + tmpWeight_[ubIdx];
@@ -170,24 +171,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss2d
 
 template <typename U, typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss4dNone(
-    int64_t blockId_, int64_t xDimN_, int64_t xDimH_, int64_t xDimW_, int64_t blockNums_, __gm__ U* targetGm_,
-    int64_t ignoreIndex_, __gm__ T* yGm_, uint32_t isWeightPresent_, __gm__ T* weightGm_, __gm__ T* xGm_,
-    uint32_t xDimC_, int64_t productOfNHW_, int64_t productOfCHW_, int64_t productOfHW_)
+    __gm__ U* targetGm, int64_t ignoreIndex, __ubuf__ T* outUb, int64_t offset, uint32_t isWeightPresent,
+    __gm__ T* weightGm, __gm__ T* xGm, uint32_t xDimC, int64_t dealingNum, int64_t productOfCHW,
+    int64_t productOfHW)
 {
-    for (int64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < productOfNHW_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        U targetIndex = targetGm_[i];
-        if (targetIndex == ignoreIndex_) {
-            yGm_[i] = static_cast<T>(0);
+    for (int64_t i = Simt::GetThreadIdx(); i < dealingNum; i = i + Simt::GetThreadNum()) {
+        int64_t index = offset + i;
+        U targetIndex = targetGm[index]; //blockid_*
+        if (targetIndex == ignoreIndex) {
+            outUb[i] = static_cast<T>(0);
             continue;
         }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
-        TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
-        yGm_[i] = -static_cast<T>(
-            static_cast<float>(curWeight) *
-            static_cast<float>(xGm_[n * productOfCHW_ + targetIndex * productOfHW_ + rem]));
+        int64_t n = index / productOfHW;
+        int64_t rem = index % productOfHW;
+        int64_t xOffset = n * productOfCHW + targetIndex * productOfHW + rem;
+        TargetCheck(targetIndex, xDimC);
+        T curWeight = isWeightPresent == 1 ? weightGm[targetIndex] : static_cast<T>(1);
+        outUb[i] = -static_cast<T>(static_cast<float>(curWeight) * static_cast<float>(xGm[xOffset]));
     }
 }
 
@@ -205,10 +205,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss4d
         if (targetIndex == ignoreIndex_) {
             continue;
         }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
+        int64_t n = i / productOfHW_;
+        int64_t rem = i % productOfHW_;
         TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
+        T curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
         tmpOut_[ubIdx] =
             tmpOut_[ubIdx] - static_cast<float>(curWeight) *
                                  static_cast<float>(xGm_[n * productOfCHW_ + targetIndex * productOfHW_ + rem]);
@@ -237,10 +237,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss4d
         if (targetIndex == ignoreIndex_) {
             continue;
         }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
+        int64_t n = i / productOfHW_;
+        int64_t rem = i % productOfHW_;
         TargetCheck(targetIndex, xDimC_);
-        auto curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
+        T curWeight = isWeightPresent_ == 1 ? weightGm_[targetIndex] : static_cast<T>(1);
         tmpOut_[ubIdx] =
             tmpOut_[ubIdx] - static_cast<float>(curWeight) *
                                  static_cast<float>(xGm_[n * productOfCHW_ + targetIndex * productOfHW_ + rem]);
@@ -255,10 +255,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNLLLoss4d
     }
 }
 
-template <typename U, typename T>
+template <typename U, typename T, uint64_t reduction>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void CalBinaryReductionInterBlock(
     int64_t blockNums_, uint32_t calNumPower_, __gm__ volatile float* tmpSumGm_, __gm__ volatile float* tmpWeightGm_,
-    uint32_t reduction_, __gm__ T* yGm_, __gm__ T* totalWeight_)
+    __gm__ T* yGm_, __gm__ T* totalWeight_)
 {
     uint32_t valueLarger2Power = blockNums_ - calNumPower_;
     if (Simt::GetThreadIdx() < valueLarger2Power) {
@@ -283,19 +283,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void CalBinaryReductionIn
     }
     if (Simt::GetThreadIdx() == 0) {
         if constexpr (is_same<bfloat16_t, T>::value) {
-            if (reduction_ == REDUCTION_MEAN) {
+            if constexpr (reduction == REDUCTION_MEAN) {
                 yGm_[0] = Simt::Cast<bfloat16_t, float, RoundMode::CAST_EVEN>((tmpSumGm_[0] / tmpWeightGm_[0]));
             } else {
                 yGm_[0] = Simt::Cast<bfloat16_t, float, RoundMode::CAST_EVEN>(tmpSumGm_[0]);
             }
         } else if constexpr (is_same<half, T>::value) {
-            if (reduction_ == REDUCTION_MEAN) {
+            if constexpr (reduction == REDUCTION_MEAN) {
                 yGm_[0] = Simt::Cast<half, float, RoundMode::CAST_EVEN>((tmpSumGm_[0] / tmpWeightGm_[0]));
             } else {
                 yGm_[0] = Simt::Cast<half, float, RoundMode::CAST_EVEN>(tmpSumGm_[0]);
             }
         } else {
-            yGm_[0] = reduction_ == REDUCTION_MEAN ? tmpSumGm_[0] / tmpWeightGm_[0] : tmpSumGm_[0];
+            if constexpr (reduction == REDUCTION_MEAN) {
+                yGm_[0] = tmpSumGm_[0] / tmpWeightGm_[0];
+            } else {
+                yGm_[0] = tmpSumGm_[0];
+            }
         }
         if constexpr (is_same<bfloat16_t, T>::value) {
             totalWeight_[0] = Simt::Cast<bfloat16_t, float, RoundMode::CAST_EVEN>(tmpWeightGm_[0]);
@@ -307,7 +311,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void CalBinaryReductionIn
     }
 }
 
-template <typename T, typename U>
+template <typename T, typename U, uint64_t schId, uint64_t xDims, uint64_t reduction>
 class KernelNLLLossSimt {
 public:
     __aicore__ inline KernelNLLLossSimt()
@@ -344,15 +348,27 @@ public:
         blockId_ = GetBlockIdx();
         blockNums_ = GetBlockNum();
 
-        if (reduction_ == REDUCTION_MEAN || reduction_ == REDUCTION_SUM) {
+        if constexpr (reduction == REDUCTION_MEAN || reduction == REDUCTION_SUM) {
             tmpSumGm_.SetGlobalBuffer((__gm__ float*)workspace, blockNums_);
             tmpWeightGm_.SetGlobalBuffer((__gm__ float*)workspace + blockNums_, blockNums_);
+            pipe.InitBuffer(tmpOutBuffer_, THREAD_DIM * sizeof(float));
+            pipe.InitBuffer(tmpWeightBuffer_, THREAD_DIM * sizeof(float));
+            tmpOut_ = tmpOutBuffer_.Get<float>();
+            tmpWeight_ = tmpWeightBuffer_.Get<float>();
         }
-
-        pipe.InitBuffer(tmpOutBuffer_, THREAD_DIM * sizeof(float));
-        pipe.InitBuffer(tmpWeightBuffer_, THREAD_DIM * sizeof(float));
-        tmpOut_ = tmpOutBuffer_.Get<float>();
-        tmpWeight_ = tmpWeightBuffer_.Get<float>();
+        if constexpr (reduction == REDUCTION_NONE && xDims == 4) {
+            coreNum_ = tilingData.coreNum;
+            dealingNumOnce_ = tilingData.dealingNumOnce;
+            dealingNumOneCore_ = tilingData.dealingNumOneCore + 1;
+            offsetGmY_ = blockId_ * dealingNumOneCore_;
+            if (blockId_ >= tilingData.frontCore) {
+                dealingNumOneCore_ = tilingData.dealingNumOneCore;
+                offsetGmY_ = tilingData.frontCore + blockId_ * tilingData.dealingNumOneCore;
+            }
+            loopTimes_ = dealingNumOneCore_ / dealingNumOnce_;
+            dealingNumTail_ = dealingNumOneCore_ % dealingNumOnce_;
+            pipe.InitBuffer(outQueue_, 1, dealingNumOnce_ * sizeof(T));
+        }
     }
 
     // 此处 对BF16类型的除法是临时方案，等编译器提供BF16的除法会进行替换
@@ -385,37 +401,72 @@ public:
         return float2bfloat16(out);
     }
 
+    __aicore__ inline void SimdDataCopyOutFor4d(int32_t nhwNum, int64_t offset)
+    {
+        LocalTensor<T> outUb = outQueue_.DeQue<T>();
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = nhwNum * sizeof(T);
+        copyParams.srcStride = 0;
+        copyParams.dstStride = 0;
+        AscendC::DataCopyPad(yGm_[offset], outUb, copyParams);
+        outQueue_.FreeTensor(outUb);
+    }
+
+    __aicore__ inline void DealingRedutionNoneFor4d()
+    {
+        for (int32_t i = 0; i < loopTimes_; i++) {
+            LocalTensor<T> outUb = outQueue_.AllocTensor<T>();
+            int64_t offset = offsetGmY_ + i * dealingNumOnce_;
+            AscendC::Simt::VF_CALL<SimtComputeNLLLoss4dNone<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)},
+                    (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__ubuf__ T*)outUb.GetPhyAddr(), offset, isWeightPresent_,
+                    (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_, dealingNumOnce_, productOfCHW_, productOfHW_);
+            outQueue_.EnQue(outUb);
+            SimdDataCopyOutFor4d(dealingNumOnce_, offset);
+        }
+        if (dealingNumTail_ != 0) {
+            LocalTensor<T> outUb = outQueue_.AllocTensor<T>();
+            int64_t offset = offsetGmY_ + loopTimes_ * dealingNumOnce_;
+            AscendC::Simt::VF_CALL<SimtComputeNLLLoss4dNone<U, T>>(
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)},
+                    (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__ubuf__ T*)outUb.GetPhyAddr(), offset, isWeightPresent_,
+                    (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_, dealingNumTail_, productOfCHW_, productOfHW_);
+            outQueue_.EnQue(outUb);
+            SimdDataCopyOutFor4d(dealingNumTail_, offset);
+        }
+    }
+
     __aicore__ inline void Process()
     {
-        if (xDims_ == 1) {
-            AscendC::Simt::VF_CALL<SimtComputeNLLLoss1d<U, T>>(
+        if constexpr (xDims == 1) {
+            AscendC::Simt::VF_CALL<SimtComputeNLLLoss1d<U, T, reduction>>(
                 AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_,
                 (__gm__ T*)yGm_.GetPhyAddr(), (__gm__ T*)totalWeight_.GetPhyAddr(), isWeightPresent_,
-                (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_, reduction_);
-        } else if (xDims_ == NUMBER_TWO) {
-            if (reduction_ == 0) {
+                (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_);
+        } else if constexpr (xDims == NUMBER_TWO) {
+            if (reduction == 0) {
                 AscendC::Simt::VF_CALL<SimtComputeNLLLoss2dNone<U, T>>(
                     AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockId_, xDimN_, blockNums_,
                     (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__gm__ T*)yGm_.GetPhyAddr(), isWeightPresent_,
                     (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_);
-            } else if (reduction_ == REDUCTION_SUM) {
+            } else if constexpr (reduction == REDUCTION_SUM) {
                 Duplicate(tmpOut_, 0.0f, THREAD_DIM);
                 Duplicate(tmpWeight_, 0.0f, THREAD_DIM);
                 AscendC::Simt::VF_CALL<SimtComputeNLLLoss2dSum<U, T>>(
                     AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockId_, xDimN_, blockNums_,
                     (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, xDimC_, isWeightPresent_,
-                    (__gm__ T*)weightGm_.GetPhyAddr(), (__ubuf__ float*)tmpOut_.GetPhyAddr(),
-                    (__gm__ T*)xGm_.GetPhyAddr(), (__ubuf__ float*)tmpWeight_.GetPhyAddr(),
-                    (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr());
+                    (__gm__ T*)weightGm_.GetPhyAddr(), (__ubuf__ float*)tmpOut_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(),
+                    (__ubuf__ float*)tmpWeight_.GetPhyAddr(), (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(),
+                    (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr());
                 SyncAll();
                 if (blockId_ == 0) {
-                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T>>(
+                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T, reduction>>(
                         AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockNums_, calNumPower_,
-                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(),
-                        (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(), reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
-                        (__gm__ T*)totalWeight_.GetPhyAddr());
+                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(),
+                        (__gm__ T*)yGm_.GetPhyAddr(), (__gm__ T*)totalWeight_.GetPhyAddr());
                 }
-            } else if (reduction_ == REDUCTION_MEAN) {
+            } else if constexpr (reduction == REDUCTION_MEAN) {
                 Duplicate(tmpOut_, 0.0f, THREAD_DIM);
                 Duplicate(tmpWeight_, 0.0f, THREAD_DIM);
                 AscendC::Simt::VF_CALL<SimtComputeNLLLoss2dMean<U, T>>(
@@ -426,21 +477,19 @@ public:
                     (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr());
                 SyncAll();
                 if (blockId_ == 0) {
-                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T>>(
+                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T, reduction>>(
                         AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockNums_, calNumPower_,
-                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(),
-                        (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(), reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
-                        (__gm__ T*)totalWeight_.GetPhyAddr());
+                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(),
+                        (__gm__ T*)yGm_.GetPhyAddr(), (__gm__ T*)totalWeight_.GetPhyAddr());
                 }
             }
-        } else if (xDims_ == NUMBER_FOUR) {
-            if (reduction_ == 0) {
-                AscendC::Simt::VF_CALL<SimtComputeNLLLoss4dNone<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockId_, xDimN_, xDimH_, xDimW_,
-                    blockNums_, (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__gm__ T*)yGm_.GetPhyAddr(),
-                    isWeightPresent_, (__gm__ T*)weightGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), xDimC_,
-                    productOfNHW_, productOfCHW_, productOfHW_);
-            } else if (reduction_ == REDUCTION_SUM) {
+        } else if constexpr (xDims == NUMBER_FOUR){
+            if constexpr (reduction == 0) {
+                if (blockId_ < coreNum_) {
+                    DealingRedutionNoneFor4d();
+                }
+            } else if constexpr (reduction == REDUCTION_SUM) {
+
                 Duplicate(tmpOut_, 0.0f, THREAD_DIM);
                 Duplicate(tmpWeight_, 0.0f, THREAD_DIM);
                 AscendC::Simt::VF_CALL<SimtComputeNLLLoss4dSum<U, T>>(
@@ -452,29 +501,27 @@ public:
                     productOfNHW_, productOfCHW_, productOfHW_);
                 SyncAll();
                 if (blockId_ == 0) {
-                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T>>(
+                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T, reduction>>(
                         AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockNums_, calNumPower_,
-                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(),
-                        (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(), reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
-                        (__gm__ T*)totalWeight_.GetPhyAddr());
+                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(),
+                        (__gm__ T*)yGm_.GetPhyAddr(), (__gm__ T*)totalWeight_.GetPhyAddr());
                 }
-            } else if (reduction_ == REDUCTION_MEAN) {
+            } else if constexpr (reduction == REDUCTION_MEAN) {
                 Duplicate(tmpOut_, 0.0f, THREAD_DIM);
                 Duplicate(tmpWeight_, 0.0f, THREAD_DIM);
                 AscendC::Simt::VF_CALL<SimtComputeNLLLoss4dMean<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockId_, xDimN_, xDimH_, xDimW_,
-                    blockNums_, (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__ubuf__ float*)tmpOut_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockId_, xDimN_, xDimH_, xDimW_, blockNums_,
+                    (__gm__ U*)targetGm_.GetPhyAddr(), ignoreIndex_, (__ubuf__ float*)tmpOut_.GetPhyAddr(),
                     (__ubuf__ float*)tmpWeight_.GetPhyAddr(), isWeightPresent_, (__gm__ T*)weightGm_.GetPhyAddr(),
                     (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), xDimC_,
                     (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(), productOfNHW_, productOfCHW_, productOfHW_);
 
                 SyncAll();
                 if (blockId_ == 0) {
-                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T>>(
+                    AscendC::Simt::VF_CALL<CalBinaryReductionInterBlock<U, T, reduction>>(
                         AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, blockNums_, calNumPower_,
-                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(),
-                        (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(), reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
-                        (__gm__ T*)totalWeight_.GetPhyAddr());
+                        (__gm__ volatile float*)tmpSumGm_.GetPhyAddr(), (__gm__ volatile float*)tmpWeightGm_.GetPhyAddr(),
+                        (__gm__ T*)yGm_.GetPhyAddr(), (__gm__ T*)totalWeight_.GetPhyAddr());
                 }
             }
         }
@@ -488,6 +535,7 @@ private:
 
     TBuf<TPosition::VECCALC> tmpOutBuffer_;
     TBuf<TPosition::VECCALC> tmpWeightBuffer_;
+    TQue<QuePosition::VECOUT, 1> outQueue_;
 
     LocalTensor<float> tmpOut_;
     LocalTensor<float> tmpWeight_;
@@ -510,5 +558,10 @@ private:
     int64_t productOfNHW_ = 0;
     int64_t productOfCHW_ = 0;
     int64_t productOfHW_ = 0;
+    int64_t dealingNumOneCore_ = 0;
+    int64_t dealingNumOnce_ = 0;
+    int64_t loopTimes_ = 0;
+    int64_t dealingNumTail_ = 0;
+    int64_t offsetGmY_ = 0;
 };
 #endif

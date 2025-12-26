@@ -15,18 +15,20 @@
 
 #include "arch35/nll_loss_simt.h"
 #include "arch35/nll_loss_mix.h"
+#include "arch35/nll_loss_tiling_key.h"
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void nll_loss(
+template <uint64_t schId, uint64_t xDims, uint64_t reduction>
+__global__ __aicore__ void nll_loss(
     GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR totalWeight, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    if (TILING_KEY_IS(100)) {
-        KernelNLLLossSimt<DTYPE_X, DTYPE_TARGET> op;
+    if constexpr (schId == 0) {
+        KernelNLLLossSimt<DTYPE_X, DTYPE_TARGET, schId, xDims, reduction> op;
         op.Init(x, target, weight, y, totalWeight, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(200)) {
+    } else if constexpr (schId == 1) {
         KernelNLLLossSimd<DTYPE_X, DTYPE_TARGET> op;
         op.Init(x, target, weight, y, totalWeight, workspace, tilingData);
         op.Process();

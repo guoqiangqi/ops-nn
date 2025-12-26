@@ -58,6 +58,9 @@ TILING_DATA_FIELD_DEF(int32_t, tailMainReduceSize);
 TILING_DATA_FIELD_DEF(int32_t, tailRemainSize);
 TILING_DATA_FIELD_DEF(int32_t, loopNum3);
 TILING_DATA_FIELD_DEF(int32_t, tailNum3);
+TILING_DATA_FIELD_DEF(int64_t, dealingNumOneCore);
+TILING_DATA_FIELD_DEF(int32_t, frontCore);
+TILING_DATA_FIELD_DEF(int64_t, dealingNumOnce);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(NLLLoss, NLLLossACTilingData)
@@ -92,6 +95,11 @@ struct NLLLossACTilingParam {
     int32_t tailRemainSize{1};
     int32_t loopNum3{1};
     int32_t tailNum3{0};
+    uint64_t ubSize{0};
+    uint32_t dtypeSize{0};
+    uint64_t dealingNumOneCore{0};
+    uint32_t frontCore{0};
+    uint64_t dealingNumOnce{0};
 };
 
 } // namespace optiling
