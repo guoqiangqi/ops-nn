@@ -20,11 +20,19 @@
 namespace Ops {
 namespace NN {
 namespace OpTiling {
+static const gert::Shape g_vec_1_shape = {1};
+
 bool IsRegbaseSocVersion(const gert::TilingParseContext* context);
 
 bool IsRegbaseSocVersion(const gert::TilingContext* context);
 
-const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
 } // namespace OpTiling
 } // namespace NN
 } // namespace Ops
