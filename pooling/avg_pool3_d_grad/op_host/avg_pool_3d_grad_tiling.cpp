@@ -601,10 +601,14 @@ ge::graphStatus AvgPool3dGradTiling::Init()
                 std::min(compileInfo->core_num, static_cast<uint32_t>(ncShape * outDHW_.d * outDHW_.h * outDHW_.w));
         }
     }
-    if (dataFormat_ == "NCDHW" && isOnlyT_ == static_cast<uint64_t>(0)) {
+    if (dataFormat_ == "NCDHW" && isOnlyT_ == static_cast<uint64_t>(0) && tilingContext_->GetDeterministic() == 1 && isOverlap_ == 1) {
         isDetermine_ = 1UL;
-    } else if (tilingContext_->GetDeterministic() == 1) {
-        coreNum_ = 1UL;
+    } else if (tilingContext_->GetDeterministic() == 1 && isOverlap_ == 1) {
+        if (isOnlyT_ != static_cast<uint64_t>(0)) {
+            coreNum_ = std::min(compileInfo->core_num, static_cast<uint32_t>(ncShape));
+        } else {
+            coreNum_ = std::min(compileInfo->core_num, static_cast<uint32_t>(gradShape.GetDim(0)));
+        }
         isDetermine_ = 1UL;
     }
     if (coreNum_ == 0UL) {
