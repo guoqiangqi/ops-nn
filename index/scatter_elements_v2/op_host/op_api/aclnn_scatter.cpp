@@ -25,6 +25,7 @@
 #include "level0/arange.h"
 #include "level0/tensor_move.h"
 #include "index/scatter_update/op_host/op_api/scatter_update.h"
+#include "../../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
 #include "../../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
 #include "../../../linear_index/op_host//op_api//linear_index.h"
 #include "aclnn_kernels/cast.h"
@@ -67,6 +68,10 @@ static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_FLOAT_LIST = 
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
     op::DataType::DT_INT64, op::DataType::DT_INT32};
+
+static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_91095_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, 
+    op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
@@ -453,6 +458,23 @@ static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, cons
     return true;
 }
 
+static bool IsMeetScatterAddShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, int64_t dim)
+{
+    int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    // scatterElement要求输入3个shape维度相等，scatterAdd要求update.shape = indicesShape + varShape[1:]
+    if (dim != 0 || (static_cast<int32_t>(updatesShape.GetDim(0)) != static_cast<int32_t>(indexShape.GetDim(0)))) {
+        return false;
+    }
+
+    for (int64_t i = 1; i < varDimNum; i++) {
+        if (static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(selfShape.GetDim(i)) ||
+            static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus ExecScatterBase(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
     aclOpExecutor* executor)
@@ -482,12 +504,14 @@ static aclnnStatus ExecScatterBase(
 
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     bool aicoreSupport = true;
+    bool scatterAddAicore95Support = false;
     bool flag910b = false;
     bool flag910_95 = false;
     auto selfType = selfContiguous->GetDataType();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
         socVersion == SocVersion::ASCEND910_95) {
         aicoreSupport = CheckType(selfType, AICORE_910B_DTYPE_SUPPORT_LIST);
+        scatterAddAicore95Support = CheckType(selfType, SCATTER_ADD_AICORE_91095_DTYPE_SUPPORT_LIST);
         flag910b = socVersion != SocVersion::ASCEND910_95;
         flag910_95 = socVersion == SocVersion::ASCEND910_95;
     } else {
@@ -502,6 +526,7 @@ static aclnnStatus ExecScatterBase(
     }
 
     aicoreSupport = aicoreSupport && (reduction != REDUCTION_MUL) && (socVersion != SocVersion::ASCEND310P);
+    scatterAddAicore95Support = scatterAddAicore95Support && (reduction == REDUCTION_ADD) && flag910_95;
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
     int64_t dimFinal = GetFinalDim(dim, selfDimNum);
@@ -530,6 +555,33 @@ static aclnnStatus ExecScatterBase(
         auto scatterRes =
             DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal, executor);
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
+        return ACLNN_SUCCESS;
+    }
+    
+    bool expandFlag95 = scatterAddAicore95Support && selfDimNum == TWO_DIM && dimFinal != 1 &&
+        strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
+    if (expandFlag95 && IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
+        OP_LOGD("Use AICORE for ScatterAdd.");
+        op::Shape newViewShape;
+        newViewShape.SetDimNum(dimFinal + 1);
+        newViewShape[0] = indexShape[0];
+        auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
+        CHECK_RET(indexTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        indexTmp->SetDataType(index->GetDataType());
+        
+        const aclTensor *scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+        CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
+        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!");
+
+        // 转换scatter数据类型和out保持一致
+        scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
+        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast output failed!");
+
+        auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
+        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+
         return ACLNN_SUCCESS;
     }
 
