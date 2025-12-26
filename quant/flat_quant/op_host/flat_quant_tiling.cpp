@@ -21,9 +21,9 @@
 
 namespace optiling {
 constexpr uint8_t INPUT_TENSOR_NUM = 3;
-constexpr uint8_t INDEX_ZERO = 0;
-constexpr uint8_t INDEX_ONE = 1;
 constexpr uint8_t INDEX_TWO = 2;
+constexpr uint8_t INDEX_ONE = 1;
+constexpr uint8_t INDEX_ZERO = 0;
 constexpr uint8_t DIM_THREE = 3;
 constexpr uint8_t DIM_TWO = 2;
 
@@ -31,6 +31,7 @@ constexpr uint8_t BYTE_LEN_2 = 2;
 constexpr uint8_t BYTE_LEN_4 = 4;
 constexpr uint8_t CEIL_SIZE = 16;
 constexpr int32_t MAX_K_SIZE = 262144;
+constexpr int32_t NUM_EIGHT = 8;
 constexpr int32_t MAX_MN_SIZE = 256;
 constexpr int32_t FACTOR_TWO = 2;
 constexpr int32_t K_PER_VEC = 4;
@@ -126,12 +127,12 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
 
 void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
-    int64_t K = xShape.GetDim(INDEX_ZERO);
-    int64_t M = xShape.GetDim(INDEX_ONE);
-    int64_t Mceil = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
     int64_t N = xShape.GetDim(INDEX_TWO);
+    int64_t M = xShape.GetDim(INDEX_ONE);
+    int64_t K = xShape.GetDim(INDEX_ZERO);
     int64_t Nceil = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
-    if (M == 1) {
+    int64_t Mceil = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
+    if (M == 1 && N % NUM_EIGHT == 0) {
         mmMode = MM_ONE_MODE;
     } else if (Mceil <= BASE_SIZE / FACTOR_TWO && Nceil <= BASE_SIZE && K > 1) {
         mmMode = MM_DOUBLE_MODE;
@@ -159,9 +160,9 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 
 ge::graphStatus FlatQuantTiling::GetTCubeTiling()
 {
-    int64_t K = xShape.GetDim(INDEX_ZERO);
-    int64_t M = xShape.GetDim(INDEX_ONE);
     int64_t N = xShape.GetDim(INDEX_TWO);
+    int64_t M = xShape.GetDim(INDEX_ONE);
+    int64_t K = xShape.GetDim(INDEX_ZERO);
     auto mmDataType = static_cast<matmul_tiling::DataType>(dataType);
 
     matmul_tiling::MatmulApiTiling mmTilingR;
