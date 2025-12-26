@@ -11,13 +11,8 @@ namespace SoftmaxGrad {
 using namespace AscendC;
 #include "softmax_grad_tiling_data.h"
 
+constexpr int32_t MAX_UB_SIZE    = 192 * 1024;
 constexpr int32_t PP_ELEMENT_NUM = 1024;
-constexpr uint32_t UB_ALIGN_BYTES = 32;
-
-__aicore__ __forceinline__ uint32_t AlignUp32(uint32_t x)
-{
-    return (x + UB_ALIGN_BYTES - 1U) / UB_ALIGN_BYTES * UB_ALIGN_BYTES;
-}
 
 template <typename T>
 class SoftmaxGradND
@@ -37,24 +32,75 @@ public:
 private:
     __aicore__ void ProcessRow(int64_t rowIndex);
 
+    // ===== bf16 <-> fp32 手写转换（避开后端 bf16 Cast 不支持）=====
+    __aicore__ static inline uint32_t F32ToU32(float x)
+    {
+        union { float f; uint32_t u; } v;
+        v.f = x;
+        return v.u;
+    }
+    __aicore__ static inline float U32ToF32(uint32_t u)
+    {
+        union { uint32_t u; float f; } v;
+        v.u = u;
+        return v.f;
+    }
+
+    __aicore__ static inline void BF16ToF32(LocalTensor<float> dst, LocalTensor<bfloat16_t> src, int32_t count)
+    {
+        auto srcU16 = src.template ReinterpretCast<uint16_t>();
+        for (int32_t i = 0; i < count; ++i) {
+            uint32_t u = static_cast<uint32_t>(srcU16.GetValue(i)) << 16;
+            dst.SetValue(i, U32ToF32(u));
+        }
+    }
+
+    __aicore__ static inline void F32ToBF16(LocalTensor<bfloat16_t> dst, LocalTensor<float> src, int32_t count)
+    {
+        auto dstU16 = dst.template ReinterpretCast<uint16_t>();
+        auto srcU32 = src.template ReinterpretCast<uint32_t>(); // 直接读 float 位型
+
+        for (int32_t i = 0; i < count; ++i) {
+            uint32_t x = srcU32.GetValue(i);
+
+            // Inf/NaN：直接截断高16位，避免 rounding 把 NaN 变 Inf
+            if ((x & 0x7F800000u) == 0x7F800000u) {
+                uint16_t hi = static_cast<uint16_t>(x >> 16);
+                // 如果是 NaN，确保 mantissa 非0（避免变成 Inf）
+                if ((x & 0x007FFFFFu) != 0 && (hi & 0x007Fu) == 0) {
+                    hi |= 0x0001;
+                }
+                dstU16.SetValue(i, hi);
+                continue;
+            }
+
+            // round-to-nearest-even（bf16 常用）
+            uint32_t lsb = (x >> 16) & 1u;
+            uint32_t bias = 0x7FFFu + lsb;
+            x += bias;
+
+            dstU16.SetValue(i, static_cast<uint16_t>(x >> 16));
+        }
+    }
+
 private:
     TBuf<QuePosition::VECCALC> ubTBuf;
     LocalTensor<uint8_t> tmpTensor;
 
-    LocalTensor<T>     yTmp;      // output
+    LocalTensor<T>     yTmp;      // softmax output
     LocalTensor<T>     dyTmp;     // gradOutput
     LocalTensor<float> yFp32;
-    LocalTensor<float> dyFp32;    // fp32 dy or scratch
+    LocalTensor<float> dyFp32;
     LocalTensor<float> tmpFp32;   // scratch
 
     GlobalTensor<T> outGm;
     GlobalTensor<T> gradOutGm;
     GlobalTensor<T> dxGm;
 
-    int64_t outer = 0;
-    int64_t axisSize = 0;
-    int64_t inner = 0;
-    uint32_t needCoreNumber = 0;
+    int64_t outer = 1;
+    int64_t axisSize = 1;
+    int64_t inner = 1;
+    uint32_t needCoreNumber = 1;
     int32_t  tileSize = PP_ELEMENT_NUM;
 
     int32_t blockIdx = 0;
@@ -80,43 +126,33 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
 
     const int64_t total = outer * axisSize * inner;
 
-    gradOutGm.SetGlobalBuffer((__gm__ T*)grad_softmax, (total > 0) ? total : 0);
-    outGm.SetGlobalBuffer((__gm__ T*)softmax, (total > 0) ? total : 0);
-    dxGm.SetGlobalBuffer((__gm__ T*)grad_x, (total > 0) ? total : 0);
+    gradOutGm.SetGlobalBuffer((__gm__ T*)grad_softmax, total);
+    outGm.SetGlobalBuffer((__gm__ T*)softmax, total);
+    dxGm.SetGlobalBuffer((__gm__ T*)grad_x, total);
 
     blockIdx = GetBlockIdx();
 
-    // ✅ UB 关键修复：所有分段起始地址 32B 对齐
-    const uint32_t elemTBytes = static_cast<uint32_t>(tileSize) * sizeof(T);
-    const uint32_t elemFBytes = static_cast<uint32_t>(tileSize) * sizeof(float);
-
-    uint32_t offY       = 0;
-    uint32_t offDY      = AlignUp32(offY + elemTBytes);
-    uint32_t offYFp32   = AlignUp32(offDY + elemTBytes);
-    uint32_t offDYFp32  = AlignUp32(offYFp32 + elemFBytes);
-    uint32_t offTmpFp32 = AlignUp32(offDYFp32 + elemFBytes);
-
-    uint32_t needUbBytes = AlignUp32(offTmpFp32 + elemFBytes);
+    const uint32_t elemTBytes   = static_cast<uint32_t>(tileSize) * sizeof(T);
+    const uint32_t elemFBytes   = static_cast<uint32_t>(tileSize) * sizeof(float);
+    const uint32_t needUbBytes  = 2 * elemTBytes + 3 * elemFBytes;
 
     pipe.InitBuffer(ubTBuf, needUbBytes);
     tmpTensor = ubTBuf.Get<uint8_t>();
 
-    yTmp    = tmpTensor[offY].ReinterpretCast<T>();
-    dyTmp   = tmpTensor[offDY].ReinterpretCast<T>();
-    yFp32   = tmpTensor[offYFp32].ReinterpretCast<float>();
-    dyFp32  = tmpTensor[offDYFp32].ReinterpretCast<float>();
-    tmpFp32 = tmpTensor[offTmpFp32].ReinterpretCast<float>();
+    yTmp    = tmpTensor.ReinterpretCast<T>();
+    dyTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
+    yFp32   = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
+    dyFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
+    tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
 }
 
 template <typename T>
 __aicore__ void SoftmaxGradND<T>::Process()
 {
-    if (outer == 0 || axisSize == 0 || inner == 0) return;
-    if (needCoreNumber == 0) return;
     if (blockIdx >= static_cast<int32_t>(needCoreNumber)) return;
 
     int64_t rows = outer * inner;
-    if (rows <= 0) return;
+    if (rows <= 0) rows = 1;
 
     int64_t rowsPerCore =
         (rows + static_cast<int64_t>(needCoreNumber) - 1) /
@@ -135,29 +171,23 @@ __aicore__ void SoftmaxGradND<T>::Process()
 template <typename T>
 __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 {
-    // rowIndex -> (o, in)
     int64_t o  = rowIndex / inner;
     int64_t in = rowIndex - o * inner;
-    int64_t base = (o * axisSize) * inner + in; // a=0 起点
+    int64_t base = (o * axisSize) * inner + in;
 
     float s = 0.0f;
 
     constexpr int32_t DMA_ALIGN_BYTES = 32;
     constexpr int32_t ALIGN_ELEMS_T = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(T));
-    constexpr int32_t ALIGN_ELEMS_F = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(float)); // 8
+    constexpr int32_t ALIGN_ELEMS_F = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(float));
 
-    // ✅ 向量尾处理的“长度对齐要求”
-    constexpr int32_t VEC_ALIGN_F32 = 8;   // float32 向量宽度（32B）
-    constexpr int32_t VEC_ALIGN_H16 = 16;  // fp16/bf16 向量宽度（32B）
-
-    // -------- pass1: s = sum(dy*y) over axis --------
+    // -------- pass1: s = sum(dy*y) --------
     int64_t remaining = axisSize;
     int64_t aoff = 0;
 
     while (remaining > 0) {
         int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
-        // load yTmp, dyTmp
         if (inner == 1) {
             const int64_t gmOff = base + aoff;
             const bool canDma =
@@ -183,39 +213,27 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         }
         pipe_barrier(PIPE_ALL);
 
-        // ✅ 关键修复：count 不满足向量对齐时，整 tile 用标量做，避免尾巴错误
         if constexpr (std::is_same_v<T, float>) {
-            const bool vecOk = ((count % VEC_ALIGN_F32) == 0);
+            Mul(tmpFp32, dyTmp, yTmp, count);
+            pipe_barrier(PIPE_ALL);
+            for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
+        } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+            BF16ToF32(yFp32,  yTmp,  count);
+            BF16ToF32(dyFp32, dyTmp, count);
+            pipe_barrier(PIPE_ALL);
 
-            if (vecOk) {
-                Mul(tmpFp32, dyTmp, yTmp, count);
-                pipe_barrier(PIPE_ALL);
-                for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
-            } else {
-                for (int32_t i = 0; i < count; ++i) {
-                    float dy = dyTmp.GetValue(i);
-                    float y  = yTmp.GetValue(i);
-                    s += dy * y;
-                }
-            }
+            Mul(tmpFp32, dyFp32, yFp32, count);
+            pipe_barrier(PIPE_ALL);
+            for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
         } else {
-            const bool vecOk = ((count % VEC_ALIGN_H16) == 0);
+            // fp16
+            Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
+            Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
+            pipe_barrier(PIPE_ALL);
 
-            if (vecOk) {
-                Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
-                Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
-                pipe_barrier(PIPE_ALL);
-
-                Mul(tmpFp32, dyFp32, yFp32, count);
-                pipe_barrier(PIPE_ALL);
-                for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
-            } else {
-                for (int32_t i = 0; i < count; ++i) {
-                    float y  = static_cast<float>(yTmp.GetValue(i));
-                    float dy = static_cast<float>(dyTmp.GetValue(i));
-                    s += dy * y;
-                }
-            }
+            Mul(tmpFp32, dyFp32, yFp32, count);
+            pipe_barrier(PIPE_ALL);
+            for (int32_t i = 0; i < count; ++i) s += tmpFp32.GetValue(i);
         }
 
         aoff += count;
@@ -229,7 +247,6 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
     while (remaining > 0) {
         int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
-        // reload yTmp, dyTmp
         if (inner == 1) {
             const int64_t gmOff = base + aoff;
             const bool canDma =
@@ -256,114 +273,91 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         pipe_barrier(PIPE_ALL);
 
         if constexpr (std::is_same_v<T, float>) {
-            const bool vecOk = ((count % VEC_ALIGN_F32) == 0);
+            for (int32_t i = 0; i < count; ++i) tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
+            pipe_barrier(PIPE_ALL);
 
-            if (vecOk) {
-                // tmpFp32 = dy - s
-                for (int32_t i = 0; i < count; ++i) {
-                    tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
-                }
-                pipe_barrier(PIPE_ALL);
+            Mul(dyFp32, yTmp, tmpFp32, count);
+            pipe_barrier(PIPE_ALL);
 
-                // dyFp32 = y * (dy - s)
-                Mul(dyFp32, yTmp, tmpFp32, count);
-                pipe_barrier(PIPE_ALL);
+            if (inner == 1) {
+                const int64_t gmOff = base + aoff;
+                const bool canDma =
+                    (ALIGN_ELEMS_F > 0) &&
+                    ((gmOff % ALIGN_ELEMS_F) == 0) &&
+                    ((count % ALIGN_ELEMS_F) == 0);
 
-                if (inner == 1) {
-                    const int64_t gmOff = base + aoff;
-                    const bool canDma =
-                        (ALIGN_ELEMS_F > 0) &&
-                        ((gmOff % ALIGN_ELEMS_F) == 0) &&
-                        ((count % ALIGN_ELEMS_F) == 0);
-
-                    if (canDma) {
-                        DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(count));
-                    } else {
-                        for (int32_t i = 0; i < count; ++i) {
-                            dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
-                        }
-                    }
-                } else {
-                    for (int32_t i = 0; i < count; ++i) {
-                        int64_t idx = base + (aoff + i) * inner;
-                        dxGm.SetValue(idx, dyFp32.GetValue(i));
-                    }
+                if (canDma) DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(count));
+                else {
+                    for (int32_t i = 0; i < count; ++i) dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
                 }
             } else {
-                // ✅ 标量整 tile：保证尾巴正确
                 for (int32_t i = 0; i < count; ++i) {
-                    float y  = yTmp.GetValue(i);
-                    float dy = dyTmp.GetValue(i);
-                    float dx = y * (dy - s);
-
-                    if (inner == 1) {
-                        dxGm.SetValue(base + aoff + i, dx);
-                    } else {
-                        int64_t idx = base + (aoff + i) * inner;
-                        dxGm.SetValue(idx, dx);
-                    }
+                    int64_t idx = base + (aoff + i) * inner;
+                    dxGm.SetValue(idx, dyFp32.GetValue(i));
                 }
             }
+        } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+            BF16ToF32(yFp32,  yTmp,  count);
+            BF16ToF32(dyFp32, dyTmp, count);
+            pipe_barrier(PIPE_ALL);
 
-        } else {
-            const bool vecOk = ((count % VEC_ALIGN_H16) == 0);
+            for (int32_t i = 0; i < count; ++i) tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+            pipe_barrier(PIPE_ALL);
 
-            if (vecOk) {
-                Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
-                Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
-                pipe_barrier(PIPE_ALL);
+            Mul(dyFp32, yFp32, tmpFp32, count);
+            pipe_barrier(PIPE_ALL);
 
-                // tmpFp32 = dy - s
-                for (int32_t i = 0; i < count; ++i) {
-                    tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
-                }
-                pipe_barrier(PIPE_ALL);
+            // fp32 -> bf16（手写）
+            F32ToBF16(dyTmp, dyFp32, count);
+            pipe_barrier(PIPE_ALL);
 
-                // dyFp32 = y * (dy - s)
-                Mul(dyFp32, yFp32, tmpFp32, count);
-                pipe_barrier(PIPE_ALL);
+            if (inner == 1) {
+                const int64_t gmOff = base + aoff;
+                const bool canDma =
+                    (ALIGN_ELEMS_T > 0) &&
+                    ((gmOff % ALIGN_ELEMS_T) == 0) &&
+                    ((count % ALIGN_ELEMS_T) == 0);
 
-                if constexpr (std::is_same_v<T, bfloat16_t>) {
-                    Cast(dyTmp, dyFp32, RoundMode::CAST_RINT, count);
-                } else {
-                    Cast(dyTmp, dyFp32, RoundMode::CAST_NONE, count);
-                }
-                pipe_barrier(PIPE_ALL);
-
-                if (inner == 1) {
-                    const int64_t gmOff = base + aoff;
-                    const bool canDma =
-                        (ALIGN_ELEMS_T > 0) &&
-                        ((gmOff % ALIGN_ELEMS_T) == 0) &&
-                        ((count % ALIGN_ELEMS_T) == 0);
-
-                    if (canDma) {
-                        DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(count));
-                    } else {
-                        for (int32_t i = 0; i < count; ++i) {
-                            dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
-                        }
-                    }
-                } else {
-                    for (int32_t i = 0; i < count; ++i) {
-                        int64_t idx = base + (aoff + i) * inner;
-                        dxGm.SetValue(idx, dyTmp.GetValue(i));
-                    }
+                if (canDma) DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(count));
+                else {
+                    for (int32_t i = 0; i < count; ++i) dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
                 }
             } else {
-                // ✅ 标量整 tile：保证尾巴正确
                 for (int32_t i = 0; i < count; ++i) {
-                    float y  = static_cast<float>(yTmp.GetValue(i));
-                    float dy = static_cast<float>(dyTmp.GetValue(i));
-                    float dxF = y * (dy - s);
-                    T dxT = static_cast<T>(dxF);
+                    int64_t idx = base + (aoff + i) * inner;
+                    dxGm.SetValue(idx, dyTmp.GetValue(i));
+                }
+            }
+        } else {
+            // fp16
+            Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
+            Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, count);
+            pipe_barrier(PIPE_ALL);
 
-                    if (inner == 1) {
-                        dxGm.SetValue(base + aoff + i, dxT);
-                    } else {
-                        int64_t idx = base + (aoff + i) * inner;
-                        dxGm.SetValue(idx, dxT);
-                    }
+            for (int32_t i = 0; i < count; ++i) tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+            pipe_barrier(PIPE_ALL);
+
+            Mul(dyFp32, yFp32, tmpFp32, count);
+            pipe_barrier(PIPE_ALL);
+
+            Cast(dyTmp, dyFp32, RoundMode::CAST_NONE, count);
+            pipe_barrier(PIPE_ALL);
+
+            if (inner == 1) {
+                const int64_t gmOff = base + aoff;
+                const bool canDma =
+                    (ALIGN_ELEMS_T > 0) &&
+                    ((gmOff % ALIGN_ELEMS_T) == 0) &&
+                    ((count % ALIGN_ELEMS_T) == 0);
+
+                if (canDma) DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(count));
+                else {
+                    for (int32_t i = 0; i < count; ++i) dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                }
+            } else {
+                for (int32_t i = 0; i < count; ++i) {
+                    int64_t idx = base + (aoff + i) * inner;
+                    dxGm.SetValue(idx, dyTmp.GetValue(i));
                 }
             }
         }

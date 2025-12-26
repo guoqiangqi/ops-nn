@@ -61,8 +61,8 @@ static inline int64_t NormalizeAxis(int64_t axis, int64_t rank)
 }
 
 // 读取 axes(listInt) / dim(int) 属性：
-// - 优先读 listInt(axes)
-// - 如果读不到 listInt，再尝试读 int(dim)
+// - 优先读 listInt(axes)（兼容 axes 形式）
+// - 如果读不到 listInt，再尝试读 int(dim)（兼容 aclnnSoftmaxBackward 的 dim）
 // - 若都缺失/为空/None：默认 last dim
 // - 若 axes 有多个：仅支持“连续 axes”（例如 [k,k+1,...]），否则报错
 static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
@@ -85,7 +85,7 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         return ge::GRAPH_SUCCESS;
     }
 
-    // ✅ 1) 先尝试 listInt(axes)
+    // 1) 先尝试 listInt(axes)
     const auto* axesVec = attrs->GetListInt(idx);
     if (axesVec != nullptr && axesVec->GetSize() > 0) {
         const int64_t* data = axesVec->GetData();
@@ -93,7 +93,7 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         axesOut.assign(data, data + size);
 
         for (auto& a : axesOut) {
-            a = NormalizeAxis(a, rank);
+            if (a < 0) a += rank;
             OP_CHECK_IF(a < 0 || a >= rank,
                         OP_LOGE(context, "axis=%ld out of range [0,%ld)", a, rank),
                         return ge::GRAPH_FAILED);
@@ -112,9 +112,10 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         return ge::GRAPH_SUCCESS;
     }
 
-    // ✅ 2) 再按“标量 dim”读（aclnnSoftmaxBackward 的第三个参数语义）
+    // 2) 再读标量 dim(int)
     if (const int64_t* pDim = attrs->GetInt(idx); pDim != nullptr) {
-        int64_t a = NormalizeAxis(*pDim, rank);
+        int64_t a = *pDim;
+        if (a < 0) a += rank;
         OP_CHECK_IF(a < 0 || a >= rank,
                     OP_LOGE(context, "dim(axis)=%ld out of range [0,%ld)", a, rank),
                     return ge::GRAPH_FAILED);
