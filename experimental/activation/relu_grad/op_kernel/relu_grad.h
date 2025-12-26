@@ -114,14 +114,6 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::CopyOut(int32_t progress)
 template <typename TYPE_GRADIENTS>
 __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
 {
-    //需要用到的常数部分
-    // a：2^(-24)=0.000000059604644775390625
-    // b：2^12=4096
-    // c：2^(-126)=1.1754943508222875079687365372222e-38
-    // d：2^38=274,877,906,944
-    // e：2^44=17,592,186,044,416
-    //////////////////////////////////////
-    //AscendC::printf("这是自定义算子relugrad!\n");
     if constexpr (std::is_same_v<TYPE_GRADIENTS, float32_t>) {
         AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
         AscendC::LocalTensor<float> yLocal = inQueueY.DeQue<float>();
