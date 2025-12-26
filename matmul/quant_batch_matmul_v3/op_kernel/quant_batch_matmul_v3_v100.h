@@ -57,7 +57,7 @@ public:
 
         // init ub local buffer
         pipe_->InitBuffer(vecQueSrc_, 1, baseM_ * baseN_ * sizeof(int32_t));
-        pipe_->InitBuffer(vecQueOut_, 2, ubCalcM_ * ubCalcN_ * sizeof(yType));
+        pipe_->InitBuffer(vecQueOut_, 1, ubCalcM_ * ubCalcN_ * sizeof(yType));
         uint32_t scaleSize = ubCalcN_ * sizeof(scaleType);
         if (isPerTokenQuant) {
             scaleSize += ubCalcM_ * sizeof(float);
