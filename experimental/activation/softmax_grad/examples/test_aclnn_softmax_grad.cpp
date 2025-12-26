@@ -195,6 +195,7 @@ struct SoftmaxBackwardPlan {
     aclOpExecutor *executor = nullptr;
     void *workspaceAddr = nullptr;
     bool ready = false;
+    bool repeatable = false;
 };
 
 // 只做一次 GetWorkspaceSize + workspace malloc，把 executor/workspace 缓存起来
@@ -205,6 +206,7 @@ int PrepareSoftmaxBackwardPlan(aclTensor *gradOutput, aclTensor *output, int64_t
     plan.executor = nullptr;
     plan.workspaceAddr = nullptr;
     plan.ready = false;
+    plan.repeatable = false;
 
     auto ret = aclnnSoftmaxBackwardGetWorkspaceSize(gradOutput, output, dim,
                                                     out, &plan.workspaceSize, &plan.executor);
@@ -212,6 +214,15 @@ int PrepareSoftmaxBackwardPlan(aclTensor *gradOutput, aclTensor *output, int64_t
         LOG_PRINT("PrepareSoftmaxBackwardPlan: GetWorkspaceSize failed. ERROR: %d\n", ret);
         return ret;
     }
+
+    // 关键：默认 executor 可能在一次 aclnnSoftmaxBackward 后被框架回收；
+    // 要复用必须显式设置 repeatable，否则容易段错误。
+    ret = aclSetAclOpExecutorRepeatable(plan.executor);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("PrepareSoftmaxBackwardPlan: aclSetAclOpExecutorRepeatable failed. ERROR: %d\n", ret);
+        return ret;
+    }
+    plan.repeatable = true;
 
     // 只打印一次（千万别放进 benchmark loop）
     LOG_PRINT("PrepareSoftmaxBackwardPlan success. workspaceSize = %lu bytes\n",
@@ -246,12 +257,15 @@ int RunSoftmaxBackwardPlanned(const SoftmaxBackwardPlan &plan, aclrtStream strea
 
 void DestroySoftmaxBackwardPlan(SoftmaxBackwardPlan &plan)
 {
+    if (plan.repeatable && plan.executor != nullptr) {
+        (void)aclDestroyAclOpExecutor(plan.executor);
+        plan.executor = nullptr;
+    } 
+ 
     if (plan.workspaceAddr != nullptr) {
         (void)aclrtFree(plan.workspaceAddr);
         plan.workspaceAddr = nullptr;
     }
-    // executor 通常无需手动释放（与原有样例一致：未提供 destroy 接口）
-    plan.executor = nullptr;
     plan.workspaceSize = 0;
     plan.ready = false;
 }
