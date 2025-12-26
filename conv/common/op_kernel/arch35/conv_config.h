@@ -392,6 +392,14 @@ public:
         uint8_t loadBL1Flag = true; // 是否载入BL1的标志
         uint8_t loadAL0Flag = true; // 是否载入AL0的标志
         uint8_t loadBL0Flag = true; // 是否载入BL0的标志
+        uint8_t updateL1Flag = false;
+        uint8_t aL1DbEnable = false;
+        AscendC::TEventID eventIdMte3ToMte1;
+        AscendC::TEventID eventIdMte1ToMte3;
+        AscendC::TEventID eventIdMte3ToMte1Ping;
+        AscendC::TEventID eventIdMte3ToMte1Pong;
+        AscendC::TEventID eventIdMte1ToMte3Ping;
+        AscendC::TEventID eventIdMte1ToMte3Pong;
 
         uint64_t kIter = 0; // k方向迭代器，从DDR到L0
         uint64_t batchIter = 0; // batch方向迭代器
@@ -440,6 +448,7 @@ public:
         uint16_t kL0FullLoadAl0PingPongFlag = 0;
         uint16_t kL0FullLoadBl0PingPongFlag = 0;
         uint16_t cl0PingPongFlag = 0;
+        uint16_t al1PingPongFlag = 0;
 
         // Input shape info
         uint64_t orgBatch = 0;  // fmap上batch大小
