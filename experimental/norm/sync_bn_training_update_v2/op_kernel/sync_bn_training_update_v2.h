@@ -38,7 +38,6 @@ constexpr int32_t ALIGN32_NEED = 32 / sizeof(float);
 constexpr int32_t SLOT = DATA_CACHE_CLEAN_NEED / sizeof(float); // 每个slot占用的float数
 constexpr float EPSILON = 1e-6;
 constexpr bool isReuse = false;
-
 template <typename T>
 class SyncBnTrainingUpdateV2 {
 public:
@@ -481,7 +480,6 @@ __aicore__ inline void SyncBnTrainingUpdateV2<T>::UpdateRunning()
             y2Gm.SetValue(i, new_running_mean);
             float new_running_var = this->momentum * x3Gm.GetValue(i) + (1 - this->momentum) * workGm.GetValue(this->WorkOff + i * SLOT);
             y3Gm.SetValue(i, new_running_var);
-            // 确保写回GM缓存（必须！）
         }
         for(uint32_t i = 0; i < (this->Cdim * sizeof(T) / DATA_CACHE_CLEAN_NEED) + 1 ; ++i){
             AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(y2Gm[i * SLOT]);
