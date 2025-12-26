@@ -279,21 +279,37 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     ge::TypeUtils::GetDataTypeLength(dt0, typeBytes);
     OP_CHECK_IF(typeBytes == 0, OP_LOGE(context, "typeBytes=0"), return ge::GRAPH_FAILED);
 
+    auto AlignDown = [](uint32_t x, uint32_t a) -> uint32_t {
+        return (a == 0) ? x : (x / a) * a;
+    };
+
     uint32_t tileSize = CalcTileSize(ubSize, typeBytes, axisSize);
     if (tileSize == 0) tileSize = 1;
 
-
-    // tileSize 对齐到向量宽度：float32=8, fp16/bf16=16
+    // 向量对齐粒度：float32=8, fp16/bf16=16（对应 32B 对齐）
     uint32_t vecAlign = 1;
     if (dt0 == ge::DT_FLOAT) vecAlign = 8;
     else if (dt0 == ge::DT_FLOAT16 || dt0 == ge::DT_BF16) vecAlign = 16;
 
-    if (tileSize > vecAlign) {
-        tileSize = (tileSize / vecAlign) * vecAlign;
+    // ---- 关键：无条件按 vecAlign 对齐（不要用 tileSize>vecAlign 作为条件） ----
+    //
+    // 情况1：axisSize >= vecAlign：tileSize <= axisSize，再向下对齐到 vecAlign 的倍数
+    // 情况2：axisSize  < vecAlign：如果你 kernel 已经按 count 处理 GM 访问/计算（推荐做法），
+    //         则这里可以直接把 tileSize 提到 vecAlign 来保证 UB 切片 32B 对齐。
+    //         如果 kernel 还会用 tileSize 直接做 GM 连续读取而不管 count，则不能这样提（会越界）。
+    //
+    if (axisSize >= static_cast<int64_t>(vecAlign)) {
+        if (tileSize > static_cast<uint32_t>(axisSize)) {
+            tileSize = static_cast<uint32_t>(axisSize);
+        }
+        tileSize = AlignDown(tileSize, vecAlign);
         if (tileSize == 0) tileSize = vecAlign;
+    } else {
+        // ✅ 推荐：小 axis 直接抬到 vecAlign，避免 UB 偏移不对齐导致 AIVEC 崩溃
+        tileSize = vecAlign;
+        // 同时给个上限保护（理论上 vecAlign 很小，不会触发）
+        if (tileSize > SOFTMAX_GRAD_MAX_TILE) tileSize = SOFTMAX_GRAD_MAX_TILE;
     }
-    if (tileSize > static_cast<uint32_t>(axisSize)) tileSize = static_cast<uint32_t>(axisSize);
-
 
     // 9) 填 tilingData
     auto* tilingData = context->GetTilingData<SoftmaxGradTilingData>();

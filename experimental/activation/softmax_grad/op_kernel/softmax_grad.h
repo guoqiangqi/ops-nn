@@ -122,7 +122,20 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
     needCoreNumber = tilingData->needCoreNum;
 
     tileSize = static_cast<int32_t>(tilingData->tileSize);
-    if (tileSize <= 0 || tileSize > PP_ELEMENT_NUM) tileSize = PP_ELEMENT_NUM;
+    if (tileSize <= 0) tileSize = PP_ELEMENT_NUM;
+
+    // 32B 对齐需要的元素个数
+    int32_t alignElems = (sizeof(T) == 4) ? 8 : 16;
+
+    // 向下对齐到 alignElems 的倍数
+    tileSize = (tileSize / alignElems) * alignElems;
+
+    // 小 shape 可能被对齐成 0，这时直接用 alignElems（tileSize 可以大于 axisSize，count 会取 min）
+    if (tileSize == 0) tileSize = alignElems;
+
+    // 上限保护
+    if (tileSize > PP_ELEMENT_NUM) tileSize = PP_ELEMENT_NUM;
+
 
     const int64_t total = outer * axisSize * inner;
 
@@ -132,18 +145,30 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
 
     blockIdx = GetBlockIdx();
 
-    const uint32_t elemTBytes   = static_cast<uint32_t>(tileSize) * sizeof(T);
-    const uint32_t elemFBytes   = static_cast<uint32_t>(tileSize) * sizeof(float);
-    const uint32_t needUbBytes  = 2 * elemTBytes + 3 * elemFBytes;
+    auto AlignUp = [](uint32_t x, uint32_t a) -> uint32_t {
+        return (x + a - 1) / a * a;
+    };
+
+    const uint32_t elemTBytes  = static_cast<uint32_t>(tileSize) * sizeof(T);
+    const uint32_t elemFBytes  = static_cast<uint32_t>(tileSize) * sizeof(float);
+
+    const uint32_t elemTBytesA = AlignUp(elemTBytes, 32);
+    const uint32_t elemFBytesA = AlignUp(elemFBytes, 32);
+
+    const uint32_t needUbBytes = 2 * elemTBytesA + 3 * elemFBytesA;
 
     pipe.InitBuffer(ubTBuf, needUbBytes);
     tmpTensor = ubTBuf.Get<uint8_t>();
 
-    yTmp    = tmpTensor.ReinterpretCast<T>();
-    dyTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
-    yFp32   = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
-    dyFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
-    tmpFp32 = tmpTensor[2 * elemTBytes + 2 * elemFBytes].ReinterpretCast<float>();
+    uint32_t off = 0;
+    off = AlignUp(off, 32);
+    yTmp = tmpTensor[off].ReinterpretCast<T>();        off += elemTBytesA;
+    dyTmp = tmpTensor[off].ReinterpretCast<T>();       off += elemTBytesA;
+
+    yFp32 = tmpTensor[off].ReinterpretCast<float>();   off += elemFBytesA;
+    dyFp32 = tmpTensor[off].ReinterpretCast<float>();  off += elemFBytesA;
+    tmpFp32 = tmpTensor[off].ReinterpretCast<float>(); off += elemFBytesA;
+
 }
 
 template <typename T>
