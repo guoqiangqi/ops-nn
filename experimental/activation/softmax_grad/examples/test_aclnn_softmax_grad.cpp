@@ -188,6 +188,76 @@ int RunSoftmaxBackward(aclTensor *gradOutput, aclTensor *output, int64_t dim,
     return ret;
 }
 
+// ================== ACLNN planned run: 复用 executor + workspace（用于公平计时） ==================
+
+struct SoftmaxBackwardPlan {
+    uint64_t workspaceSize = 0;
+    aclOpExecutor *executor = nullptr;
+    void *workspaceAddr = nullptr;
+    bool ready = false;
+};
+
+// 只做一次 GetWorkspaceSize + workspace malloc，把 executor/workspace 缓存起来
+int PrepareSoftmaxBackwardPlan(aclTensor *gradOutput, aclTensor *output, int64_t dim,
+                               aclTensor *out, SoftmaxBackwardPlan &plan)
+{
+    plan.workspaceSize = 0;
+    plan.executor = nullptr;
+    plan.workspaceAddr = nullptr;
+    plan.ready = false;
+
+    auto ret = aclnnSoftmaxBackwardGetWorkspaceSize(gradOutput, output, dim,
+                                                    out, &plan.workspaceSize, &plan.executor);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("PrepareSoftmaxBackwardPlan: GetWorkspaceSize failed. ERROR: %d\n", ret);
+        return ret;
+    }
+
+    // 只打印一次（千万别放进 benchmark loop）
+    LOG_PRINT("PrepareSoftmaxBackwardPlan success. workspaceSize = %lu bytes\n",
+              plan.workspaceSize);
+
+    if (plan.workspaceSize > 0) {
+        ret = aclrtMalloc(&plan.workspaceAddr, plan.workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("PrepareSoftmaxBackwardPlan: allocate workspace failed. ERROR: %d\n", ret);
+            return ret;
+        }
+    }
+
+    plan.ready = true;
+    return ACL_SUCCESS;
+}
+
+// 循环里只调用这个：不再 GetWorkspaceSize、不再 malloc/free workspace
+int RunSoftmaxBackwardPlanned(const SoftmaxBackwardPlan &plan, aclrtStream stream)
+{
+    if (!plan.ready) {
+        LOG_PRINT("RunSoftmaxBackwardPlanned: plan not ready.\n");
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    auto ret = aclnnSoftmaxBackward(plan.workspaceAddr, plan.workspaceSize,
+                                    plan.executor, stream);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("RunSoftmaxBackwardPlanned: aclnnSoftmaxBackward failed. ERROR: %d\n", ret);
+    }
+    return ret;
+}
+
+void DestroySoftmaxBackwardPlan(SoftmaxBackwardPlan &plan)
+{
+    if (plan.workspaceAddr != nullptr) {
+        (void)aclrtFree(plan.workspaceAddr);
+        plan.workspaceAddr = nullptr;
+    }
+    // executor 通常无需手动释放（与原有样例一致：未提供 destroy 接口）
+    plan.executor = nullptr;
+    plan.workspaceSize = 0;
+    plan.ready = false;
+}
+
+
+
 // ================== Host 侧参考实现与通用封装 ==================
 
 // host 侧 softmax backward 参考实现（float），支持 dim 为负
@@ -1064,23 +1134,25 @@ FINAL:
 
 // case_012_perf_cpu_vs_npu
 // 使用大张量，比较 CPU 参考实现 与 NPU (aclnnSoftmaxBackward) 的精度和性能
-// - CPU: SoftmaxBackwardHostRefFloat
-// - NPU End-to-End: RunSoftmaxBackwardOnceFloat (H2D+op+D2H)
-// - NPU Device-only: 预先建好 device tensor，只反复调用 RunSoftmaxBackward
+// 严格对标 TBE 口径：
+// 1) CPU: SoftmaxBackwardHostRefFloat
+// 2) ACLNN End-to-End: (H2D memcpy + op + D2H memcpy)，不含每轮 create/destroy tensor，不含每轮 workspace malloc/free
+// 3) ACLNN Device-only: 只 op + sync（输入只拷一次），workspace/executor 复用
 int Case012PerfCpuVsNpu(aclrtStream stream)
 {
     LOG_PRINT("=== case_012_perf_cpu_vs_npu START ===\n");
 
-    // 这里和 TBE Case0 对齐
+    // 与 TBE Case0 对齐
     std::vector<int64_t> shape = {4096, 1024};
     int64_t dim = 1;
 
     int64_t elemCnt = GetShapeSize(shape);
+    size_t bytes = static_cast<size_t>(elemCnt) * sizeof(float);
+
     std::vector<float> gradOut(elemCnt);
     std::vector<float> y(elemCnt);
-    // 提前定义 outTmp，避免 goto 跨越它的初始化
-    std::vector<float> outTmp(elemCnt, 0.0f);
-
+    std::vector<float> outTmp(elemCnt, 0.0f); // 用于创建 out tensor
+    std::vector<float> outNpu(elemCnt, 0.0f); // 用于 D2H 复用 buffer
 
     // 构造 gradOut：简单周期性数据
     for (int64_t i = 0; i < elemCnt; ++i) {
@@ -1096,7 +1168,7 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
     LOG_PRINT("\n==== [SoftmaxGrad PERF - ACLNN] Case 0: shape=[%ld,%ld], axis=%ld ====\n",
               shape[0], shape[1], dim);
 
-    // 1. 精度先校验一遍
+    // 1) 精度先校验一遍（保持原样：用一次性路径）
     int ret = RunSoftmaxBackwardAndCheck(gradOut, y, shape, dim, stream,
                                          "case_012_perf_cpu_vs_npu_check",
                                          5e-3f, 5e-3f);
@@ -1106,28 +1178,14 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
         return -1;
     }
 
-    // 2. CPU 性能
+    // 2) CPU 性能（保持原样）
     std::vector<float> outCpu(elemCnt);
     double cpuMs = BenchmarkMs([&]() {
         SoftmaxBackwardHostRefFloat(gradOut, y, shape, dim, outCpu);
     }, /*warmup*/ 3, /*iters*/ 10);
     LOG_PRINT("[CPU] SoftmaxBackward avg time: %.6f ms\n", cpuMs);
 
-    // 3. NPU End-to-End 性能：H2D+op+D2H（保持和你当前逻辑一致）
-    std::vector<float> outNpu(elemCnt);
-    double npuEnd2EndMs = BenchmarkMs([&]() {
-        int retInner = RunSoftmaxBackwardOnceFloat(
-            gradOut, y, shape, dim, stream, outNpu,
-            "case_012_perf_cpu_vs_npu");
-        if (retInner != ACL_SUCCESS) {
-            LOG_PRINT("case_012: RunSoftmaxBackwardOnceFloat failed in perf loop, ret=%d\n",
-                      retInner);
-        }
-    }, /*warmup*/ 3, /*iters*/ 10);
-    LOG_PRINT("[ACLNN] End-to-End (H2D+op+D2H) avg time: %.6f ms, speedup=%.4fx\n",
-              npuEnd2EndMs, cpuMs / npuEnd2EndMs);
-
-    // 4. NPU Device-only 性能：预分配 & H2D 一次，只测 op+sync
+    // 3) 预先创建 device tensor（只做一次）
     void *gradDev = nullptr;
     void *yDev    = nullptr;
     void *outDev  = nullptr;
@@ -1135,50 +1193,80 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
     aclTensor *yTensor    = nullptr;
     aclTensor *outTensor  = nullptr;
 
-    // 用 CreateAclTensor 已经包含了 H2D，这里只在 benchmark 前调用一次
+    SoftmaxBackwardPlan plan;
+
     ret = CreateAclTensor(gradOut, shape, &gradDev,
                           aclDataType::ACL_FLOAT, &gradTensor);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("case_012: CreateAclTensor gradOut failed, ret=%d\n", ret);
-        goto DEVICE_CLEANUP;
+        goto CLEANUP;
     }
     ret = CreateAclTensor(y, shape, &yDev,
                           aclDataType::ACL_FLOAT, &yTensor);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("case_012: CreateAclTensor y failed, ret=%d\n", ret);
-        goto DEVICE_CLEANUP;
+        goto CLEANUP;
     }
-    // out 只需要分配，初值无所谓
-    // std::vector<float> outTmp(elemCnt, 0.0f);
     ret = CreateAclTensor(outTmp, shape, &outDev,
                           aclDataType::ACL_FLOAT, &outTensor);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("case_012: CreateAclTensor out failed, ret=%d\n", ret);
-        goto DEVICE_CLEANUP;
+        goto CLEANUP;
     }
 
-    {
-        double npuDeviceOnlyMs = BenchmarkMs([&]() {
-            int retInner = RunSoftmaxBackward(
-                gradTensor, yTensor, dim, outTensor, stream);
-            if (retInner != ACL_SUCCESS) {
-                LOG_PRINT("case_012: RunSoftmaxBackward (device-only) failed, ret=%d\n",
-                          retInner);
-            }
-            (void)aclrtSynchronizeStream(stream);
-        }, /*warmup*/ 3, /*iters*/ 10);
-
-        LOG_PRINT("[ACLNN] Device-only (op only) avg time: %.6f ms, speedup=%.4fx\n",
-                  npuDeviceOnlyMs, cpuMs / npuDeviceOnlyMs);
+    // 4) Prepare plan：只做一次 GetWorkspaceSize + workspace malloc
+    ret = PrepareSoftmaxBackwardPlan(gradTensor, yTensor, dim, outTensor, plan);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("case_012: PrepareSoftmaxBackwardPlan failed, ret=%d\n", ret);
+        goto CLEANUP;
     }
 
-DEVICE_CLEANUP:
+    // 5) ACLNN End-to-End（严格对标 TBE：H2D memcpy + op + D2H memcpy）
+    double npuE2EMs = BenchmarkMs([&]() {
+        // H2D
+        (void)aclrtMemcpy(gradDev, bytes, gradOut.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+        (void)aclrtMemcpy(yDev,    bytes, y.data(),       bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+        // op（不含 GetWorkspaceSize，不含 workspace malloc/free）
+        int retInner = RunSoftmaxBackwardPlanned(plan, stream);
+        if (retInner != ACL_SUCCESS) {
+            LOG_PRINT("case_012: RunSoftmaxBackwardPlanned failed in e2e loop, ret=%d\n", retInner);
+        }
+
+        (void)aclrtSynchronizeStream(stream);
+
+        // D2H（复用 outNpu buffer，避免每轮 new）
+        (void)aclrtMemcpy(outNpu.data(), bytes, outDev, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    }, /*warmup*/ 3, /*iters*/ 10);
+
+    LOG_PRINT("[ACLNN] End-to-End (H2D memcpy + op + D2H memcpy) avg time: %.6f ms, speedup=%.4fx\n",
+              npuE2EMs, cpuMs / npuE2EMs);
+
+    // 6) ACLNN Device-only（严格对标 TBE：输入只拷一次，循环里只 op+sync）
+    (void)aclrtMemcpy(gradDev, bytes, gradOut.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    (void)aclrtMemcpy(yDev,    bytes, y.data(),       bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+    double npuDevOnlyMs = BenchmarkMs([&]() {
+        int retInner = RunSoftmaxBackwardPlanned(plan, stream);
+        if (retInner != ACL_SUCCESS) {
+            LOG_PRINT("case_012: RunSoftmaxBackwardPlanned failed in device-only loop, ret=%d\n",
+                      retInner);
+        }
+        (void)aclrtSynchronizeStream(stream);
+    }, /*warmup*/ 3, /*iters*/ 10);
+
+    LOG_PRINT("[ACLNN] Device-only (op only) avg time: %.6f ms, speedup=%.4fx\n",
+              npuDevOnlyMs, cpuMs / npuDevOnlyMs);
+
+    LOG_PRINT("=== case_012_perf_cpu_vs_npu DONE ===\n\n");
+
+CLEANUP:
+    DestroySoftmaxBackwardPlan(plan);
     DestroyTensorAndFree(gradTensor, gradDev);
     DestroyTensorAndFree(yTensor, yDev);
     DestroyTensorAndFree(outTensor, outDev);
 
-    LOG_PRINT("=== case_012_perf_cpu_vs_npu DONE ===\n\n");
-    return ACL_SUCCESS;
+    return (ret == ACL_SUCCESS) ? ACL_SUCCESS : -1;
 }
 
 
