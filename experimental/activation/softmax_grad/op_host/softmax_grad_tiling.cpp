@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <vector>
+#include <cstring>
 
 #include "op_common/log/log.h"
 #include "tiling_base/tiling_util.h"
@@ -18,6 +19,7 @@ using namespace Ops::NN::OpTiling;
 constexpr uint32_t WS_SYS_SIZE            = 16U * 1024U * 1024U; // 参考 relu_v2，保守
 constexpr uint32_t SOFTMAX_GRAD_MAX_TILE  = 1024U;              // 必须与 kernel 侧 PP_ELEMENT_NUM 一致
 constexpr uint64_t UB_SAFE_MARGIN_BYTES   = 1024ULL;            // 给 UB 留安全余量
+constexpr uint64_t UB_ALIGN_PAD_BYTES     = 256ULL;             // ✅ 额外预留：给 kernel 32B 对齐切片留余量
 
 struct SoftmaxGradCompileInfo {};
 
@@ -47,6 +49,17 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static inline int64_t NormalizeAxis(int64_t axis, int64_t rank)
+{
+    if (rank <= 0) return axis;
+    if (axis < 0) axis += rank;
+
+    // ✅ 兼容 1D 输入时 axis=1 的常见写法（等价于 axis=0）
+    if (rank == 1 && axis == 1) axis = 0;
+
+    return axis;
+}
+
 // 读取 axes(listInt) / dim(int) 属性：
 // - 优先读 listInt(axes)
 // - 如果读不到 listInt，再尝试读 int(dim)
@@ -72,10 +85,36 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         return ge::GRAPH_SUCCESS;
     }
 
-    // 1) 先按“标量 dim”读（aclnnSoftmaxBackward 的第三个参数语义）
+    // ✅ 1) 先尝试 listInt(axes)
+    const auto* axesVec = attrs->GetListInt(idx);
+    if (axesVec != nullptr && axesVec->GetSize() > 0) {
+        const int64_t* data = axesVec->GetData();
+        const size_t size = axesVec->GetSize();
+        axesOut.assign(data, data + size);
+
+        for (auto& a : axesOut) {
+            a = NormalizeAxis(a, rank);
+            OP_CHECK_IF(a < 0 || a >= rank,
+                        OP_LOGE(context, "axis=%ld out of range [0,%ld)", a, rank),
+                        return ge::GRAPH_FAILED);
+        }
+
+        std::sort(axesOut.begin(), axesOut.end());
+        axesOut.erase(std::unique(axesOut.begin(), axesOut.end()), axesOut.end());
+
+        if (axesOut.size() > 1) {
+            for (size_t i = 1; i < axesOut.size(); ++i) {
+                OP_CHECK_IF(axesOut[i] != axesOut[i - 1] + 1,
+                            OP_LOGE(context, "only contiguous axes supported"),
+                            return ge::GRAPH_FAILED);
+            }
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // ✅ 2) 再按“标量 dim”读（aclnnSoftmaxBackward 的第三个参数语义）
     if (const int64_t* pDim = attrs->GetInt(idx); pDim != nullptr) {
-        int64_t a = *pDim;
-        if (a < 0) a += rank;
+        int64_t a = NormalizeAxis(*pDim, rank);
         OP_CHECK_IF(a < 0 || a >= rank,
                     OP_LOGE(context, "dim(axis)=%ld out of range [0,%ld)", a, rank),
                     return ge::GRAPH_FAILED);
@@ -83,35 +122,8 @@ static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
         return ge::GRAPH_SUCCESS;
     }
 
-    // 2) 再尝试 listInt 形式（兼容某些 op 定义为 axes）
-    const auto* axesVec = attrs->GetListInt(idx);
-    if (axesVec == nullptr || axesVec->GetSize() == 0) {
-        axesOut.push_back(rank - 1);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    const int64_t* data = axesVec->GetData();
-    const size_t size = axesVec->GetSize();
-    axesOut.assign(data, data + size);
-
-    for (auto& a : axesOut) {
-        if (a < 0) a += rank;
-        OP_CHECK_IF(a < 0 || a >= rank,
-                    OP_LOGE(context, "axis=%ld out of range [0,%ld)", a, rank),
-                    return ge::GRAPH_FAILED);
-    }
-
-    std::sort(axesOut.begin(), axesOut.end());
-    axesOut.erase(std::unique(axesOut.begin(), axesOut.end()), axesOut.end());
-
-    // 你的 kernel 目前是 ND flatten 形式，连续 axes 才能 fold（你原逻辑保留）
-    if (axesOut.size() > 1) {
-        for (size_t i = 1; i < axesOut.size(); ++i) {
-            OP_CHECK_IF(axesOut[i] != axesOut[i - 1] + 1,
-                        OP_LOGE(context, "only contiguous axes supported"),
-                        return ge::GRAPH_FAILED);
-        }
-    }
+    // 3) 都没有：默认 last dim
+    axesOut.push_back(rank - 1);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -136,21 +148,18 @@ static ge::graphStatus ComputeOuterAxisInner(gert::TilingContext* context,
     inner = 1;
     axisSize = 1;
 
-    // outer = prod(dims[0..firstAxis-1])
     for (int64_t i = 0; i < firstAxis; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
         if (d < 0) d = 1;
         outer *= d;
     }
 
-    // axisSize = prod(dims[firstAxis..lastAxis])
     for (int64_t i = firstAxis; i <= lastAxis; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
         if (d < 0) d = 1;
         axisSize *= d;
     }
 
-    // inner = prod(dims[lastAxis+1..rank-1])
     for (int64_t i = lastAxis + 1; i < rank; ++i) {
         int64_t d = shape.GetDim(static_cast<size_t>(i));
         if (d < 0) d = 1;
@@ -165,13 +174,18 @@ static ge::graphStatus ComputeOuterAxisInner(gert::TilingContext* context,
 
 static uint32_t CalcTileSize(uint64_t ubSize, uint32_t typeBytes, int64_t axisSize)
 {
-    // kernel UB 使用 4 段：yTmp(T) + dyTmp(T) + yFp32(float) + dyFp32(float)
+    // kernel UB 使用 5 段（你 kernel 里是 2*T + 3*float）
     // perElemBytes = 2*typeBytes + 3*4
     uint64_t perElem = 2ULL * typeBytes + 12ULL; // 2*T + 3*float
-
     if (perElem == 0) perElem = 1;
 
-    uint64_t usable = (ubSize > UB_SAFE_MARGIN_BYTES) ? (ubSize - UB_SAFE_MARGIN_BYTES) : ubSize;
+    uint64_t usable = ubSize;
+    if (usable > (UB_SAFE_MARGIN_BYTES + UB_ALIGN_PAD_BYTES)) {
+        usable = usable - UB_SAFE_MARGIN_BYTES - UB_ALIGN_PAD_BYTES; // ✅ 给 32B 对齐切片留余量
+    } else if (usable > UB_SAFE_MARGIN_BYTES) {
+        usable = usable - UB_SAFE_MARGIN_BYTES;
+    }
+
     uint64_t maxElem = usable / perElem;
     if (maxElem == 0) maxElem = 1;
 
@@ -184,7 +198,7 @@ static uint32_t CalcTileSize(uint64_t ubSize, uint32_t typeBytes, int64_t axisSi
 
 static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
 {
-    // 0) 两输入 dtype 必须一致（匹配 example 的 diff dtype abnormal case）
+    // 0) 两输入 dtype 必须一致
     const auto* inDesc0 = context->GetInputDesc(0);
     const auto* inDesc1 = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inDesc0);
@@ -203,7 +217,7 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "GetPlatformInfo error"),
                 return ge::GRAPH_FAILED);
 
-    // 2) shape (input0: gradOutput)
+    // 2) shape
     const auto* inShape0 = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape0);
     const gert::Shape& originShape = inShape0->GetOriginShape();
@@ -229,12 +243,10 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, td);
         memset_s(td, sizeof(*td), 0, sizeof(*td));
         context->SetBlockDim(1);
-        // tilingKey 也设一个默认值
         context->SetTilingKey(GET_TPL_TILING_KEY(SOFTMAX_GRAD_TPL_SCH_MODE_FP16));
         return ge::GRAPH_SUCCESS;
     }
 
-    
     // 5) workspace
     OP_CHECK_IF(SetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "SetWorkspaceSize error"),
