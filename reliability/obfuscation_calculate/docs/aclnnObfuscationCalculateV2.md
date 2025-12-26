@@ -21,7 +21,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用 “aclnnObfuscationCalculateV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnObfuscationCalculateV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnObfuscationCalculateV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnObfuscationCalculateV2”接口执行计算。
 
 - `aclnnStatus aclnnObfuscationCalculateV2GetWorkspaceSize(int32_t fd, const aclTensor* x, int32_t param, int32_t cmd, float obfCoefficient, aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnObfuscationCalculateV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -31,19 +31,19 @@
 * **参数说明**：
 
   * fd（int32_t ，计算输入）：socket连接符，数据类型为INT32，填写aclnnObfuscationSetupV2在资源初始化时输出中的fd[0]。
-  * x（aclTensor* ，计算输入）：待混淆处理的张量，Shape为(*,*,...,hiddenSize)，最后一维的size是aclnnObfuscationSetupV2在资源初始化时配置的hiddenSize，[数据格式](common/数据格式.md)要求为ND。不支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。
+  * x（aclTensor* ，计算输入）：待混淆处理的张量，Shape为(*,*,...,hiddenSize)，最后一维的size是aclnnObfuscationSetupV2在资源初始化时配置的hiddenSize，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空Tensor。
       * <term>Atlas 推理系列产品</term>：Tensor数据类型支持FLOAT、FLOAT16、INT8。
       * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：Tensor数据类型支持FLOAT、FLOAT16、INT8、BFLOAT16。
   * param（int32_t，计算输入）：预留的参数字段，数据类型为INT32，当前版本仅支持0。
   * cmd（int32_t，计算输入）：混淆算子指令编号，当前版本仅支持1。
   * obfCoefficient（float，计算输入）：进行混淆处理使用的混淆系数。取值范围(0.0， 1.0]。
-  * y（aclTensor*，计算输出）：混淆处理后的张量，数据类型及Shape与x相同，[数据格式](common/数据格式.md)要求为ND。不支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。
+  * y（aclTensor*，计算输出）：混淆处理后的张量，数据类型及Shape与x相同，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空Tensor。
   * workspaceSize（uint64_t*，出参）：返回用户需要在Device侧申请的workspace大小。
   * executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 
 * **返回值：**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口会完成入参校验，出现以下场景时报错：
@@ -61,7 +61,7 @@
   * executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
   * stream（aclrtStream，入参）：指定执行任务的Stream。
 * **返回值：**
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 - 确定性计算：
@@ -74,7 +74,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```cpp
 #include <iostream>

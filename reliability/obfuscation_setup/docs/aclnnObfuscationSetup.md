@@ -24,7 +24,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用 “aclnnObfuscationSetupGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnObfuscationSetup”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnObfuscationSetupGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnObfuscationSetup”接口执行计算。
 
 - `aclnnStatus aclnnObfuscationSetupGetWorkspaceSize(int32_t fdToClose, int32_t dataType, int32_t hiddenSize, int32_t tpRank, int32_t modelObfSeedId, int32_t dataObfSeedId, int32_t cmd, int32_t threadNum, aclTensor* fd, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnObfuscationSetup(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -43,13 +43,13 @@
   * dataObfSeedId（int32_t，计算输入）：数据混淆因子id，用于TA从TEE KMC查询数据混淆因子，数据类型为INT32，仅在cmd设置为1或2时需要填写有效值，否则填0。
   * cmd（int32_t，计算输入）：setup指令编号，在{1, 2, 16}中选择，设置为1时进行普通模式资源初始化、为2时进行高精度模式资源初始化，设置为16时进行资源释放。
   * threadNum（int32_t，计算输入）：CA/TA进行混淆处理使用的线程数。在{1, 2, 3, 4, 5, 6}中选择，仅在cmd设置为1或2时需要填写有效值，否则填0。
-  * fd（aclTensor*，计算输出）：socket连接符，数据类型为INT32，1D，shape为1维，[数据格式](common/数据格式.md)要求为ND。不支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。
+  * fd（aclTensor*，计算输出）：socket连接符，数据类型为INT32，1D，shape为1维，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空Tensor。
   * workspaceSize（uint64_t*，出参）：返回用户需要在Device侧申请的workspace大小。
   * executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 
 * **返回值：**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口会完成入参校验，出现以下场景时报错：
@@ -66,7 +66,7 @@
   * executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
   * stream（aclrtStream，入参）：指定执行任务的Stream。
 * **返回值：**
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 - 确定性计算：
@@ -79,7 +79,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```cpp
 #include <iostream>
