@@ -693,13 +693,21 @@ aclnnStatus BatchNormBackwardProcDavid(
     }
     auto saveMeanContiguous = l0op::Contiguous(saveMean, executor);
     CHECK_RET(saveMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    if (saveMeanContiguous->IsEmpty()) {
+        auto saveMeanTmp = const_cast<aclTensor*>(saveMeanContiguous);
+        saveMeanTmp->SetDataType(op::DataType::DT_FLOAT);
+        saveMeanContiguous = saveMeanTmp;
+    }
     auto saveMeanCast = l0op::Cast(saveMeanContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveMeanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto saveInvstdContiguous = l0op::Contiguous(saveInvstd, executor);
     CHECK_RET(saveInvstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    if (saveInvstdContiguous->IsEmpty()) {
+        auto saveInvstdTmp = const_cast<aclTensor*>(saveInvstdContiguous);
+        saveInvstdTmp->SetDataType(op::DataType::DT_FLOAT);
+        saveInvstdContiguous = saveInvstdTmp;
+    }
     auto saveInvstdCast = l0op::Cast(saveInvstdContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveInvstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
