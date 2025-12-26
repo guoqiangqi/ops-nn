@@ -59,6 +59,44 @@ ops-nn:
       - conv/conv2d_v2/op_kernel/conv2d_v2.cpp
       - conv/quant_conv3d/op_kernel/quant_conv3d.cpp
       - conv/extend_conv2d/op_kernel/extend_conv2d.cpp
+      - index/index_fill_d/op_api/aclnn_index_fill.cpp
+      - index/index_fill_d/op_api/aclnn_index_fill.h
+      - index/index_fill_d/op_api/aclnn_index_fill_tensor.cpp
+      - index/index_fill_d/op_api/aclnn_index_fill_tensor.h
+      - index/index_fill_d/op_api/index_fill.cpp
+      - index/index_fill_d/op_api/index_fill.h
+      - index/index_fill_d/op_graph/index_fill_d_proto.h
+      - index/index_fill_d/op_host/CMakeLists.txt
+      - index/index_fill_d/op_host/arch35/index_fill_d_tiling.cpp
+      - index/index_fill_d/op_host/arch35/index_fill_d_tiling.h
+      - index/index_fill_d/op_host/config/ascend910_95/index_fill_d_binary.json
+      - index/index_fill_d/op_host/config/ascend910_95/index_fill_d_simplified_key.ini
+      - index/index_fill_d/op_host/index_fill_d_def.cpp
+      - index/index_fill_d/op_host/index_fill_d_infershape.cpp
+      - index/index_fill_d/op_host/op_api/aclnn_index_fill.h
+      - index/index_fill_d/op_host/op_api/aclnn_index_fill_tensor.h
+      - index/index_fill_d/op_host/op_api/index_fill.h
+      - index/index_fill_d/op_kernel/arch35/index_fill_d.h
+      - index/index_fill_d/op_kernel/index_fill_d_apt.cpp
+      - index/index_fill_d/
+      - quant/grouped_dynamic_mx_quant/op_api/aclnn_grouped_dynamic_mx_quant.cpp
+      - quant/grouped_dynamic_mx_quant/op_api/aclnn_grouped_dynamic_mx_quant.h
+      - quant/grouped_dynamic_mx_quant/op_api/grouped_dynamic_mx_quant.cpp
+      - quant/grouped_dynamic_mx_quant/op_api/grouped_dynamic_mx_quant.h
+      - quant/grouped_dynamic_mx_quant/op_graph/grouped_dynamic_mx_quant_graph_infer.cpp
+      - quant/grouped_dynamic_mx_quant/op_graph/grouped_dynamic_mx_quant_proto.h
+      - quant/grouped_dynamic_mx_quant/op_host/arch35/grouped_dynamic_mx_quant_tiling_arch35.cpp
+      - quant/grouped_dynamic_mx_quant/op_host/arch35/grouped_dynamic_mx_quant_tiling_arch35.h
+      - quant/grouped_dynamic_mx_quant/op_host/config/ascend910_95/grouped_dynamic_mx_quant_binary.json
+      - quant/grouped_dynamic_mx_quant/op_host/config/ascend910_95/grouped_dynamic_mx_quant_simplified_key.ini
+      - quant/grouped_dynamic_mx_quant/op_host/grouped_dynamic_mx_quant_def.cpp
+      - quant/grouped_dynamic_mx_quant/op_host/grouped_dynamic_mx_quant_infershape.cpp
+      - quant/grouped_dynamic_mx_quant/op_host/op_api/aclnn_grouped_dynamic_mx_quant.h
+      - quant/grouped_dynamic_mx_quant/op_host/op_api/grouped_dynamic_mx_quant.h
+      - quant/grouped_dynamic_mx_quant/op_kernel/arch35/grouped_dynamic_mx_quant_common.h
+      - quant/grouped_dynamic_mx_quant/op_kernel/arch35/grouped_dynamic_mx_quant_not_tail_axis_fp8.h
+      - quant/grouped_dynamic_mx_quant/op_kernel/grouped_dynamic_mx_quant.cpp
+      - quant/grouped_dynamic_mx_quant/
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp

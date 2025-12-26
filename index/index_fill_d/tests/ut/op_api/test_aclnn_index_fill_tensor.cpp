@@ -1,17 +1,17 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
-#include "../../../op_host/op_api/aclnn_index_fill_tensor.h"
+#include "../../../op_api/aclnn_index_fill_tensor.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -42,9 +42,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_int32_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float16_out) {
@@ -62,9 +59,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float16_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float32_out) {
@@ -82,9 +76,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_float32_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 // 正常场景 self:int32 fillVal:float
@@ -103,9 +94,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float16_cast_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float32_cast_out) {
@@ -123,9 +111,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_int32_float32_cast_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_float16_int32_cast_out) {
@@ -143,9 +128,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_float16_int32_cast_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_float32_int32_cast_out) {
@@ -163,9 +145,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_float32_int32_cast_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 // format test:HWCN
@@ -184,9 +163,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_hwcn_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ncdhw_out) {
@@ -204,9 +180,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ncdhw_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ndhwc_out) {
@@ -224,9 +197,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_ndhwc_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nhwc_out) {
@@ -244,9 +214,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nhwc_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nchw_out) {
@@ -264,9 +231,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_nchw_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 // dim < 0
@@ -285,9 +249,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_support_minus_dim_out) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 // index < 0
@@ -306,9 +267,6 @@ TEST_F(l2_index_fill_tensor_test, test_index_fill_negative_index) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
 }
 
 TEST_F(l2_index_fill_tensor_test, test_index_fill_exceed_negative_index) {
