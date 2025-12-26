@@ -73,15 +73,16 @@ static const std::unordered_map<ge::DataType, uint64_t> VAR_DATA_TYPE_TO_INT{{ge
                                                                             {ge::DataType::DT_INT8, 2},
                                                                             {ge::DataType::DT_UINT8, 3},
                                                                             {ge::DataType::DT_FLOAT16, 4},
-                                                                            {ge::DataType::DT_FLOAT, 5}};
+                                                                            {ge::DataType::DT_FLOAT, 5},
+                                                                            {ge::DataType::DT_BF16, 6}};
 
 static const std::set<ge::DataType> VAR_DTYPE_SET = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT8,
-                                                    ge::DT_UINT8};
+                                                    ge::DT_UINT8, ge::DT_BF16};
 static const std::set<ge::DataType> INDICES_DTYPE_SET = {ge::DT_INT32, ge::DT_INT64};
 static const std::set<ge::DataType> SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE = {ge::DataType::DT_UINT8};
 static const std::set<ge::DataType> SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE = {ge::DataType::DT_UINT8, ge::DataType::DT_INT8};
 
-static const std::set<ge::DataType> scatterAddDeterminsiticType = { ge::DT_FLOAT, ge::DT_FLOAT16};
+static const std::set<ge::DataType> scatterAddDeterminsiticType = { ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 static std::string ToString(std::set<ge::DataType> supportDtypes)
 {
@@ -195,7 +196,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
         isSimt_ ? SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMT_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end()
                 : SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.find(varDtype_) == SIMD_ATOMIC_ADD_NOT_SUPPORT_DTYPE.end();
     if (supportAtomicAdd) {
-        isSort_ = indicesNum_ > varShape_[0] * THREE ? 1 : 0;
+        isSort_ = indicesNum_ > varShape_[0] * TEN ? 1 : 0;
         if (indicesNum_ <= MIN_SIZE_SORT_INDICES_128 && indicesNum_ < varShape_[0] * TEN) {
             isSort_ = 0;
         }

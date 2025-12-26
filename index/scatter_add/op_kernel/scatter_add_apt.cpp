@@ -87,7 +87,7 @@
          }
      } else if (TILING_KEY_IS(TILING_KEY_UNSORT_SIMT_ADDR32_TENSOR)) {
          if (tilingData.isDeterminTemplate) {
-             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value) {
+             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value || is_same<bfloat16_t, DTYPE_VAR>::value) {
                  ScatterAddDeterministicImpl<DTYPE_VAR, DTYPE_INDICES> op(tilingData, pipe);
                  op.Init(var, indices, updates, y, userWs);
                  op.Process();
@@ -123,7 +123,7 @@
          }
      } else if (TILING_KEY_IS(TILING_KEY_UNSORT_SIMT_ADDR64_TENSOR)) {
          if (tilingData.isDeterminTemplate) {
-             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value) {
+             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value || is_same<bfloat16_t, DTYPE_VAR>::value) {
                  ScatterAddDeterministicImpl<DTYPE_VAR, DTYPE_INDICES> op(tilingData, pipe);
                  op.Init(var, indices, updates, y, userWs);
                  op.Process();
@@ -273,7 +273,7 @@
          }
      } else if (TILING_KEY_IS(TILING_KEY_UNSORT_SIMD_SCALAR)) {
          if (tilingData.isDeterminTemplate) {
-             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value) {
+             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value || is_same<bfloat16_t, DTYPE_VAR>::value) {
                  ScatterAddDeterministicImpl<DTYPE_VAR, DTYPE_INDICES> op(tilingData, pipe);
                  op.Init(var, indices, updates, y, userWs);
                  op.Process();
@@ -285,7 +285,7 @@
          }
      } else if (TILING_KEY_IS(TILING_KEY_UNSORT_SIMD_TENSOR)) {
          if (tilingData.isDeterminTemplate) {
-             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value) {
+             if constexpr (is_same<float, DTYPE_VAR>::value || is_same<half, DTYPE_VAR>::value || is_same<bfloat16_t, DTYPE_VAR>::value) {
                  ScatterAddDeterministicImpl<DTYPE_VAR, DTYPE_INDICES> op(tilingData, pipe);
                  op.Init(var, indices, updates, y, userWs);
                  op.Process();
