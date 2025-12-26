@@ -47,7 +47,7 @@ public:
             .Format({ ge::FORMAT_ND})          
             .UnknownShapeFormat({ ge::FORMAT_ND}) 
             .AutoContiguous();                                                         
-        this->Attr("depth")
+        this->Attr("momentum") // momentum属性定义
             .AttrType(OPTIONAL)
             .Float();
         this->Output("y1") // 输出y定义

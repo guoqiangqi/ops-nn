@@ -35,7 +35,7 @@ namespace optiling {
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint64_t DATA_CACHE_CLEAN_NEED = 64;//64b
-constexpr uint64_t UB_DATA_NUMBER_32 = 10;
+constexpr uint64_t UB_DATA_NUMBER_32 = 64;
 
 struct SyncBnTrainingUpdateV2CompileInfo {};
 struct SyncBnTrainingUpdateV2ShapeInfo {
