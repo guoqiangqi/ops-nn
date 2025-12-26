@@ -1249,12 +1249,22 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
     }, 3, 10);
     LOG_PRINT("[CPU] SoftmaxBackward avg time: %.6f ms\n", cpuMs);
 
-    // ---- 预创建 device tensor（地址固定，后续只 memcpy 数据）----
+    // ======= 下面这些变量必须提前声明（在任何 goto 之前）=======
     void *gradDev = nullptr, *yDev = nullptr, *outDev = nullptr;
     aclTensor *gradTensor = nullptr, *yTensor = nullptr, *outTensor = nullptr;
 
     SoftmaxBackwardPlan plan;
 
+    double npuE2EMs = 0.0;
+    double totalMs = 0.0;
+    int iters = 10;
+    double npuOpOnlyMs = 0.0;
+
+    aclrtEvent evStart = nullptr;
+    aclrtEvent evEnd = nullptr;
+    // ==========================================================
+
+    // ---- 预创建 device tensor（地址固定，后续只 memcpy 数据）----
     ret = CreateAclTensor(gradOut, shape, &gradDev, aclDataType::ACL_FLOAT, &gradTensor);
     if (ret != ACL_SUCCESS) goto CLEANUP;
 
@@ -1271,15 +1281,15 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
         goto CLEANUP;
     }
 
-    // 如果 repeatable 不支持：plan.executor 只能“立刻用一次”，做一次 warmup 释放潜在内部资源
+    // 非 repeatable：executor 只能“立刻用一次”，这里 warmup 一次后清空，避免误复用导致段错
     if (!plan.repeatable && plan.executor != nullptr) {
         (void)aclnnSoftmaxBackward(plan.workspaceAddr, plan.workspaceSize, plan.executor, stream);
         (void)aclrtSynchronizeStream(stream);
-        plan.executor = nullptr; // 关键：绝对不要跨迭代复用它
+        plan.executor = nullptr; // 关键：绝对不要跨迭代复用
     }
 
-    // ---- End-to-End（按你之前口径：H2D memcpy + op + D2H memcpy，用 host chrono）----
-    double npuE2EMs = BenchmarkMs([&]() {
+    // ---- End-to-End（H2D memcpy + op + D2H memcpy，用 host chrono）----
+    npuE2EMs = BenchmarkMs([&]() {
         (void)aclrtMemcpy(gradDev, bytes, gradOut.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
         (void)aclrtMemcpy(yDev,    bytes, y.data(),       bytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
@@ -1295,15 +1305,15 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
     LOG_PRINT("[ACLNN] End-to-End (H2D memcpy + op + D2H memcpy) avg time: %.6f ms, speedup=%.4fx\n",
               npuE2EMs, cpuMs / npuE2EMs);
 
-    // ---- Device-only(op only)：用 aclrtEvent 计时（对标 TBE 的 device-only）----
-    // 先把输入拷一次（固定地址）
+    // ---- Device-only(op only)：用 aclrtEvent 计时 ----
     (void)aclrtMemcpy(gradDev, bytes, gradOut.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
     (void)aclrtMemcpy(yDev,    bytes, y.data(),       bytes, ACL_MEMCPY_HOST_TO_DEVICE);
     (void)aclrtSynchronizeStream(stream);
 
-    aclrtEvent evStart = nullptr, evEnd = nullptr;
-    (void)aclrtCreateEvent(&evStart);
-    (void)aclrtCreateEvent(&evEnd);
+    ret = aclrtCreateEvent(&evStart);
+    if (ret != ACL_SUCCESS) goto CLEANUP;
+    ret = aclrtCreateEvent(&evEnd);
+    if (ret != ACL_SUCCESS) goto CLEANUP;
 
     // warmup
     for (int i = 0; i < 3; ++i) {
@@ -1311,11 +1321,8 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
     }
     (void)aclrtSynchronizeStream(stream);
 
-    double totalMs = 0.0;
-    int iters = 10;
+    totalMs = 0.0;
     for (int i = 0; i < iters; ++i) {
-        // 注意：如果 plan.repeatable=false，这里 RunSoftmaxBackwardPlanned 内部会先 GetWorkspaceSize（host）
-        // 但 event 只包住 device kernel 的时间（更接近 TBE device-only 口径）
         (void)aclrtRecordEvent(evStart, stream);
 
         int r = RunSoftmaxBackwardPlanned(gradTensor, yTensor, dim, outTensor, plan, stream);
@@ -1331,17 +1338,23 @@ int Case012PerfCpuVsNpu(aclrtStream stream)
         totalMs += static_cast<double>(one);
     }
 
-    double npuOpOnlyMs = totalMs / static_cast<double>(iters);
+    npuOpOnlyMs = totalMs / static_cast<double>(iters);
     LOG_PRINT("[ACLNN] Device-only (op only, by event) avg time: %.6f ms, speedup=%.4fx\n",
               npuOpOnlyMs, cpuMs / npuOpOnlyMs);
-
-    (void)aclrtDestroyEvent(evStart);
-    (void)aclrtDestroyEvent(evEnd);
 
     LOG_PRINT("=== case_012_perf_cpu_vs_npu DONE ===\n\n");
     ret = ACL_SUCCESS;
 
 CLEANUP:
+    if (evEnd != nullptr) {
+        (void)aclrtDestroyEvent(evEnd);
+        evEnd = nullptr;
+    }
+    if (evStart != nullptr) {
+        (void)aclrtDestroyEvent(evStart);
+        evStart = nullptr;
+    }
+
     DestroySoftmaxBackwardPlan(plan);
     DestroyTensorAndFree(gradTensor, gradDev);
     DestroyTensorAndFree(yTensor, yDev);
