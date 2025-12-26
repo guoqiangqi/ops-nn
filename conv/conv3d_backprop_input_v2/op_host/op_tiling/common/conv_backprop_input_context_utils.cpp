@@ -774,8 +774,10 @@ static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Co
   if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
     bool invalidFilterFormat = runInfoV2.filterFormat != ge::FORMAT_NCDHW &&
       runInfoV2.filterFormat != ge::FORMAT_NDHWC && runInfoV2.filterFormat != ge::FORMAT_DHWCN;
-    bool invalidFormat = runInfoV2.outBackpropFormat != ge::FORMAT_NCDHW || invalidFilterFormat ||
-        runInfoV2.yFormat != ge::FORMAT_NCDHW;
+    bool invalidOutBackpropFormat = runInfoV2.outBackpropFormat != ge::FORMAT_NCDHW &&
+        runInfoV2.outBackpropFormat != ge::FORMAT_NDHWC;
+    bool invalidYFormat = runInfoV2.yFormat != ge::FORMAT_NCDHW && runInfoV2.yFormat != ge::FORMAT_NDHWC;
+    bool invalidFormat = invalidOutBackpropFormat || invalidFilterFormat || invalidYFormat;
     OP_CHECK_IF(
         runInfoV2.groups != 1 && invalidFormat,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(),

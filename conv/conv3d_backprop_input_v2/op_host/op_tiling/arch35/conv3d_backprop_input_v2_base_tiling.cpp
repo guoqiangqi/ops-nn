@@ -507,7 +507,7 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingParamByDimInfo(
     tilingParams.singleCoreHo = 1;
 
     // for enlarge > 1, need slice cin1 when mov_ub_to_l1
-    if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.enlarge == 1) {
+    if (runInfo_.enlarge == 1) {
         tilingParams.singleCoreCin = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.dedx_cin_g), coreDim.nDim);
     } else {
         tilingParams.singleCoreCin =
