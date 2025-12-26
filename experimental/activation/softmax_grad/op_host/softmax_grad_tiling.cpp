@@ -332,9 +332,6 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     tilingData->needCoreNum = needCoreNum;
     tilingData->tileSize    = tileSize;
 
-    // 10) blockDim：必须用物理核数，避免 block 被调度到“高核号”导致提前 return
-    uint32_t blockDim = static_cast<uint32_t>(coreNum);
-    if (blockDim == 0) blockDim = 1;
     context->SetBlockDim(blockDim);
     return ge::GRAPH_SUCCESS;
 
