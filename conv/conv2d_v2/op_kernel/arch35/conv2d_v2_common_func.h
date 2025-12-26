@@ -156,6 +156,12 @@ struct Init {
                 DmaVecInit<Intf>(self);
             }
         }
+        if constexpr (Intf::preFusionFlag) {
+            self->ctx.eventIdMte3ToMte1Ping = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE3_MTE1>();
+            self->ctx.eventIdMte3ToMte1Pong = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE3_MTE1>();
+            self->ctx.eventIdMte1ToMte3Ping = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE1_MTE3>();
+            self->ctx.eventIdMte1ToMte3Pong = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE1_MTE3>();
+        }
     }
 
     static __aicore__ inline void InitBaseValue(Intf *self)

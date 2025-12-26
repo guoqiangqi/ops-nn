@@ -106,7 +106,14 @@ public:
         xm_ = currentKL0 | (posK << POSK_OFFSET) | xmtmp_;
         param_.SetConfig0(xm_);
 
-        if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
+        if constexpr (Intf::preFusionFlag) {
+            uint64_t aL1Offset = 0;
+            if (self->ctx.aL1DbEnable) {
+                aL1Offset = (self->ctx.al1PingPongFlag^1) * self->ctx.convTiling->aL1SpaceSize / Intf::sizeOfFmap;
+            }
+            LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(self_->ctx.al0,
+                self_->ctx.al1[aL1Offset], param_);
+        } else if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
             uint32_t srcOffset = 0;
             uint32_t dstOffset = 0;
             uint32_t srcBatchStride = 0;

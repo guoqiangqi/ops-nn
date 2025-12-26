@@ -296,6 +296,9 @@ public:
             this->SetPadData();
             return;
         }
+        if constexpr (Intf::preFusionFlag) {
+            return;
+        }
 
         if constexpr (Intf::disContinuousFlag) {
             LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);

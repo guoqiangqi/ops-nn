@@ -154,14 +154,23 @@ __aicore__ inline uint64_t CalcCurrentML0HWMode(Intf *self)
 template <class Intf>
 __aicore__ inline void LoadAL1BaseMoudle(Intf *self)
 {
-    self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
+    if constexpr (!Intf::preFusionFlag) {
+        self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
+    } else {
+        if (self->ctx.aL1DbEnable) {
+            self->ctx.al1PingPongFlag ^= 1;
+        }
+    }
     if constexpr (Intf::isDmaFlag) {
         Conv2dFunc::DmaSyncWait<Intf>(self);
     } else {
         self->ctx.loadAl1Ins.LoadAL1();
     }
- 
-    self->ctx.queueAL1.EnQue(self->ctx.al1);
+    if constexpr (Intf::preFusionFlag) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE1>(self->ctx.eventIdMte3ToMte1);
+    } else {
+        self->ctx.queueAL1.EnQue(self->ctx.al1);
+    }
     self->ctx.loadAL1Flag = false;  // Only k directrion can be reloaded in LoopK
 }
 
@@ -443,9 +452,11 @@ __aicore__ inline void SetMNBeforeIterateK(Intf *self)
 
 template <class Intf>
 __aicore__ inline void FreeL1Tensor(Intf *self)
-{
-    if (!self->ctx.kAL1fullload) {
-        self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+{        
+    if constexpr (!Intf::preFusionFlag) {
+        if (!self->ctx.kAL1fullload) {
+            self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+        }
     }
 
     if constexpr (!Intf::weightUbTrans) {

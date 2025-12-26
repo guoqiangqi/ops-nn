@@ -56,6 +56,7 @@ struct Conv3dIntf {
     constexpr static bool hasML0IterFlag = true;
     constexpr static bool kl0FullLoadFlag = (ConvParam::l0PingPong == 1 || ConvParam::l0PingPong == 2) &&
                                             ConvParam::groupType != static_cast<int8_t>(ConvGroupType::ORI_GROUP_CONV);
+    constexpr static bool preFusionFlag = false;
 
     constexpr static bool kPreLoadAFlag = false;
     constexpr static bool kPreLoadBFlag = false;

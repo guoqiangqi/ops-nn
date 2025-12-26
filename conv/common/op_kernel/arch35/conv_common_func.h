@@ -362,6 +362,12 @@ struct End {
                 self->ctx.queueCL0.FreeAllEvent();
             }
         }
+        if constexpr (Intf::preFusionFlag) {
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE1>(self->ctx.eventIdMte3ToMte1Ping);
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE1>(self->ctx.eventIdMte3ToMte1Pong);
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE1_MTE3>(self->ctx.eventIdMte1ToMte3Ping);
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE1_MTE3>(self->ctx.eventIdMte1ToMte3Pong);
+        }
     }
 };
 
@@ -374,7 +380,7 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf *self)
     self->ctx.wholeBl0Tensor = self->ctx.bl0Buf.template Get<typename Intf::WeightT>();
 
     int8_t cl0db = (self->ctx.convTiling->pBufferFlag & 0x04) >> 2;
-    int8_t al1db = (self->ctx.convTiling->pBufferFlag & 0x08) >> 3;
+    self->ctx.aL1DbEnable = (self->ctx.convTiling->pBufferFlag & 0x08) >> 3;
     int8_t bl1db = (self->ctx.convTiling->pBufferFlag & 0x10) >> 4;
 
     if constexpr (Intf::isInnerBatchFlag || Intf::isDeQuantFlag) {
@@ -392,7 +398,7 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf *self)
         self->ctx.wholeCl0Tensor = self->ctx.l0cBuf.template Get<typename Intf::L0cT>();
     }
 
-    if (!al1db) {
+    if (!self->ctx.aL1DbEnable) {
         self->ctx.pipe.InitBuffer(self->ctx.queueAL1, 1, self->ctx.convTiling->aL1SpaceSize);
     } else {
         self->ctx.pipe.InitBuffer(self->ctx.queueAL1, DOUBLE_BUF, self->ctx.convTiling->aL1SpaceSize);

@@ -149,9 +149,8 @@ __aicore__ inline void C04InitBuf(Intf *self)
     self->ctx.ndTensor = self->ctx.ndUbBuf.template Get<typename Intf::WeightT>();
     self->ctx.nzTensor = self->ctx.nzUbBuf.template Get<typename Intf::WeightT>();
 
-    int8_t al1db = (self->ctx.convTiling->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET;
     uint32_t aL1SpaceSize = self->ctx.convTiling->aL1SpaceSize;
-    if (al1db) {
+    if (self->ctx.aL1DbEnable) {
         aL1SpaceSize *= DOUBLE_BUF;
     }
     self->ctx.bL1SpaceSize = self->ctx.convTiling->nBL1 * self->ctx.convTiling->kBL1;

@@ -31,15 +31,25 @@ using namespace AscendC;
 using namespace conv;
 
 CONV_DECLARE_REG_IMPL(Iterate);
+CONV_DECLARE_REG_IMPL(PreFusionProcess);
 
 template <class Intf, uint32_t ImplType>
 struct Iterate {
     template <bool sync = true>
-    static __aicore__ inline bool call(Intf *self, bool enPartialSum = false)
+    static __aicore__ inline bool call(Intf *self, bool enPartialSum = false, bool *updateL1Flag = nullptr)
     {
+        if constexpr (Intf::preFusionFlag) {
+            self->ctx.updateL1Flag = false;
+        }
         if ASCEND_IS_AIC_CONV {
             if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-                return IterateImplMMode(self, enPartialSum);
+                bool ret = IterateImplMMode(self, enPartialSum);
+                if constexpr (Intf::preFusionFlag) {
+                    if (updateL1Flag != nullptr) {
+                        *updateL1Flag = self->ctx.updateL1Flag;
+                    }
+                }
+                return ret;
             } else {
                 return IterateImplHWMode(self, enPartialSum);
             }
@@ -75,6 +85,35 @@ struct Iterate {
     static __aicore__ inline bool UpdateItersByFmap(Intf *self, TempIters& tempIters, bool updateIterByFmapTag);
     static __aicore__ inline bool UpdateItersByWeight(Intf *self, TempIters& tempIters, bool updateIterByFmapTag);
     static __aicore__ inline bool UpdateCommonIters(Intf *self, TempIters& tempIters);
+    static __aicore__ inline void ConfigUpdateL1Flag(Intf *self);
+};
+
+template <class Intf, uint32_t ImplType>
+struct PreFusionProcess {
+    template <bool sync = true>
+    static __aicore__ inline void call(Intf *self, uint64_t& aL1Offset, AscendC::TEventID& eventIdMte3ToMte1,
+                                       AscendC::TEventID& eventIdMte1ToMte3)
+    {
+        if constexpr (!Intf::preFusionFlag) {
+            return;
+        }
+        if (self->ctx.aL1DbEnable) {
+            if (!self->ctx.al1PingPongFlag) {
+                eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Ping;
+                eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Ping;
+            } else {
+                eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Pong;
+                eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Pong;
+            }
+            aL1Offset = self->ctx.al1PingPongFlag * self->ctx.convTiling->aL1SpaceSize;
+        } else {
+            eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Ping;
+            eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Ping;
+            aL1Offset = 0;
+        }
+        self->ctx.eventIdMte3ToMte1 = eventIdMte3ToMte1;
+        self->ctx.eventIdMte1ToMte3 = eventIdMte1ToMte3;
+    }
 };
 
 template <class Intf, uint32_t ImplType>
@@ -82,7 +121,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf *self)
 {
     if (unlikely(self->ctx.loadAL1Flag)) {
         LoadAL1Moudle<Intf>(self);
-        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+        if constexpr (!Intf::preFusionFlag) {
+            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+        }
     }
     if (unlikely(self->ctx.loadBL1Flag)) {
         LoadBL1Moudle<Intf>(self);
@@ -90,6 +131,11 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf *self)
     }
 
     LoadL0Moudle<Intf>(self, self->ctx.kL0FullLoadAl0PingPongFlag, self->ctx.kL0FullLoadBl0PingPongFlag, true);
+    if constexpr (Intf::preFusionFlag) {
+        if (self->ctx.updateL1Flag) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(self->ctx.eventIdMte1ToMte3);
+        }
+    }
 }
 
 template <class Intf, uint32_t ImplType>
@@ -294,11 +340,15 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
 
     while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
         if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload && self->ctx.kIter % self->ctx.multiKAL1 == 0)) {
-            if (self->ctx.kIter != 0) {
-                self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+            if constexpr (!Intf::preFusionFlag) {
+                if (self->ctx.kIter != 0) {
+                    self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+                }
             }
             LoadAL1Moudle<Intf>(self);
-            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+            if constexpr (!Intf::preFusionFlag) {
+                self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+            }
             self->ctx.loadAL0Flag = true;
         }
         if constexpr (Intf::weightUbTrans) {
@@ -319,6 +369,11 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
 
         LoadL0Moudle<Intf>(self, al0PingPongFlag, bl0PingPongFlag, isFirst);
         isFirst = false;
+    }
+    if constexpr (Intf::preFusionFlag) {
+        if (self->ctx.updateL1Flag) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(self->ctx.eventIdMte1ToMte3);
+        }
     }
 }
 
@@ -441,9 +496,38 @@ __aicore__ bool Iterate<Intf, ImplType>::IterateImplMMode(Intf *self, bool enPar
         }
     }
 
+    if constexpr (Intf::preFusionFlag) {
+        ConfigUpdateL1Flag(self);
+    }
     IterateK(self);
 
     return true;
+}
+
+template <class Intf, uint32_t ImplType>
+__aicore__ void Iterate<Intf, ImplType>::ConfigUpdateL1Flag(Intf *self)
+{
+    if constexpr (Intf::preFusionFlag) {
+        if constexpr (Intf::hasNL1IterFlag) {
+            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
+                if ((self->ctx.mL0Iter + 1 == self->ctx.l12l0LoopM) && (self->ctx.nBL1Iter + 1 == self->ctx.ddr2l1LoopN)) {
+                    self->ctx.updateL1Flag = true;
+                }
+                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
+                    self->ctx.updateL1Flag = false;
+                }
+            }
+        } else {
+            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
+                if (self->ctx.mL0Iter + 1 == self->ctx.l12l0LoopM) {
+                    self->ctx.updateL1Flag = true;
+                }
+                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
+                    self->ctx.updateL1Flag = false;
+                }
+            }
+        }
+    }
 }
 
 };

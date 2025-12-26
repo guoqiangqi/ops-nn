@@ -28,7 +28,7 @@ using namespace conv2d;
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
         int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
         int8_t InnerBatch, int8_t DisContinuous = 0, IsExtendConv2D ExtendConv2DFlag = IsExtendConv2D::FALSE,
-        typename Output1T = half>
+        typename Output1T = half, int8_t FmapDataSrc = 0>
 struct Conv2DV1Param : public Conv2dParam {
     __aicore__ inline Conv2DV1Param() {}
     constexpr static int8_t fmapTiling = FmapTiling;
@@ -45,6 +45,7 @@ struct Conv2DV1Param : public Conv2dParam {
     constexpr static int8_t disContinuous = DisContinuous;
     constexpr static int8_t isExtendConv2d = static_cast<int8_t>(ExtendConv2DFlag);
     using Output1Dtype = Output1T;
+    constexpr static int8_t fmapDataSrc = FmapDataSrc;  //0 for DDR; 1 for L1
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
