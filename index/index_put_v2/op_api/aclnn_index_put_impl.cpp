@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /*!
  * \file aclnn_index_put_impl.cpp
@@ -37,7 +37,11 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "op_api/level2_base.h"
+#if __has_include("runtime/context.h")
 #include "runtime/context.h"
+#else
+#include "runtime/runtime/context.h"
+#endif
 
 using namespace op;
 #ifdef __cplusplus
@@ -771,9 +775,9 @@ static const aclTensor* AicpuProcess(const aclTensor* selfRef, const aclTensor* 
 }
 
 namespace {
-static int32_t searchShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, int32_t index)
+static int searchShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, int index)
 {
-    for (int j = 0; j < allIndices[index]->GetViewShape().GetDimNum(); j++) {
+    for (int j = 0; j < static_cast<int>(allIndices[index]->GetViewShape().GetDimNum()); j++) {
       if (allIndices[index]->GetViewShape()[j] < allIndices[i]->GetViewShape()[j]) {
         index = i;
         break;
@@ -782,9 +786,9 @@ static int32_t searchShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int 
     return index;
 }
 
-static int32_t computeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices)
+static int computeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices)
 {
-    int32_t index = 0;
+    int index = 0;
     for (int i = 1; i < static_cast<int>(allIndices.size()); i++) {
       if (allIndices[index]->GetViewShape().GetDimNum() < allIndices[i]->GetViewShape().GetDimNum()) {
         index = i;
@@ -798,7 +802,7 @@ static int32_t computeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allInd
 static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, std::vector<int64_t> tensorShape, int32_t tensorShapeDim)
 {
     bool needBroadcast = false;
-    for (int32_t j = 0; j < tensorShapeDim; j++) {
+    for (int j = 0; j < static_cast<int>(tensorShapeDim); j++) {
         if (tensorShape[j] != allIndices[i]->GetViewShape()[j]) {
             needBroadcast = true;
             break;
@@ -810,7 +814,7 @@ static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, in
 static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
 {
     OP_LOGD("Enter IndicesBroadcast");
-    int32_t index = computeBroadCastShape(allIndices);
+    int index = computeBroadCastShape(allIndices);
     bool needBroadcast = false;
     auto tensorShapeDim = allIndices[index]->GetViewShape().GetDimNum();
     std::vector<int64_t> tensorShape(tensorShapeDim);
@@ -1037,8 +1041,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   FVector<const aclTensor*, DIMLIMIT> definedIndices;
   ConstructStrideAndValue(selfCast, valueSize, stride);
   int64_t headNullNum = 0;
-  bool isDiscontinueIdx = CheckIsDisContinueIdx(indices, headNullNum, definedIndices, uniqueExecutor.get());
-  bool needTranspose = headNullNum;
+  (void)CheckIsDisContinueIdx(indices, headNullNum, definedIndices, uniqueExecutor.get());
   const aclTensor* indexPutOpOut;
   FVector<int64_t, DIMLIMIT> masks;
   FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
@@ -1115,7 +1118,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     uniqueExecutor.ReleaseTo(executor);  // 需要把 uniqueExecutor持有executor转移给executor
     return ACLNN_SUCCESS;
   }
-  bool isSupportAiCpu = IsAiCPUSupport(selfRef, allDefinedIndices, values, accumulate, masks);
   int64_t deterministicValue = 0;
   rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
   if (retRts != RT_ERROR_NONE) {
@@ -1168,7 +1170,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
   } else {
     // 调用linearIndexV2时，以尾轴为单位，而不是以数为单位
-    int64_t indicesSize = static_cast<int64_t>(indices->Size());
+    indicesSize = static_cast<int64_t>(indices->Size());
     int64_t selfTailSize = indicesSize;
     int64_t selfRefSize = selfRef->GetViewShape().GetDimNum();
     if (selfRefSize > indicesSize) {
@@ -1176,7 +1178,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     }
     FVector<int64_t, DIMLIMIT> selfTailShape(selfTailSize, 0);
     auto selfShape = selfRef->GetViewShape();
-    for (size_t i = 0; i < indicesSize; i++) {
+    for (int64_t i = 0; i < indicesSize; i++) {
         selfTailShape[i] = selfShape.GetDim(i);
     }
     if (selfRefSize > indicesSize) {
@@ -1187,14 +1189,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     FVector<int64_t, DIMLIMIT> valueSizeTail(selfTailSize, 0);
 
     valueSizeTail[selfTailSize - 1] = selfTailShape[selfTailSize - 1];
-    for (int32_t i = selfTailSize - 2; i >= 0; --i) {
+    for (int64_t i = selfTailSize - 2; i >= 0; --i) {
         valueSizeTail[i] = selfTailShape[i];
         strideTail[i] = strideTail[i + 1] * valueSizeTail[i + 1];
     }
 
     int32_t sliceSize = 1;
     if (selfRefSize > indicesSize) {
-        for (size_t i = indicesSize; i < selfRefSize; i++) {
+        for (int64_t i = indicesSize; i < selfRefSize; i++) {
             sliceSize *= selfShape.GetDim(i);
         }
     }

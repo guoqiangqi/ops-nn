@@ -87,6 +87,8 @@ ops-nn:
       - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position.h
       - index/sparse_to_dense/op_kernel/sparse_to_dense.cpp
       - index/repeat_interleave_grad/op_kernel/v35/repeat_interleave_grad_dag.h
+      - index/index_put_v2/op_kernel
+      - index/index_put_v2/op_host
       - pooling/pool_3d/op_kernel/arch35/pool_3d_ncdhw_big_kernel.h
       - pooling/pool_3d/op_kernel/arch35/pool_3d_ndhwc_big_channel.h
       - pooling/pool_3d/op_kernel/arch35/pool_3d_ndhwc_big_channel_pad.h
