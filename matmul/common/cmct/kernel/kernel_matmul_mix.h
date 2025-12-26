@@ -249,7 +249,6 @@ public:
             int64_t offsetB = Get<1>(blockOffset);
             int64_t offsetC = Get<2>(blockOffset);
             // AIC Process
-
             if ASCEND_IS_AIC {
                 // Synchronize with aiv
                 if (enableCVSync) {
