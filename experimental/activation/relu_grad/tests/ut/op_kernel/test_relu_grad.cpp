@@ -43,7 +43,7 @@ TEST_F(relu_grad_test, test_case_0)
     size_t featuresByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t backpropsByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(ReluGradTilingData);
-    uint32_t blockDim = 8;
+    uint32_t blockDim = 1;
 
     uint8_t* gradients = (uint8_t*)AscendC::GmAlloc(gradientsByteSize);
     uint8_t* features = (uint8_t*)AscendC::GmAlloc(featuresByteSize);
@@ -57,11 +57,17 @@ TEST_F(relu_grad_test, test_case_0)
 
     ReluGradTilingData* tilingDatafromBin = reinterpret_cast<ReluGradTilingData*>(tiling);
 
-    tilingDatafromBin->totalLength = 32 * 4 * 4 * 4;
-    tilingDatafromBin->tileNum = 8;
+    tilingDatafromBin->smallCoreDataNum = 2048;
+    tilingDatafromBin->bigCoreDataNum = 2112;
+    tilingDatafromBin->tileDataNum = 4032;
+    tilingDatafromBin->smallTailDataNum = 2048;
+    tilingDatafromBin->bigTailDataNum = 2112;
+    tilingDatafromBin->finalSmallTileNum = 1;
+    tilingDatafromBin->finalBigTileNum = 1;
+    tilingDatafromBin->tailBlockNum = 0;
 
     auto KernelReluGrad = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling) {
-        ::relu_grad<0>(grad, x, tanhx, x_grad, workspace, tiling);
+        ::relu_grad<0>(gradients, features, backprops, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);

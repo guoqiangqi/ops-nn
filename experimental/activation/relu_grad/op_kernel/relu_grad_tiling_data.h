@@ -13,8 +13,8 @@
  * \brief tiling data struct
  */
 
-#ifndef RELU_GRAD_ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
-#define RELU_GRAD_ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
+#ifndef RELU_GRAD_TILING_DATA_H_
+#define RELU_GRAD_TILING_DATA_H_
 
 struct ReluGradTilingData {
     uint64_t smallCoreDataNum;

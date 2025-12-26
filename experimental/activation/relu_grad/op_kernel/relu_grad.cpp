@@ -15,11 +15,6 @@
 
 #include "relu_grad.h"
 using namespace AscendC;
-enum class ReluGradTilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_OTHER = 1,
-};
 
 template <uint32_t schMode>
 __global__ __aicore__ void relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling)

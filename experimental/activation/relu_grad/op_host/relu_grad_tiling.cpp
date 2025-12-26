@@ -54,7 +54,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     size_t usrSize = 0;
@@ -66,7 +66,7 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(
+static ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,
     uint64_t& tileDataNum, uint64_t& inputLengthAlgin)
 {
@@ -78,10 +78,12 @@ ge::graphStatus GetShapeAttrsInfo(
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) {
+        OP_LOGE(context, "inputNum is nullptr");
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
     if (inputBytes == 0) {
+        OP_LOGE(context, "inputBytes is nullptr");
         return ge::GRAPH_FAILED;
     }
     uint64_t ubDataNumber = UB_NUM_BF16_INT8_UINT8;
@@ -90,24 +92,23 @@ ge::graphStatus GetShapeAttrsInfo(
     } else if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT || context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16) {
         ubDataNumber = UB_NUM_FLOAT_FLOAT16;
     }
+    if (BLOCK_SIZE == 0 || ubDataNumber == 0) {
+        OP_LOGE(context, "BLOCK_SIZE or ubDataNumber is nullptr");
+        return ge::GRAPH_FAILED;
+    }
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
-    // int64_t tmp = 0;
-    // if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT || context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16) {
-    //     //ubDataNumber = UB_NUM_FLOAT_FLOAT16;
-    //     tileBlockNum = ((ubSize / (inputBytes * 6U + 1U)) * (inputBytes * 6U) / 6U) / BLOCK_SIZE;
-    //     tmp = 1;
-    // }
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
     inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CalculateCoreBlockNums(
-    uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
-    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
-    uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+static ge::graphStatus CalculateCoreBlockNums(
+    gert::TilingContext* context, uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
+    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum,
+    uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
 {
     if (0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
+        OP_LOGE(context, "BLOCK_SIZE or coreNum or tileBlockNum or inputBytes is nullptr");
         return ge::GRAPH_FAILED;
     }
     uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE / coreNum;
@@ -156,8 +157,6 @@ static ge::graphStatus ReluGradTilingFunc(gert::TilingContext* context)
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number
-        // of audits is the actual number of audits
         coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin / BLOCK_SIZE) ? coreNum :
                                                                                        inputLengthAlgin / BLOCK_SIZE;
     }

@@ -145,25 +145,6 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
         } else if constexpr (std::is_same_v<TYPE_GRADIENTS, bfloat16_t>) {
             AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
             AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
-            //bf16 compare select 版本 需要注意的是此版本需要在host侧把UB_DATA_NUM + 1
-            //AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
-            //AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::CompareScalar(mask1Local, tmp1Local, static_cast<float>(0.0), AscendC::CMPMODE::LE, this->processDataNum);
-            //AscendC::Duplicate(tmp1Local, static_cast<float>(0.0), this->processDataNum);
-            //AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::Select(tmp1Local, mask1Local, tmp1Local, tmp2Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            //AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            //mins maxs muls 版本
-            //AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::Mins(tmp1Local, tmp1Local, static_cast<float>(0.000000000000000000000000000000000000011754943508222875079687365372), this->processDataNum);
-            //AscendC::Maxs(tmp2Local, tmp1Local, static_cast<float>(0.0), this->processDataNum);
-            //AscendC::Muls(tmp2Local, tmp2Local, static_cast<float>(274877906944), this->processDataNum);
-            //AscendC::Muls(tmp2Local, tmp2Local, static_cast<float>(17592186044416), this->processDataNum);
-            //AscendC::Muls(tmp2Local, tmp2Local, static_cast<float>(17592186044416), this->processDataNum);
-            //AscendC::Cast(tmp1Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::Mul(tmp2Local, tmp2Local, tmp1Local, this->processDataNum);
-            //AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            //min max mul 版本
             AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Duplicate(tmp2Local, static_cast<float>(0.000000000000000000000000000000000000011754943508222875079687365372), this->processDataNum);
             AscendC::Min(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);
@@ -178,18 +159,6 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
             AscendC::Mul(tmp2Local, tmp2Local, tmp1Local, this->processDataNum);
             AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
         } else if constexpr (std::is_same_v<TYPE_GRADIENTS, uint8_t> || std::is_same_v<TYPE_GRADIENTS, int8_t>) {
-            //mins maxs muls 版本
-            //AscendC::LocalTensor<half> tmp1Local = tmpQueue1.AllocTensor<half>();
-            //AscendC::LocalTensor<half> tmp2Local = tmpQueue2.AllocTensor<half>();
-            //AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::Mins(tmp1Local, tmp1Local, static_cast<half>(0.000000059604644775390625), this->processDataNum);
-            //AscendC::Maxs(tmp2Local, tmp1Local, static_cast<half>(0.0), this->processDataNum);
-            //AscendC::Muls(tmp2Local, tmp2Local, static_cast<half>(4096), this->processDataNum);
-            //AscendC::Muls(tmp2Local, tmp2Local, static_cast<half>(4096), this->processDataNum);
-            //AscendC::Cast(tmp1Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            //AscendC::Mul(tmp2Local, tmp2Local, tmp1Local, this->processDataNum);
-            //AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            //min max mul 版本
             AscendC::LocalTensor<half> tmp1Local = tmpQueue1.AllocTensor<half>();
             AscendC::LocalTensor<half> tmp2Local = tmpQueue2.AllocTensor<half>();
             AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
@@ -204,13 +173,6 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
             AscendC::Mul(tmp2Local, tmp2Local, tmp1Local, this->processDataNum);
             AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
         } else {
-            //mins maxs muls 版本
-            //AscendC::Mins(outLocal, yLocal, static_cast<int32_t>(1), this->processDataNum);
-            //AscendC::Maxs(outLocal, outLocal, static_cast<int32_t>(0), this->processDataNum);
-            //AscendC::Muls(outLocal, outLocal, static_cast<int32_t>(1), this->processDataNum);
-            //AscendC::Muls(outLocal, outLocal, static_cast<int32_t>(1), this->processDataNum);
-            //AscendC::Mul(outLocal, xLocal, outLocal, this->processDataNum);
-            //min max mul 版本
             AscendC::Duplicate(outLocal, static_cast<int32_t>(1), this->processDataNum);
             AscendC::Min(outLocal, yLocal, outLocal, this->processDataNum);
             AscendC::Duplicate(yLocal, static_cast<int32_t>(0), this->processDataNum);
