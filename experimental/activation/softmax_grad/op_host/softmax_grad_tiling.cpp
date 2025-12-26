@@ -281,6 +281,19 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     uint32_t tileSize = CalcTileSize(ubSize, typeBytes, axisSize);
     if (tileSize == 0) tileSize = 1;
 
+
+    // tileSize 对齐到向量宽度：float32=8, fp16/bf16=16
+    uint32_t vecAlign = 1;
+    if (dt0 == ge::DT_FLOAT) vecAlign = 8;
+    else if (dt0 == ge::DT_FLOAT16 || dt0 == ge::DT_BF16) vecAlign = 16;
+
+    if (tileSize > vecAlign) {
+        tileSize = (tileSize / vecAlign) * vecAlign;
+        if (tileSize == 0) tileSize = vecAlign;
+    }
+    if (tileSize > static_cast<uint32_t>(axisSize)) tileSize = static_cast<uint32_t>(axisSize);
+
+
     // 9) 填 tilingData
     auto* tilingData = context->GetTilingData<SoftmaxGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
