@@ -26,7 +26,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 constexpr uint64_t CONST_ZERO = 0;
-constexpr int32_t KERNEL_SIZE_4 = 4;
 constexpr uint32_t STREAM_K = 1;
 constexpr uint32_t MN_STREAM_K = 2;
 constexpr const uint32_t NO_STREAMK_CALC = 0;

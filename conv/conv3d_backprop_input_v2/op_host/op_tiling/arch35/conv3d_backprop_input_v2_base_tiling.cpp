@@ -32,23 +32,15 @@
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace {
-constexpr size_t OUTPUT_PADDING_DIM = 5;
-constexpr int32_t BYTE_BLOCK = 32;
 constexpr uint32_t F8_C0_BITS = 5;
 constexpr uint32_t F16_C0_BITS = 4;
 constexpr uint32_t F32_C0_BITS = 3;
 constexpr uint32_t BIT8_DATA_SIZE = 1; // for hif8 and fp8
 constexpr int64_t USER_WORKSIZE_LIMIT = static_cast<int64_t>(140 * 1024 * 1024);
 constexpr uint64_t L1_BIAS_SIZE = static_cast<uint64_t>(4 * 1024);
-constexpr int32_t DIM_FACTOR = 2;
 constexpr int32_t BUFFER_NUM_L1 = 4;
 constexpr float CORE_USED_THRESHOLD = 0.6f;
 constexpr uint64_t MAX_UINT16 = 65535;
-const int32_t DIM_LOW = 1;
-const int32_t STRIDES_DIM_HW_UP = 63;
-const int32_t STRIDES_DIM_DEPTH_UP = 255;
-const int32_t GROUPS_LOW = 1;
-const int32_t GROUPS_UP = 65535;
 const int32_t FP32_FIXPIPE_BOUND_K_LIMIT = 528; // 理论值,输出fp32时,当 K >= 528 时才能不fixpipe bound
 
 // 0: best base block; 1: threshold base block
@@ -74,21 +66,10 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-static inline bool CheckRange(int32_t value, int32_t valueLow, int32_t valueUp)
-{
-    if (value < valueLow || value > valueUp) {
-        return false;
-    }
-    return true;
-}
-
 bool Conv3DBackpropInputV2TilingArch35::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer)
 {
-    int64_t l0aSize = static_cast<int64_t>(baseM) * static_cast<int64_t>(baseK) *
-                      static_cast<int64_t>(dtypeByteL0a_) * static_cast<int64_t>(l0Pbuffer);
-    int64_t l0bSize = static_cast<int64_t>(baseN) * static_cast<int64_t>(baseK) *
-                      static_cast<int64_t>(dtypeByteL0b_) * static_cast<int64_t>(l0Pbuffer);
-
+    uint64_t l0aSize = static_cast<uint64_t>(baseM) * baseK * dtypeByteL0a_ * l0Pbuffer;
+    uint64_t l0bSize = static_cast<uint64_t>(baseN) * baseK * dtypeByteL0b_ * l0Pbuffer;
     return l0aSize <= platformInfo_.l0_ab_size && l0bSize <= platformInfo_.l0_ab_size;
 }
 

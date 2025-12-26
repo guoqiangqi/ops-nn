@@ -1520,7 +1520,7 @@ static bool CheckV2BasicBlockSupport(const ConvBackpropParams &params) {
   return isKernelSupport && isDataTypeSuport;
 }
 
-bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams &params) {
+static bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams &params) {
   const aclTensor &kernel = *(params.weight);
   const aclTensor &outBackprop = *(params.outBackprop);
   const aclTensor &input = *(params.input);

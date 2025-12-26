@@ -14,12 +14,10 @@
  */
 
  #include "conv3d_backprop_filter_v2_basic_block_tiling.h"
-
  #include <map>
  #include <numeric>
  #include <util/math_util.h>
  #include <graph/utils/type_utils.h>
-
  #include "error_util.h"
  #include "tiling_base/tiling_templates_registry.h"
  #include "common/op_host/op_tiling/platform_util.h"
@@ -30,13 +28,9 @@
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace {
-    constexpr int32_t BLOCK_CUBE = static_cast<int32_t>(AscendC::BLOCK_CUBE);
-    constexpr uint32_t DB_ON = 2;
-    constexpr uint64_t MAX_UINT16 = 65535;
     constexpr size_t Y_INDEX = 2;
     constexpr size_t FILTER_INDEX = 0;
     constexpr size_t OUTPUT_BP_INDEX = 0;
-    constexpr int32_t SPLIT_WO_THRESHOLD = 512;
 }  // namespace
 
 namespace Ops {
@@ -73,6 +67,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
     OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(opName_, "compileInfoPtr is null"),
                     return ge::GRAPH_FAILED);
 
+    OP_TILING_CHECK(compileInfoPtr->core_num <= 0,
+                    CUBE_INNER_ERR_REPORT(opName_, "core_num is invalid, core_num: %u", compileInfoPtr->core_num),
+                    return ge::GRAPH_FAILED);
+
     platformInfo_.socVersion = compileInfoPtr->shortSocVersion;
     platformInfo_.core_num = compileInfoPtr->core_num;
     platformInfo_.l0a_size = compileInfoPtr->l0a_size;
@@ -81,7 +79,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
     platformInfo_.l1_size  = compileInfoPtr->l1_size;
     platformInfo_.ub_size  = compileInfoPtr->ub_size;
     OP_LOGD(opName_,
-            "get platform info success: core_num:%d, l0a_size:%ld, l0b_size:%ld, l0c_size:%ld, l1_size:%ld, ub_size:%ld",
+            "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, ub_size:%lu",
             platformInfo_.core_num, platformInfo_.l0a_size, platformInfo_.l0b_size,
             platformInfo_.l0c_size, platformInfo_.l1_size, platformInfo_.ub_size);
     return ge::GRAPH_SUCCESS;
@@ -159,7 +157,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
 
     // 先计算是否超过l0c大小
-    bool exceedL0cSize = ciPerGroup * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > platformInfo_.l0c_size;
+    bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > platformInfo_.l0c_size;
     if (exceedL0cSize) {
         disableGroupEnlarge();
         return;
@@ -224,7 +222,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
         mmInfo_.nValue *= runInfo_.kd;
     }
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
-
     blockTiling_.usedCoreNum = platformInfo_.core_num;
 }
 
@@ -889,7 +886,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckKernelSize()
     // kernel大小判断
     bool isKernalSizeInvalid = runInfo_.kd > kdMax || runInfo_.kh > khMax || runInfo_.kw > kwMax ;
     OP_LOGE_IF(isKernalSizeInvalid, false, opName_,
-    "The H of filter need less than (Hin + PaddingUp + PaddingDown -1) / DilationH + 1, so the [D,H,W] = [%d,%d,%d] of filter need to be less than [%d,%d,%d]",
+    "The H of filter need less than (Hin + PaddingUp + PaddingDown -1) / DilationH + 1, so the [D,H,W] = [%d,%d,%d] of filter need to be less than [%ld,%ld,%ld]",
     runInfo_.kd, runInfo_.kh, runInfo_.kw, kdMax, khMax, kwMax);
     return true;
 }
@@ -1038,15 +1035,43 @@ void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(conv_bp_v2_kernel::TConv3D
 void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DDwTiling &tiling = tilingData_.dwTiling;
-    OP_LOGI(opName_, "api tiling: %s", tiling.ToString().c_str());
+    std::stringstream ss;
+    ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
+       << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G
+       << " dout: " << tiling.dout << " ho: " << tiling.ho << " wo: " << tiling.wo
+       << " di: " << tiling.di << " hi: " << tiling.hi << " wi: " << tiling.wi
+       << " dk: " << tiling.dk << " hk: " << tiling.hk << " wk: " << tiling.wk
+       << " group: " << tiling.group << " realGroup: " << tiling.realGroup
+       << " strideD: " << tiling.strideD << " strideH: " << tiling.strideH
+       << " strideW: " << tiling.strideW << " padFront: " << tiling.padFront
+       << " padBack: " << tiling.padBack << " padUp: " << tiling.padUp
+       << " padDown: " << tiling.padDown << " padLeft: " << tiling.padLeft
+       << " padRight: " << tiling.padRight << " dilationD: " << tiling.dilationD
+       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
+       << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
+       << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
+       << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer
+       << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN
+       << " m0: " << tiling.m0 << " k0: " << tiling.k0 << " n0: " << tiling.n0
+       << " stepM: " << tiling.stepM << " stepN: " << tiling.stepN
+       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " iterateOrder: " << tiling.iterateOrder
+       << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
+       << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
+       << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
+       << " splitWoSize: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
+       << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
+    OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
 {
     Conv3DDWV2BasicBlockTilingArch35::PrintTilingData();
     conv_bp_v2_kernel::TConv3DDwBasicBlockTiling &tiling = tilingData_.basicBlockTiling;
-
-    OP_LOGI(opName_, "api basic block tiling: %s", tiling.ToString().c_str());
+    std::stringstream ss;
+    ss << " singleCoreBatchDout: " << tiling.singleCoreBatchDout << " streamkType: " << tiling.streamkType
+       << " usedCoreNum: " << tiling.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
+       << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
+    OP_LOGI(opName_, "api basic block tiling: %s", ss.str().c_str());
 }
 }
 }
