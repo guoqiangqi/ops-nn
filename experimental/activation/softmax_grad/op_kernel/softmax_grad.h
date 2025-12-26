@@ -143,7 +143,16 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
     outGm.SetGlobalBuffer((__gm__ T*)softmax, total);
     dxGm.SetGlobalBuffer((__gm__ T*)grad_x, total);
 
-    blockIdx = GetBlockIdx();
+    uint32_t bn = GetBlockNum();
+    uint32_t bi = GetBlockIdx();
+
+    // ✅ 关键：当 blockDim=1 时，运行时可能用任意物理核执行这个 block，GetBlockIdx() 可能不是 0
+    // 这里强制把“单 block”场景的 blockIdx 归零，保证 rows 分配从 0 开始
+    if (bn == 1) {
+        bi = 0;
+    }
+    blockIdx = static_cast<int32_t>(bi);
+
 
     auto AlignUp = [](uint32_t x, uint32_t a) -> uint32_t {
         return (x + a - 1) / a * a;

@@ -274,6 +274,16 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     if (useCore == 0) useCore = 1;
     uint32_t needCoreNum = static_cast<uint32_t>(useCore);
 
+    // ✅ 关键：小 rows 时强制 blockDim=1，避免运行时只调度 1 个物理核却带着 blockIdx=1/2 导致漏算
+    constexpr int64_t SMALL_ROWS_THRESHOLD = 64;   // 6/8/2 这些 case 都会落在这里
+    uint32_t blockDim = needCoreNum;
+    if (rows <= SMALL_ROWS_THRESHOLD) {
+        needCoreNum = 1;
+        blockDim = 1;
+    }
+
+
+
     // 8) tileSize
     uint32_t typeBytes = 0;
     ge::TypeUtils::GetDataTypeLength(dt0, typeBytes);
