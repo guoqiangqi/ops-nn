@@ -24,7 +24,7 @@ namespace NsOptimizedTransducer {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 
 template <typename T>
 class OptimizedTransducer {
