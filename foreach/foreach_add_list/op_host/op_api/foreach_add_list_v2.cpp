@@ -22,6 +22,7 @@
 using namespace op;
 
 namespace l0op {
+    
 OP_TYPE_REGISTER(ForeachAddList);
 
 const aclTensorList *ForeachAddListV2(const aclTensorList *x1, const aclTensorList *x2, const aclTensor *alpha, const aclTensorList *out, aclOpExecutor *executor) {

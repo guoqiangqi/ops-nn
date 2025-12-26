@@ -196,6 +196,16 @@ ops-nn:
       - loss/smooth_l1_loss_grad_v2/op_host/arch35
       - loss/smooth_l1_loss_grad_v2/op_host/smooth_l1_loss_grad_v2_infershape.cpp
       - loss/smooth_l1_loss_grad_v2/op_graph/smooth_l1_loss_grad_v2_graph_infer.cpp
+      - index/scatter_add/op_host/arch35
+      - index/scatter_add/op_host/scatter_add_infershape.cpp
+      - index/scatter_add/op_graph/scatter_add_graph_infer.cpp
+      - index/scatter_elements/op_host/arch35
+      - index/scatter_elements/op_host/scatter_elements_infershape.cpp
+      - index/scatter_elements/op_graph/scatter_elements_graph_infer.cpp
+      - index/scatter_nd/op_host/arch35
+      - index/scatter_nd/op_host/scatter_nd_infershape.cpp
+      - index/scatter_nd_add/op_host/arch35
+      - index/scatter_nd_add/op_host/scatter_nd_add_infershape.cpp
       - activation/silu_grad/op_host/arch35
       - activation/silu_grad/op_host/silu_grad_infershape.cpp
       - activation/sigmoid_grad/op_host/arch35
