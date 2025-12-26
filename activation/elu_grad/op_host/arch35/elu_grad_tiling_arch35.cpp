@@ -14,7 +14,6 @@
  */
 #include "elu_grad_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
-#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -25,10 +24,17 @@
 
 using namespace ge;
 using namespace EluGradOp;
-using namespace Ops::NN::OpTiling;
 
 namespace optiling {
 const int64_t ASCEND_WORKSPACE = 16777216; //16M
+
+const gert::Shape g_vec_1_shape = {1};
+inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
+    if (in_shape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return in_shape;
+}
 
 ge::graphStatus EluGradTiling::CalcInputDtype()
 {
