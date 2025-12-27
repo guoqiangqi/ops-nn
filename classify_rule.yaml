@@ -279,6 +279,7 @@ ops-nn:
       - activation/swish/op_host/*.cpp
       - activation/swish/op_kernel
       - norm/batch_norm_grad_v3/op_host/**/arch35
+      - norm/add_rms_norm/op_kernel/add_rms_norm_base.h
       - index/unsorted_segment_sum
   llt:
     ut_check: true
