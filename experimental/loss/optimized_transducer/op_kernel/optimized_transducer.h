@@ -265,9 +265,9 @@ __aicore__ inline float OptimizedTransducer::LogAdd(float a, float b)
 
     float expNegDiff = ScalarExp(-diff);
 
-    if (diff > 8.0f) {
-        return maxVal + expNegDiff;
-    }
+    // if (diff > 8.0f) {
+    //     return maxVal + expNegDiff;
+    // }
 
     float logTerm = ScalarLog(1.0f + expNegDiff);
     
