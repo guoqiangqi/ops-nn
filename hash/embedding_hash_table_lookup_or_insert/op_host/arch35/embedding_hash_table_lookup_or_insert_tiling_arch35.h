@@ -42,5 +42,6 @@ END_TILING_DATA_DEF;
 
 // simt template ascendc tools
 REGISTER_TILING_DATA_CLASS(EmbeddingHashTableLookupOrInsert, LookupOtInsertTilingData)
+
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_H_

@@ -143,231 +143,231 @@ static void ExecuteTestCase(
     //  EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e2m1_tail_axis)
-// {
-//     gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 45 0 0 0 0 0 0 4 137438953512 32 4 0 0 1 13440 1 53760 2040 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e2m1_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 45 0 0 0 0 0 0 4 137438953512 32 4 0 0 1 13440 1 53760 2040 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e2m1_not_tail_axis)
-// {
-//     gert::StorageShape shape = {{60, 14, 32, 128}, {60, 14, 32, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
-//     int64_t axis = -2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 56 3 3 0 168 5 5 4 137438953512 32 1 32 0 0 840 128 215040 2011 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e2m1_not_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 32, 128}, {60, 14, 32, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
+    int64_t axis = -2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 56 3 3 0 168 5 5 4 137438953512 32 1 32 0 0 840 128 215040 2011 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e1m2_not_tail_axis)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
-//     gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
-//     int64_t axis = 2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 64 820 769 0 52429 20 16 4 137438953513 32 2 32 0 0 524288 32 33554432 2121 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e1m2_not_tail_axis)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    int64_t axis = 2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 64 820 769 0 52429 20 16 4 137438953513 32 2 32 0 0 524288 32 33554432 2121 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e1m2_tail_axis)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
-//     gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
-//     int64_t axis = 3;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 64 0 0 0 0 0 0 4 137438953513 32 1 0 0 1 33554432 1 67108864 2141 152 1 3450 1 3403 1 63 0 32 128 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp4e1m2_tail_axis)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
+    int64_t axis = 3;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 64 0 0 0 0 0 0 4 137438953513 32 1 0 0 1 33554432 1 67108864 2141 152 1 3450 1 3403 1 63 0 32 128 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_tail_axis)
-// {
-//     gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 16, 1, 2}, {60, 14, 16, 1, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 64;
-//     string expectTilingData =
-//         "64 41 2 2 0 82 330 150 4 274877906984 64 2 64 0 1 13440 1 26880 1000 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 1, 2}, {60, 14, 16, 1, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 64;
+    string expectTilingData =
+        "64 41 2 2 0 82 330 150 4 274877906984 64 2 64 0 1 13440 1 26880 1000 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_not_tail_axis)
-// {
-//     gert::StorageShape shape = {{60, 14, 64, 128}, {60, 14, 64, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
-//     int64_t axis = -2;
-//     int64_t blockSize = 64;
-//     string expectTilingData =
-//         "64 60 7 7 0 420 2 2 4 274877906984 64 1 64 0 0 840 128 215040 1011 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e2m1_not_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 64, 128}, {60, 14, 64, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
+    int64_t axis = -2;
+    int64_t blockSize = 64;
+    string expectTilingData =
+        "64 60 7 7 0 420 2 2 4 274877906984 64 1 64 0 0 840 128 215040 1011 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e1m2_not_tail_axis)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
-//     gert::StorageShape scaleShape = {{4, 512, 64, 32, 2}, {4, 512, 64, 32, 2}};
-//     int64_t axis = 0;
-//     int64_t blockSize = 128;
-//     string expectTilingData =
-//         "64 64 800 752 2 6394 164 124 4 549755813929 128 8 128 0 0 1 1048576 8388608 1111 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e1m2_not_tail_axis)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{4, 512, 64, 32, 2}, {4, 512, 64, 32, 2}};
+    int64_t axis = 0;
+    int64_t blockSize = 128;
+    string expectTilingData =
+        "64 64 800 752 2 6394 164 124 4 549755813929 128 8 128 0 0 1 1048576 8388608 1111 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e1m2_tail_axis)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
-//     gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
-//     int64_t axis = 3;
-//     int64_t blockSize = 64;
-//     string expectTilingData =
-//         "64 64 3178 3147 0 203361 330 64 4 274877906985 64 2 64 0 1 33554432 1 67108864 1100 0 0 "
-//         "0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_float16_fp4e1m2_tail_axis)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
+    gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
+    int64_t axis = 3;
+    int64_t blockSize = 64;
+    string expectTilingData =
+        "64 64 3178 3147 0 203361 330 64 4 274877906985 64 2 64 0 1 33554432 1 67108864 1100 0 0 "
+        "0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_true)
-// {
-//     gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 16, 1, 2}, {60, 14, 16, 1, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 64;
-//     string expectTilingData =
-//         "64 41 2 2 0 82 330 150 4 274877906980 64 2 64 0 1 13440 1 26880 2200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_true)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 1, 2}, {60, 14, 16, 1, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 64;
+    string expectTilingData =
+        "64 41 2 2 0 82 330 150 4 274877906980 64 2 64 0 1 13440 1 26880 2200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_false)
-// {
-//     gert::StorageShape shape = {{60, 14, 32, 128}, {60, 14, 32, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
-//     int64_t axis = -2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 56 3 3 0 168 5 5 4 137438953508 32 1 32 0 0 840 128 215040 2211 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_false)
+{
+    gert::StorageShape shape = {{60, 14, 32, 128}, {60, 14, 32, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 1, 128, 2}, {60, 14, 1, 128, 2}};
+    int64_t axis = -2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 56 3 3 0 168 5 5 4 137438953508 32 1 32 0 0 840 128 215040 2211 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_optimized)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
-//     gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
-//     int64_t axis = 2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 64 820 769 0 52429 20 16 4 137438953508 32 2 32 0 0 524288 32 33554432 2221 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_not_tail_axis_optimized)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 32}, {1024, 512, 64, 32}};
+    gert::StorageShape scaleShape = {{1024, 512, 1, 32, 2}, {1024, 512, 1, 32, 2}};
+    int64_t axis = 2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 64 820 769 0 52429 20 16 4 137438953508 32 2 32 0 0 524288 32 33554432 2221 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_tail_axis)
-// {
-//     gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
-//     gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 58 0 0 0 0 0 0 4 137438953508 32 4 0 0 1 13440 1 53760 2240 116 4 2 1 2 4 57 0 128 100 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e4m3fn_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 58 0 0 0 0 0 0 4 137438953508 32 4 0 0 1 13440 1 53760 2240 116 4 2 1 2 4 57 0 128 100 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_true)
-// {
-//     gert::StorageShape shape = {{15, 60, 16, 128}, {15, 60, 16, 128}};
-//     gert::StorageShape scaleShape = {{15, 60, 16, 1, 2}, {15, 60, 16, 1, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 64;
-//     string expectTilingData =
-//         "64 44 2 2 0 88 330 90 4 274877906979 64 2 64 0 1 14400 1 28800 2300 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_true)
+{
+    gert::StorageShape shape = {{15, 60, 16, 128}, {15, 60, 16, 128}};
+    gert::StorageShape scaleShape = {{15, 60, 16, 1, 2}, {15, 60, 16, 1, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 64;
+    string expectTilingData =
+        "64 44 2 2 0 88 330 90 4 274877906979 64 2 64 0 1 14400 1 28800 2300 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_false)
-// {
-//     gert::StorageShape shape = {{15, 60, 32, 128}, {15, 60, 32, 128}};
-//     gert::StorageShape scaleShape = {{15, 60, 1, 128, 2}, {15, 60, 1, 128, 2}};
-//     int64_t axis = -2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 60 3 3 0 180 5 5 4 137438953507 32 1 32 0 0 900 128 230400 2311 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_false)
+{
+    gert::StorageShape shape = {{15, 60, 32, 128}, {15, 60, 32, 128}};
+    gert::StorageShape scaleShape = {{15, 60, 1, 128, 2}, {15, 60, 1, 128, 2}};
+    int64_t axis = -2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 60 3 3 0 180 5 5 4 137438953507 32 1 32 0 0 900 128 230400 2311 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_optimized)
-// {
-//     gert::StorageShape shape = {{1, 300, 64, 32}, {1, 300, 64, 32}};
-//     gert::StorageShape scaleShape = {{1, 300, 1, 32, 2}, {1, 300, 1, 32, 2}};
-//     int64_t axis = 2;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 38 2 1 0 75 8 8 4 137438953507 32 2 32 0 0 300 32 19200 2321 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_not_tail_axis_optimized)
+{
+    gert::StorageShape shape = {{1, 300, 64, 32}, {1, 300, 64, 32}};
+    gert::StorageShape scaleShape = {{1, 300, 1, 32, 2}, {1, 300, 1, 32, 2}};
+    int64_t axis = 2;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 38 2 1 0 75 8 8 4 137438953507 32 2 32 0 0 300 32 19200 2321 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_tail_axis)
-// {
-//     gert::StorageShape shape = {{15, 60, 16, 128}, {15, 60, 16, 128}};
-//     gert::StorageShape scaleShape = {{15, 60, 16, 2, 2}, {15, 60, 16, 2, 2}};
-//     int64_t axis = -1;
-//     int64_t blockSize = 32;
-//     string expectTilingData =
-//         "64 63 0 0 0 0 0 0 4 137438953507 32 4 0 0 1 14400 1 57600 2340 116 4 2 1 1 4 62 0 128 16 0 0 0 0 ";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_bfloat16_fp8e5m2_tail_axis)
+{
+    gert::StorageShape shape = {{15, 60, 16, 128}, {15, 60, 16, 128}};
+    gert::StorageShape scaleShape = {{15, 60, 16, 2, 2}, {15, 60, 16, 2, 2}};
+    int64_t axis = -1;
+    int64_t blockSize = 32;
+    string expectTilingData =
+        "64 63 0 0 0 0 0 0 4 137438953507 32 4 0 0 1 14400 1 57600 2340 116 4 2 1 1 4 62 0 128 16 0 0 0 0 ";
 
-//     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
-// }
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_inDtype)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
-//     gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
-//     int64_t axis = 3;
-//     int64_t blockSize = 64;
-//     string expectTilingData = "";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_inDtype)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
+    gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
+    int64_t axis = 3;
+    int64_t blockSize = 64;
+    string expectTilingData = "";
 
-//     ExecuteTestCase(
-//         ge::DT_FLOAT, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
-// }
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT4_E1M2, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_outDtype)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
-//     gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
-//     int64_t axis = 3;
-//     int64_t blockSize = 64;
-//     string expectTilingData = "";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_outDtype)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
+    gert::StorageShape scaleShape = {{1024, 512, 64, 1, 2}, {1024, 512, 64, 1, 2}};
+    int64_t axis = 3;
+    int64_t blockSize = 64;
+    string expectTilingData = "";
 
-//     ExecuteTestCase(
-//         ge::DT_FLOAT16, ge::DT_FLOAT16, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
-// }
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT16, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
+}
 
-// TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_outrank)
-// {
-//     gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
-//     gert::StorageShape scaleShape = {{1024, 512, 64, 2}, {1024, 512, 64, 2}};
-//     int64_t axis = 3;
-//     int64_t blockSize = 64;
-//     string expectTilingData = "";
+TEST_F(DynamicMxQuantTiling, DynamicMxQuant_tiling_ascendc_error_outrank)
+{
+    gert::StorageShape shape = {{1024, 512, 64, 128}, {1024, 512, 64, 128}};
+    gert::StorageShape scaleShape = {{1024, 512, 64, 2}, {1024, 512, 64, 2}};
+    int64_t axis = 3;
+    int64_t blockSize = 64;
+    string expectTilingData = "";
 
-//     ExecuteTestCase(
-//         ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
-// }
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, axis, blockSize, expectTilingData, ge::GRAPH_FAILED);
+}

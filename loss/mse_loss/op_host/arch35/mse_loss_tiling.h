@@ -27,5 +27,6 @@ struct MseLossCompileInfo {
     ge::DataType reduceDtype;
     Ops::Base::ReduceOpCompileInfo opInfo;
 };
+
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_MSE_LOSS_H_

@@ -92,5 +92,4 @@ public:
     MaxPoolGradWithArgmaxV3HardwareInfo hardwareData;
 };
 } // namespace optiling
-
 #endif

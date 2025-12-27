@@ -81,5 +81,6 @@ private:
     const char *opName = "EmbeddingHashTableImport";
     EmbeddingHashTableImportTilingData m_tilingData_;
 };
+
 } // namespace optiling
 #endif // EMBEDDING_HASH_TABLE_IMPORT_TILING_H

@@ -54,6 +54,5 @@ struct CTCLossV2CompileInfo {
   int32_t coreNum = 1;
   int32_t ubSize = 1;
 };
-
 }  // namespace optiling
 #endif  // OPS_LOSS_CTC_LOSS_V2_OP_HOST_CTC_LOSS_V2_TILING_ARCH35_H_

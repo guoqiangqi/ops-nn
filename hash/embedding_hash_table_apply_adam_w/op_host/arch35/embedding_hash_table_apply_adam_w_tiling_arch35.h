@@ -85,5 +85,4 @@ private:
     const char* opName = "EmbeddingHashTableApplyAdamW";
     EmbeddingHashTableApplyAdamWTilingData tilingData;
 };
-
 } // namespace optiling

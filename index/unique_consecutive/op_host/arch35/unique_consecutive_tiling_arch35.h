@@ -114,5 +114,4 @@ private:
 };
 
 }  // namespace optiling
-
 #endif  // UNIQUE_CONSECUTIVE_TILING_H

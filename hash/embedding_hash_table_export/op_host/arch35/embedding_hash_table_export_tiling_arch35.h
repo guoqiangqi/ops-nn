@@ -34,5 +34,6 @@ struct EmbeddingHashTableExportCompileInfo {
     int64_t maxThreadNum;
     int64_t coreNumAiv;
 };
+
 } // namespace optiling
 #endif // EMBEDDING_HASH_TABLE_EXPORT_H_

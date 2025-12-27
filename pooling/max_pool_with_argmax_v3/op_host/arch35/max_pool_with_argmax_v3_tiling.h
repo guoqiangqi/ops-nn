@@ -99,5 +99,4 @@ public:
     uint32_t ubSize = 0;
 };
 } // namespace optiling
-
 #endif

@@ -38,5 +38,6 @@ TILING_DATA_FIELD_DEF(int64_t, useThreadDim);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(InitEmbeddingHashTable, InitEmbeddingHashTableTilingData)
+
 }  // namespace optiling
 #endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_INIT_EMBEDDING_HASH_TABLE_TILING_H

@@ -70,5 +70,6 @@ const std::map<ge::DataType, std::string> DATATYPE_TO_STRING_MAP = {
     {ge::DT_INT2, "DT_INT2"},                     // dt_variant type
     {ge::DT_UINT2, "DT_UINT2"}                    // dt_variant type
 };
+
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_FAST_GELU_GRAD_TILING_H
