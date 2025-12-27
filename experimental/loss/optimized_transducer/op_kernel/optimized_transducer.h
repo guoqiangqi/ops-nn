@@ -160,9 +160,7 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t v
         uint32_t copySize = curLen * sizeof(float);
         AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
-        
         AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
-        PipeBarrier<PIPE_ALL>();
 
         AscendC::ReduceMax(tileReduce, tileInput, tileReduceWork, curLen);
         float localMax = tileReduce.GetValue(0);
@@ -180,25 +178,23 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t v
             float correction = ScalarExp(localMax - globalMax);
             globalSum = globalSum + localSum * correction;
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     float finalBias = -globalMax - ScalarLog(globalSum);
     for (uint32_t i = 0; i < loopCount; ++i) {
         int32_t curOffset = i * tileLen;
         int32_t curLen = (i == loopCount - 1) ? (vocabSize_ - curOffset) : tileLen;
-        int32_t curLenAligned = (curLen + 7) / 8 * 8;
-        
         uint32_t copySize = curLen * sizeof(float);
         AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
-        
         AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
-        PipeBarrier<PIPE_ALL>();
+        
+        // if (loopCount > 1) {
+        //     AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
+        // }
 
-        AscendC::Adds(tileWork, tileInput, finalBias, curLenAligned);
+        AscendC::Adds(tileWork, tileInput, finalBias, curLen);
         AscendC::DataCopyPad(gradGm[gmOffset + curOffset], tileWork, copyParams);
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -216,7 +212,6 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmax(int32_t sampleIdx)
         ComputeLogSoftmaxForVector(i);
     }
 
-    PipeBarrier<PIPE_ALL>();
 }
 
 
@@ -320,12 +315,6 @@ __aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
     int64_t offsetEnd = GetPosOffsetLocal(U, T - 1, U - 1);
     float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
     float alphaEnd = alphaGm.GetValue(offsetEnd / vocabSize_);
-    float cachedLoss_ = -(alphaEnd + logPBlankEnd);
-
-    scalarLocal_.SetValue(0, cachedLoss_);
-    uint32_t lossSize = sizeof(float);
-    AscendC::DataCopyExtParams lossCopyParams{1, lossSize, 0, 0, 0};
-    AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, lossCopyParams);
 }
 
 __aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
@@ -368,7 +357,16 @@ __aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
             float betaCur = LogAdd(betaToT, betaToU);
             betaGm.SetValue(offsetCur / vocabSize_, betaCur);
         }
-    }    
+    } 
+       
+    int64_t offset00 = GetPosOffsetLocal(U, 0, 0);
+    float beta00 = betaGm.GetValue(offset00 / vocabSize_);
+    cachedLoss_ = -beta00;
+    
+    scalarLocal_.SetValue(0, cachedLoss_);
+    uint32_t lossSize = sizeof(float);
+    AscendC::DataCopyExtParams lossCopyParams{1, lossSize, 0, 0, 0};
+    AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, lossCopyParams);
 }
 
 __aicore__ inline void OptimizedTransducer::ComputeGradForVector(int64_t vectorIdx, float logGamma,
@@ -384,18 +382,15 @@ __aicore__ inline void OptimizedTransducer::ComputeGradForVector(int64_t vectorI
     for (uint32_t i = 0; i < loopCount; ++i) {
         int32_t curOffset = i * tileLen;
         int32_t curLen = (i == loopCount - 1) ? (vocabSize_ - curOffset) : tileLen;
-        int32_t curLenAligned = (curLen + 7) / 8 * 8;
         
         uint32_t copySize = curLen * sizeof(float);
         AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
-        
         AscendC::DataCopyPad(logProbVec, GetLogProbGm()[gmOffset + curOffset], copyParams, padParams);
-        PipeBarrier<PIPE_ALL>();
         
         // grad = exp(log_softmax + logGamma)
-        AscendC::Adds(gradVec, logProbVec, logGamma, curLenAligned);
-        AscendC::Exp(gradVec, gradVec, curLenAligned);
+        AscendC::Adds(gradVec, logProbVec, logGamma, curLen);
+        AscendC::Exp(gradVec, gradVec, curLen);
 
         // Window Check for Blank
         int32_t startIdx = curOffset;
@@ -415,12 +410,11 @@ __aicore__ inline void OptimizedTransducer::ComputeGradForVector(int64_t vectorI
         }
 
         if (clamp_ > 0.0f) {
-            AscendC::Maxs(gradVec, gradVec, -clamp_, curLenAligned);
-            AscendC::Mins(gradVec, gradVec, clamp_, curLenAligned);
+            AscendC::Maxs(gradVec, gradVec, -clamp_, curLen);
+            AscendC::Mins(gradVec, gradVec, clamp_, curLen);
         }
 
         AscendC::DataCopyPad(gradGm[gmOffset + curOffset], gradVec, copyParams);
-        PipeBarrier<PIPE_ALL>();
     }
 }
 
@@ -484,10 +478,10 @@ __aicore__ inline void OptimizedTransducer::Process()
     for (int32_t sample = sampleStart_; sample < sampleEnd_; ++sample) {
         ComputeLogSoftmax(sample);
         
-        ComputeAlpha(sample);
+        ComputeBeta(sample);
         
         if (clamp_ != -2.0f) {
-            ComputeBeta(sample);
+            ComputeAlpha(sample);
             ComputeGrad(sample);
         }
         

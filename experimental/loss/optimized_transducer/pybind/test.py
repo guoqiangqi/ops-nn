@@ -79,4 +79,4 @@ print(">>> Testing ...")
 
 # run_test(100, 10, 10, 18024)
 
-run_test(10, 10, 10, 8)
+run_test(10, 1000, 10, 10)
