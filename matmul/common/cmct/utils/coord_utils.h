@@ -157,7 +157,6 @@ GetOffsetIterBatch(BlockCoord blockCoord, ProblemShape problemShape, ATensorType
     } else {
         offsetB = Get<MNK_B>(blockCoord) * k * n;
     }
-
     int64_t offsetC = Get<MNK_B>(blockCoord) * m * n;
     return {offsetA, offsetB, offsetC};
 }

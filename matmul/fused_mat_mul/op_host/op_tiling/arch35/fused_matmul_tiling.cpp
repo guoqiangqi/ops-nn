@@ -378,7 +378,7 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
 
     // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0,
+        0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0, 0,
         static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
 
     int64_t m = 0L;

@@ -196,7 +196,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
         <td>batchSplitFactor</td>
         <td>输入</td>
-        <td>用于指定矩阵乘输出矩阵中N维的切分大小，Host侧的整型。</td>
+        <td>用于指定矩阵乘输出矩阵中B维的切分大小，Host侧的整型。</td>
         <td>
         <ul>
           <li>取值范围为[1, B]且能被B整除。</li>

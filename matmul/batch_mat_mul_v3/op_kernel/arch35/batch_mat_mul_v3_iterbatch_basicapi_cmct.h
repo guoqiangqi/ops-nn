@@ -54,10 +54,6 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
-
-    if (biasGM != nullptr) {
-        return;
-    }
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInIterBatchScheduler;
 
