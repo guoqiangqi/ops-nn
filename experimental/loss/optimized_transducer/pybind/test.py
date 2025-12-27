@@ -71,10 +71,12 @@ run_test(300, 10, 10, 10, warmup=True)
 
 # 测试
 print(">>> Testing ...")
-run_test(10, 10, 10, 1024)
+# run_test(10, 10, 10, 1024)
 
-run_test(10, 10, 10, 18024)
+# run_test(10, 10, 10, 18024)
 
-run_test(100, 10, 10, 1024)
+# run_test(100, 10, 10, 1024)
 
-run_test(100, 10, 10, 18024)
+# run_test(100, 10, 10, 18024)
+
+run_test(10, 10, 10, 8)

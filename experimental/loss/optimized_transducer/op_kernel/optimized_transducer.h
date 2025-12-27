@@ -160,7 +160,7 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t g
     LocalTensor<float> tileInput = tempBuf1.Get<float>(tileLen);
     LocalTensor<float> tileWork = tempBuf2.Get<float>(tileLen);
     
-    LocalTensor<float> tileReduce = tempBuf3.Get<float>(8);
+    LocalTensor<float> tileReduce = tempBuf3.Get<float>();
     LocalTensor<float> tileReduceWork = tileReduce[8];
 
     float globalMax = -1.0e20f;
