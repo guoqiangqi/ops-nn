@@ -21,7 +21,7 @@ using namespace op;
 using namespace std;
 
 class l2_ctc_loss_test : public testing::Test {
- protected:
+protected:
   static void SetUpTestCase() {
     std::cout << "ctc_loss_test SetUp" << std::endl;
   }
