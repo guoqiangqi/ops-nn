@@ -70,21 +70,38 @@ static inline bool CheckDtypeValid(const aclTensor *self, const aclTensor *index
   return true;
 }
 
-static inline bool CheckOutShape(const aclTensor *self, int64_t dim, const aclTensor *index, const aclTensor *out) {
+static inline bool CheckOutShape(const aclTensor *self, int64_t dim, const aclTensor *index, int64_t batchDims, const aclTensor *out) {
   // 根据算子语义，推导算子输出shape
   Shape outShape;
-  if (self->GetViewShape().GetDimNum() == 0) {
-    outShape = self->GetViewShape();
+  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95 && GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if (self->GetViewShape().GetDimNum() == 0) {
+      outShape = self->GetViewShape();
+    } else {
+      for (int64_t i = 0; i < dim; i++) {
+        outShape.AppendDim(self->GetViewShape().GetDim(i));
+      }
+      for (size_t i = batchDims; i < index->GetViewShape().GetDimNum(); i++) {
+        outShape.AppendDim(index->GetViewShape().GetDim(i));
+      }
+  
+      for (size_t i = dim + 1; i < self->GetViewShape().GetDimNum(); i++) {
+        outShape.AppendDim(self->GetViewShape().GetDim(i));
+      }
+    }
   } else {
-    for (int64_t i = 0; i < dim; i++) {
-      outShape.AppendDim(self->GetViewShape().GetDim(i));
-    }
-    for (size_t i = 0; i < index->GetViewShape().GetDimNum(); i++) {
-      outShape.AppendDim(index->GetViewShape().GetDim(i));
-    }
-
-    for (size_t i = dim + 1; i < self->GetViewShape().GetDimNum(); i++) {
-      outShape.AppendDim(self->GetViewShape().GetDim(i));
+    if (self->GetViewShape().GetDimNum() == 0) {
+      outShape = self->GetViewShape();
+    } else {
+      for (int64_t i = 0; i < dim; i++) {
+        outShape.AppendDim(self->GetViewShape().GetDim(i));
+      }
+      for (size_t i = 0; i < index->GetViewShape().GetDimNum(); i++) {
+        outShape.AppendDim(index->GetViewShape().GetDim(i));
+      }
+  
+      for (size_t i = dim + 1; i < self->GetViewShape().GetDimNum(); i++) {
+        outShape.AppendDim(self->GetViewShape().GetDim(i));
+      }
     }
   }
 
@@ -94,7 +111,7 @@ static inline bool CheckOutShape(const aclTensor *self, int64_t dim, const aclTe
   return true;
 }
 
-static inline bool CheckShape(const aclTensor *self, int64_t dim, const aclTensor *index, const aclTensor *out) {
+static inline bool CheckShape(const aclTensor *self, int64_t dim, const aclTensor *index, int64_t batchDims, const aclTensor *out) {
   // self、index的数据维度不能超过8
   OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
   OP_CHECK_MAX_DIM(index, MAX_DIM_LEN, return false);
@@ -112,8 +129,47 @@ static inline bool CheckShape(const aclTensor *self, int64_t dim, const aclTenso
     dim += selfDimSize;
   }
 
-  return CheckOutShape(self, dim, index, out);
+  return CheckOutShape(self, dim, index, batchDims, out);
 }
+
+static inline bool CheckDimAndBatchdims(const aclTensor *self, int64_t dim, const aclTensor *index, int64_t batchDims) {
+  int64_t indicesDimSize = static_cast<int64_t>(index->GetViewShape().GetDimNum());
+  int64_t selfDimSize = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+  if (selfDimSize == 0) {
+    selfDimSize = 1;
+  }
+  if (indicesDimSize == 0) {
+    indicesDimSize = 1;
+  }
+  if (dim < 0) {
+    dim += selfDimSize;
+  }
+  if (batchDims != 0) {
+    if (batchDims < -indicesDimSize || batchDims > indicesDimSize) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnGatherV3, batchDims is invalid.");
+      return false;
+    }
+    if (batchDims < 0) {
+      batchDims += indicesDimSize;
+    }
+    if (batchDims >= selfDimSize) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnGatherV3, batchDims must be less than rank(self).");
+      return false;
+    }
+    if (batchDims > dim) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnGatherV3, batchDims must be less than or equal to dim.");
+      return false;
+    }
+    for (int64_t i = 0; i < batchDims; i++) {
+      if (self->GetViewShape().GetDim(i) != index->GetViewShape().GetDim(i)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnGatherV3, self.shape[:batch_dims] should be equal to indices.shape[:batch_dims].");
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 
 static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, const aclTensor *index, int64_t batchDims,
                                 int64_t& mode, const aclTensor *out) {
@@ -125,11 +181,15 @@ static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, const aclTens
   CHECK_RET(CheckDtypeValid(self, index, out), ACLNN_ERR_PARAM_INVALID);
 
   // 3. 检查shape是否满足约束
-  CHECK_RET(CheckShape(self, dim, index, out), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckShape(self, dim, index, batchDims, out), ACLNN_ERR_PARAM_INVALID);
 
-  if (dim != 0 || batchDims !=0 || mode != 1) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Currently, only dim=0, batchDims=0, and mode=1 are supported.");
-    return ACLNN_ERR_PARAM_INVALID;
+  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95 && GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    CHECK_RET(CheckDimAndBatchdims(self, dim, index, batchDims), ACLNN_ERR_PARAM_INVALID);
+  } else {
+    if (dim != 0 || batchDims !=0 || mode != 1) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Currently, only dim=0, batchDims=0, and mode=1 are supported.");
+      return ACLNN_ERR_PARAM_INVALID;
+    }
   }
 
   auto xsize = ge::GetSizeByDataType(self->GetDataType());
