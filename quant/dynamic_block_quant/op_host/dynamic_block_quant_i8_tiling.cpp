@@ -47,11 +47,11 @@ public:
     int64_t perCoreBlock = 0;
     int64_t tailBlock = 0;
     int64_t extraCoreBlock = 0;
-    RowTilingData(int64_t coreNum, int64_t totalBlock)
+    RowTilingData(int64_t curCoreNum, int64_t totalBlock)
     {
-        this->coreNum = coreNum;
-        this->perCoreBlock = coreNum != 0 ? (totalBlock / coreNum) : totalBlock;
-        this->tailBlock = totalBlock - coreNum * this->perCoreBlock;
+        this->coreNum = curCoreNum;
+        this->perCoreBlock = curCoreNum != 0 ? (totalBlock / curCoreNum) : totalBlock;
+        this->tailBlock = totalBlock - curCoreNum * this->perCoreBlock;
         this->extraCoreBlock = this->perCoreBlock + 1;
     }
     int64_t GetCurCoreBlockNum(int64_t coreIdx)
