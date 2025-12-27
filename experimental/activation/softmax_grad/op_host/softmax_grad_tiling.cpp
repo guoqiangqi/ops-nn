@@ -1,3 +1,28 @@
+/**
+ * This file is part of the OpenBOAT project at Nanjing University of Information Science & Technology(NUIST)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2025 AISS Group,  Nanjing University of Information Science & Technology(NUIST).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+
+ * - Yu Wenbin <@yu-fachen>
+ * - Liang Ke <@gcw_QGCmxkgB>
+ *
+ * This program is free software: you can redistribute it and/or modify it.
+ * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * See the LICENSE file at the root of the repository for the full text of the License.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ */
+
+/*!
+ * \file softmax_grad_tiling.cpp
+ * \brief
+ */
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -16,10 +41,10 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-constexpr uint32_t WS_SYS_SIZE            = 16U * 1024U * 1024U; // 参考 relu_v2，保守
+constexpr uint32_t WS_SYS_SIZE            = 16U * 1024U * 1024U; 
 constexpr uint32_t SOFTMAX_GRAD_MAX_TILE  = 1024U;              // 必须与 kernel 侧 PP_ELEMENT_NUM 一致
 constexpr uint64_t UB_SAFE_MARGIN_BYTES   = 1024ULL;            // 给 UB 留安全余量
-constexpr uint64_t UB_ALIGN_PAD_BYTES     = 256ULL;             // ✅ 额外预留：给 kernel 32B 对齐切片留余量
+constexpr uint64_t UB_ALIGN_PAD_BYTES     = 256ULL;             // 额外预留：给 kernel 32B 对齐切片留余量
 
 struct SoftmaxGradCompileInfo {};
 
@@ -54,17 +79,13 @@ static inline int64_t NormalizeAxis(int64_t axis, int64_t rank)
     if (rank <= 0) return axis;
     if (axis < 0) axis += rank;
 
-    // ✅ 兼容 1D 输入时 axis=1 的常见写法（等价于 axis=0）
+    //  兼容 1D 输入时 axis=1 的常见写法（等价于 axis=0）
     if (rank == 1 && axis == 1) axis = 0;
 
     return axis;
 }
 
-// 读取 axes(listInt) / dim(int) 属性：
-// - 优先读 listInt(axes)（兼容 axes 形式）
-// - 如果读不到 listInt，再尝试读 int(dim)（兼容 aclnnSoftmaxBackward 的 dim）
-// - 若都缺失/为空/None：默认 last dim
-// - 若 axes 有多个：仅支持“连续 axes”（例如 [k,k+1,...]），否则报错
+
 static ge::graphStatus GetAxesAttr(gert::TilingContext* context,
                                    const gert::Shape& shape,
                                    std::vector<int64_t>& axesOut)
@@ -182,7 +203,7 @@ static uint32_t CalcTileSize(uint64_t ubSize, uint32_t typeBytes, int64_t axisSi
 
     uint64_t usable = ubSize;
     if (usable > (UB_SAFE_MARGIN_BYTES + UB_ALIGN_PAD_BYTES)) {
-        usable = usable - UB_SAFE_MARGIN_BYTES - UB_ALIGN_PAD_BYTES; // ✅ 给 32B 对齐切片留余量
+        usable = usable - UB_SAFE_MARGIN_BYTES - UB_ALIGN_PAD_BYTES; //  给 32B 对齐切片留余量
     } else if (usable > UB_SAFE_MARGIN_BYTES) {
         usable = usable - UB_SAFE_MARGIN_BYTES;
     }
@@ -274,8 +295,8 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     if (useCore == 0) useCore = 1;
     uint32_t needCoreNum = static_cast<uint32_t>(useCore);
 
-    // ✅ 关键：小 rows 时强制 blockDim=1，避免运行时只调度 1 个物理核却带着 blockIdx=1/2 导致漏算
-    constexpr int64_t SMALL_ROWS_THRESHOLD = 64;   // 6/8/2 这些 case 都会落在这里
+    // 关键：小 rows 时强制 blockDim=1，避免运行时只调度 1 个物理核却带着 blockIdx=1/2 导致漏算
+    constexpr int64_t SMALL_ROWS_THRESHOLD = 64;   
     uint32_t blockDim = needCoreNum;
     if (rows <= SMALL_ROWS_THRESHOLD) {
         needCoreNum = 1;
@@ -315,7 +336,7 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
         tileSize = AlignDown(tileSize, vecAlign);
         if (tileSize == 0) tileSize = vecAlign;
     } else {
-        // ✅ 推荐：小 axis 直接抬到 vecAlign，避免 UB 偏移不对齐导致 AIVEC 崩溃
+        // 推荐：小 axis 直接抬到 vecAlign，避免 UB 偏移不对齐导致 AIVEC 崩溃
         tileSize = vecAlign;
         // 同时给个上限保护（理论上 vecAlign 很小，不会触发）
         if (tileSize > SOFTMAX_GRAD_MAX_TILE) tileSize = SOFTMAX_GRAD_MAX_TILE;
@@ -324,7 +345,7 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     // 9) 填 tilingData
     auto* tilingData = context->GetTilingData<SoftmaxGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    *tilingData = {}; // POD 清零
+    *tilingData = {}; 
 
     tilingData->outer       = outer;
     tilingData->axisSize    = axisSize;

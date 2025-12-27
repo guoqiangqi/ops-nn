@@ -1,3 +1,28 @@
+/**
+ * This file is part of the OpenBOAT project at Nanjing University of Information Science & Technology(NUIST)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2025 AISS Group,  Nanjing University of Information Science & Technology(NUIST).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+
+ * - Yu Wenbin <@yu-fachen>
+ * - Liang Ke <@gcw_QGCmxkgB>
+ *
+ * This program is free software: you can redistribute it and/or modify it.
+ * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * See the LICENSE file at the root of the repository for the full text of the License.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ */
+
+/*!
+ * \file softmax_grad.h
+ * \brief
+ */
 #ifndef SOFTMAX_GRAD_H
 #define SOFTMAX_GRAD_H
 
@@ -146,7 +171,7 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
     uint32_t bn = GetBlockNum();
     uint32_t bi = GetBlockIdx();
 
-    // ✅ 关键：当 blockDim=1 时，运行时可能用任意物理核执行这个 block，GetBlockIdx() 可能不是 0
+    // 关键：当 blockDim=1 时，运行时可能用任意物理核执行这个 block，GetBlockIdx() 可能不是 0
     // 这里强制把“单 block”场景的 blockIdx 归零，保证 rows 分配从 0 开始
     if (bn == 1) {
         bi = 0;
