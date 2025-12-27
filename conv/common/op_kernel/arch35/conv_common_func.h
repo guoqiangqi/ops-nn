@@ -16,6 +16,7 @@
 #ifndef CONV_COMMON_FUNC_H
 #define CONV_COMMON_FUNC_H
 
+#include <cstring>
 #include "conv_config.h"
 #include "conv_framework_util.h"
 #include "conv_iterate_impl.h"
@@ -93,6 +94,12 @@ struct SetFixpipeParams {
                     self->ctx.deqScalar0 = fixpipeParams.scale0.GetValue(0);
                 }
             }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+            if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                float m2 = fixpipeParams.reluWeight0.GetValue(0);
+                self->ctx.preReluScalar0 = reinterpret_cast<uint64_t&>(m2);
+            }
+#endif
             if constexpr (Intf::isExtendConv2d) {
                 if (self->ctx.convTiling->dualOutput &&
                     self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
@@ -100,6 +107,12 @@ struct SetFixpipeParams {
                     if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
                         self->ctx.deqScalar1 = fixpipeParams.scale1.GetValue(0);
                     }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+                    if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                        float m2 = fixpipeParams.reluWeight1.GetValue(0);
+                        self->ctx.preReluScalar1 = reinterpret_cast<uint64_t&>(m2);
+                    }
+#endif
                 }
                 if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT) ||
                     self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {

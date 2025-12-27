@@ -848,6 +848,8 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     gert::StorageShape bias = {{cout}, {cout}};
     gert::StorageShape Scale0 = {{cout}, {cout}};
     gert::StorageShape Scale1 = {{cout}, {cout}};
+    gert::StorageShape ReluWeight0 = {{cout}, {cout}};
+    gert::StorageShape ReluWeight1 = {{cout}, {cout}};
     gert::StorageShape offset_w;
     gert::StorageShape output0 = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
     gert::StorageShape output1 = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
@@ -893,6 +895,7 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     ge::DataType scale0DType = ge::DT_INT64;
     ge::DataType scale1DType = ge::DT_INT64;
     ge::DataType reluWeight0DType = ge::DT_FLOAT;
+    ge::DataType reluWeight1DType = ge::DT_FLOAT;
     ge::DataType clipValue0DType = ge::DT_FLOAT16;
     ge::DataType outputDataType = out0DataType;
 
@@ -1432,4 +1435,16 @@ TEST_F(ExtendConv2dTiling, run_ExtendConv2D_case_nhwc_int8_in_fp16_fp16_out_case
                       false, 1, // enableHf32Mode, groups
                       "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
                       0, "NHWC"); // errorCaseStatus, format
+}
+
+TEST_F(ExtendConv2dTiling, run_ExtendConv2D_case_nchw_conv_leakyrelu_case) {
+  ExtendConv2DTestCase({2,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, false, false, //isHasBias, isHasScale0, isHasScale1,
+                      true, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      true, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
 }

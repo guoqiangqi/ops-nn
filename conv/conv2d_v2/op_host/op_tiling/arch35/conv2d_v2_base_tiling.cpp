@@ -365,13 +365,9 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
         auto output1Desc = context_->GetOutputDesc(EXTENDCONV_OUTPUT_1_INDEX);
         OPS_CHECK_NULL_WITH_CONTEXT(context_, output1Desc);
         auto offsetWDesc = context_->GetOptionalInputDesc(INPUT_OFFSET_W_INDEX);
-        auto reluWeight0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_RELU_WIGHT_0_INDEX);
-        auto reluWeight1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_RELU_WIGHT_1_INDEX);
         auto clipValue0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_0_INDEX);
         auto clipValue1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_1_INDEX);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, offsetWDesc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, reluWeight0Desc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, reluWeight1Desc);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue0Desc);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue1Desc);
     }

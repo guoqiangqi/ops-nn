@@ -285,6 +285,8 @@ public:
         uint64_t scale1L1offset = 0; // 双输出时scale1在L1上的偏移
         uint64_t deqScalar0 = DEQ_SCALAR_ONE;  // m1 = 1.0, other bits are 0.
         uint64_t deqScalar1 = DEQ_SCALAR_ONE;  // m1 = 1.0, other bits are 0.
+        uint64_t preReluScalar0 = 0;
+        uint64_t preReluScalar1 = 0;
 
         uint64_t fmapOneBatchSize = 0;
         uint64_t outputOneBatchSize = 0;
