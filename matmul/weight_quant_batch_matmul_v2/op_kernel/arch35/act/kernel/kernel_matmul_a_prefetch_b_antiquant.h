@@ -166,8 +166,9 @@ public:
 
 private:
     static constexpr bool WEIGHT_NZ = IsZn2D<typename BlockPrologue::LayoutIn>::value;
-    static constexpr QuantType ANTIQUANT_TYPE =
-        QUANT_TYPE<AscendC::Std::remove_cvref_t<decltype(typename BlockPrologue::LayoutScale{}.GetShape())>>;
+    static constexpr QuantType ANTIQUANT_TYPE = QUANT_TYPE<
+        AscendC::Std::remove_cvref_t<decltype(typename BlockPrologue::LayoutScale{}.GetShape())>,
+        typename BlockPrologue::ElementScale>;
 
     template <typename ScaleOffsetType>
     __aicore__ inline auto GetAntiScaleTile(
@@ -178,6 +179,8 @@ private:
         } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
             return GetTile(scaleOffset, MakeCoord(coordN, _), MakeShape(tileN, ::Act::Gemm::_1{}));
         } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP) {
+            return GetTile(scaleOffset, MakeCoord(coordN, _), MakeShape(tileN, Get<1>(scaleOffset.GetShape())));
+        } else if constexpr (ANTIQUANT_TYPE == QuantType::MX) {
             return GetTile(scaleOffset, MakeCoord(coordN, _), MakeShape(tileN, Get<1>(scaleOffset.GetShape())));
         } else {
             static_assert(AscendC::Std::always_false_v<ScaleOffsetType>, "not support this ANTIQUANT_TYPE");

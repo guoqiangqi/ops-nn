@@ -47,6 +47,11 @@ template <typename Dst>
 struct VectorRegSize<Dst, int4x2_t, AscendC::Std::enable_if_t<AscendC::SupportType<Dst, bfloat16_t, half>()>> {
     static constexpr uint32_t VALUE = AscendC::VECTOR_REG_WIDTH >> 1;
 };
+
+template <typename Dst>
+struct VectorRegSize<Dst, fp4x2_e2m1_t, AscendC::Std::enable_if_t<AscendC::SupportType<Dst, bfloat16_t, half>()>> {
+    static constexpr uint32_t VALUE = AscendC::VECTOR_REG_WIDTH >> 1;
+};
 } // namespace detail
 
 template <typename Dst, typename Src = Dst>

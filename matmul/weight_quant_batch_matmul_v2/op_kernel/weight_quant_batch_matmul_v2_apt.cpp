@@ -28,7 +28,7 @@
 
 #include "arch35/n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
 
-#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT))
+#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
 #include "arch35/act_convertor.h"
 using WeightQuantBatchMatmulV2::Arch35::Act::InvokeActKernel;
 #endif
@@ -122,19 +122,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
             IS_WEIGHT_NZ);
 #endif
     } else {
-#if defined(A16) && defined(MICROSCALING)
-        static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
-        static constexpr VecAntiQuantConfig vecAntiQuantConfig =
-            TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT ?
-                VEC_ANTIQUANT_CONFIG_1 :
-                VEC_ANTIQUANT_CONFIGS[TEMPLATE_CUSTOM];
-        static constexpr CubeFormat cubeFormat = IS_WEIGHT_NZ ? CubeFormat::NZ : CubeFormat::ND;
-        static constexpr WqmmConfig wqmmCfg = {TRANS_A,   TRANS_B,   antiquantType, HAS_ANTIQUANT_OFFSET,
-                                               quantType, cubeFormat};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(
-            DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg, vecAntiQuantConfig);
-#endif
-#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT))
+#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
         InvokeActKernel<
             TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
             KERNEL_PARAMS);

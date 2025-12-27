@@ -65,9 +65,11 @@ __aicore__ inline Int ElemToByte(Int count)
 {
     static_assert(
         AscendC::SupportType<
-            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t>(),
+            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t,
+            fp4x2_e2m1_t>(),
         "not support this dtype");
-    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t>) {
+    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t> ||
+        AscendC::Std::is_same_v<Dtype, fp4x2_e2m1_t>) {
         // int4类型的元素数量必须是2的倍数
         return count >> 1;
     }
@@ -79,9 +81,11 @@ __aicore__ inline Int ElemToByte(AscendC::Std::integral_constant<Int, Count>)
 {
     static_assert(
         AscendC::SupportType<
-            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t>(),
+            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t,
+            fp4x2_e2m1_t>(),
         "not support this dtype");
-    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t>) {
+    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t> ||
+        AscendC::Std::is_same_v<Dtype, fp4x2_e2m1_t>) {
         // int4类型的元素数量必须是2的倍数
         return Count >> 1;
     }

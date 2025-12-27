@@ -12,6 +12,7 @@
 #define PROLOGUE_BLOCK_BLOCK_PROLOGUE_B_ANTIQUANT_SCMC_ND_NK_NZ_KN_H
 #include "../constant.h"
 #include "../../tile/tile_copy.h"
+#include "../tile/tile_cast.h"
 #include "../tile/tile_antiquant.h"
 #include "../dispatch_policy.h"
 #include "../../utils/underscore.h"
@@ -47,16 +48,38 @@ struct TensorTraitScaleUb<
     T, AntiquantType, trans, MaxElement, UbMte2InnerSize,
     typename AscendC::Std::enable_if_t<
         AntiquantType == QuantType::PER_CHANNEL || AntiquantType == QuantType::PER_TENSOR>> {
-    using Type =
-        AscendC::TensorTrait<T, AscendC::TPosition::VECIN, AscendC::Layout<Shape<uint64_t, _1>, Stride<_1, uint64_t>>>;
+    using Type = AscendC::TensorTrait<
+        T, AscendC::TPosition::VECIN, AscendC::Layout<AscendC::Shape<uint64_t, _1>, AscendC::Stride<_1, uint64_t>>>;
 };
 
-template <typename T, uint32_t MaxElement, uint32_t UbMte2InnerSize>
-struct TensorTraitScaleUb<T, QuantType::PER_GROUP, true, MaxElement, UbMte2InnerSize> {
-    // minimum supported group size is 32
+template <typename T, QuantType AntiquantType, uint32_t MaxElement, uint32_t UbMte2InnerSize>
+struct TensorTraitScaleUb<
+    T, AntiquantType, true, MaxElement, UbMte2InnerSize,
+    typename AscendC::Std::enable_if_t<AntiquantType == QuantType::PER_GROUP>> {
+    // minmum support group size is 32
     using StrideN = Int<FloorAlign(MaxElement / (UbMte2InnerSize / 32), static_cast<uint32_t>(BLK_ELEM<T>))>;
     using Type = AscendC::TensorTrait<
         T, AscendC::TPosition::VECIN, AscendC::Layout<AscendC::Shape<StrideN, uint64_t>, AscendC::Stride<_1, StrideN>>>;
+};
+
+template <typename T, QuantType AntiquantType, uint32_t MaxElement, uint32_t UbMte2InnerSize>
+struct TensorTraitScaleUb<
+    T, AntiquantType, true, MaxElement, UbMte2InnerSize,
+    typename AscendC::Std::enable_if_t<AntiquantType == QuantType::MX>> {
+    using Type = AscendC::TensorTrait<
+        T, AscendC::TPosition::VECIN,
+        //128 MX NZ固定对齐到128
+        AscendC::Layout<AscendC::Shape<Int<128>, uint64_t>, AscendC::Stride<_1, Int<128>>>>;
+};
+template <typename T, QuantType AntiquantType, uint32_t MaxElement, uint32_t UbMte2InnerSize>
+struct TensorTraitScaleUb<
+    T, AntiquantType, false, MaxElement, UbMte2InnerSize,
+    typename AscendC::Std::enable_if_t<AntiquantType == QuantType::MX>> {
+    using Type = AscendC::TensorTrait<
+        T, AscendC::TPosition::VECIN,
+        AscendC::Layout<
+            AscendC::Shape<uint64_t, uint64_t>,
+            AscendC::Stride<Int<CeilDiv(static_cast<uint64_t>(UbMte2InnerSize), 32UL)>, _1>>>;
 };
 
 template <bool IsZn, bool TreatAsB8, typename SrcT, uint64_t TileSize>
@@ -109,12 +132,12 @@ struct TensorTraitBUbOut<true, N, K, BufNum, Element> {
 template <
     typename ArchTag_, typename HighBitType, typename PrologueScaleType, bool WeightNz, uint64_t AivNum,
     bool HasOffset_, uint64_t UbInBufNum, uint64_t InnerSize, uint64_t VfN, uint64_t VfK, uint64_t UbOutBufNum,
-    uint64_t UbInSize, uint64_t UbOutSize, uint64_t ScaleSize, uint64_t OffsetSize, class BType_, class ScaleType_,
-    class TileShapeL1_>
+    uint64_t UbInSize, uint64_t UbOutSize, uint64_t ScaleSize, uint64_t OffsetSize,
+    uint64_t AntiQuantScaleAfterCastSize, class BType_, class ScaleType_, class TileShapeL1_>
 class BlockPrologue<
     BAntiquantScmc<
         ArchTag_, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
-        UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>,
+        UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>,
     BType_, ScaleType_, TileShapeL1_> {
 public:
     using BType = BType_;
@@ -124,9 +147,10 @@ public:
     using ElementScale = typename ScaleType::Element;
     using LayoutScale = typename ScaleType::Layout;
     using TileShapeL1 = TileShapeL1_;
+    using ElementOut = HighBitType;
     using DispatchPolicy = BAntiquantScmc<
         Arch::Ascend910_95, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize,
-        VfN, VfK, UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>;
+        VfN, VfK, UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>;
     using ArchTag = Arch::Ascend910_95;
 
     static constexpr bool HAS_OFFSET = DispatchPolicy::HAS_OFFSET;
@@ -144,13 +168,19 @@ public:
     static constexpr uint64_t HIGH_BIT_DATA_UB_TOTAL_SIZE = DispatchPolicy::HIGH_BIT_DATA_UB_TOTAL_SIZE;
     static constexpr uint64_t ANTIQUANT_SCALE_UB_TOTAL_SIZE = DispatchPolicy::ANTIQUANT_SCALE_UB_TOTAL_SIZE;
     static constexpr uint64_t ANTIQUANT_OFFSET_UB_TOTAL_SIZE = DispatchPolicy::ANTIQUANT_OFFSET_UB_TOTAL_SIZE;
+    static constexpr uint64_t ANTIQUANT_SCALE_AFTER_CAST_UB_SIZE =
+        DispatchPolicy::ANTIQUANT_SCALE_AFTER_CAST_UB_TOTAL_SIZE;
     static constexpr uint64_t WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE =
         DispatchPolicy::WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE;
-    static constexpr uint64_t ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE =
-        DispatchPolicy::ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE;
+    static constexpr uint64_t ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE =
+        DispatchPolicy::ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE;
     static constexpr uint64_t ANTIQUANT_OFFSET_UB_SINGLE_BUFFER_SIZE =
         DispatchPolicy::ANTIQUANT_OFFSET_UB_SINGLE_BUFFER_SIZE;
     static constexpr uint64_t HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE = DispatchPolicy::HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE;
+    static constexpr uint64_t ANTIQUANT_SCALE_AFTER_CAST_UB_TOTAL_SIZE =
+        DispatchPolicy::ANTIQUANT_SCALE_AFTER_CAST_UB_TOTAL_SIZE;
+    static constexpr uint64_t ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE =
+        DispatchPolicy::ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE;
     struct Arguments {
         GM_ADDR ptrB;
         GM_ADDR ptrScale;
@@ -202,15 +232,20 @@ public:
             // 1 L1N
             kSize_ = Get<1>(params.layoutB.GetShape());
         }
-
         ubBInB8_ = Act::CreateTensor<UbInB8TensorTrait>(0);
         ubBOut_ = Act::CreateTensor<UbOutTensorTrait>(WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE);
         ubScale_ = Act::CreateTensor<UbScaleTensorTrait>(
-            WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE + HIGH_BIT_DATA_UB_TOTAL_SIZE * sizeof(ElementScale));
-        ubOffset_ = Act::CreateTensor<UbScaleTensorTrait>(
-            WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE + HIGH_BIT_DATA_UB_TOTAL_SIZE * sizeof(ElementScale) +
-            ANTIQUANT_SCALE_UB_TOTAL_SIZE * sizeof(ElementScale));
-
+            WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE + HIGH_BIT_DATA_UB_TOTAL_SIZE * sizeof(ElementOut));
+        if constexpr (ANTIQUANT_SCALE_AFTER_CAST_UB_SIZE == 0) {
+            ubOffset_ = Act::CreateTensor<UbScaleTensorTrait>(
+                WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE + HIGH_BIT_DATA_UB_TOTAL_SIZE * sizeof(ElementOut) +
+                ANTIQUANT_SCALE_UB_TOTAL_SIZE * sizeof(ElementScale));
+        } else {
+            ubScaleAfterCast_ = Act::CreateTensor<UbScaleAfterCastTensorTrait>(
+                WEIGHT_INPUT_LOW_BIT_UB_TOTAL_SIZE + HIGH_BIT_DATA_UB_TOTAL_SIZE * sizeof(ElementOut) +
+                ANTIQUANT_SCALE_UB_TOTAL_SIZE * sizeof(ElementScale) +
+                ANTIQUANT_OFFSET_UB_TOTAL_SIZE * sizeof(ElementScale));
+        }
         uint64_t weightL1Space = Get<1>(params.tileShapeL1) * kbL1Size_; // weight单块大小
         weightF16L1_ = Act::CreateTensor<L1TensorTrait>(0);
         weightF16L1DbOffset_ = L1_SIZE * KB_ELEM<half> - weightL1Space;
@@ -262,15 +297,16 @@ public:
             } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
                 uint64_t offset = gScale.GetLayout()(MakeCoord(l1SplitVecOffset_, _));
                 CopyGmToUb(gBTile, gScale[offset], gOffset[offset], l1RealN, mte2RealK);
-            } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP) {
+            } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP || ANTIQUANT_TYPE == QuantType::MX) {
                 uint64_t offset =
                     gScale.GetLayout()(MakeCoord(l1SplitVecOffset_, CeilDiv(kMte2Offset, antiQuantGroupSize_)));
                 CopyGmToUb(gBTile, gScale[offset], gOffset[offset], l1RealN, mte2RealK);
             }
             uint64_t mte2BufIdx = (ubMte2LoopIdx_ - 1) & (UB_MTE2_BUF_NUM - 1);
             auto ubBInB8 = ubBInB8_[mte2BufIdx * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE];
-            auto ubScale = ubScale_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
-            auto ubOffset = ubOffset_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
+            auto ubScale = ubScale_[mte2BufIdx * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE];
+            auto ubScaleAfterCast = ubScaleAfterCast_[mte2BufIdx * ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE];
+            auto ubOffset = ubOffset_[mte2BufIdx * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE];
             // 当前方案下，不会出现N方向计算量小于载入量的情况，所以没有N的循环
             for (uint64_t kWeightLowBitUbOffset = 0; kWeightLowBitUbOffset < mte2RealK;
                  kWeightLowBitUbOffset += kbL1Size_, cvLoopIdx_++) {
@@ -278,17 +314,34 @@ public:
                 if (cvLoopIdx_ > 1) {
                     WaitAicToAiv();
                 }
-
                 // nd nk; zn n1,k1,k0,n0
-                auto ubBInB8SubL1 = ubBInB8[ElemToByte<ElementIn>(
-                    WEIGHT_NZ ? kWeightLowBitUbOffset * C0<ElementScale> : kWeightLowBitUbOffset)];
+                uint64_t ubInB8SubL1Offset;
+                if constexpr (WEIGHT_NZ) {
+                    ubInB8SubL1Offset = kWeightLowBitUbOffset * C0<ElementOut>;
+                } else {
+                    ubInB8SubL1Offset = kWeightLowBitUbOffset;
+                }
+                auto ubBInB8SubL1 = ubBInB8[ElemToByte<ElementIn>(ubInB8SubL1Offset)];
                 uint64_t offsetSub = 0;
                 if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP) {
                     offsetSub = ubScale.GetLayout()(MakeCoord(_, CeilDiv(kWeightLowBitUbOffset, antiQuantGroupSize_)));
+                } else if constexpr (ANTIQUANT_TYPE == QuantType::MX) {
+                    if constexpr (WEIGHT_NZ) {
+                        offsetSub = CeilDiv(kWeightLowBitUbOffset, antiQuantGroupSize_);
+                    } else {
+                        // MX ND NK场景下，scale数据类型e8m0->f16/bf16，E2B，偏移需乘以2
+                        offsetSub = CeilDiv(kWeightLowBitUbOffset, antiQuantGroupSize_) * 2;
+                    }
                 }
-                WeightAntiQuantCompute(
-                    weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBInB8SubL1, ubScale[offsetSub],
-                    ubOffset[offsetSub], l1RealN, l1RequireVfComputeRealK);
+                if constexpr (ANTIQUANT_TYPE == QuantType::MX) {
+                    WeightAntiQuantCompute(
+                        weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBInB8SubL1,
+                        ubScaleAfterCast[offsetSub], ubOffset, l1RealN, l1RequireVfComputeRealK);
+                } else {
+                    WeightAntiQuantCompute(
+                        weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBInB8SubL1, ubScale[offsetSub],
+                        ubOffset[offsetSub], l1RealN, l1RequireVfComputeRealK);
+                }
                 SetAivToAic();
             }
             SetVToMTE2();
@@ -391,7 +444,7 @@ private:
         }
         if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
             Act::Tile::Copy<ArchTag>(
-                ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE], gScale,
+                ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE], gScale,
                 AscendC::MakeShape(ubMte2NSize, 1));
             if constexpr (HAS_OFFSET) {
                 Act::Tile::Copy<ArchTag>(
@@ -406,17 +459,27 @@ private:
                 tmpScale.address_ = gOffset.address_;
                 offsetValue_ = tmpScale.GetValue(0);
             }
-        } else {
+        } else if constexpr (ANTIQUANT_TYPE == QuantType::MX || ANTIQUANT_TYPE == QuantType::PER_GROUP) {
             Act::Tile::Copy<ArchTag>(
-                ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE], gScale,
+                ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE], gScale,
                 AscendC::MakeShape(ubMte2NSize, CeilDiv(ubMte2KSize, antiQuantGroupSize_)));
             if constexpr (HAS_OFFSET) {
                 Act::Tile::Copy<ArchTag>(
                     ubOffset_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_OFFSET_UB_SINGLE_BUFFER_SIZE], gOffset,
                     AscendC::MakeShape(ubMte2NSize, CeilDiv(ubMte2KSize, antiQuantGroupSize_)));
             }
+            // MX场景scale需要进行数据类型转化
+            if constexpr (ANTIQUANT_TYPE == QuantType::MX) {
+                SetFlag<AscendC::HardEvent::MTE2_V>(0);
+                WaitFlag<AscendC::HardEvent::MTE2_V>(0);
+                uint64_t vfKSize = WEIGHT_NZ ? CeilDiv(CeilDiv(ubMte2KSize, antiQuantGroupSize_), 2UL) : ubMte2KSize;
+                Prologue::Tile::TileCast<ArchTag>(
+                    ubScaleAfterCast_
+                        [(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE],
+                    ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE],
+                    AscendC::MakeShape(ubMte2NSize, vfKSize));
+            }
         }
-
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
         ubMte2LoopIdx_++;
@@ -437,12 +500,16 @@ private:
                 }
                 nRealLen = CalcRealLen(bL1NSize, nOffset, VF_TILE_N);
                 kRealLen = CalcRealLen(bL1KSize, kOffset, VF_TILE_K);
-
                 auto regBOut = ubBOut_
-                    [WEIGHT_NZ ? (ubCalLoopId % UbOutBufNum) * VECTOR_REG_SIZE<ElementScale> :
+                    [WEIGHT_NZ ? (ubCalLoopId % UbOutBufNum) * VECTOR_REG_SIZE<ElementOut> :
                                  (ubCalLoopId & 1) * HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE];
-                auto regBIn = Act::ReinerpretCast<UbInTensorTrait>(
-                    ubBInB8[ElemToByte<ElementIn>(ubBInB8.GetLayout()(MakeCoord(nOffset, kOffset)))]);
+                uint64_t regBInOffset;
+                if constexpr (WEIGHT_NZ && ANTIQUANT_TYPE == QuantType::MX) {
+                    regBInOffset = ubBInB8.GetLayout()(AscendC::MakeCoord(nOffset, kOffset * C0<ElementOut>));
+                } else {
+                    regBInOffset = ubBInB8.GetLayout()(AscendC::MakeCoord(nOffset, kOffset));
+                }
+                auto regBIn = Act::ReinerpretCast<UbInTensorTrait>(ubBInB8[ElemToByte<ElementIn>(regBInOffset)]);
                 if constexpr (ANTIQUANT_TYPE == QuantType::PER_TENSOR) {
                     Prologue::Tile::Antiquant<ArchTag, PolicyAntiquant>(
                         regBOut, regBIn, scaleValue_, offsetValue_, AscendC::MakeShape(nRealLen, kRealLen));
@@ -457,6 +524,14 @@ private:
                     auto regOffset = ubOffset[ubOffset.GetLayout()(MakeCoord(nOffset, kOffset / antiQuantGroupSize_))];
                     Prologue::Tile::Antiquant<ArchTag, PolicyAntiquant>(
                         regBOut, regBIn, regScale, regOffset,
+                        AscendC::MakeShape(nRealLen, kRealLen, antiQuantGroupSize_));
+                } else if constexpr (ANTIQUANT_TYPE == QuantType::MX) {
+                    auto regScale = ubScale
+                        [WEIGHT_NZ ?
+                             ubScale.GetLayout()(MakeCoord(nOffset, _)) :
+                             ubScale.GetLayout()(MakeCoord(nOffset, CeilDiv(kOffset, antiQuantGroupSize_))) * 2];
+                    Prologue::Tile::Antiquant<ArchTag, PolicyAntiquant>(
+                        regBOut, regBIn, regScale, ubOffset,
                         AscendC::MakeShape(nRealLen, kRealLen, antiQuantGroupSize_));
                 } else {
                     static_assert(AscendC::Std::always_false_v<decltype(ANTIQUANT_TYPE)>, "not support yet");
@@ -473,13 +548,13 @@ private:
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
                 if constexpr (WEIGHT_NZ) {
                     // (n1,k1,k0(2),k0(8),n0)
-                    auto regBOut = ubBOut_[(ubCalLoopId % UbOutBufNum) * VECTOR_REG_SIZE<ElementScale>];
+                    auto regBOut = ubBOut_[(ubCalLoopId % UbOutBufNum) * VECTOR_REG_SIZE<ElementOut>];
                     Act::Tile::Copy<ArchTag>(
                         tensorL1[offset], regBOut,
                         AscendC::MakeShape(
-                            CeilAlign(nRealLen, BLK_ELEM<ElementScale>) * CeilAlign(kRealLen, BLK_ELEM<ElementScale>) /
-                                VECTOR_REG_SIZE<ElementScale>,
-                            VECTOR_REG_SIZE<ElementScale>));
+                            CeilAlign(nRealLen, BLK_ELEM<ElementOut>) * CeilAlign(kRealLen, BLK_ELEM<ElementOut>) /
+                                VECTOR_REG_SIZE<ElementOut>,
+                            VECTOR_REG_SIZE<ElementOut>));
                 } else {
                     auto regBOut = ubBOut_[(ubCalLoopId & 1) * HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE];
                     Act::Tile::Copy<ArchTag>(tensorL1[offset], regBOut, AscendC::MakeShape(nRealLen, kRealLen));
@@ -511,24 +586,27 @@ private:
     using L1TensorTrait = AscendC::Std::conditional_t<
         IsZn2D<LayoutIn>::value,
         AscendC::TensorTrait<
-            ElementScale, AscendC::TPosition::B1,
+            ElementOut, AscendC::TPosition::B1,
             AscendC::Layout<
-                AscendC::Shape<uint64_t, Int<VECTOR_REG_WIDTH / sizeof(ElementScale)>>,
-                AscendC::Stride<Int<VECTOR_REG_WIDTH / sizeof(ElementScale)>, _1>>>,
-        typename TensorTraitL1<IsZn2D<LayoutIn>::value, ElementScale, AscendC::TPosition::B1>::Type>;
+                AscendC::Shape<uint64_t, Int<VECTOR_REG_WIDTH / sizeof(ElementOut)>>,
+                AscendC::Stride<Int<VECTOR_REG_WIDTH / sizeof(ElementOut)>, _1>>>,
+        typename TensorTraitL1<IsZn2D<LayoutIn>::value, ElementOut, AscendC::TPosition::B1>::Type>;
     AscendC::LocalTensor<L1TensorTrait> weightF16L1_;
     using UbInB8TensorTrait =
         typename TensorTraitBUbIn<IsZn2D<LayoutIn>::value, true, ElementIn, UB_MTE2_INNER_SIZE>::Type;
     using UbInTensorTrait =
         typename TensorTraitBUbIn<IsZn2D<LayoutIn>::value, false, ElementIn, UB_MTE2_INNER_SIZE>::Type;
-    static constexpr QuantType ANTIQUANT_TYPE = QUANT_TYPE<decltype(LayoutScale{}.GetShape())>;
+    static constexpr QuantType ANTIQUANT_TYPE = QUANT_TYPE<decltype(LayoutScale{}.GetShape()), ElementScale>;
     static constexpr bool WEIGHT_NZ = IsNz2D<LayoutIn>::value || IsZn2D<LayoutIn>::value;
-
     using UbOutTensorTrait = typename TensorTraitBUbOut<
-        IsZn2D<LayoutIn>::value, VF_TILE_N, VF_TILE_K, UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM, ElementScale>::Type;
+        IsZn2D<LayoutIn>::value, VF_TILE_N, VF_TILE_K, UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM, ElementOut>::Type;
     using UbScaleTensorTrait = typename TensorTraitScaleUb<
         ElementScale, ANTIQUANT_TYPE, (IsColumnMajor2D<LayoutIn>::value || IsZn2D<LayoutIn>::value),
-        ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE, UB_MTE2_INNER_SIZE>::Type;
+        ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE, UB_MTE2_INNER_SIZE>::Type;
+    using UbScaleAfterCastTensorTrait = typename TensorTraitScaleUb<
+        ElementOut, ANTIQUANT_TYPE, (IsColumnMajor2D<LayoutIn>::value || IsZn2D<LayoutIn>::value),
+        ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE, UB_MTE2_INNER_SIZE>::Type;
+
     static constexpr uint32_t
         MaxUbTileN = AscendC::Std::conditional_t < WEIGHT_NZ && ANTIQUANT_TYPE == QuantType::PER_GROUP,
         typename AscendC::Std::tuple_element<
@@ -547,6 +625,7 @@ private:
     AscendC::LocalTensor<UbOutTensorTrait> ubBOut_;
     AscendC::LocalTensor<UbScaleTensorTrait> ubScale_;
     AscendC::LocalTensor<UbScaleTensorTrait> ubOffset_;
+    AscendC::LocalTensor<UbScaleAfterCastTensorTrait> ubScaleAfterCast_;
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Block
 #endif

@@ -21,6 +21,7 @@ enum class QuantType
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
     PER_GROUP = 3,
+    MX = 4,
 };
 
 namespace detail {
@@ -36,28 +37,35 @@ namespace detail {
 //     layout (n,!=_1):(gn,_1)
 //   k,n
 //     layout (n,!=_1):(_1, n)
-template <typename T>
+template <typename T, typename U = void>
 struct QuantTypeFrom;
 
-template <>
-struct QuantTypeFrom<AscendC::Std::tuple<::Act::Gemm::_1>> {
+template <typename U>
+struct QuantTypeFrom<AscendC::Std::tuple<::Act::Gemm::_1>, U> {
     static constexpr QuantType VALUE = QuantType::PER_TENSOR;
 };
 
-template <>
-struct QuantTypeFrom<AscendC::Std::tuple<uint64_t, ::Act::Gemm::_1>> {
+template <typename U>
+struct QuantTypeFrom<AscendC::Std::tuple<uint64_t, ::Act::Gemm::_1>, U> {
     static constexpr QuantType VALUE = QuantType::PER_CHANNEL;
 };
 
-template <typename T0, typename T1>
-struct QuantTypeFrom<AscendC::Std::tuple<T0, T1>>
+template <typename T0, typename T1, typename U>
+struct QuantTypeFrom<AscendC::Std::tuple<T0, T1>, U>
     : AscendC::Std::bool_constant<!AscendC::Std::is_same_v<T1, ::Act::Gemm::_1>> {
     static constexpr QuantType VALUE = QuantType::PER_GROUP;
 };
+
+template <typename T0, typename T1>
+struct QuantTypeFrom<AscendC::Std::tuple<T0, T1>, fp8_e8m0_t>
+    : AscendC::Std::bool_constant<!AscendC::Std::is_same_v<T1, ::Act::Gemm::_1>> {
+    static constexpr QuantType VALUE = QuantType::MX;
+};
 } // namespace detail
 
-template <typename Shape>
-constexpr QuantType QUANT_TYPE = detail::QuantTypeFrom<typename AscendC::Std::remove_cvref_t<Shape>>::VALUE;
+template <typename Shape, typename ScaleType = void>
+constexpr QuantType QUANT_TYPE =
+    detail::QuantTypeFrom<typename AscendC::Std::remove_cvref_t<Shape>, AscendC::Std::remove_cvref_t<ScaleType>>::VALUE;
 
 constexpr uint32_t BYTE_PER_BLK = 32;
 static constexpr uint64_t SYNC_MODE4 = 4;
@@ -174,6 +182,11 @@ struct KbElemImpl<half> {
 template <>
 struct KbElemImpl<bfloat16_t> {
     static constexpr uint32_t VALUE = 512;
+};
+
+template <>
+struct KbElemImpl<AscendC::fp8_e8m0_t> {
+    static constexpr uint32_t VALUE = 1024;
 };
 } // namespace detail
 
