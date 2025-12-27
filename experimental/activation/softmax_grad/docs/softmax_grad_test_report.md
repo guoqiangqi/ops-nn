@@ -197,9 +197,82 @@
 ## 6. 与TBE性能对比
 ### TBE
 
+#### api_statistic
+
+| Device_id | Level | API Name                             | Time(us) | Count | Avg(us)  | Min(us)  | Max(us)  | Variance |
+| --------- | ----- | ------------------------------------ | -------- | ----- | -------- | -------- | -------- | -------- |
+| 0         | acl   | SoftmaxGrad_Tiling                   | 69.1     | 2     | 34.55    | 0.76     | 68.34    | 1141.764 |
+| 0         | acl   | aclnnSoftmaxBackward                 | 1208.92  | 1     | 1208.92  | 1208.92  | 1208.92  | 0        |
+| 0         | acl   | aclnnSoftmaxBackwardGetWorkspaceSize | 122417.4 | 1     | 122417.4 | 122417.4 | 122417.4 | 0        |
+| 0         | acl   | aclrtCreateStream                    | 413.33   | 1     | 413.33   | 413.33   | 413.33   | 0        |
+| 0         | acl   | aclrtDestroyStream                   | 525.57   | 1     | 525.57   | 525.57   | 525.57   | 0        |
+| 0         | acl   | aclrtFree                            | 5996.44  | 4     | 1499.11  | 2.94     | 5931.62  | 6549570  |
+| 0         | acl   | aclrtMalloc                          | 406.79   | 4     | 101.698  | 46.25    | 137.71   | 1165.501 |
+| 0         | acl   | aclrtMemcpy                          | 3945.24  | 3     | 1315.08  | 1276.37  | 1386.8   | 2577.294 |
+| 0         | acl   | aclrtResetDevice                     | 2936905  | 1     | 2936905  | 2936905  | 2936905  | 0        |
+| 0         | acl   | aclrtSynchronizeStream               | 3953.4   | 1     | 3953.4   | 3953.4   | 3953.4   | 0        |
+| 0         | node  | launch                               | 699.88   | 1     | 699.88   | 699.88   | 699.88   | 0        |
+
+#### op_statistic
+
+| Device_id | OP Type     | Core Type      | Count | Total Time(us) | Min Time(us) | Avg Time(us) | Max Time(us) | Ratio(%) |
+| --------- | ----------- | -------------- | ----- | -------------- | ------------ | ------------ | ------------ | -------- |
+| 0         | SoftmaxGrad | AI_VECTOR_CORE | 1     | 3907.68        | 3907.68      | 3907.68      | 3907.68      | 100      |
+
+#### op_summary
+
+| Device_id | Model ID | Task ID | Stream ID | Op Name                                      | OP Type     | OP State | Task Type      | Task Start Time(us)  | Task Duration(us) | Task Wait Time(us) | Block Dim | Mix Block Dim | HF32 Eligible | Input Shapes          | Input Data Types | Input Formats | Output Shapes | Output Data Types | Output Formats | Context ID | aicore_time(us) | aic_total_cycles | aic_mac_time(us) | aic_mac_ratio | aic_scalar_time(us) | aic_scalar_ratio | aic_mte1_time(us) | aic_mte1_ratio | aic_mte2_time(us) | aic_mte2_ratio | aic_fixpipe_time(us) | aic_fixpipe_ratio | aic_icache_miss_rate | aiv_time(us) | aiv_total_cycles | aiv_vec_time(us) | aiv_vec_ratio | aiv_scalar_time(us) | aiv_scalar_ratio | aiv_mte2_time(us) | aiv_mte2_ratio | aiv_mte3_time(us) | aiv_mte3_ratio | aiv_icache_miss_rate | cube_utilization(%) |      |
+| --------- | -------- | ------- | --------- | -------------------------------------------- | ----------- | -------- | -------------- | -------------------- | ----------------- | ------------------ | --------- | ------------- | ------------- | --------------------- | ---------------- | ------------- | ------------- | ----------------- | -------------- | ---------- | --------------- | ---------------- | ---------------- | ------------- | ------------------- | ---------------- | ----------------- | -------------- | ----------------- | -------------- | -------------------- | ----------------- | -------------------- | ------------ | ---------------- | ---------------- | ------------- | ------------------- | ---------------- | ----------------- | -------------- | ----------------- | -------------- | -------------------- | ------------------- | ---- |
+| 0         | 4.29E+09 | 0       | 2         | aclnnSoftmaxBackward_SoftmaxGrad_SoftmaxGrad | SoftmaxGrad | dynamic  | AI_VECTOR_CORE | 1766847802073300.232 | 3907.68           | 0                  | 40        | 0             | NO            | "4096,1024;4096,1024" | FLOAT;FLOAT      | ND;ND         | "4096,1024"   | FLOAT             | ND             | N/A        | 0               | 0                | 0                | 0             | 0                   | 0                | 0                 | 0              | 0                 | 0              | 0                    | 0                 | 0                    | 3576.27      | 2.36E+08         | 7.341            | 0.003         | 3521.371            | 0.985            | 46.746            | 0.014          | 14.469            | 0.005          | 0.001                | 0                   |      |
+
+#### task_time
+
+| Device_id | kernel_name                                  | kernel_type      | stream_id | task_id | task_time(us) | task_start(us)       | task_stop(us)        |      |
+| --------- | -------------------------------------------- | ---------------- | --------- | ------- | ------------- | -------------------- | -------------------- | ---- |
+| 0         | N/A                                          | PROFILING_ENABLE | 0         | 4       | 0             | 1766847801901727.172 | 1766847801901727.172 |      |
+| 0         | aclnnSoftmaxBackward_SoftmaxGrad_SoftmaxGrad | AI_VECTOR_CORE   | 2         | 0       | 3907.68       | 1766847802073300.232 | 1766847802077207.912 |      |
+| 0         | N/A                                          | EVENT_RECORD     | 2         | 1       | 0.02          | 1766847802077207.932 | 1766847802077207.952 |      |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 5       | 0             | 1766847802153442.132 | 1766847802153442.132 |      |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 6       | 0             | 1766847802153515.052 | 1766847802153515.052 |      |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 7       | 0             | 1766847802153532.792 | 1766847802153532.792 |      |
 
 ### Ascend C
 
+#### api_statistic
 
+| Device_id | Level | API Name                             | Time(us) | Count | Avg(us)  | Min(us)  | Max(us)  | Variance |
+| --------- | ----- | ------------------------------------ | -------- | ----- | -------- | -------- | -------- | -------- |
+| 0         | acl   | SoftmaxGrad_Tiling                   | 79.68    | 2     | 39.84    | 0.63     | 79.05    | 1537.424 |
+| 0         | acl   | aclnnSoftmaxBackward                 | 1182.62  | 1     | 1182.62  | 1182.62  | 1182.62  | 0        |
+| 0         | acl   | aclnnSoftmaxBackwardGetWorkspaceSize | 122562.9 | 1     | 122562.9 | 122562.9 | 122562.9 | 0        |
+| 0         | acl   | aclrtCreateStream                    | 394.15   | 1     | 394.15   | 394.15   | 394.15   | 0        |
+| 0         | acl   | aclrtDestroyStream                   | 675.35   | 1     | 675.35   | 675.35   | 675.35   | 0        |
+| 0         | acl   | aclrtFree                            | 6028.14  | 4     | 1507.035 | 2.97     | 5956.69  | 6600454  |
+| 0         | acl   | aclrtMalloc                          | 391.25   | 4     | 97.812   | 52.34    | 115.92   | 692.95   |
+| 0         | acl   | aclrtMemcpy                          | 4487.47  | 3     | 1495.823 | 1107.61  | 1880.11  | 99467.08 |
+| 0         | acl   | aclrtResetDevice                     | 2950321  | 1     | 2950321  | 2950321  | 2950321  | 0        |
+| 0         | acl   | aclrtSynchronizeStream               | 4542.09  | 1     | 4542.09  | 4542.09  | 4542.09  | 0        |
+| 0         | node  | launch                               | 691.24   | 1     | 691.24   | 691.24   | 691.24   | 0        |
 
+#### op_statistic
 
+| Device_id | OP Type     | Core Type      | Count | Total Time(us) | Min Time(us) | Avg Time(us) | Max Time(us) | Ratio(%) |
+| --------- | ----------- | -------------- | ----- | -------------- | ------------ | ------------ | ------------ | -------- |
+| 0         | SoftmaxGrad | AI_VECTOR_CORE | 1     | 4492.5         | 4492.5       | 4492.5       | 4492.5       | 100      |
+
+#### op_summary
+
+| Device_id | Model ID | Task ID | Stream ID | Op Name                                      | OP Type     | OP State | Task Type      | Task Start Time(us)  | Task Duration(us) | Task Wait Time(us) | Block Dim | Mix Block Dim | HF32 Eligible | Input Shapes          | Input Data Types | Input Formats | Output Shapes | Output Data Types | Output Formats | Context ID | aicore_time(us) | aic_total_cycles | aic_mac_time(us) | aic_mac_ratio | aic_scalar_time(us) | aic_scalar_ratio | aic_mte1_time(us) | aic_mte1_ratio | aic_mte2_time(us) | aic_mte2_ratio | aic_fixpipe_time(us) | aic_fixpipe_ratio | aic_icache_miss_rate | aiv_time(us) | aiv_total_cycles | aiv_vec_time(us) | aiv_vec_ratio | aiv_scalar_time(us) | aiv_scalar_ratio | aiv_mte2_time(us) | aiv_mte2_ratio | aiv_mte3_time(us) | aiv_mte3_ratio | aiv_icache_miss_rate | cube_utilization(%) |      |
+| --------- | -------- | ------- | --------- | -------------------------------------------- | ----------- | -------- | -------------- | -------------------- | ----------------- | ------------------ | --------- | ------------- | ------------- | --------------------- | ---------------- | ------------- | ------------- | ----------------- | -------------- | ---------- | --------------- | ---------------- | ---------------- | ------------- | ------------------- | ---------------- | ----------------- | -------------- | ----------------- | -------------- | -------------------- | ----------------- | -------------------- | ------------ | ---------------- | ---------------- | ------------- | ------------------- | ---------------- | ----------------- | -------------- | ----------------- | -------------- | -------------------- | ------------------- | ---- |
+| 0         | 4.29E+09 | 0       | 2         | aclnnSoftmaxBackward_SoftmaxGrad_SoftmaxGrad | SoftmaxGrad | dynamic  | AI_VECTOR_CORE | 1766847122627112.816 | 4492.5            | 0                  | 40        | 0             | NO            | "4096,1024;4096,1024" | FLOAT;FLOAT      | ND;ND         | "4096,1024"   | FLOAT             | ND             | N/A        | 0               | 0                | 0                | 0             | 0                   | 0                | 0                 | 0              | 0                 | 0              | 0                    | 0                 | 0                    | 3572.92      | 2.36E+08         | 7.341            | 0.003         | 3521.373            | 0.986            | 44.12             | 0.013          | 13.682            | 0.004          | 0.001                | 0                   |      |
+
+#### task_time
+
+| Device_id | kernel_name                                  | kernel_type      | stream_id | task_id | task_time(us) | task_start(us)       | task_stop(us)        |
+| --------- | -------------------------------------------- | ---------------- | --------- | ------- | ------------- | -------------------- | -------------------- |
+| 0         | N/A                                          | PROFILING_ENABLE | 0         | 4       | 0             | 1766847122452812.896 | 1766847122452812.896 |
+| 0         | aclnnSoftmaxBackward_SoftmaxGrad_SoftmaxGrad | AI_VECTOR_CORE   | 2         | 0       | 4492.5        | 1766847122627112.816 | 1766847122631605.316 |
+| 0         | N/A                                          | EVENT_RECORD     | 2         | 1       | 0.02          | 1766847122631605.336 | 1766847122631605.356 |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 5       | 0.02          | 1766847122706025.416 | 1766847122706025.436 |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 6       | 0.02          | 1766847122706094.176 | 1766847122706094.196 |
+| 0         | N/A                                          | PLACE_HOLDER_SQE | 0         | 7       | 0.02          | 1766847122706108.256 | 1766847122706108.276 |
