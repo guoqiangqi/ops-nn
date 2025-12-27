@@ -327,6 +327,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 - 不支持空tensor场景。
 - 输入tensor的数据格式不在支持范围内。
 - 传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的连续性不符合要求。
+- x为bfloat16，weight为float4_e2m1或者float32时，bias数据类型只支持bfloat16。
         </td>
       </tr>
       <tr>

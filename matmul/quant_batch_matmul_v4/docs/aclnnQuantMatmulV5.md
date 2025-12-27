@@ -248,9 +248,9 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>yScale（aclTensor*）</td>
         <td>输入</td>
         <td>输出y的反量化scale参数。</td>
-        <td>-</td>
+        <td>shape是2维（1, n），其中n与x2的n一致。</td>
         <td>UINT64、INT64</td>
-        <td>-</td>
+        <td>ND</td>
         <td>2</td>
         <td>-</td>
       </tr>
@@ -612,8 +612,8 @@ aclnnStatus aclnnQuantMatmulV5(
     | HIFLOAT8 |HIFLOAT8 |FLOAT32          |FLOAT32        | （batch, m, k）/（batch, k, m）|（batch, n, k）/（batch, k, n）|（batch, m, ceil（k / 128））/（batch, ceil（k / 128）, m）|（batch, ceil（n / 128）, ceil（k / 128））/（batch, ceil（k / 128）, ceil（n / 128））| null | [1, 128, 128]|  G-B量化 |
     | FLOAT8_E4M3FN/FLOAT8_E5M2 |FLOAT8_E4M3FN/FLOAT8_E5M2 |FLOAT8_E8M0          |FLOAT8_E8M0        | （batch, m, k）|（batch, n, k）|（m, ceil（k / 64）, 2）|（n, ceil（k / 64）, 2）| null | [1, 1, 32]| mx量化 |
     | FLOAT4_E2M1/FLOAT4_E1M2 |FLOAT4_E2M1/FLOAT4_E1M2 |FLOAT8_E8M0          |FLOAT8_E8M0        | （batch, m, k）|（batch, n, k）|（m, ceil（k / 64）, 2）|（n, ceil（k / 64）, 2）| null | [1, 1, 32]|mx量化 |
-    | FLOAT8_E4M3FN           |FLOAT4_E2M1             |FLOAT8_E8M0          |FLOAT8_E8M0        | （m, k）|（n, k）|（m, ceil（k / 32））|（n, ceil（k / 32））| null | [0, 0, 32]| mx量化 |
-    | FLOAT8_E4M3FN           |FLOAT4_E2M1             |null                 |BFLOAT16        | （m, k）|（n, k）/（k, n）|（m, ceil（k / 32））|（n, ceil（k / 32））/（ceil（k / 32）, n）|（1, n）| [0, 0, 32]| T-CG量化 |
+    | FLOAT8_E4M3FN           |FLOAT4_E2M1             |FLOAT8_E8M0          |FLOAT8_E8M0        | （m, k）|（n, k）|（m, ceil（k / 32））|（n, ceil（k / 32））| null | [0, 0, 32] / [1, 1, 32]| mx量化 |
+    | FLOAT8_E4M3FN           |FLOAT4_E2M1             |null                 |BFLOAT16        | （m, k）|（n, k）/（k, n）|（m, ceil（k / 32））|（n, ceil（k / 32））/（ceil（k / 32）, n）|（1, n）| [0, 0, 32] / [1, 1, 32]| T-CG量化 |
 
   - x1的约束如下：
     - 不支持INT4、INT32。维度为：（batch, m, k），batch可不存在。
@@ -692,7 +692,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - 最终得到的groupSizeM、groupSizeN、groupSizeK取值接口会进行校验，如不满足，进程会报错退出：
       - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT32时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 128, 128]和[128, 128, 128]分别对应G-B量化模式以及B-B[量化模式](../../../docs/zh/context/量化介绍.md)。
       - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT8_E8M0时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]，对应mx[量化模式](../../../docs/zh/context/量化介绍.md)。
-      - 当x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[0, 0, 32]
+      - 当x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1时，[groupSizeM，groupSizeN，groupSizeK]取值组合支持[0, 0, 32]和[1, 1, 32]。
   - out的约束如下：
     - shape支持2~6维，（batch, m, n），batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。
     - 数据类型支持INT8、HIFLOAT8、FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT32。
