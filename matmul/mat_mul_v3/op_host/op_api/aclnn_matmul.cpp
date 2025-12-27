@@ -174,7 +174,7 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     // Tensor1 dims number is 0 OR error dims number is 0
     if (dimTensor1 == 0 || dimTensor2 == 0) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Matmul not support %s, %s", op::ToString(mat2Shape).GetString(),
+            ACLNN_ERR_PARAM_INVALID, "Matmul not support %s, %s", op::ToString(selfShape).GetString(),
             op::ToString(mat2Shape).GetString());
         return false;
     } else if (dimTensor2 == 1 || dimTensor2 == 2) { // tensor1 dims number is 1 OR tensor2 dims number is 2
