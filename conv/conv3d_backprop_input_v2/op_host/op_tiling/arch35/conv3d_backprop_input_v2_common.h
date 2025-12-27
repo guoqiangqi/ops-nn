@@ -64,6 +64,7 @@ struct L1TilingParams {
 };
 
 struct CoreTilingParams {
+    uint64_t singleCoreBatch = 1;
     uint32_t singleCoreDin = 1;
     uint64_t singleCoreM = 1;
     uint32_t singleCoreCout = 16;

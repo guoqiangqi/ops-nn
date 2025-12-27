@@ -202,6 +202,7 @@ protected:
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
+        this->singleShapeBatch_ = this->tiling_->singleCoreBatch;
         CalBasicBlockCnt();
         InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -244,12 +245,13 @@ protected:
         uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
         uint32_t curSplitHk = this->kSCoreIdx_ < baseHkIter ? splitBaseHk : splitTailHk;
         int32_t curBackpropPadUp = CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH, this->tiling_->backpropPadUp, this->kSCoreIdx_);
+        uint64_t curBatchStartIdx = this->batchCoreIdx_ * this->singleShapeBatch_;
 
         this->dedx_.SetSingleShapeParams(curSplitHk, curBackpropPadUp);
-        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
+        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse, this->singleShapeBatch_);
         this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
-            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
-        this->CalBasicBlockOffset();
+            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0, curBatchStartIdx);
+        this->CalBasicBlockOffset(curBatchStartIdx);
         CalcBlockKSOffset(kernelIdx);
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);

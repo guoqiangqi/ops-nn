@@ -433,6 +433,7 @@ protected:
         uint32_t curDinStartIdx = dCoreIdx_ * tiling_->singleCoreDin;
         uint32_t curCinStartIdx = nCoreIdx_ * tiling_->singleCoreCin;
         uint32_t curCoutStartIdx = 0;
+        uint64_t curBatchStartIdx = batchCoreIdx_ * singleShapeBatch_;
 
         if (likely(tiling_->group == 1)) {
             uint32_t nTail = tiling_->cin - nCoreIdx_ * tiling_->singleCoreCin;
@@ -445,8 +446,8 @@ protected:
             singleShapeK_ = Min(coutTail, tiling_->singleCoreGroup * tiling_->coutG);
         }
 
-        dedx_.SetSingleShape(singleShapeM_, singleShapeK_, singleShapeN_, singleShapeDin_);
-        dedx_.SetStartIdx(curDinStartIdx, this->mCoreIdx_ * this->tiling_->singleCoreM, curCinStartIdx, curCoutStartIdx);
+        dedx_.SetSingleShape(singleShapeM_, singleShapeK_, singleShapeN_, singleShapeDin_, singleShapeBatch_);
+        dedx_.SetStartIdx(curDinStartIdx, this->mCoreIdx_ * this->tiling_->singleCoreM, curCinStartIdx, curCoutStartIdx, curBatchStartIdx);
     }
 
     __aicore__ inline void CalSingleCoreShapeInGroup(uint32_t groupIdx)
@@ -469,7 +470,7 @@ protected:
         nTail = Min(nTail, tiling_->cinG);
         nTail -= nCoreIdx_ * tiling_->singleCoreCin;
         singleShapeNInGroup_ = Min(nTail, tiling_->singleCoreCin);
-        dedx_.SetSingleShape(singleShapeM_, singleShapeKInGroup_, singleShapeNInGroup_, singleShapeDin_);
+        dedx_.SetSingleShape(singleShapeM_, singleShapeKInGroup_, singleShapeNInGroup_, singleShapeDin_, singleShapeBatch_);
     }
 
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)

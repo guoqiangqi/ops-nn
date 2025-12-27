@@ -339,7 +339,8 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
-    uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
+    uint64_t batchOffset = static_cast<uint64_t>(self->ctx.curBatchIdx_ - self->ctx.curBatchStartIdx_) * self->ctx.coDoHoWo_;
+    uint64_t out2A1SrcAddrOffset = batchOffset + coOffset + doOffset + hoOffset + woOffset;
     if (dn2NzParams.dnNum > 0) { // dn2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             DataCopy<typename Intf::SrcT, true>(useA1Buf[out2A1DstAddrOffset], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
@@ -396,7 +397,8 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
             DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
-    uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
+    uint64_t batchOffset = static_cast<uint64_t>(self->ctx.curBatchIdx_ - self->ctx.curBatchStartIdx_) * self->ctx.coDoHoWo_;
+    uint64_t out2A1SrcAddrOffset = batchOffset + coOffset + doOffset + hoOffset + woOffset;
     if (nd2NzParams.ndNum > 0) { // nd2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             DataCopy<typename Intf::SrcT, true>(useA1Buf[out2A1DstAddrOffset], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams);

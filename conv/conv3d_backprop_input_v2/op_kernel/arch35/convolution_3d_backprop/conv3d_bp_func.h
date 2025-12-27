@@ -327,8 +327,10 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
+    self->ctx.coDoHoWo_ = static_cast<uint64_t>(self->ctx.tiling_->coutG) * self->ctx.doHoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
     self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
+    self->ctx.ciDiHiWi_ = static_cast<uint64_t>(self->ctx.tiling_->cinG) * self->ctx.diHiWi_;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
@@ -604,6 +606,8 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
     bool isLastDIter = (self->ctx.tiling_->dk == 1 && self->ctx.curDinIdx_ ==
         self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
         self->ctx.tiling_->dk > 1;
+    bool isLastBatch = self->ctx.curBatchIdx_ >= self->ctx.curBatchStartIdx_ + self->ctx.singleShapeBatch_ - 1;
+
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.isFreeB1_ = isLastMNIter && self->ctx.tiling_->dk > 1;
         bool isLastRearrangeHWIter = (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) &&
@@ -611,7 +615,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
         self->ctx.isFreeA1_ = isLastRearrangeHWIter;
         self->ctx.isFreeB1_ = self->ctx.isFreeB1_ && isLastRearrangeHWIter;
     } else {
-        self->ctx.isFreeB1_ = isLastMNIter && isLastDIter;
+        self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && isLastBatch;
     }
 }
 
@@ -679,8 +683,12 @@ template <class Intf>
 struct SetSingleShape {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, uint64_t singleShapeM, uint64_t singleShapeK, uint32_t singleShapeN,
-                                       uint32_t singleShapeD)
+                                       uint32_t singleShapeD, uint64_t singleShapeBatch)
     {
+        if (self->ctx.singleShapeBatch_ != singleShapeBatch) {
+            self->ctx.singleShapeBatch_ = singleShapeBatch;
+        }
+
         if (self->ctx.singleShapeDin_ != singleShapeD) {
             self->ctx.singleShapeDin_ = singleShapeD;
         }
@@ -717,10 +725,11 @@ template <class Intf>
 struct SetStartIdx {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, uint32_t curDinStartIdx, int64_t curMStartIdx,
-        int32_t curCinStartIdx, int32_t curCoutStartIdx)
+        int32_t curCinStartIdx, int32_t curCoutStartIdx, uint32_t curBatchStartIdx)
     {
         // 需要增加入参的startDinIdx判断，否则无法确定padding和补0问题
         // 增加入参，传参判断
+        self->ctx.curBatchStartIdx_ = curBatchStartIdx;
         self->ctx.curDinStartIdx_ = curDinStartIdx;
         self->ctx.curMStartIdx_ = curMStartIdx;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
@@ -735,6 +744,36 @@ struct SetStartIdx {
         self->ctx.curCoutStartIdx_ = curCoutStartIdx;
     }
 };
+
+template <class Intf>
+static __aicore__ inline void UpdateNextBatchParams(Intf *self)
+{
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        self->ctx.groupIterIdx_ = 0;
+    }
+    self->ctx.curML0Idx_ = 0;
+    self->ctx.curNL0Idx_ = 0;
+    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+    self->ctx.curDkIdx_ = 0;
+    self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+    self->ctx.curStepM_ = (self->ctx.mIter_ - self->ctx.curML0Idx_) > self->ctx.tiling_->stepM
+                          ? self->ctx.tiling_->stepM
+                          : (self->ctx.mIter_ - self->ctx.curML1Idx_);
+    self->ctx.curStepN_ = (self->ctx.nIter_ - self->ctx.curNL0Idx_) > self->ctx.tiling_->stepN
+                          ? self->ctx.tiling_->stepN
+                          : (self->ctx.nIter_ - self->ctx.curNL1Idx_);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        self->ctx.rearrangeHIndex_ = 0;
+        self->ctx.rearrangeWIndex_ = 0;
+        self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
+        self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
+    }
+    if (self->ctx.tiling_->dk > 1) {
+        self->ctx.isLoadB1_ = true;
+        self->ctx.isFreeB1_ = false;
+    }
+}
+
 
 template <class Intf, bool sync>
 struct Iterate {
@@ -772,6 +811,7 @@ struct Iterate {
             self->ctx.curNL0Idx_ = 0;
             self->ctx.curML1Idx_ = 0;
             self->ctx.curNL1Idx_ = 0;
+            self->ctx.curBatchIdx_ = self->ctx.curBatchStartIdx_;
             self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
             self->ctx.curDkIdx_ = 0;
             self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
@@ -813,7 +853,10 @@ struct Iterate {
                         self->ctx.curML1Idx_ = 0;
                         self->ctx.curNL1Idx_ = 0;
                         if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                            return false;
+                            if (++self->ctx.curBatchIdx_ >= self->ctx.curBatchStartIdx_ + self->ctx.singleShapeBatch_) {
+                                return false;
+                            }
+                            UpdateNextBatchParams<Intf>(self);
                         }
                     }
                     if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
@@ -870,7 +913,10 @@ struct Iterate {
                         self->ctx.curML1Idx_ = 0;
                         self->ctx.curNL1Idx_ = 0;
                         if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                            return false;
+                            if (++self->ctx.curBatchIdx_ >= self->ctx.curBatchStartIdx_ + self->ctx.singleShapeBatch_) {
+                                return false;
+                            }
+                            UpdateNextBatchParams<Intf>(self);
                         }
                     }
                     if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {

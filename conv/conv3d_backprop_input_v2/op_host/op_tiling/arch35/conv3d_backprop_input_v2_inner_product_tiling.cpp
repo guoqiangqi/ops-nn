@@ -354,7 +354,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     // singleCore
-    dxt.singleCoreBatch = 1;
+    dxt.singleCoreBatch = coreParams.singleCoreBatch;
     dxt.singleCoreGroup = 1;
     dxt.singleCoreDin = coreParams.singleCoreDin;
 
