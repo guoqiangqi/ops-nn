@@ -153,16 +153,16 @@ struct ScatterNonAliasingAddTilingParams {
 
   void Init() {
     tiling_mode = TILING_MODE_1;
-    indice_step = 0;
-    core_num = 0;
-    adds_data_num = 0;
-    indices_loop_num = 0;
     indices_last_num = 0;
     adds_num = 0;
     adds_loop_num = 0;
     adds_last_num = 0;
     var_num = 0;
     tiling_core_num = 0;
+    indice_step = 0;
+    core_num = 0;
+    adds_data_num = 0;
+    indices_loop_num = 0;
   }
 };
 }  // namespace optiling

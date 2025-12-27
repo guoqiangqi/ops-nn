@@ -12,8 +12,7 @@
  * \file scatter_util.cpp
  * \brief
  */
-#include "scatter_util.h"
-#include "inc/platform.h"
+#include "scatter_tiling_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
@@ -22,7 +21,7 @@ namespace optiling {
 ge::graphStatus TilingPrepareScatterNdAddForAscendC(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start init ScatterNdAdd SimtTiling.");
-    auto ci = GetCompileInfoPtr<ScatterCompileInfo>(context);
+    auto ci = context->GetCompiledInfo<ScatterCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, ci);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -41,49 +40,8 @@ ge::graphStatus TilingPrepareScatterNdAddForAscendC(gert::TilingParseContext* co
 }
 
 ge::graphStatus TilingPrepare4Scatter(gert::TilingParseContext* context) {
-  auto compile_info = GetCompileInfoPtr<ScatterCompileInfo>(context);
-  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-  compile_info->is_ascendc = IsRegbaseSocVersion(context);
-  if (compile_info->is_ascendc) {
-    TilingPrepareScatterNdAddForAscendC(context);
-    OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterNdAdd Simt GRAPH_SUCCESS.");
-    return ge::GRAPH_SUCCESS;
-  }
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo = GetCompileInfoJson(context);
-  OP_CHECK_NULL_WITH_CONTEXT(context, parsed_object_cinfo);
-  if (ReadCompileItem(*parsed_object_cinfo, "is_tik", compile_info->is_tik)) {
-    const nlohmann::json& vars = (*parsed_object_cinfo)["vars"];
-    OP_CHECK_IF(vars.empty(), OP_LOGE(context->GetNodeName(), "get vars failed."),
-                    return ge::GRAPH_FAILED);
-
-    uint32_t core_num = 0;
-    OP_CHECK_IF(!GetTilingCoreNum(context, core_num),
-                    OP_LOGE(context->GetNodeName(), "get tiling core num failed."),
-                    return ge::GRAPH_FAILED);
-    compile_info->core_num = static_cast<int64_t>(core_num);
-
-    OP_CHECK_IF(!ReadCompileItem(vars, "ub_size", compile_info->ub_size),
-                    OP_LOGE(context->GetNodeName(), "get ub_size from compile info failed."),
-                    return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!ReadCompileItem(vars, "var_size", compile_info->var_size),
-                    OP_LOGE(context->GetNodeName(), "get var_size from compile info failed."),
-                    return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !ReadCompileItem(vars, "indices_size", compile_info->indices_size),
-        OP_LOGE(context->GetNodeName(), "get indices_size from compile info failed."),
-        return ge::GRAPH_FAILED);
-
-    ReadCompileItem(vars, "support_atomic", compile_info->support_atomic, 0);
-  } else {
-    OP_LOGD(context->GetNodeName(), "will use scatterdsl AotoTiling");
-    compile_info->dsl_compile_info = ParseAutoTiling(context, *parsed_object_cinfo);
-    OP_CHECK_IF(compile_info->dsl_compile_info == nullptr,
-                    OP_LOGE(context->GetNodeName(), "CreateScatterDslTilingHandler failed"),
-                    return ge::GRAPH_FAILED);
-
-    compile_info->is_tik = false;
-  }
-
+  TilingPrepareScatterNdAddForAscendC(context);
+  OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterNdAdd Simt GRAPH_SUCCESS.");
   return ge::GRAPH_SUCCESS;
 }
 

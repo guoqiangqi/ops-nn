@@ -15,7 +15,7 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <cctype>
-#include "./scatter_util.h"
+#include "./scatter_tiling_util.h"
 #include "scatter_nd_add_tiling_base.h"
 
 namespace optiling {
