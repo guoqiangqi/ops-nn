@@ -26,9 +26,12 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "aclnn_fused_quant_matmul.h"
+#include "aclnn_fused_quant_matmul_weight_nz.h"
+#include "util/math_util.h"
 
 using Ops::NN::SwapLastTwoDimValue;
 using Ops::NN::IsTransposeLastTwoDims;
+using Ops::Base::CeilDiv;
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &,
@@ -52,6 +55,11 @@ static constexpr int INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE = 8;
 static constexpr int INDEX_X3_IN_FUSED_TUPLE = 0;
 static constexpr int INDEX_FUSEDOPTYPE_IN_FUSED_TUPLE = 1;
 static constexpr int INDEX_OUT_IN_TUPLE = 2;
+static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+static const int64_t NZ_K0_VALUE_INT8 = 16;
+static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
+static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
+static const int NZ_STORAGE_LAST_DIM = 32;
 
 static const int64_t INT4_NUMS_IN_INT32 = 8;
 static const size_t MIN_DIM_NUM_ND = 2;
@@ -386,6 +394,59 @@ bool CheckQuantScaleShape(const aclTensor *&x1, const aclTensor *&x2, const aclT
     return true;
 }
 
+static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
+{
+    size_t viewDimNum = input->GetViewShape().GetDimNum();
+    int64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - 1)
+                           : input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
+    int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX)
+                           : input->GetViewShape().GetDim(viewDimNum - 1);
+
+    int64_t k1 = transpose ? CeilDiv(k, NZ_K0_VALUE_INT8_TRANS) : CeilDiv(k, NZ_K0_VALUE_INT8);
+    int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_INT8) : CeilDiv(n, NZ_K0_VALUE_INT8_TRANS);
+
+    op::Shape weightNzShape;
+    for (size_t i = 0; i < viewDimNum - LAST_SECOND_DIM_INDEX; i++) {
+        weightNzShape.AppendDim(input->GetViewShape().GetDim(i));
+    }
+    if (transpose) {
+        weightNzShape.AppendDim(k1);
+        weightNzShape.AppendDim(n1);
+    } else {
+        weightNzShape.AppendDim(n1);
+        weightNzShape.AppendDim(k1);
+    }
+    weightNzShape.AppendDim(NZ_STORAGE_PENULTIMATE_DIM);
+    weightNzShape.AppendDim(NZ_STORAGE_LAST_DIM);
+    return weightNzShape;
+}
+
+static bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape &storageShape)
+{
+    uint64_t nzDimMultiply = 1;
+    uint64_t nzDimNum = nzShape.GetDimNum();
+    for (uint64_t i = 0; i < nzDimNum; i++) {
+        nzDimMultiply *= nzShape[i];
+    }
+
+    uint64_t storageDimMultiply = 1;
+    uint64_t storageDimNum = storageShape.GetDimNum();
+    for (uint64_t i = 0; i < storageDimNum; i++) {
+        storageDimMultiply *= storageShape[i];
+    }
+
+    return nzDimMultiply == storageDimMultiply;
+}
+
+static const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, aclOpExecutor *executor)
+{
+    auto formatTensor = executor->CreateView(input, shape, input->GetViewOffset());
+    formatTensor->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
+    formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
+    formatTensor->SetViewShape(input->GetViewShape());
+    return formatTensor;
+}
+
 static aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
                                                                       TupleFused &fusedTensors, TupleAttr &boolsTrans,
                                                                       const aclTensor *out, aclOpExecutor *executor) {
@@ -479,8 +540,63 @@ aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSize(const aclTensor *x1, const acl
     return ACLNN_SUCCESS;
 }
 
+aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
+                                                  const aclTensor *x2Scale, const aclTensor *yScale,
+                                                  const aclTensor *x1Offset, const aclTensor *x2Offset,
+                                                  const aclTensor *yOffset, const aclTensor *bias,
+                                                  const aclTensor *x3, const char* fusedOpType, 
+                                                  bool transposeX1, bool transposeX2,
+                                                  int64_t groupSize, aclTensor *out,
+                                                  uint64_t *workspaceSize, aclOpExecutor **executor) {
+    L2_DFX_PHASE_1(aclnnFusedQuantMatmulWeightNz,
+                   DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, x3, fusedOpType,
+                          transposeX1, transposeX2, groupSize),
+                   DFX_OUT(out));
+    if (x2 == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedQuantMatmul WeightNz do not support x2 is nullptr.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    int64_t viewDimNum = x2->GetViewShape().GetDimNum();
+    if(viewDimNum < MIN_DIM_NUM_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    transposeX2 = GetTransposeAttrValue(x2, transposeX2);
+
+    op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2);
+    if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+              "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+affinity format.");
+      return ACLNN_ERR_PARAM_INVALID;
+    }
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    TupleInput inputTuple = std::tie(x1, x2);
+    // 5 represents the aclnnFusedQuantMatmul interface
+    const int64_t interfaceType = 5;
+    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
+                                     x2Offset, yOffset, bias, groupSize, interfaceType);
+    TupleFused fusedTuple = std::tie(x3, fusedOpType);
+    TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
+    auto ret = aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, fusedTuple, attrTuple, out,
+                                                             uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnFusedQuantMatmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {
     L2_DFX_PHASE_2(aclnnFusedQuantMatmul);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnFusedQuantMatmulWeightNz(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {
+    L2_DFX_PHASE_2(aclnnFusedQuantMatmulWeightNz);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
