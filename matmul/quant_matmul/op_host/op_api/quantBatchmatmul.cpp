@@ -38,4 +38,4 @@ const aclTensor* QuantBatchMatmul(
         ret != ACLNN_SUCCESS, return nullptr, "QuantBatchMatmul ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return quant_mm_out;
 };
-} // namespace l0op
+} // namespace l0op 
