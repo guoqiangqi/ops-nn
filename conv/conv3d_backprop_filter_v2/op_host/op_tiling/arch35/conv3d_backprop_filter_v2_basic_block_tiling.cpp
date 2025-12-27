@@ -175,6 +175,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
     uint32_t useBaseN = static_cast<uint32_t>(ciPerGroup * runInfo_.kh * runInfo_.kw);
+    
     // kd != 1 或者 nValue( = cinG * hk * wk) 和 OUT_ALIGN_BYTE
     // 不对齐的时，kernel侧的搬运是按stride=8对齐搬运的，tiling判断是否超UB时候useBaseN需要对齐 OUT_ALIGN_BYTE
     if (runInfo_.kd != 1 ||

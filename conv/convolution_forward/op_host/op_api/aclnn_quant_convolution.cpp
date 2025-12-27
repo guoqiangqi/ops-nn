@@ -177,7 +177,6 @@ static FVector<int64_t> ConstructV2Padding(const FVector<int64_t> &oldPad, const
     } else {
         return oldPad;
     }
-
     return newPad;
 }
 

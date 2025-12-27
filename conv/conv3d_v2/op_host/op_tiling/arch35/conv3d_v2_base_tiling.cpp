@@ -154,6 +154,7 @@ ge::graphStatus Conv3dBaseTilingV2::GetConv3DAxisPosInfo()
     conv3dOriginFormatAixsPosInfo_.dIndex = fmapOriFormat.find('D');
     conv3dOriginFormatAixsPosInfo_.hIndex = fmapOriFormat.find('H');
     conv3dOriginFormatAixsPosInfo_.wIndex = fmapOriFormat.find('W');
+
     return ge::GRAPH_SUCCESS;
 }
 
