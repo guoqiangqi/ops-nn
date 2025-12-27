@@ -9,19 +9,19 @@
  */
 
 /*!
- * \file block_mmad_mx_quant.h
+ * \file block_mmad_mx.h
  * \brief
  */
 
 #ifndef MATMUL_BLOCK_MMAD_MX_QUANT_H
 #define MATMUL_BLOCK_MMAD_MX_QUANT_H
-#include "../../utils/layout_utils.h"
-#include "../../utils/common_utils.h"
-#include "../../utils/tuple_utils.h"
+#include "../utils/layout_utils.h"
+#include "../utils/common_utils.h"
+#include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "..//tile/tile_copy.h"
 
-namespace Act {
+namespace Cmct {
 namespace Gemm {
 namespace Block {
 using namespace AscendC;
@@ -164,13 +164,13 @@ public:
         l1BufNum_ = l1Params.l1BufNum;
         enableL0cPingPong_ = dbL0C;
         bL1OneBuffer_ = baseN_ * kL1_;
-        scaleBL1OneBuffer_ = baseN_ * Act::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+        scaleBL1OneBuffer_ = baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
         if (isBias_) {
             biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
         }
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
-            aL1OneBuffer_ = baseM_ * Act::Gemm::Align(kL1_, MXFP_DIVISOR_SIZE);
-            scaleAL1OneBuffer_ = baseM_ * Act::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+            aL1OneBuffer_ = baseM_ * Cmct::Gemm::Align(kL1_, MXFP_DIVISOR_SIZE);
+            scaleAL1OneBuffer_ = baseM_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
             for (int32_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
                 // 2 buffer: L1 space is : A0|B0|AScale0|BScale0|bias0|...|A1|B1|AScale1|BScale1|bias1|...
                 // 4 buffer: L1 space is : A0A2|B0B2|AScale0|BScale0|bias0|...|A1A3|B1B3|AScale1|BScale1|bias1|...
@@ -185,10 +185,10 @@ public:
                 l1BufferBiasOffset_[bufferId] = l1BufferScaleBOffset_[bufferId] + scaleBL1OneBuffer_;
             }
         } else {
-            uint64_t mAlign = Act::Gemm::Align(baseM_, transA ? C0_SIZE : BLOCK_CUBE);
-            uint64_t kAlign = Act::Gemm::Align(k_, MXFP_DIVISOR_SIZE);
+            uint64_t mAlign = Cmct::Gemm::Align(baseM_, transA ? C0_SIZE : BLOCK_CUBE);
+            uint64_t kAlign = Cmct::Gemm::Align(k_, MXFP_DIVISOR_SIZE);
             aL1OneBuffer_ = mAlign * kAlign;
-            scaleAL1OneBuffer_ = baseM_ * Act::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+            scaleAL1OneBuffer_ = baseM_ * Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
             // 2 buffer: L1 space is : B0|BScale0|bias0|A|AScale|...|B1|BScale1|bias1|
             // 4 buffer: L1 space is : B0B2|BScale0|bias0|A|AScale|...|B1B3|BScale1|bias1|...
             l1BufferAOffset_[0] = bL1OneBuffer_ * (l1BufNum_ >> 1) + scaleBL1OneBuffer_ + biasL1OneBuffer_;
@@ -257,13 +257,13 @@ public:
             initConstValueParams.blockNum = tileL1L0Param.curAlignM;
             initConstValueParams.dstGap = 0;
             initConstValueParams.initValue = 0;
-            uint64_t kAlign = Act::Gemm::CeilDiv(tileL1L0Param.curGmAKL1, C0_SIZE) * AscendC::BLOCK_CUBE;
+            uint64_t kAlign = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmAKL1, C0_SIZE) * AscendC::BLOCK_CUBE;
             offset = tileL1L0Param.curAlignM * kAlign;
         } else {
             if (tileL1L0Param.curPadAKL1 == tileL1L0Param.curGmAKL1) {
                 return;
             }
-            uint64_t m1 = Act::Gemm::CeilDiv(tileL1L0Param.curAlignM, C0_SIZE);
+            uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignM, C0_SIZE);
             offset = tileL1L0Param.curGmAKL1 * AscendC::BLOCK_CUBE;
             initConstValueParams.repeatTimes = m1;
             initConstValueParams.blockNum = tileL1L0Param.curPadAKL1 - tileL1L0Param.curGmAKL1;
@@ -289,13 +289,13 @@ public:
             initConstValueParams.blockNum = tileL1L0Param.curAlignN;
             initConstValueParams.dstGap = 0;
             initConstValueParams.initValue = 0;
-            uint64_t kAlign = Act::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, C0_SIZE) * AscendC::BLOCK_CUBE;
+            uint64_t kAlign = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, C0_SIZE) * AscendC::BLOCK_CUBE;
             offset = tileL1L0Param.curAlignN * kAlign;
         } else {
             if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
                 return;
             }
-            uint64_t n1 = Act::Gemm::CeilDiv(tileL1L0Param.curAlignN, C0_SIZE);
+            uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignN, C0_SIZE);
             offset = tileL1L0Param.curGmBKL1 * AscendC::BLOCK_CUBE;
             initConstValueParams.repeatTimes = n1;
             initConstValueParams.blockNum = tileL1L0Param.curPadBKL1 - tileL1L0Param.curGmBKL1;
@@ -325,8 +325,8 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transA ? Act::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curML1;
-        uint64_t dDim = transA ? curML1 : Act::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        uint64_t nDim = transA ? Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curML1;
+        uint64_t dDim = transA ? curML1 : Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
 
         uint64_t offsetScaleAGM = !transA ? kL1Offset / MXFP_DIVISOR_SIZE : (kL1Offset / MXFP_DIVISOR_SIZE) * m_;
 
@@ -340,8 +340,8 @@ public:
             dn2nzParams.dValue = nDim;
             dn2nzParams.nValue = dDim;
             dn2nzParams.srcDnMatrixStride = 0;
-            dn2nzParams.srcDValue = Act::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
-            dn2nzParams.dstNzC0Stride = Act::Gemm::CeilDiv(curKL1, MXFP_DIVISOR_SIZE);
+            dn2nzParams.srcDValue = Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
+            dn2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(curKL1, MXFP_DIVISOR_SIZE);
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], dn2nzParams);
@@ -352,7 +352,7 @@ public:
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 0;
             nd2nzParams.srcDValue = m_;
-            nd2nzParams.dstNzC0Stride = Act::Gemm::CeilDiv(curKL1, MXFP_DIVISOR_SIZE);
+            nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(curKL1, MXFP_DIVISOR_SIZE);
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], nd2nzParams);
@@ -367,8 +367,8 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transB ? curNL1 : Act::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
-        uint64_t dDim = transB ? Act::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curNL1;
+        uint64_t nDim = transB ? curNL1 : Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        uint64_t dDim = transB ? Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curNL1;
 
         GlobalTensor<half> bScaleGlobalB16;
         bScaleGlobalB16.SetGlobalBuffer(((__gm__ half*)(bScaleGlobal.GetPhyAddr())));
@@ -382,8 +382,8 @@ public:
             dn2nzParams.dValue = nDim;
             dn2nzParams.nValue = dDim;
             dn2nzParams.srcDnMatrixStride = 0;
-            dn2nzParams.srcDValue = Act::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
-            dn2nzParams.dstNzC0Stride = Act::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
+            dn2nzParams.srcDValue = Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
+            dn2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams);
@@ -394,7 +394,7 @@ public:
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 0;
             nd2nzParams.srcDValue = n_;
-            nd2nzParams.dstNzC0Stride = Act::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
+            nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams);
@@ -409,7 +409,7 @@ public:
         }
         // s32场景要对齐到2 因此是align(nl1Align / 8, 2)
         uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
-        uint16_t bustLenth = Act::Gemm::Align(nl1Align / BIAS_C0, btAlign);
+        uint16_t bustLenth = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(bustLenth), 0, 0};
         // 当dstlocal位于C2时，C2中至少为fp32*16
         AscendC::DataCopy(biasBt, biasL1Local, biasParam);
@@ -422,34 +422,34 @@ public:
     {
         AscendC::LoadData2DParamsV2 loadDataParams;
         AscendC::LoadData2DMxParams loadData2DMxParams;
-        uint64_t m1 = Act::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE);
+        uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE);
         if constexpr (!transA) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Act::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
             loadDataParams.mStep = m1;
-            loadDataParams.kStep = Act::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
         } else {
-            loadDataParams.mStartPosition = Act::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
+            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
             if ((m1 & 1) == 0) {
-                loadDataParams.mStep = Act::Gemm::CeilAlign(
-                    Act::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), MXFP_MULTI_BASE_SIZE);
+                loadDataParams.mStep = Cmct::Gemm::CeilAlign(
+                    Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), MXFP_MULTI_BASE_SIZE);
             } else {
                 loadDataParams.mStep = B8_MIN_STEP;
             }
-            loadDataParams.kStep = Act::Gemm::CeilDiv(tileL1L0Param.curM, C0_SIZE);
-            loadDataParams.srcStride = Act::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, AscendC::BLOCK_CUBE);
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, C0_SIZE);
+            loadDataParams.srcStride = Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, AscendC::BLOCK_CUBE);
             loadDataParams.dstStride = m1;
             loadDataParams.ifTranspose = true;
         }
         loadData2DMxParams.xStartPosition = 0;
-        loadData2DMxParams.yStartPosition = Act::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.yStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.xStep = m1;
-        loadData2DMxParams.yStep = Act::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
-        loadData2DMxParams.srcStride = Act::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.yStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.srcStride = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (transA) {
@@ -457,9 +457,9 @@ public:
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<AType> l0a = l0aLocal.template ReinterpretCast<AType>();
                 uint64_t loadTimes =
-                    Act::Gemm::CeilDiv(Act::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
+                    Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint64_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Act::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
+                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
                     AscendC::LoadData(l0a[i * m1 * BLOCK_CUBE * C0_SIZE], al1Local, loadDataParams);
                     PipeBarrier<PIPE_MTE1>();
                 }
@@ -474,34 +474,34 @@ public:
     {
         AscendC::LoadData2DParamsV2 loadDataParams;
         AscendC::LoadData2DMxParams loadData2DMxParams;
-        uint64_t n1 = Act::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE);
+        uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE);
         if constexpr (transB) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Act::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
             loadDataParams.mStep = n1;
-            loadDataParams.kStep = Act::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
         } else {
-            loadDataParams.mStartPosition = Act::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
+            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
             if ((n1 & 1) == 0) {
                 loadDataParams.mStep =
-                    Act::Gemm::CeilAlign(Act::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), EVEN_FACTOR);
+                    Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), EVEN_FACTOR);
             } else {
                 loadDataParams.mStep = B8_MIN_STEP;
             }
-            loadDataParams.kStep = Act::Gemm::CeilDiv(tileL1L0Param.curN, C0_SIZE);
-            loadDataParams.srcStride = Act::Gemm::CeilDiv(tileL1L0Param.curPadBKL1, AscendC::BLOCK_CUBE);
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, C0_SIZE);
+            loadDataParams.srcStride = Cmct::Gemm::CeilDiv(tileL1L0Param.curPadBKL1, AscendC::BLOCK_CUBE);
             loadDataParams.dstStride = n1;
             loadDataParams.ifTranspose = true;
         }
         loadData2DMxParams.xStartPosition = 0;
-        loadData2DMxParams.yStartPosition = Act::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.yStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.xStep = n1;
-        loadData2DMxParams.yStep = Act::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
-        loadData2DMxParams.srcStride = Act::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.yStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
+        loadData2DMxParams.srcStride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0bLocal, bl1Local, scaleBl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (!transB) {
@@ -509,9 +509,9 @@ public:
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<BType> l0b = l0bLocal.template ReinterpretCast<BType>();
                 uint64_t loadTimes =
-                    Act::Gemm::CeilDiv(Act::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
+                    Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint64_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Act::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
+                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
                     AscendC::LoadData(l0b[i * n1 * AscendC::BLOCK_CUBE * C0_SIZE], bl1Local, loadDataParams);
                     PipeBarrier<PIPE_MTE1>();
                 }
@@ -526,7 +526,7 @@ public:
         intriParams.nSize = baseN;
         intriParams.mSize = baseM;
         intriParams.dstStride = n_;
-        intriParams.srcStride = Act::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        intriParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
         // set mode according to dtype
         if constexpr (AscendC::IsSameType<CType, bfloat16_t>::value) {
             intriParams.quantPre = QuantMode_t::F322BF16;
@@ -544,7 +544,7 @@ public:
     __aicore__ inline void UpdateKL1(TileL1L0Param &tileL1L0Param, uint64_t iter0)
     {
         tileL1L0Param.curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
-        tileL1L0Param.curPadBKL1 = Act::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, MXFP_DIVISOR_SIZE);
+        tileL1L0Param.curPadBKL1 = Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, MXFP_DIVISOR_SIZE);
         tileL1L0Param.curGmAKL1 = tileL1L0Param.curGmBKL1;
         tileL1L0Param.curPadAKL1 = tileL1L0Param.curPadBKL1;  // pad to 64 align
     }
@@ -561,14 +561,14 @@ public:
     __aicore__ inline void GetAlignMN(TileL1L0Param &tileL1L0Param)
     {
         if constexpr (transA) {
-            tileL1L0Param.curAlignM = Act::Gemm::CeilAlign(tileL1L0Param.curM, C0_SIZE);
+            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM, C0_SIZE);
         } else {
-            tileL1L0Param.curAlignM = Act::Gemm::CeilAlign(tileL1L0Param.curM, BLOCK_CUBE);
+            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM, BLOCK_CUBE);
         }
         if constexpr (!transB) {
-            tileL1L0Param.curAlignN = Act::Gemm::CeilAlign(tileL1L0Param.curN, C0_SIZE);
+            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN, C0_SIZE);
         } else {
-            tileL1L0Param.curAlignN = Act::Gemm::CeilAlign(tileL1L0Param.curN, BLOCK_CUBE);
+            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN, BLOCK_CUBE);
         }
     }
 
@@ -623,7 +623,7 @@ public:
     __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter, uint64_t l1BufId,
                                    uint64_t scaleL1BufId, uint64_t offsetAl1, uint64_t l0cOffset)
     {
-        uint64_t kL0Iter = Act::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_);
+        uint64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_);
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             UpdateKL0(tileL1L0Param, iter1);
             // Load data to L0 and open DB
@@ -642,12 +642,12 @@ public:
             }
             // copy bias to bt
             CopyInC2(biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)], biasBt_[baseN_ * biasBufId_],
-                     Act::Gemm::Align(mmadParams.n, AscendC::BLOCK_CUBE), NeedBias(l1Iter, iter1));
+                     Cmct::Gemm::Align(mmadParams.n, AscendC::BLOCK_CUBE), NeedBias(l1Iter, iter1));
             CopyInL0B(l0bLocal_[l0Offset], bL1Local_[l1BufferBOffset_[l1BufId]],
                       scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId] + offsetScaleL1], iter1, tileL1L0Param);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-            mmadParams.k = Act::Gemm::CeilAlign(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
+            mmadParams.k = Cmct::Gemm::CeilAlign(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
             mmadParams.unitFlag =
                 (l1Iter + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0 && !isBias_);
@@ -760,5 +760,5 @@ private:
 };
 }  // namespace Block
 }  // namespace Gemm
-}  // namespace Act
+}  // namespace Cmct
 #endif

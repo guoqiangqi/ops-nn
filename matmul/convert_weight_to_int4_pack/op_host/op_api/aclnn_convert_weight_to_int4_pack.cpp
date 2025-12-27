@@ -366,6 +366,7 @@ static void TransOriginalShape(aclTensor *weightInt4Pack)
     weightInt4Pack->SetOriginalShape(viewShape);
     OP_LOGD("The correction of original shape for weightInt4PackNZ is completed.");
 }
+}
 
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack,
     uint64_t *workspaceSize, aclOpExecutor **executor)
@@ -410,7 +411,6 @@ aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize
     aclrtStream stream)
 {
     return ACLNN_SUCCESS;
-}
 }
 #ifdef __cplusplus
 }

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -19,15 +19,15 @@
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 
-#include "../../utils/common_utils.h"
-#include "../../utils/fill_utils.h"
-#include "../../utils/grouped_matmul_constant.h"
-#include "../../utils/layout_utils.h"
-#include "../../utils/tuple_utils.h"
-#include "../../utils/coord_utils.h"
-#include "../../utils/tensor_utils.h"
+#include "../utils/common_utils.h"
+#include "../utils/fill_utils.h"
+#include "../utils/grouped_matmul_constant.h"
+#include "../utils/layout_utils.h"
+#include "../utils/tuple_utils.h"
+#include "../utils/coord_utils.h"
+#include "../utils/tensor_utils.h"
 
-namespace Act {
+namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 
@@ -36,7 +36,7 @@ namespace Kernel {
     template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
 #define QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler
 
-using namespace Act::Gemm::GroupedMatmul;
+using namespace Cmct::Gemm::GroupedMatmul;
 
 namespace {
 constexpr uint64_t IDX_A_OFFSET = 0UL;
@@ -466,6 +466,6 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 
 } // namespace Kernel
 } // namespace Gemm
-} // namespace Act
+} // namespace Cmct
 
 #endif

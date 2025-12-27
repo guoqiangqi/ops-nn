@@ -3,8 +3,8 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,24 +17,24 @@
 #define MATMUL_KERNEL_KERNEL_QBMM_MX_H
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
-#include "../../utils/common_utils.h"
-#include "../../utils/fill_utils.h"
-#include "../../utils/grouped_matmul_constant.h"
-#include "../../utils/layout_utils.h"
-#include "../../utils/tuple_utils.h"
-#include "../../utils/coord_utils.h"
-#include "../../utils/tensor_utils.h"
+#include "../utils/common_utils.h"
+#include "../utils/fill_utils.h"
+#include "../utils/grouped_matmul_constant.h"
+#include "../utils/layout_utils.h"
+#include "../utils/tuple_utils.h"
+#include "../utils/coord_utils.h"
+#include "../utils/tensor_utils.h"
 #include "../block/block_scheduler_qbmm.h"
 
-namespace Act {
+namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 #define QBMM_MX_KERNEL_CLASS_TEM_PARAMS \
     template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
 #define QBMM_MX_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler
 
-using namespace Act;
-using namespace Act::Gemm;
+using namespace Cmct;
+using namespace Cmct::Gemm;
 using namespace AscendC;
 
 namespace {
@@ -252,7 +252,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             return;
         }
         AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
-        blockOffset_ = coord.template GetQuantOffset<Act::Gemm::GroupedMatmul::QuantMode::MX_PERGROUP_MODE, true>(
+        blockOffset_ = coord.template GetQuantOffset<Cmct::Gemm::GroupedMatmul::QuantMode::MX_PERGROUP_MODE, true>(
             Get<IDX_M_TILEIDX>(blockIdx), Get<IDX_N_TILEIDX>(blockIdx), Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
 
@@ -272,6 +272,6 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
 
 } // namespace Kernel
 } // namespace Gemm
-} // namespace Act
+} // namespace Cmct
 
 #endif

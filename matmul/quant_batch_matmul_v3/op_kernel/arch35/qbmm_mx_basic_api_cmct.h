@@ -1,27 +1,26 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
- * \file qbmm_mx_basic_api_act.h
+ * \file qbmm_mx_basic_api_cmct.h
  * \brief
  */
-#ifndef QBMM_MX_BAISC_API_ACT_H
-#define QBMM_MX_BAISC_API_ACT_H
-#include "act/matmul/block/block_scheduler_policy.h"
-#include "act/matmul/block/block_scheduler_utils.h"
-#include "act/epilogue/block_epilogue_empty.h"
-#include "act/matmul/block/block_mmad_mx.h"
-#include "act/matmul/kernel/kernel_qbmm_mx.h"
-using namespace Act;
-using namespace Act::Gemm;
+#ifndef QBMM_MX_BAISC_API_CMCT_H
+#define QBMM_MX_BAISC_API_CMCT_H
+#include "cmct/block/block_scheduler_policy.h"
+#include "cmct/block/block_scheduler_utils.h"
+#include "cmct/epilogue/block_epilogue_empty.h"
+#include "cmct/block/block_mmad_mx.h"
+#include "cmct/kernel/kernel_qbmm_mx.h"
+using namespace Cmct;
+using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
           uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias,
@@ -44,7 +43,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR sc
     using ProblemShape = MatmulShape;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = Act::Gemm::QuantBatchMatmulV3Scheduler;
+    using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler;
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
@@ -52,7 +51,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR sc
                                          OutType, cLayout, BiasType, cLayout, void>;
 
     // 定义Kernel类型
-    using MatmulKernel = Act::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Cmct::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);

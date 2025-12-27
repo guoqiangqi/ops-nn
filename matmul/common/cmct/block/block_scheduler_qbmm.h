@@ -8,19 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef ACT_QBMM_BLOCK_SCHEDULER_H
-#define ACT_QBMM_BLOCK_SCHEDULER_H
-
-#include "./block_scheduler_utils.h"
-#include "./block_scheduler_policy.h"
-#include "../../utils/common_utils.h"
-
-/*!
+ /*!
  * \file qbmm_block_scheduler.h
  * \brief
  */
 
-namespace Act {
+#ifndef CMCT_QBMM_BLOCK_SCHEDULER_H
+#define CMCT_QBMM_BLOCK_SCHEDULER_H
+
+#include "./block_scheduler_utils.h"
+#include "./block_scheduler_policy.h"
+#include "../utils/common_utils.h"
+
+namespace Cmct {
 namespace Gemm {
 namespace Block {
 
@@ -87,8 +87,8 @@ public:
         b_ = shape.b;
         baseM_ = static_cast<int64_t>(params.baseM);
         baseN_ = static_cast<int64_t>(params.baseN);
-        mCnt_ = Act::Gemm::CeilDiv(m_, baseM_);
-        nCnt_ = Act::Gemm::CeilDiv(n_, baseN_);
+        mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
+        nCnt_ = Cmct::Gemm::CeilDiv(n_, baseN_);
         singleBatchCnt_ = mCnt_ * nCnt_;
         totalCnt_ = b_ * singleBatchCnt_;
         mBaseNormCnt_ = mCnt_ - params.mBaseTailSplitCnt;
@@ -99,14 +99,14 @@ public:
         mBaseTailLast_ = mBaseTail - (params.mBaseTailSplitCnt - 1) * mBaseTailMain_;
         nBaseTailMain_ = params.nBaseTailSplitCnt == 1 ? nBaseTail : params.nTailMain;
         nBaseTailLast_ = nBaseTail - (params.nBaseTailSplitCnt - 1) * nBaseTailMain_;
-        mCoreNum_ = Act::Gemm::Min(WINDOW_LEN, mCnt_);
+        mCoreNum_ = Cmct::Gemm::Min(WINDOW_LEN, mCnt_);
         mainRow_ = mCnt_ / mCoreNum_ - 1;
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         blockIdx_ = AscendC::GetBlockIdx();
         blockNum_ = AscendC::GetBlockNum();
         endBlockIdx_ = singleBatchCnt_ % blockNum_ - 1;
         roundIdx_ = 0;
-        round_ = Act::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
+        round_ = Cmct::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
         if (b_ > 1) {
             if (startBlockIdx_ > endBlockIdx_ && (blockIdx_ > endBlockIdx_ && blockIdx_ < startBlockIdx_)) {
                 round_ -= 1;
@@ -145,8 +145,8 @@ public:
             return {singleCoreM, singleCoreN, 0, 0};
         }
 
-        int64_t singleCoreMSplit = Act::Gemm::CeilDiv(singleCoreM, mTailTile_);
-        int64_t singleCoreNSplit = Act::Gemm::CeilDiv(singleCoreN, nTailTile_);
+        int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
+        int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
         int64_t mSplitIdx = (blockIdx_ % totalTailTile_) % mTailTile_;
         int64_t nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
         mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
@@ -156,8 +156,8 @@ public:
             singleCoreN = 0;
             return {singleCoreM, singleCoreN, mSplitAddrOffset_, nSplitAddrOffset_};
         }
-        singleCoreM = Act::Gemm::Min(singleCoreM - mSplitAddrOffset_, singleCoreMSplit);
-        singleCoreN = Act::Gemm::Min(singleCoreN - nSplitAddrOffset_, singleCoreNSplit);
+        singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset_, singleCoreMSplit);
+        singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset_, singleCoreNSplit);
         return {singleCoreM, singleCoreN, mSplitAddrOffset_, nSplitAddrOffset_};
     }
 
@@ -184,7 +184,7 @@ public:
         endBlockIdx_ = (singleBatchCnt_ + startBlockIdx_ - 1) % blockNum_;
 
         roundIdx_ = 0;
-        round_ = Act::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
+        round_ = Cmct::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
         if (startBlockIdx_ > endBlockIdx_ && (blockIdx_ > endBlockIdx_ && blockIdx_ < startBlockIdx_)) {
             round_ -= 1;
         } else if (startBlockIdx_ <= endBlockIdx_ && (blockIdx_ > endBlockIdx_ || blockIdx_ < startBlockIdx_)) {
@@ -235,11 +235,11 @@ public:
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Act::Gemm::QuantBatchMatmulV3Scheduler,
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler,
                               TransA_, TransB_> {
     using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, TransA_, TransB_>;
 };
 }  // namespace Block
 }  // namespace Gemm
-}  // namespace Act
+}  // namespace Cmct
 #endif
