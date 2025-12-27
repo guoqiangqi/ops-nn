@@ -43,20 +43,10 @@ private:
     __aicore__ inline void ComputeBeta(int32_t sampleIdx);
     __aicore__ inline void ComputeGrad(int32_t sampleIdx);
     __aicore__ inline float LogAdd(float a, float b);
-    __aicore__ inline void ComputeLogSoftmaxForVector(int64_t gmOffset, int32_t length);
-    __aicore__ inline void ComputeLogSoftmaxFastPath(int64_t gmOffset, int32_t length, uint32_t lengthAligned);
-    __aicore__ inline void ComputeLogSoftmaxTilingPath(int64_t gmOffset, int32_t length, uint32_t tileLen);
-
-    __aicore__ inline void ComputeGradForVector(int64_t gmOffset, int32_t length, float logGamma, float c, 
+    __aicore__ inline void ComputeLogSoftmaxForVector(int64_t vectorIdx);
+    __aicore__ inline void ComputeGradForVector(int64_t vectorIdx, float logGamma, 
                                                 float gradBlankPosterior, float gradLabelPosterior, 
                                                 int32_t targetLabel);
-    __aicore__ inline void ComputeGradFastPath(int64_t gmOffset, int32_t length, uint32_t lengthAligned, 
-                                               float logGamma, float c, float gradBlankPosterior, 
-                                               float gradLabelPosterior, int32_t targetLabel);
-    __aicore__ inline void ComputeGradTilingPath(int64_t gmOffset, int32_t length, uint32_t tileLen, 
-                                                 float logGamma, float c, float gradBlankPosterior, 
-                                                 float gradLabelPosterior, int32_t targetLabel);
-
     __aicore__ inline int64_t GetPosOffsetLocal(int32_t U, int32_t t, int32_t u);
     __aicore__ inline GlobalTensor<float>& GetLogProbGm();
     __aicore__ inline int32_t GetTargetLabel(int32_t sample, int32_t targetIdx);
@@ -74,14 +64,11 @@ private:
     int32_t blankIdx_ = 0;
     float clamp_ = -1.0f;
     bool fusedLogSoftmax_ = true;
-    int64_t vocabSize_ = 0;
-    int64_t vocabSizeAligned_ = 0;
-    uint32_t blockSize_ = 32;
-    int64_t batchSize_ = 0;
+    int32_t vocabSize_ = 0;
     
-    int64_t sampleStart_ = 0;
-    int64_t sampleEnd_ = 0;
-    int64_t maxTargetLength_ = 0;
+    int32_t sampleStart_ = 0;
+    int32_t sampleEnd_ = 0;
+    int32_t maxTargetLength_ = 0;
     
     int64_t currentSampleOffset_ = 0;
     uint32_t mainBufSize_ = 0;
@@ -93,17 +80,17 @@ private:
     TBuf<TPosition::VECCALC> scalarBuf_;
     LocalTensor<float> scalarLocal_;
 
+    float cachedLoss_ = 0.0f;
+
 };
 
 __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths,
                                                      GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
                                                      const OptimizedTransducerTilingData* tilingData)
 {
-    blockSize_ = tilingData->blockSize;
+    uint32_t blockSize = tilingData->blockSize;
     
-    vocabSize_ = tilingData->vocabSize;
-    uint32_t elementsPerBlock = blockSize_ / sizeof(float);
-    vocabSizeAligned_ = (vocabSize_ + elementsPerBlock - 1) / elementsPerBlock * elementsPerBlock;
+    vocabSize_ = static_cast<int32_t>(tilingData->vocabSize);
     
     int64_t totalPositions = tilingData->totalPositions;
     int32_t blockIdx = GetBlockIdx();
@@ -111,24 +98,24 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     uint64_t ubsize = tilingData->ubSize;
     int64_t blank = tilingData->blank;
     
-    blankIdx_ = (blank < 0) ? (static_cast<int32_t>(vocabSize_) - 1) : static_cast<int32_t>(blank);
+    blankIdx_ = (blank < 0) ? (vocabSize_ - 1) : static_cast<int32_t>(blank);
     clamp_ = tilingData->clamp;
     fusedLogSoftmax_ = tilingData->fusedLogSoftmax;
-    batchSize_ = tilingData->batchSize;
-    maxTargetLength_ = tilingData->maxTargetLength;
+    int32_t batchSize = static_cast<int32_t>(tilingData->batchSize);
+    maxTargetLength_ = static_cast<int32_t>(tilingData->maxTargetLength);
     
-    int64_t samplesPerBlock = batchSize_ / blockNum;
-    int64_t sampleRemainder = batchSize_ % blockNum;
+    int32_t samplesPerBlock = batchSize / blockNum;
+    int32_t sampleRemainder = batchSize % blockNum;
     sampleStart_ = blockIdx * samplesPerBlock + (blockIdx < sampleRemainder ? blockIdx : sampleRemainder);
     sampleEnd_ = sampleStart_ + samplesPerBlock + (blockIdx < sampleRemainder ? 1 : 0);
 
     int64_t totalElements = totalPositions * vocabSize_;
     logitsGm.SetGlobalBuffer((__gm__ float*)logits, totalElements);
     gradGm.SetGlobalBuffer((__gm__ float*)grad, totalElements);
-    lossGm.SetGlobalBuffer((__gm__ float*)loss, batchSize_);
-    targetsGm.SetGlobalBuffer((__gm__ int32_t*)targets, batchSize_ * maxTargetLength_);
-    logitLengthsGm.SetGlobalBuffer((__gm__ int32_t*)logitLengths, batchSize_);
-    targetLengthsGm.SetGlobalBuffer((__gm__ int32_t*)targetLengths, batchSize_);
+    lossGm.SetGlobalBuffer((__gm__ float*)loss, batchSize);
+    targetsGm.SetGlobalBuffer((__gm__ int32_t*)targets, batchSize * maxTargetLength_);
+    logitLengthsGm.SetGlobalBuffer((__gm__ int32_t*)logitLengths, batchSize);
+    targetLengthsGm.SetGlobalBuffer((__gm__ int32_t*)targetLengths, batchSize);
     
     alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), totalPositions);
     betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) + totalPositions, totalPositions);
@@ -152,11 +139,11 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     }
 }
 
-__aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t gmOffset, int32_t length)
+__aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t vectorIdx)
 {
+    int64_t gmOffset = (currentSampleOffset_ + vectorIdx) * vocabSize_;
     uint32_t tileLen = (mainBufSize_ / sizeof(float) - 128) / 8 * 8; 
-    uint32_t lengthAligned = (length + 7) / 8 * 8;
-    uint32_t loopCount = (length + tileLen - 1) / tileLen;
+    uint32_t loopCount = (vocabSize_ + tileLen - 1) / tileLen;
     LocalTensor<float> tileInput = tempBuf1.Get<float>(tileLen);
     LocalTensor<float> tileWork = tempBuf2.Get<float>(tileLen);
     
@@ -168,21 +155,21 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t g
 
     for (uint32_t i = 0; i < loopCount; ++i) {
         int32_t curOffset = i * tileLen;
-        int32_t curLen = (i == loopCount - 1) ? (length - curOffset) : tileLen;
-        int32_t curLenAligned = (curLen + 7) / 8 * 8;
+        int32_t curLen = (i == loopCount - 1) ? (vocabSize_ - curOffset) : tileLen;
         
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0};
+        uint32_t copySize = curLen * sizeof(float);
+        AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
         
         AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
         PipeBarrier<PIPE_ALL>();
 
-        AscendC::ReduceMax(tileReduce, tileInput, tileReduceWork, curLenAligned);
+        AscendC::ReduceMax(tileReduce, tileInput, tileReduceWork, curLen);
         float localMax = tileReduce.GetValue(0);
 
-        AscendC::Adds(tileWork, tileInput, -localMax, curLenAligned);
-        AscendC::Exp(tileWork, tileWork, curLenAligned);
-        AscendC::ReduceSum(tileReduce, tileWork, tileReduceWork, curLenAligned);
+        AscendC::Adds(tileWork, tileInput, -localMax, curLen);
+        AscendC::Exp(tileWork, tileWork, curLen);
+        AscendC::ReduceSum(tileReduce, tileWork, tileReduceWork, curLen);
         float localSum = tileReduce.GetValue(0);
 
         if (localMax > globalMax) {
@@ -199,10 +186,11 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t g
     float finalBias = -globalMax - ScalarLog(globalSum);
     for (uint32_t i = 0; i < loopCount; ++i) {
         int32_t curOffset = i * tileLen;
-        int32_t curLen = (i == loopCount - 1) ? (length - curOffset) : tileLen;
+        int32_t curLen = (i == loopCount - 1) ? (vocabSize_ - curOffset) : tileLen;
         int32_t curLenAligned = (curLen + 7) / 8 * 8;
         
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0};
+        uint32_t copySize = curLen * sizeof(float);
+        AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
         
         AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
@@ -225,8 +213,7 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmax(int32_t sampleIdx)
     int64_t totalPos = static_cast<int64_t>(T) * U;
 
     for (int64_t i = 0; i < totalPos; ++i) {
-        int64_t offset = (currentSampleOffset_ + i) * vocabSize_;
-        ComputeLogSoftmaxForVector(offset, static_cast<int32_t>(vocabSize_));
+        ComputeLogSoftmaxForVector(i);
     }
 
     PipeBarrier<PIPE_ALL>();
@@ -333,11 +320,11 @@ __aicore__ inline void OptimizedTransducer::ComputeAlpha(int32_t sampleIdx)
     int64_t offsetEnd = GetPosOffsetLocal(U, T - 1, U - 1);
     float logPBlankEnd = logProbGm.GetValue(offsetEnd + blankIdx_);
     float alphaEnd = alphaGm.GetValue(offsetEnd / vocabSize_);
-    float loss = -(alphaEnd + logPBlankEnd);
+    float cachedLoss_ = -(alphaEnd + logPBlankEnd);
 
-    // lossGm.SetValue(sampleIdx, loss);
-    scalarLocal_.SetValue(0, loss);
-    AscendC::DataCopyExtParams lossCopyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+    scalarLocal_.SetValue(0, cachedLoss_);
+    uint32_t lossSize = sizeof(float);
+    AscendC::DataCopyExtParams lossCopyParams{1, lossSize, 0, 0, 0};
     AscendC::DataCopyPad(lossGm[sampleIdx], scalarLocal_, lossCopyParams);
 }
 
@@ -384,22 +371,23 @@ __aicore__ inline void OptimizedTransducer::ComputeBeta(int32_t sampleIdx)
     }    
 }
 
-__aicore__ inline void OptimizedTransducer::ComputeGradForVector(int64_t gmOffset, int32_t length, float logGamma, float c,
+__aicore__ inline void OptimizedTransducer::ComputeGradForVector(int64_t vectorIdx, float logGamma,
                                                                  float gradBlankPosterior, float gradLabelPosterior, 
                                                                  int32_t targetLabel)
 {
+    int64_t gmOffset = (currentSampleOffset_ + vectorIdx) * vocabSize_;
     uint32_t tileLen = (mainBufSize_ / sizeof(float) - 128) / 8 * 8; 
-    uint32_t lengthAligned = (length + 7) / 8 * 8;
-    uint32_t loopCount = (length + tileLen - 1) / tileLen;
+    uint32_t loopCount = (vocabSize_ + tileLen - 1) / tileLen;
     LocalTensor<float> gradVec = tempBuf2.Get<float>(tileLen);
     LocalTensor<float> logProbVec = tempBuf1.Get<float>(tileLen);
 
     for (uint32_t i = 0; i < loopCount; ++i) {
         int32_t curOffset = i * tileLen;
-        int32_t curLen = (i == loopCount - 1) ? (length - curOffset) : tileLen;
+        int32_t curLen = (i == loopCount - 1) ? (vocabSize_ - curOffset) : tileLen;
         int32_t curLenAligned = (curLen + 7) / 8 * 8;
         
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0};
+        uint32_t copySize = curLen * sizeof(float);
+        AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
         
         AscendC::DataCopyPad(logProbVec, GetLogProbGm()[gmOffset + curOffset], copyParams, padParams);
@@ -443,18 +431,18 @@ __aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
     int32_t U = targetLengthsGm.GetValue(sampleIdx) + 1;
     
     int64_t offset00 = GetPosOffsetLocal(U, 0, 0);
-    float beta00 = betaGm.GetValue(offset00 / vocabSize_);
-    float loss = -beta00;
+    float loss = cachedLoss_;
     
     // Check loss validity
     bool lossInvalid = (loss > 1.0e20f || loss < -1.0e20f || (loss != loss)); 
 
     for (int32_t t = 0; t < T; ++t) {
         for (int32_t u = 0; u < U; ++u) {
+            int64_t vectorIdx = static_cast<int64_t>(t) * U + u;
             int64_t offset = GetPosOffsetLocal(U, t, u);
             
             if (lossInvalid) {
-                 ComputeGradForVector(offset, static_cast<int32_t>(vocabSize_), -1.0e20f, 0.0f, 0.0f, 0.0f, -1);
+                 ComputeGradForVector(vectorIdx, -1.0e20f, 0.0f, 0.0f, -1);
                  continue;
             }
             
@@ -485,7 +473,7 @@ __aicore__ inline void OptimizedTransducer::ComputeGrad(int32_t sampleIdx)
                 gradLabelPosterior = ScalarExp(gLabel + betaNextU);
             }
             
-            ComputeGradForVector(offset, static_cast<int32_t>(vocabSize_), logGamma, c, 
+            ComputeGradForVector(vectorIdx, logGamma, 
                                  gradBlankPosterior, gradLabelPosterior, targetLabel);
         }
     }
