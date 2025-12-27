@@ -849,7 +849,7 @@ __aicore__ inline void ReduceKInUbNzL2cache(GM_ADDR cGM, GM_ADDR mmGM, uint64_t 
 
             uint64_t actualM = mCoreUse; // 63
             uint64_t actualN = nCoreUse; // 64
-            if (orderNMFlag && outIndex == outCnt - 1) {
+            if ((orderNMFlag && outIndex == outCnt - 1) || (!orderNMFlag && inIndex == inCnt - 1)) {
                 actualN = nCoreTail;
             }
 
