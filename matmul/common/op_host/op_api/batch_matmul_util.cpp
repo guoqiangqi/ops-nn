@@ -441,7 +441,7 @@ bool CheckTransNonContiguousShapeSupport(
     bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
     bool lessThanL0c = (alignMValue * alignNValue * floatSize * pingPong <= l0cSize);
     bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
-    if (!batchEqual || !batchLargerThanAicNum) {
+    if (!batchEqual || !batchLargerThanAicNum ||!lessThanL1) {
         return false;
     }
     bool l0CanLoadBatch = lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1;
