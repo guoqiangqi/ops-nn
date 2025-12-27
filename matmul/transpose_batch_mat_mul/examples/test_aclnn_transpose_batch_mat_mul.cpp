@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <iostream>
+#include <iostream> 
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_transpose_batch_mat_mul.h"
