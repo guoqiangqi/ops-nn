@@ -194,64 +194,12 @@
 [2025-11-12 22:34:38] 
 ```
 
-## 6. 与TBE精度对比
+## 6. 与TBE性能对比
+### TBE
 
-TBE算子性能精度
-==== [SoftmaxGrad PERF] Case 0: shape=[4096,1024], axis=1 ====
-[CPU] SoftmaxGrad avg time: 61.8264 ms
-MaxAbsDiff = 7.62939e-06, MaxRelDiff = 0.494219 (atol=0.001, rtol=0.001)
-[TBE] Accuracy PASSED
-[TBE] End-to-End (H2D+op+D2H) avg time: 6.08834 ms, speedup=10.1549x
-[TBE] Device-only (op only) avg time: 0.0962983 ms, speedup=642.03x
 
-==== [SoftmaxGrad PERF] Case 1: shape=[1024,1024,64], axis=-1 ====
-[CPU] SoftmaxGrad avg time: 983.761 ms
-MaxAbsDiff = 1.90735e-06, MaxRelDiff = 0.160193 (atol=0.001, rtol=0.001)
-[TBE] Accuracy PASSED
-[TBE] End-to-End (H2D+op+D2H) avg time: 117.095 ms, speedup=8.40138x
-[TBE] Device-only (op only) avg time: 1.53657 ms, speedup=640.23x
+### Ascend C
 
-==== [SoftmaxGrad PERF] Case 2: shape=[64,128,1024], axis=-1 ====
-[CPU] SoftmaxGrad avg time: 73.5162 ms
-MaxAbsDiff = 7.62939e-06, MaxRelDiff = 0.494219 (atol=0.001, rtol=0.001)
-[TBE] Accuracy PASSED
-[TBE] End-to-End (H2D+op+D2H) avg time: 14.6268 ms, speedup=5.02612x
-[TBE] Device-only (op only) avg time: 0.168714 ms, speedup=435.746x
 
-Ascend C性能精度
-[2025-11-24 20:53:27] === case_012_perf_cpu_vs_npu START ===
-[2025-11-24 20:53:27] 
-[2025-11-24 20:53:27] ==== [SoftmaxGrad PERF - ACLNN] Case 0: shape=[4096,1024], axis=1 ====
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] [case_012_perf_cpu_vs_npu_check] maxAbsDiff = 5.820766e-11, maxRelDiff = 1.000000e+00
-[2025-11-24 20:53:27] [case_012_perf_cpu_vs_npu_check] check PASSED.
-[2025-11-24 20:53:27] [CPU] SoftmaxBackward avg time: 128.853380 ms
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:27] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] [ACLNN] End-to-End (H2D+op+D2H) avg time: 20.601392 ms, speedup=6.2546x
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] SoftmaxBackwardGetWorkspaceSize success. workspaceSize = 0 bytes
-[2025-11-24 20:53:28] [ACLNN] Device-only (op only) avg time: 0.109214 ms, speedup=1179.8193x
-[2025-11-24 20:53:28] === case_012_perf_cpu_vs_npu DONE ===
+
+
