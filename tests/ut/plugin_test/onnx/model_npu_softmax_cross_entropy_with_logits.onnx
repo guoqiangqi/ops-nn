@@ -1,0 +1,16 @@
+pytorch1.11.0:ý
+h
+input_
+labeloutput_names"NPUSoftmaxCrossEntropyWithLogits_0" NPUSoftmaxCrossEntropyWithLogits:nputorch-jit-exportZ
+input_
+
+
+Z
+label
+
+
+bL
+output_names<
+:6
+42NPUSoftmaxCrossEntropyWithLogitsoutput_names_dim_0BB
+npu
