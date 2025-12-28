@@ -86,8 +86,7 @@ else()
   endif()
 endif()
 
-get_filename_component(OPEN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../open_source" REALPATH)
-get_filename_component(OPEN_SOURCE_DIR_BAK "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../open_source" REALPATH)
+set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
 
 # Cmake Compile配置
 set(CMAKE_CXX_STANDARD
