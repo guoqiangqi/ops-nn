@@ -10,6 +10,7 @@
 
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin")
+
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "kirinx90")
 TRIGER_UTS=()
 
