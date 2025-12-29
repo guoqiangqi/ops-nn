@@ -1,15 +1,0 @@
-	
-mvnv2-onnx:g
-
-inputoutput"GlobalMaxPool
-test-modelZ
-input
-
-
-
-b
-output
-
-
-
-B
