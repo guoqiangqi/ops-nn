@@ -355,8 +355,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
             return rmsNormGradTiling.DoTiling();
         }
         OP_LOGD(context, "RmsNormGrad Regbase tiling start");
-        RmsNormGradRegbaseTiling rmsNormGradTiling(context);
-        return rmsNormGradTiling.DoTiling();
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     OP_CHECK_IF(
         isEmptyTensor, OP_LOGE(context, "Input dy shape can not be 0."), return ge::GRAPH_FAILED);
