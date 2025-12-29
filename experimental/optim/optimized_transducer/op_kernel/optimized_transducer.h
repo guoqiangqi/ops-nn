@@ -65,7 +65,7 @@ __aicore__ inline float OptimizedTransducer<T>::exp(float a)
 {
     LocalTensor<float> buf1 = B1.Get<float>();
     buf1.SetValue(0, a);
-    Exp<float, 15, false>(buf1, buf1, 1);
+    Exp(buf1, buf1, 1);
     return buf1.GetValue(0);
 }
 
@@ -303,7 +303,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 if (target_u != -1)
                     g_target = logits.GetValue(target_u) + c;
                 Adds(logits, logits, c + betaGm.GetValue(offset + t * len_U + u), (int32_t)V);
-                Exp<float, 15, false>(grad, logits, (int32_t)V);
+                Exp(grad, logits, (int32_t)V);
                 if (t == len_T - 1 && u == len_U - 1)
                     grad.SetValue(blank, grad.GetValue(blank) - exp(g_blank));
                 if (t < len_T - 1)
