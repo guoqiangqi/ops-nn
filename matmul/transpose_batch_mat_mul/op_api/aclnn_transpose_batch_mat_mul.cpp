@@ -76,11 +76,11 @@ inline static bool CheckScaleValid(const aclTensor* scale, int64_t batchN)
         auto dimTensorScale = scale->GetViewShape().GetDimNum();
         int64_t scaleDim = scale->GetViewShape().GetDim(0);
         if ((dimTensorScale != 1) || (scaleDim != batchN)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimTensorScale[%zu] != 1 or Scale dim != batch mul N", dimTensorScale);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimTensorScale[%zu] != 1 or Scale dim != batch * N", dimTensorScale);
             return false;
         }
         if (scaleDim >= SUPPORTED_INNER_AXIS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul N should be less than 65536.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch * N should be less than 65536.");
             return false;
         }
     }
@@ -146,7 +146,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             return false;
         }
         if (x1_need_transpose && x1->GetViewShape().GetDim(1) * x1KDim >= SUPPORTED_INNER_AXIS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul k should be less than 65536.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch * k should be less than 65536.");
             return false;
         }
         if (!x1_need_transpose && x1KDim >= SUPPORTED_INNER_AXIS) {
