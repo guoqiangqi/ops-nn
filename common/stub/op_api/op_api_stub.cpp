@@ -37,26 +37,17 @@
 #include "level0/zero_op.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
-#include "level0/adaptive_avg_pool2d_assist_matrix.h"
-#include "level0/max_pool3d_with_argmax_v2.h"
-#include "level0/max_pool3d_grad_with_argmax.h"
-#include "level0/reduce_mean_with_count.h"
 #include "level0/rsqrt.h"
 #include "level0/ones_like.h"
 #include "level0/div.h"
 #include "level0/realdiv.h"
-#include "level0/threshold.h"
 #include "level0/topk.h"
 namespace l0op {
 const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
     return x;
 }
-const aclTensor* Threshold(
-    const aclTensor* self, const aclScalar* threshold, const aclScalar* /*value*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+
 const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/)
 {
     return self;
@@ -157,13 +148,13 @@ const aclTensor* Slice(
     return x;
 }
 
-const aclTensorList *SplitV(const aclTensor /*self*/, const aclIntArray /*splitSize*/, int64_t /*dim*/, aclOpExecutor /*executor*/)
+const aclTensorList *SplitV(const aclTensor* /*self*/, const aclIntArray* /*splitSize*/, int64_t /*dim*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
 const aclTensor *StatelessRandomUniformV2(
-    const aclTensor /*self*/, uint64_t /*seed*/, uint64_t /*offset*/, int32_t /*alg*/, aclOpExecutor /*executor*/)
+    const aclTensor* /*self*/, uint64_t /*seed*/, uint64_t /*offset*/, int32_t /*alg*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
@@ -218,8 +209,8 @@ const aclTensor* Dot(const aclTensor* self, const aclTensor* /*tensor*/, aclOpEx
 }
 
 const aclTensor *DSARandomUniform(
-    const aclIntArray /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/,
-    const aclScalar /*low*/, const aclScalar /*high*/, aclOpExecutor /*executor*/)
+    const aclIntArray* /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/,
+    const aclScalar* /*low*/, const aclScalar* /*high*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
@@ -258,26 +249,19 @@ const aclTensor* ReduceAny(const aclTensor* self, const aclIntArray* /*dim*/, bo
     return self;
 }
 
-const aclTensor *LogicalAnd(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
+const aclTensor *LogicalAnd(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor *LogicalOr(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
+const aclTensor *LogicalOr(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor *Less(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
+const aclTensor *Less(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
-}
-
-const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
-    const aclTensor* /*input*/, const aclTensor* /*origin_input*/, const aclIntArray* /*output_size*/,
-    aclOpExecutor* /*executor*/)
-{
-    return {nullptr, nullptr, nullptr};
 }
 const aclTensor* SqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
 {
@@ -286,20 +270,6 @@ const aclTensor* SqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOp
 const aclTensor* SqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/)
 {
     return x;
-}
-const std::tuple<const aclTensor*, const aclTensor*> MaxPool3DWithArgmaxV2Ncdhw(
-    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
-    const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string /*dataFormat*/,
-    aclOpExecutor* /*executor*/)
-{
-    return std::make_tuple(nullptr, nullptr);
-}
-const aclTensor* MaxPool3DGradWithArgmax(
-    const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
-    const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
-    const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
-{
-    return self;
 }
 const aclTensor* PadV3(
     const aclTensor* self, const aclTensor* /*paddings*/, const aclTensor* /*constant_values*/,
@@ -358,4 +328,86 @@ std::tuple<aclTensor*, aclTensor*> Topk(
         const_cast<aclTensor*>(self));
 }
 
+const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor)
+{
+    return self;
+}
+aclTensor *AdjacentDifference(const aclTensor *x, op::DataType yDtype, aclOpExecutor *executor)
+{
+    return nullptr;
+}
+const aclTensor* Arange(const aclScalar* start, const aclScalar* end, const aclScalar* step, const aclTensor* out,
+                        const bool isClosed, aclOpExecutor* executor)
+{
+    return out;
+}
+const aclTensor *Cumsum(const aclTensor *self, const aclTensor* dim, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *Cumsum(const aclTensor *self, const aclTensor* dim, bool exclusive, bool reverse, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *Equal(const aclTensor *self,
+                     const aclTensor *other,
+                     aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *Expand(const aclTensor *self, const aclIntArray *shape, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor* FaultInjection(const aclTensor *injectObj, const aclTensor *injectPara, aclTensor *out, aclOpExecutor *executor)
+{
+    return injectObj;
+}
+const aclTensor *Greater(const aclTensor *self,
+                     const aclTensor *other,
+                     aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *MaskedFill(const aclTensor *self, const aclTensor *mask,
+                            const aclTensor *value, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor* Mod(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor)
+{
+    return self;
+}
+const aclTensor *NotEqual(const aclTensor *self, const aclTensor *other, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *Pow(const aclTensor *self, const aclTensor *exponent, aclOpExecutor *executor)
+{
+    return self;
+}
+const aclTensor *ReduceMin(const aclTensor *self, const aclIntArray *dims, bool keepDim, aclOpExecutor *executor)
+{
+    return self;
+}
+const std::tuple<const aclTensor *, const aclTensor *> ReduceVar(const aclTensor* self, const aclIntArray* dim,
+    int64_t correction, bool keepdim, bool isMeanOut, aclOpExecutor* executor)
+{
+    return std::tuple<const aclTensor *, const aclTensor *>(nullptr, nullptr);
+}
+ const aclTensor* RightShift(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor)
+{
+    return x;
+}
+const aclTensor *SelectV2(const aclTensor *condition,
+                          const aclTensor *x1,
+                          const aclTensor *x2,
+                          aclOpExecutor *executor)
+{
+    return x1;
+}
+const aclTensor *Sub(const aclTensor *self, const aclTensor *other, aclOpExecutor *executor)
+{
+    return self;
+}
 } // namespace l0op

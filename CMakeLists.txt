@@ -127,6 +127,7 @@ if(ENABLE_TEST)
 
   # op graph ut
   if(UT_TEST_ALL OR OP_GRAPH_UT)
+    include(cmake/opbuild.cmake)
     set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
   endif()
 

@@ -19,6 +19,8 @@ target_compile_definitions(opapi_math PRIVATE
     LOG_CPP
 )
 
+target_compile_options(opapi_math PRIVATE -Wno-unused-parameter)
+
 target_include_directories(opapi_math PRIVATE
     ${OPAPI_INCLUDE}
 )
@@ -30,6 +32,8 @@ if(ENABLE_TEST)
         _GLIBCXX_USE_CXX11_ABI=0
         LOG_CPP
     )
+
+    target_compile_options(opapi_math_stub PRIVATE -Wno-unused-parameter)
 
     target_include_directories(opapi_math_stub PRIVATE
         ${OPAPI_INCLUDE}
