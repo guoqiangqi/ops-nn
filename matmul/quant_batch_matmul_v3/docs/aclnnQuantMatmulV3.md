@@ -231,7 +231,7 @@ aclnnStatus aclnnQuantMatmulV3(
     - x1、x2支持INT8
     - scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16
     - scale支持INT32、BFLOAT16、FLOAT32
-    - out支持FLOAT16、INT8、BFLOAT16
+    - out支持FLOAT16、INT8、BFLOAT16、INT32
 
 - **返回值：**
 
@@ -364,6 +364,7 @@ aclnnStatus aclnnQuantMatmulV3(
   | INT8 | INT8 | UINT64/INT64 | null | null/INT32  |  FLOAT16/BFLOAT16 |
   | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32  |  INT8 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32  |  BFLOAT16 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32  | INT32 |
 
 ## 调用示例
 

@@ -157,6 +157,14 @@ __global__ __aicore__ void quant_batch_matmul_v3(
                 QuantBatchMatmulV3::QuantBmmPertokenAL1FullLoad, QuantBatchMatmulV3::QuantBmmAswBlock,
                 MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
         }
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+            MatMulASWKernel<
+                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
+                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
+                op;
+            op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
+            op.Process();
+        }
     }
 #endif
     if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {

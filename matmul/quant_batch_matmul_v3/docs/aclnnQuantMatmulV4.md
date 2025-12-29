@@ -302,7 +302,7 @@ aclnnStatus aclnnQuantMatmulV4(
 	- x1数据类型支持INT8。
     - x2数据类型支持INT8，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式，仅支持ND格式。
     - bias数据类型支持INT32，BFLOAT16，FLOAT16，FLOAT32。
-    - out数据类型支持FLOAT16、INT8、BFLOAT16。
+    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
 
 
 - **返回值：**
@@ -425,6 +425,7 @@ aclnnStatus aclnnQuantMatmulV4(
   | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | null | INT8 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/FLOAT32/BFLOAT16 | null/FLOAT32 | BFLOAT16 |
   | INT8 | INT8 | FLOAT32 | null | null/INT32/FLOAT32/FLOAT16 | FLOAT32 | FLOAT16 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32 | null | INT32 |
 
 ## 调用示例
 

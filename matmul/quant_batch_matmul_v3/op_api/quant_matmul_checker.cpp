@@ -73,7 +73,7 @@ static const std::initializer_list<op::DataType> UINT64_X2_SCALE_TYPE_SUPPORT_LI
 static const std::initializer_list<op::DataType> X2_INT8_X2_SCALE_TYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT64, op::DataType::DT_INT64, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> INT8_OUT_TYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+    op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> HIF8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {

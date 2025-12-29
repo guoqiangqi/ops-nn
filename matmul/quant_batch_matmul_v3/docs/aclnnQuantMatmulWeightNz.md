@@ -356,7 +356,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
     - yScale数据类型支持INT64、UINT64。
     - 支持groupSize传非0。
-    - out数据类型支持FLOAT16、INT8、BFLOAT16。
+    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
 
 
 - **返回值：**
@@ -489,6 +489,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   | INT8          | INT8                | FLOAT32      | FLOAT32          | null         | null/INT32/FLOAT16/FLOAT32  | null         | 0                     | FLOAT16           |
   | FLOAT8_E4M3FN | FLOAT4_E2M1/FLOAT32 | FLOAT8_E8M0  | FLOAT8_E8M0      | null         | null/BFLOAT16               | null         | [0, 0, 32]/[1, 1, 32] | BFLOAT16          |
   | FLOAT8_E4M3FN | FLOAT4_E2M1/FLOAT32 | null         | BFLOAT16         | null         | null                        | INT64/UINT64 | [0, 0, 32]/[1, 1, 32] | BFLOAT16          |
+  | INT8          | INT8                | null         | FLOAT32/BFLOAT16 | null         | null/INT32                  | null         | 0                     | INT32             |
 
 伪量化场景下dtype和shape要求如下：
   |x1 dtype       |x2 dtype     | x1Scale dtype  |x2Scale dtype |bias dtype   |x1 shape  | x2 shape| x1Scale shape | x2Scale shape     |bias shape | yScale shape| [groupSizeM，groupSizeN，groupSizeK]取值|量化类型|
