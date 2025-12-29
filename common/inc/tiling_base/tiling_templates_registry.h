@@ -47,6 +47,7 @@ public:
         OP_CHECK_IF(
             cases_.find(priority) != cases_.end(), OP_LOGE(op_type_, "There are duplicate registrations."), return);
         cases_[priority] = TILING_CLASS<T>;
+        
         OP_CHECK_IF(
             cases_[priority] == nullptr,
             OP_LOGE(op_type_, "Register op tiling func failed, please check the class name."), return);

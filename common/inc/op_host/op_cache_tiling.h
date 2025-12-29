@@ -50,6 +50,7 @@ namespace optiling {
 const std::string WQBMM_MSD = "wqbmm_msd";
 const std::string WQBMM_CUSTOM = "wqbmm_custom";
 bool TilingPrepareForOpCache(gert::TilingContext* context);
+
 bool TilingPrepareForOpCache(gert::TilingParseContext* context);
 
 bool GenTiling(

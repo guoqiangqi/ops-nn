@@ -28,6 +28,7 @@ inline bool IsConstTensor(const gert::Tensor* input_tensor) {
     }
     return true;
   }
+  
   return false;
 }
 } // namespace Nn
