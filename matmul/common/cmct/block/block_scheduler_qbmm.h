@@ -30,12 +30,10 @@ public:
     int64_t m_{0};
     int64_t n_{0};
     int64_t k_{0};
-    int64_t b_{0};
     int64_t baseM_{0};
     int64_t baseN_{0};
     int64_t mCnt_{0};
     int64_t nCnt_{0};
-    int64_t singleBatchCnt_{0};
     int64_t totalCnt_{0};
     int64_t mBaseNormCnt_{0};
     int64_t nBaseNormCnt_{0};
@@ -51,14 +49,13 @@ public:
     int64_t endBlockIdx_{0};
     int64_t roundIdx_{0};
     int64_t round_{0};
-    int64_t mTailTile_{0};
-    int64_t nTailTile_{0};
-    int64_t totalTailTile_{0};
+    int64_t mTailTile_{1}; // init value must be 1
+    int64_t nTailTile_{1}; // init value must be 1
+    int64_t totalTailTile_{1}; // init value must be 1
     int64_t mSplitAddrOffset_{0};
     int64_t nSplitAddrOffset_{0};
     int64_t mainRow_{0};
     int64_t usedCoreNum_{0};
-    int64_t batchIdx_{0};
 
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -84,13 +81,11 @@ public:
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
-        b_ = shape.b;
         baseM_ = static_cast<int64_t>(params.baseM);
         baseN_ = static_cast<int64_t>(params.baseN);
         mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
         nCnt_ = Cmct::Gemm::CeilDiv(n_, baseN_);
-        singleBatchCnt_ = mCnt_ * nCnt_;
-        totalCnt_ = b_ * singleBatchCnt_;
+        totalCnt_ = mCnt_ * nCnt_;
         mBaseNormCnt_ = mCnt_ - params.mBaseTailSplitCnt;
         nBaseNormCnt_ = nCnt_ - params.nBaseTailSplitCnt;
         int64_t mBaseTail = m_ - mBaseNormCnt_ * baseM_;
@@ -104,30 +99,38 @@ public:
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         blockIdx_ = AscendC::GetBlockIdx();
         blockNum_ = AscendC::GetBlockNum();
-        endBlockIdx_ = singleBatchCnt_ % blockNum_ - 1;
+        endBlockIdx_ = totalCnt_ % blockNum_ - 1;
         roundIdx_ = 0;
-        round_ = Cmct::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
-        if (b_ > 1) {
-            if (startBlockIdx_ > endBlockIdx_ && (blockIdx_ > endBlockIdx_ && blockIdx_ < startBlockIdx_)) {
-                round_ -= 1;
-            } else if (startBlockIdx_ <= endBlockIdx_ && (blockIdx_ > endBlockIdx_ || blockIdx_ < startBlockIdx_)) {
-                round_ -= 1;
-            }
-        }
-        mTailTile_ = static_cast<int64_t>(params.mTailTile);
-        nTailTile_ = static_cast<int64_t>(params.nTailTile);
-        totalTailTile_ = mTailTile_ * nTailTile_;
+        round_ = Cmct::Gemm::CeilDiv(totalCnt_, blockNum_);
         usedCoreNum_ = params.usedCoreNum;
     }
 
-    __aicore__ inline int64_t GetTileNum()
+    __aicore__ inline void UpdateTailTile(uint32_t mTailTile, uint32_t nTailTile)
     {
-        if (b_ > 1) {
-            return totalCnt_;
-        } else {
-            int64_t finalRoundTileNum = singleBatchCnt_ % blockNum_;
-            return singleBatchCnt_ - finalRoundTileNum + finalRoundTileNum * totalTailTile_;
+        mTailTile_ = mTailTile;
+        nTailTile_ = nTailTile;
+        totalTailTile_ = mTailTile * nTailTile;
+        uint64_t tailOriCnt = AscendC::Std::min(totalCnt_, endBlockIdx_ + 1);
+        int64_t newEndBlockIdx = endBlockIdx_ + tailOriCnt * (totalTailTile_ - 1);
+        if (blockIdx_ > endBlockIdx_ && blockIdx_ <= newEndBlockIdx) {
+            round_ += 1;
         }
+        if (blockIdx_ > newEndBlockIdx) {
+            mTailTile_ = 1;
+            nTailTile_ = 1;
+            totalTailTile_ = 1;
+        }
+        endBlockIdx_ = newEndBlockIdx;
+    }
+
+    __aicore__ inline int64_t GetTotalCnt()
+    {
+        return totalCnt_;
+    }
+
+    __aicore__ inline int64_t GetEndBlockIdx()
+    {
+        return endBlockIdx_;
     }
 
     __aicore__ inline BlockShape GetBlockShape(BlockCoord blockCoord)
@@ -141,7 +144,7 @@ public:
             singleCoreN = Get<MNK_N>(blockCoord) >= nCnt_ - 1 ? nBaseTailLast_ : nBaseTailMain_;
         }
 
-        if (totalTailTile_ == 1 || b_ > 1 || roundIdx_ != round_ - 1) {
+        if (totalTailTile_ == 1 || roundIdx_ != round_ - 1) {
             return {singleCoreM, singleCoreN, 0, 0};
         }
 
@@ -167,12 +170,6 @@ public:
                 static_cast<uint32_t>(nBaseNormCnt_), static_cast<uint32_t>(nBaseTailMain_)};
     }
 
-    __aicore__ inline void ResetAddrOffsets()
-    {
-        mSplitAddrOffset_ = 0;
-        nSplitAddrOffset_ = 0;
-    }
-
     __aicore__ inline void IncrementRoundIdx()
     {
         roundIdx_++;
@@ -181,17 +178,16 @@ public:
     __aicore__ inline void UpdateNextBatchBlockRoundParams()
     {
         startBlockIdx_ = (endBlockIdx_ + 1) % blockNum_;
-        endBlockIdx_ = (singleBatchCnt_ + startBlockIdx_ - 1) % blockNum_;
+        endBlockIdx_ = (totalCnt_ + startBlockIdx_ - 1) % blockNum_;
 
         roundIdx_ = 0;
-        round_ = Cmct::Gemm::CeilDiv(singleBatchCnt_, blockNum_);
+        round_ = Cmct::Gemm::CeilDiv(totalCnt_, blockNum_);
         if (startBlockIdx_ > endBlockIdx_ && (blockIdx_ > endBlockIdx_ && blockIdx_ < startBlockIdx_)) {
             round_ -= 1;
         } else if (startBlockIdx_ <= endBlockIdx_ && (blockIdx_ > endBlockIdx_ || blockIdx_ < startBlockIdx_)) {
             round_ -= 1;
         }
 
-        batchIdx_++;
     }
 
     __aicore__ inline bool GetTileIdx(BlockCoord &blockCoord)
@@ -200,29 +196,22 @@ public:
             return false;
         }
 
-        int64_t newBlockIdx = (b_ == 1 && roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_;
+        int64_t newBlockIdx = roundIdx_ == round_ - 1 ? blockIdx_ / totalTailTile_ : blockIdx_;
         int64_t tileIdx = newBlockIdx + roundIdx_ * usedCoreNum_;
-        if (b_ > 1) {
-            if (blockIdx_ < startBlockIdx_) {
-                tileIdx += blockNum_ - startBlockIdx_;
-            } else {
-                tileIdx -= startBlockIdx_;
-            }
+        if (blockIdx_ < startBlockIdx_) {
+            tileIdx += blockNum_ - startBlockIdx_;
+        } else if (endBlockIdx_ + 1 >= totalTailTile_ * totalCnt_) {
+            tileIdx -= startBlockIdx_ / totalTailTile_;
+        } else {
+            tileIdx -= startBlockIdx_;
         }
-
-        if (batchIdx_ >= b_) {
-            return false;
-        }
-        Get<MNK_B>(blockCoord) = batchIdx_;
-
-        int64_t inBatchIdx = tileIdx % singleBatchCnt_;
-        int64_t rowIdx = inBatchIdx / nCnt_ / mCoreNum_;
+        int64_t rowIdx = tileIdx / nCnt_ / mCoreNum_;
         if (rowIdx < mainRow_) {
-            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + inBatchIdx % mCoreNum_;
-            Get<MNK_N>(blockCoord) = (inBatchIdx / mCoreNum_) % nCnt_;
+            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx % mCoreNum_;
+            Get<MNK_N>(blockCoord) = (tileIdx / mCoreNum_) % nCnt_;
         } else {
             rowIdx = mainRow_;
-            int64_t tailIdx = inBatchIdx - mainRow_ * mCoreNum_ * nCnt_;
+            int64_t tailIdx = tileIdx - mainRow_ * mCoreNum_ * nCnt_;
             Get<MNK_M>(blockCoord) = mainRow_ * mCoreNum_ + tailIdx % mTailCoreNum_;
             Get<MNK_N>(blockCoord) = (tailIdx / mTailCoreNum_) % nCnt_;
         }
