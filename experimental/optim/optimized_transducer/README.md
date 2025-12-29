@@ -1,21 +1,14 @@
-# AddExample
+# OptimizedTransducer
 
 ##  产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
 
 ## 功能说明
 
-- 算子功能：完成加法计算。
-
-- 计算公式：
-
-$$
-y = x1 + x2
-$$
+- 算子功能：完成计算输入音频序列与输出文本序列之间的损失。
 
 ## 参数说明
 
@@ -36,25 +29,81 @@ $$
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>logits</td>
       <td>输入</td>
-      <td>待进行optimized_transducer计算的入参，公式中的x1。</td>
-      <td>FLOAT、INT32</td>
+      <td>输入序列</td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>x2</td>
+      <td>targets</td>
       <td>输入</td>
-      <td>待进行optimized_transducer计算的入参，公式中的x2。</td>
-      <td>FLOAT、INT32</td>
+      <td>目标序列</td>
+      <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>y</td>
+      <td>logit_lengths</td>
+      <td>输入</td>
+      <td>每个输入序列的长度</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>logit_lengths</td>
+      <td>输入</td>
+      <td>每个目标序列的长度</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>loss</td>
       <td>输出</td>
-      <td>待进行optimized_transducer计算的出参，公式中的y。</td>
-      <td>FLOAT、INT32</td>
+      <td>损失结果</td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>grad</td>
+      <td>输出</td>
+      <td>输入logits的梯度结果</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr> 
+      <td>blank</td> 
+      <td>属性</td> 
+      <td>blank的索引位置，默认为-1</td> 
+      <td>INT</td> 
+      <td>-</td> 
+    </tr>
+    <tr> 
+      <td>clamp</td> 
+      <td>属性</td> 
+      <td>梯度的范围，默认为-1表示不限制梯度</td> 
+      <td>INT</td> 
+      <td>-</td> 
+    </tr>
+    <tr> 
+      <td>reduction</td> 
+      <td>属性</td> 
+      <td>归约模式：none（无归约），sum（求和），mean（平均）。</td> 
+      <td>STRING</td> 
+      <td>-</td> 
+    </tr>
+    <tr> 
+      <td>fused_log_softmax</td> 
+      <td>属性</td> 
+      <td>输入是否经过log_softmax，默认为true</td> 
+      <td>BOOL</td> 
+      <td>-</td> 
+    </tr>
+    <tr> 
+      <td>requires_grad</td> 
+      <td>属性</td> 
+      <td>是否需要计算梯度，默认为true</td> 
+      <td>BOOL</td> 
+      <td>-</td> 
     </tr>
   </tbody></table>
 
@@ -66,5 +115,4 @@ $$
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_optimized_transducer](./examples/test_aclnn_optimized_transducer.cpp) | 通过aclnnAddExample接口方式调用AddExample算子。 |
-| 图模式调用 | [test_geir_optimized_transducer](./examples/test_geir_optimized_transducer.cpp)   | 通过[算子IR](./op_graph/optimized_transducer_proto.h)构图方式调用AddExample算子。 |
+| aclnn调用 | [test_aclnn_optimized_transducer](./examples/test_aclnn_optimized_transducer.cpp) | 通过aclnnOptimizedTransducer接口方式调用OptimizedTransducer算子。 |
