@@ -1,7 +1,7 @@
 # aclnnQuantMatmulV2
 
 **该接口后续版本会废弃，请使用最新接口[aclnnQuantMatmulV4](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md)，接口迁移方法参考本文档[约束说明](#约束说明)。**
-
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/quant_matmul)
 
 ## 产品支持情况
 

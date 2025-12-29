@@ -1,5 +1,7 @@
 # aclnnInplaceQuantScatter
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/quant_update_scatter)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
