@@ -4,6 +4,7 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 
@@ -149,11 +150,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>permX2</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
-        <td>
-        <ul>
-            <li>支持[0, 1, 2]。</li>
-        </ul>
-        </td>
+        <td>-</td>
         <td>INT64</td>
         <td>-</td>
         <td>1</td>
@@ -191,7 +188,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
         <td>batchSplitFactor</td>
         <td>输入</td>
-        <td>用于指定矩阵乘输出矩阵中N维的切分大小，Host侧的整型。</td>
+        <td>用于指定矩阵乘输出矩阵中B维的切分大小，Host侧的整型。</td>
         <td>
         <ul>
           <li>取值范围为[1, B]且能被B整除。</li>
@@ -223,29 +220,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>3</td>
         <td>-</td>
       </tr>
-      <tr>
-      <td>workspaceSize</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
       </tbody>
       </table>
   
+
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -271,10 +249,22 @@ aclnnStatus aclnnTransposeBatchMatMul(
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>x1、x2、out、scale的数据类型不在支持的范围内。</td>
+      <td>x1、x2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>x1、x2、out、scale、batchSplitFactor的输入维度大小不在支持的范围内。</td>
+      <td>x1的第二维和x2的第一维度不相等。</td>
+    </tr>
+    <tr>
+      <td>x1或x2的维度大小不等于3。</td>
+    </tr>
+    <tr>
+      <td>x2的第二维或x2的第三维不能被128整除。</td>
+    </tr>
+    <tr>
+      <td>scale的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>batchSplitFactor的数值大小不在支持的范围内。</td>
     </tr>
   </tbody>
   </table>
@@ -326,12 +316,18 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 ## 约束说明
 - 确定性说明：
-  - <term>aclnnTransposeBatchMatMul默认确定性实现。</term>
+  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnTransposeBatchMatMul默认确定性实现。
 
-- <term>输入约束</term>：
-    - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)，K和N需要被128整除。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
     - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
+    - permX2仅支持输入[0, 1, 2]。
     - 当scale不为空时，B与N的乘积小于65536, 且仅支持输入为FLOAT16和输出为INT8的类型推导。
+- <term>Ascend 950PR/Ascend 950DT</term>：
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+    - 不支持scale。
+    - out不支持INT8类型。
+
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
