@@ -188,6 +188,6 @@ using namespace Ops::Base;
          using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
          using OpDag = DAGSch<Outputs, void, MemCfg>;
      };
- }
+}
 
  #endif // SWISH_DAG_H
