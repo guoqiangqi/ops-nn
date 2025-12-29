@@ -234,6 +234,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     VfSubExp(nTailNum, tilingData_->C, tilingData_->cOnceNum, maxUbLocal, inputUbLocal, subUbLocal, tempNCLocal);
     uint32_t srcShape[2] = {static_cast<uint32_t>(nTailNum), static_cast<uint32_t>(tilingData_->cOnceNum)};
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(sumUbLocal, tempNCLocal, srcShape, false);
+    
     VfComputeLogSub(nTailNum, tilingData_->C, tilingData_->cOnceNum, sumUbLocal, subUbLocal, tempNCLocal);
 
     LocalTensor<T1> logPropLocal = logPropQueue_.AllocTensor<T1>();

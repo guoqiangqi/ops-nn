@@ -28,6 +28,7 @@ __global__ __aicore__ void cross_entropy_loss(
     GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    
     REGISTER_TILING_DEFAULT(CrossEntropyLossRegBaseTilingData);
     GET_TILING_DATA_WITH_STRUCT(CrossEntropyLossRegBaseTilingData, tilingData, tiling);
 
