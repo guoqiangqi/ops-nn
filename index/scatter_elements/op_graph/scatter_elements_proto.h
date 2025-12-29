@@ -8,10 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-// sub mutable power
-
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_MATRIX_CALCULATION_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_MATRIX_CALCULATION_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ELEMENTS_OPS_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ELEMENTS_OPS_H_
 
 #include "graph/operator_reg.h"
 
@@ -55,26 +53,5 @@ REG_OP(ScatterElements)
     .ATTR(reduction, String, "none")
     .OP_END_FACTORY_REG(ScatterElements)
 
-    // OPS_BUILT_IN_OP_PROTO_INC_ELEWISE_CALCULATION_OPS_H_
-/**
-*@brief Returns a tensor of the same dtype and shape as the input tensor with all elements set to zero.
-
-*@par Inputs:
-*x: An ND or 5HD tensor. support 1D ~ 8D. Must be one of the following types: BasicType() and variant.
-*
-*@par Outputs:
-*y: A ND Tensor of the same data type as "x".
-*
-*@attention Constraints:
-* The output has the same shape and type as the input.
-*
-*@par Third-party framework compatibility
-* Compatible with the TensorFlow operator zeros_like.
-*/
-// REG_OP(ZerosLike)
-//     .INPUT(x, TensorType({BasicType(), DT_VARIANT}))
-//     .OUTPUT(y, TensorType({BasicType(), DT_VARIANT}))
-//     .OP_END_FACTORY_REG(ZerosLike)
-
 } // namespace ge
-#endif // OPS_BUILT_IN_OP_PROTO_INC_MATRIX_CALCULATION_OPS_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ELEMENTS_OPS_H_
