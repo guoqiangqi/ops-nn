@@ -96,7 +96,7 @@
         <td>bias</td>
         <td>输入</td>
         <td>公式中的输入bias。</td>
-        <td><ul><li>仅当fusedOpType为""或"relu"时生效，其他情况传入空指针即可。</li></td>
+        <td><ul><li>仅当fusedOpType为""、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
       </tr>
@@ -129,8 +129,7 @@
 
 ## 约束说明
 
-- 当fusedOpType取值为"add"、"mul"、"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16。
-
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
 ## 调用说明
 
 <table style="undefined;table-layout: fixed; width: 900px"><colgroup>

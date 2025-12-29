@@ -158,7 +158,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>bias</td>
         <td>输入</td>
         <td>表示偏置项，对应公式中的bias。</td>
-        <td><ul><li>仅当fusedOpType为""或"relu"时生效，其他情况传入空指针即可。</li></td>
+        <td><ul><li>仅当fusedOpType为""、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -192,7 +192,7 @@ aclnnStatus aclnnFusedMatmul(
         <li>当前版本支持输入0和3。</li>
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>3：USE_HF32，使能HF32。</li>
-        <li>当fusedOpType为add、mul、gelu_erf、gelu_tanh时，当前版本不生效，传入0即可。</li></td>
+        <li>当fusedOpType为gelu_erf、gelu_tanh时，当前版本不生效，传入0即可。</li></td>
         <td>INT8</td>
         <td>-</td>
         <td>-</td>
@@ -256,7 +256,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
       </tr>
       <tr>
-        <td>fusedOpType为add、mul、gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
+        <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
       </tr>
       <tr>
         <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
@@ -273,7 +273,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
       </tr>
       <tr>
-        <td>传入的fusedOpType不属于"add","mul","gelu_tanh","gelu_erf"中的一种。</td>
+        <td>传入的fusedOpType不属于"gelu_tanh","gelu_erf"中的一种。</td>
       </tr>
       <tr>
         <td>传入的cubeMathType只能是0,其他的值不支持。</td>
@@ -324,7 +324,7 @@ aclnnStatus aclnnFusedMatmul(
 
 ## 约束说明
   - 确定性说明：aclnnFusedMatmul默认确定性实现。
-  - 当fusedOpType取值为"add"、"mul"、"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16。
+  - 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
 
 ## 调用示例
 
