@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file elewise_calculation_ops.h
+ * \file threshold_relu_proto.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_ELEWISE_CALCULATION_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_ELEWISE_CALCULATION_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_THREASHOLD_RELU_OPS_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_THREASHOLD_RELU_OPS_H_
 #include "graph/operator_reg.h"
 #include "graph/types.h"
 
@@ -42,4 +42,4 @@ REG_OP(Threshold)
     .OP_END_FACTORY_REG(Threshold);
 } // namespace ge
 
-#endif // OPS_BUILT_IN_OP_PROTO_INC_ELEWISE_CALCULATION_OPS_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_THREASHOLD_RELU_OPS_H_

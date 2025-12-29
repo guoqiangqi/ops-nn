@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_GATHER_V2_OPS_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_GATHER_V2_OPS_H_
 
 #include "graph/operator_reg.h"
 
@@ -61,4 +61,4 @@ REG_OP(GatherV2)
     .ATTR(negative_index_support, Bool, false)
     .OP_END_FACTORY_REG(GatherV2)
 } // namespace ge
-#endif // OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_GATHER_V2_OPS_H_
