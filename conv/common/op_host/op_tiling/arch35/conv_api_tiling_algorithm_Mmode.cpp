@@ -856,7 +856,7 @@ void ConvTilingAlgorithmMmode::L0TilingDecision()
 
 void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
 {
-    if (tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag ||
+    if (tilingIns_->isC04Flag || tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag ||
         tilingIns_->descInfo.fMapType.format == ConvFormat::NCDHW ||
         tilingIns_->descInfo.fMapType.format == ConvFormat::NDHWC) {
         return;
@@ -875,18 +875,12 @@ void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
     uint64_t currentBiasL1Size = tilingIns_->hasBias ?
         (this->l1TilingFlag.isBiasFullLoad ? tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
         this->biasDTypeSize : this->l0TilingParams.nL0 * this->biasDTypeSize) : 0;
-
-    uint64_t currentWeightL1Size = this->weightDTypeSize * CONST_VALUE_2 * l0TilingParams.nL0 * 
-                                           l0TilingParams.kL0 * static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW);
-    uint64_t currentFmapK;
-    if (tilingIns_->isC04Flag) {
-            currentFmapK = CONST_VALUE_2 * AlignB(static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi * tilingIns_->shapeInfo.orgHi) * C04_CIN_SIZE * this->fMapDTypeSize, 
-                                                l0TilingParams.kL0 * this->fMapDTypeSize);
-    } else {
-        currentFmapK = static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi * tilingIns_->shapeInfo.orgHi) * l0TilingParams.kL0 * this->fMapDTypeSize * CONST_VALUE_2;
-    }
-    uint64_t innerBatchLimit3 = (tilingIns_->platformInfo.l1Size - currentBiasL1Size - currentWeightL1Size) / currentFmapK;
-    
+    uint64_t innerBatchLimit3 = (tilingIns_->platformInfo.l1Size - currentBiasL1Size -
+                                l0TilingParams.nL0 * static_cast<uint64_t>(tilingIns_->shapeInfo.orgkH *
+                                tilingIns_->shapeInfo.orgkW) * l0TilingParams.kL0 * this->weightDTypeSize *
+                                CONST_VALUE_2) / (static_cast<uint64_t>(tilingIns_->shapeInfo.orgWi *
+                                tilingIns_->shapeInfo.orgHi) * l0TilingParams.kL0 *
+                                this->fMapDTypeSize * CONST_VALUE_2);
     uint64_t innerBatchLimit4 = tilingIns_->shapeInfo.singleBatch;
     if (innerBatchLimit1 == 0 || innerBatchLimit2 == 0 || innerBatchLimit3 == 0 || innerBatchLimit4 == 0) {
         tilingIns_->enableInnerBatch = false;
