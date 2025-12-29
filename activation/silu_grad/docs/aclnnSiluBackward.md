@@ -1,11 +1,18 @@
 # aclnnSiluBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/silu_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -33,6 +40,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSiluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSiluBackward”接口执行计算。
+
 
 ```Cpp
 aclnnStatus aclnnSiluBackwardGetWorkspaceSize(
@@ -130,6 +138,9 @@ aclnnStatus aclnnSiluBackward(
    </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -164,6 +175,7 @@ aclnnStatus aclnnSiluBackward(
       <td>gradOutput、self或gradInput的shape不同或不满足broadcast关系。</td>
     </tr>
   </tbody></table>
+
 
 ## aclnnSiluBackward
 
@@ -203,6 +215,7 @@ aclnnStatus aclnnSiluBackward(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值：**
 
