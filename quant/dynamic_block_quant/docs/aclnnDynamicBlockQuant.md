@@ -129,7 +129,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>rowBlockSize</td>
       <td>输入</td>
       <td>指定一个block的行大小。</td>
-      <td>支持取值1，128。</td>
+      <td>支持取值1，128，256，512。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>colBlockSize</td>
       <td>输入</td>
       <td>指定一个block的列大小。</td>
-      <td>支持取值128。</td>
+      <td>支持取值64，128，192，256。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
