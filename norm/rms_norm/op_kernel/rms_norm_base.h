@@ -16,6 +16,15 @@
 namespace RmsNorm {
 using namespace AscendC;
 
+
+/**
+ * Get the block size of unified buffer in bytes
+ */
+__aicore__ inline constexpr uint32_t GetUbBlockSize()
+{
+    return 32U;
+}
+
 /**
  * Get the size of vector registers in bytes
  */
