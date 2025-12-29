@@ -52,6 +52,8 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 
+set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
 else()
@@ -84,9 +86,6 @@ else()
     set(COMPILE_OP_MODE -O2)
   endif()
 endif()
-
-get_filename_component(OPEN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../open_source" REALPATH)
-get_filename_component(OPEN_SOURCE_DIR_BAK "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../open_source" REALPATH)
 
 # Cmake Compile配置
 set(CMAKE_CXX_STANDARD
