@@ -44,5 +44,5 @@ namespace ops {
 //     return ge::GRAPH_SUCCESS;
 // }
 
-IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(InferShape4Broadcast);
+IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(Ops::Base::InferShape4Broadcast);
 } // namespace ops
