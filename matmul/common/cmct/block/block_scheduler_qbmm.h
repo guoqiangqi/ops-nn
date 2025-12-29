@@ -181,6 +181,22 @@ public:
                 singleCoreN = nBaseTailMain_;
             }
         }
+        if (blockIdx_ > newEndBlockIdx) {
+            mTailTile_ = 1;
+            nTailTile_ = 1;
+            totalTailTile_ = 1;
+        }
+        endBlockIdx_ = newEndBlockIdx;
+    }
+
+    __aicore__ inline int64_t GetTotalCnt()
+    {
+        return totalCnt_;
+    }
+
+    __aicore__ inline int64_t GetEndBlockIdx()
+    {
+        return endBlockIdx_;
     }
 
     template <QuantBatchMatmul::QuantMode aQuantMode, QuantBatchMatmul::QuantMode bQuantMode>
