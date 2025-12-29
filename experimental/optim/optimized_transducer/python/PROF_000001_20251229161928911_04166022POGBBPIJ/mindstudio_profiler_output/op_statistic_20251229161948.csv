@@ -1,3 +1,0 @@
-Device_id,OP Type,Core Type,Count,Total Time(us),Min Time(us),Avg Time(us),Max Time(us),Ratio(%)
-0,OptimizedTransducer,AI_VECTOR_CORE,1,13.18,13.18,13.18,13.18,68.503
-0,ReduceSum,MIX_AIV,1,6.06,6.06,6.06,6.06,31.497
