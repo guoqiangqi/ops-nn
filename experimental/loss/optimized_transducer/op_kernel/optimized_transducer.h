@@ -192,8 +192,11 @@ __aicore__ inline void OptimizedTransducer::ComputeLogSoftmaxForVector(int64_t v
         AscendC::DataCopyExtParams copyParams{1, copySize, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> padParams{true, 0, 0, -1.0e20f};
         
-        AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
-        PipeBarrier<PIPE_ALL>();
+        if (loopCount > 1) {
+            AscendC::DataCopyPad(tileInput, logitsGm[gmOffset + curOffset], copyParams, padParams);
+            PipeBarrier<PIPE_ALL>();
+        }
+
 
         AscendC::Adds(tileWork, tileInput, finalBias, curLen);
         AscendC::DataCopyPad(gradGm[gmOffset + curOffset], tileWork, copyParams);
