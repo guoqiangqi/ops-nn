@@ -2747,6 +2747,36 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/dynamic_mx_quant/README.md">dynamic_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>目的数据类型为FLOAT4类、FLOAT8类的MX量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/dynamic_mx_quant_with_dual_axis/README.md">dynamic_mx_quant_with_dual_axis</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>在-1轴和-2轴同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/grouped_dynamic_mx_quant/README.md">grouped_dynamic_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/trans_quant_param/README.md">trans_quant_param</a></td>
     <td>✗</td>
     <td>✓</td>

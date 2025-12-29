@@ -6,7 +6,7 @@
 | :----------------------------------------------------------- | :------: |
 | <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理产品 </term> |    ×     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
 | <term>Atlas 推理系列产品 </term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
@@ -14,11 +14,11 @@
 
 ## 功能说明
 
-- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的动态对称量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
+- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
 
 - 计算公式：
   - 场景1，当scaleAlg为0时：
-    - 将输入x在axis维度上按k = blocksize个数分组，一组k个数 {{V<sub>i</sub>}<sub>i=1</sub><sup>k</sup>} 动态量化为 {mxscale, {P<sub>i</sub>}}<sub>i=1</sub><sup>k</sup>}, k = blocksize
+    - 将输入x在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
 
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
@@ -26,7 +26,7 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
     $$
     
-    - ​量化后的P<sub>i</sub>按对应的V<sub>i</sub>的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
     
     - emax: 对应数据类型的最大正则数的指数位。
     
@@ -89,12 +89,12 @@ aclnnStatus aclnnDynamicMxQuant(
   | ----- | ----- |----- |----- |----- |----- |----- |----- |
   | x (aclTensor\*) | 输入 | 表示输入x，对应公式中$V_i$和$d_i$。 | 目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16 | ND | 1-7 | √ |
   | axis (int64_t) | 输入 | 表示量化发生的轴，对应公式中的axis。 | 取值范围为[-D, D-1]，D为x的shape的维数。 | INT64 | - | - | - |
-  | roundModeOptional (char\*)  | 输入 | 表示数据转换的模式，对应公式中的round_mode。 | 当dstType为40/41，对应输出yOut数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为36/35，对应输出yOut数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。 | INT64 | - | - | - |
+  | roundModeOptional (char\*)  | 输入 | 表示数据转换的模式，对应公式中的round_mode。 | 当dstType为40/41，对应输出yOut数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为36/35，对应输出yOut数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。 | STRING | - | - | - |
   | dstType (int64_t) | 输入 | 表示指定数据转换后yOut的类型，对应公式中的DType。 | 输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - | - | - |
   | blocksize (int64_t)  | 输入 | 表示指定每次量化的元素个数，对应公式中的blocksize。 | 仅支持32的倍数，不能为0，且不能超过1024。 | INT64 | - | - | - |
-  | scaleAlg (int64_t) | 输入 | 表示mxscaleOut的计算方法，对应公式中的scaleAlg。 | 支持取值0和1，取值为0代表场景1，为1代表场景2。当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。 | INT64 | - | - | √ |
-  | yOut (aclTensor\*) | 输出 | 表示输入x量化后的对应结果，对应公式中的$P_i$和$[d^i]_{i=1}^{k}$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 1-7 | - |
-  | mxscaleOut (aclTensor*) | 输出 | 表示每个分组对应的量化尺度，对应公式中的mxscale和$S^b$。 | shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0； <br>  当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。 | FLOAT8_E8M0 | ND | 1-8 | - |
+  | scaleAlg (int64_t) | 输入 | 表示mxscaleOut的计算方法，对应公式中的scaleAlg。 | 支持取值0和1，取值为0代表场景1，为1代表场景2。当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。 | INT64 | - | - | - |
+  | yOut (aclTensor\*) | 输出 | 表示输入x量化后的对应结果，对应公式中的$P_i$和$[d^i]_{i=1}^{k}$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 1-7 | √ |
+  | mxscaleOut (aclTensor*) | 输出 | 表示每个分组对应的量化尺度，对应公式中的mxscale和$S^b$。 | shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0； <br>  当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。 | FLOAT8_E8M0 | ND | 1-8 | √ |
   | workspaceSize (uint64_t\*)  | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |     
   | executor (aclOpExecutor\*\*)  | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |     
    
@@ -186,7 +186,6 @@ aclnnStatus aclnnDynamicMxQuant(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnDynamicMxQuant默认确定性实现。
 
  - 关于x、mxscaleOut的shape约束说明如下：
     - rank(mxscaleOut) = rank(x) + 1。
