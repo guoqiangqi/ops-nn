@@ -285,6 +285,7 @@ ops-nn:
       - activation/swish/op_kernel
       - norm/batch_norm_grad_v3/op_host/**/arch35
       - norm/add_rms_norm/op_kernel/add_rms_norm_base.h
+      - norm/gemma_rms_norm/op_graph/gemma_rms_norm_graph_infer.cpp
       - index/unsorted_segment_sum
   llt:
     ut_check: true
