@@ -16,9 +16,17 @@
 #include "register/op_impl_registry.h"
 #include "infershape_elewise_util.h"
 
-
 using namespace ge;
 namespace ops
 {
-IMPL_OP_INFERSHAPE(ScatterElements).InferShape(Ops::Base::InferShape4Elewise);
+static graphStatus InferDataType4SameAsInput(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "InferDataType4SameAsInput enter");
+    auto input_x_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_x_dtype);
+    OP_LOGD(context->GetNodeName(), "InferDataType4SameAsInput end");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ScatterElements).InferShape(Ops::Base::InferShape4Elewise).InferDataType(InferDataType4SameAsInput);
 }  // namespace ops
