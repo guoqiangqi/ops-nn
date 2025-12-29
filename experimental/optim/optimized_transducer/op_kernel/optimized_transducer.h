@@ -33,7 +33,7 @@ public:
 
      __aicore__ inline void Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
         uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
-        int blank, float clamp, int reduction, bool fused_log_softmax, bool requires_grad);
+        int blank, float clamp, bool fused_log_softmax, bool requires_grad);
     __aicore__ inline void Process();
 
  private:
@@ -55,7 +55,7 @@ public:
     GlobalTensor<int32_t> targetsGm, logitLengthsGm, targetLengthsGm;
     GlobalTensor<float> probsGm, denGm, alphaGm, betaGm;
     uint64_t maxT, maxU, V, processNum, globalBufferIndex;
-    int blank, reduction;
+    int blank;
     float clamp;
     bool fused_log_softmax, requires_grad;
 };
@@ -85,7 +85,7 @@ __aicore__ inline float OptimizedTransducer<T>::logsumexp(LocalTensor<float> &a,
 template <typename T>
 __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
         uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
-        int blank, float clamp, int reduction, bool fused_log_softmax, bool requires_grad)
+        int blank, float clamp, bool fused_log_softmax, bool requires_grad)
 {
     uint64_t coreIdx = GetBlockIdx();
     this->maxT = maxT;
@@ -93,7 +93,6 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     this->V = V;
     this->blank = blank;
     this->clamp = clamp;
-    this->reduction = reduction;
     this->fused_log_softmax = fused_log_softmax;
     this->requires_grad = requires_grad;
     this->globalBufferIndex = coreIdx * bigCoreProcessNum;

@@ -66,7 +66,6 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     const int64_t *blank = context->GetAttrs()->GetInt(0);
     const float *clamp = context->GetAttrs()->GetFloat(1);
-    const char *reduction = context->GetAttrs()->GetStr(2);
     const bool *fused_log_softmax = context->GetAttrs()->GetBool(3);
     const bool *requires_grad = context->GetAttrs()->GetBool(4);
     const gert::StorageShape* logitsShape = context->GetInputShape(0);
@@ -74,7 +73,6 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     uint64_t maxT = logitsShape->GetStorageShape().GetDim(1);
     uint64_t maxU = logitsShape->GetStorageShape().GetDim(2);
     uint64_t V = logitsShape->GetStorageShape().GetDim(3);
-    uint64_t sumTU = 0;
     coreNum = (batch_size < coreNum) ? batch_size : coreNum;
     uint64_t bigCoreNum = batch_size % coreNum;
     uint64_t smallCoreProcessNum = batch_size / coreNum;
@@ -90,14 +88,6 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->clamp = *clamp;
     tiling->fused_log_softmax = *fused_log_softmax;
     tiling->requires_grad = *requires_grad;
-    if (!strcmp(reduction, "mean"))
-        tiling->reduction = 0;
-    else if (!strcmp(reduction, "sum"))
-        tiling->reduction = 1;
-    else if (!strcmp(reduction, "none"))
-        tiling->reduction = 2;
-    else
-        return ge::GRAPH_FAILED;
     OP_CHECK_IF(
         GetWorkspaceSize(context, batch_size * (maxT * maxU * 4 + 63) / 64 * 64 * 5) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
