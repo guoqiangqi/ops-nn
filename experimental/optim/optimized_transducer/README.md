@@ -81,7 +81,7 @@
       <td>clamp</td> 
       <td>属性</td> 
       <td>梯度的范围，默认为-1表示不限制梯度</td> 
-      <td>INT</td> 
+      <td>DOUBLE</td> 
       <td>-</td> 
     </tr>
     <tr> 
