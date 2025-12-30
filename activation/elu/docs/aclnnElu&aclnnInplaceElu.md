@@ -1,11 +1,14 @@
 # aclnnElu&aclnnInplaceElu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/elu)
+
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT AI处理器</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -164,6 +167,9 @@ aclnnStatus aclnnInplaceElu(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -205,6 +211,7 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody></table>
 
+
 ## aclnnElu
 
 - **参数说明：**
@@ -243,6 +250,7 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值：**
 
@@ -337,6 +345,9 @@ aclnnStatus aclnnInplaceElu(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -371,6 +382,7 @@ aclnnStatus aclnnInplaceElu(
       <td>参数selfRef的维度大于8。</td>
     </tr>
   </tbody></table>
+
 
 ## aclnnInplaceElu
 

@@ -1,11 +1,14 @@
 # aclnnSigmoid&aclnnInplaceSigmoid
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/sigmoid)
+
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT AI处理器</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -123,6 +126,8 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
   
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：self的数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、BOOL、COMPLEX64、COMPLEX128。out的数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -154,6 +159,7 @@ aclnnStatus aclnnInplaceSigmoid(
       <td>self和out的shape不匹配。</td>
     </tr>
    </tbody></table>
+
 
 ## aclnnSigmoid
 
@@ -193,6 +199,7 @@ aclnnStatus aclnnInplaceSigmoid(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值：**
 
@@ -257,6 +264,8 @@ aclnnStatus aclnnInplaceSigmoid(
     </tbody>
   </table>
   
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -285,6 +294,7 @@ aclnnStatus aclnnInplaceSigmoid(
       <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
    </tbody></table>
+
 
 ## aclnnInplaceSigmoid
 
@@ -324,6 +334,7 @@ aclnnStatus aclnnInplaceSigmoid(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值：**
 
