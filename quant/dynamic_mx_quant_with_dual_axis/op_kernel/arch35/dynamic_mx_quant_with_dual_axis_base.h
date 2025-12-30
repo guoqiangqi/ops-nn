@@ -71,10 +71,11 @@ public:
 private:
     __aicore__ inline void InitParams();
     __aicore__ inline void ProcessOneLoop(
-        int64_t calcCol, int64_t calcRow, int64_t xUbOffset, int64_t scale1Offset, int64_t scale2Offset);
+        int64_t calcCol, int64_t calcRow, int64_t xUbOffset, int64_t scale1Offset, int64_t scale2Offset,
+        int64_t dimNeg1IsOdd);
     __aicore__ inline void CopyOut(
         int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset, int64_t blockCount, int64_t dataLen);
-    __aicore__ inline void CopyIn(int64_t offset, int64_t blockCount, int64_t dataLen);
+    __aicore__ inline void CopyIn(int64_t offset, int64_t blockCount, int64_t dataLen, int64_t dimNeg1IsOdd);
     __aicore__ inline void ComputeAll(int64_t blockCount, int64_t dataLen);
     __aicore__ inline void ComputeScaleOcp(
         uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
@@ -215,9 +216,10 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
 
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::ProcessOneLoop(
-    int64_t calcCol, int64_t calcRow, int64_t xUbOffset, int64_t scale1Offset, int64_t scale2Offset)
+    int64_t calcCol, int64_t calcRow, int64_t xUbOffset, int64_t scale1Offset, int64_t scale2Offset,
+    int64_t dimNeg1IsOdd)
 {
-    CopyIn(xUbOffset, calcRow, calcCol);
+    CopyIn(xUbOffset, calcRow, calcCol, dimNeg1IsOdd);
     ComputeAll(calcRow, calcCol);
     CopyOut(xUbOffset, scale1Offset, scale2Offset, calcRow, calcCol);
 }
@@ -864,7 +866,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::CopyIn(
-    int64_t offset, int64_t blockCount, int64_t dataLen)
+    int64_t offset, int64_t blockCount, int64_t dataLen, int64_t dimNeg1IsOdd)
 {
     // 第一行第一块到第二行的第一块，间隔长度
     int64_t rightPadding =
@@ -876,10 +878,12 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     DataCopyPadExtParams<xDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
 
     LocalTensor<xDtype> xLocal = inQueue.template AllocTensor<xDtype>();
-    Duplicate<xDtype>(xLocal, static_cast<xDtype>(0), inBufferSize_ / sizeof(xDtype));
-    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+    if (dimNeg1IsOdd) {
+        Duplicate<xDtype>(xLocal, static_cast<xDtype>(0), inBufferSize_ / sizeof(xDtype));
+        event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+    }
     DataCopyPad(xLocal, xGm1_[offset], copyInParams, padParams);
     inQueue.template EnQue(xLocal);
 }
@@ -1023,7 +1027,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
                 dimNeg1ScaleNum_ +
             (blockOffset_ + i) % blockCountPerPage_ % tilingData_->dimNeg1BlockNum * ubRowLen_ / tilingData_->blockSize;
 
-        ProcessOneLoop(calcCol, calcRow, xUbOffset, scale1Offset, scale2Offset);
+        // 尾轴reduce后是否是奇数
+        int64_t dimNeg1IsOdd = ubRowLenTail_ < ubRowLen_;
+        ProcessOneLoop(calcCol, calcRow, xUbOffset, scale1Offset, scale2Offset, dimNeg1IsOdd);
     }
 }
 
