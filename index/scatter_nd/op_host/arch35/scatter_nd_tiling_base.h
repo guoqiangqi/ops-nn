@@ -150,7 +150,7 @@ BEGIN_TILING_DATA_DEF(ScatterNdTilingData)
   TILING_DATA_FIELD_DEF(uint64_t, sliceSize);
   TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_SHAPE_RANK, outPutShape);
   TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_RANK_COUNT, strideList);
-  TILING_DATA_FIELD_DEF(uint64_t, ubSize); 
+  TILING_DATA_FIELD_DEF(uint64_t, ubSize);
   TILING_DATA_FIELD_DEF(uint64_t, rowsInUb);
   TILING_DATA_FIELD_DEF(uint64_t, perCoreHandleCol);
   TILING_DATA_FIELD_DEF(uint64_t, perCoreHandleIndices);
