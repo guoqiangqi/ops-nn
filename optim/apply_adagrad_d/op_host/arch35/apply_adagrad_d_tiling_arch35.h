@@ -20,6 +20,11 @@
 
 using namespace ApplyAdagradDTilingData;
 namespace optiling {
+struct ApplyAdagradDCompileInfo {
+    uint64_t coreNum = 0;
+    uint64_t ubSize = 0;
+};
+
 class ApplyAdagradDTiling
 {
 public:

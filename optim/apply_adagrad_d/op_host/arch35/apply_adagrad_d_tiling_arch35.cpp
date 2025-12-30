@@ -26,6 +26,7 @@
 #include "atvoss/elewise/elewise_tiling.h"
 
 using namespace ge;
+using namespace ApplyAdagradDTilingData;
 
 namespace optiling {
 const size_t ASCEND_WORKSPACE = 16777216; // 16MB
@@ -193,7 +194,8 @@ ge::graphStatus ApplyAdagradDTiling::RunTiling() {
 
     const bool* updateSlotsAttr = attrs->GetAttrPointer<bool>(0);
     updateSlots_ = updateSlotsAttr != nullptr ? *updateSlotsAttr : true;
-    
+    tiling_ = tilingContext_->GetTilingData<ApplyAdagradDTilingDataStruct>();
+    OP_CHECK_IF((tiling_ == nullptr), OP_LOGE(tilingContext_, "Get EleBaseTilingData from context failed"), return ge::GRAPH_FAILED);
     if (updateSlots_) {
         OP_CHECK_IF(DoUpdateSlotsTiling() != ge::GRAPH_SUCCESS,
                         OP_LOGE(tilingContext_->GetNodeName(), "Do tiling failed."),
@@ -214,7 +216,7 @@ static ge::graphStatus TilingForApplyAdagradD(gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const ElewiseCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = reinterpret_cast<const ApplyAdagradDCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD("ApplyAdagradDTiling", "Enter ApplyAdagradD Elewise DAG Tiling");
     ApplyAdagradDTiling tiling(context);
@@ -223,7 +225,7 @@ static ge::graphStatus TilingForApplyAdagradD(gert::TilingContext *context)
 
 static ge::graphStatus TilingPrepareForElewiseApplyAdagradD(gert::TilingParseContext* context)
 {
-    auto compileInfoPtr = context->GetCompiledInfo<ElewiseCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<ApplyAdagradDCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -234,5 +236,5 @@ static ge::graphStatus TilingPrepareForElewiseApplyAdagradD(gert::TilingParseCon
 }
 
 
-IMPL_OP_OPTILING(ApplyAdagradD).Tiling(TilingForApplyAdagradD).TilingParse<ElewiseCompileInfo>(TilingPrepareForElewiseApplyAdagradD);
+IMPL_OP_OPTILING(ApplyAdagradD).Tiling(TilingForApplyAdagradD).TilingParse<ApplyAdagradDCompileInfo>(TilingPrepareForElewiseApplyAdagradD);
 }

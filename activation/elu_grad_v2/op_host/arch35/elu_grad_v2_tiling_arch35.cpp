@@ -161,6 +161,8 @@ ge::graphStatus EluGradV2Tiling::RunTiling()
     OP_LOGD(tilingContext->GetNodeName(), "EluGradV2Tiling RunTiling enter.");
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     ge::graphStatus status = ge::GRAPH_FAILED;
+    tiling = tilingContext->GetTilingData<EluGradV2TilingData>();
+    OP_CHECK_IF((tiling == nullptr), OP_LOGE(tilingContext, "Get EleBaseTilingData from context failed"), return ge::GRAPH_FAILED);
     status = CalcInputDtype();
     OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get input dtype failed"), return ge::GRAPH_FAILED);
     status = CalcOutputDtype();
@@ -204,7 +206,7 @@ ge::graphStatus EluGradV2Tiling::RunTiling()
 static ge::graphStatus Tiling4EluGradV2(gert::TilingContext *tilingContextSelf)
 {
     OP_LOGD(tilingContextSelf->GetNodeName(), "Tiling4EluGradV2 rt2.0 is running.");
-    auto compileInfo = static_cast<const ElewiseCompileInfo*>(tilingContextSelf->GetCompileInfo());
+    auto compileInfo = static_cast<const EluGradV2CompileInfo*>(tilingContextSelf->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextSelf, compileInfo);
     OP_LOGD("EluGradV2Tiling", "Enter new EluGradV2Tiling");
     EluGradV2Tiling eluGradV2Tiling(tilingContextSelf);
@@ -213,7 +215,7 @@ static ge::graphStatus Tiling4EluGradV2(gert::TilingContext *tilingContextSelf)
 
 static ge::graphStatus TilingPrepareForEluGradV2(gert::TilingParseContext* context)
 {
-    auto compileInfoPtr = context->GetCompiledInfo<ElewiseCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<EluGradV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -225,6 +227,6 @@ static ge::graphStatus TilingPrepareForEluGradV2(gert::TilingParseContext* conte
 
 IMPL_OP_OPTILING(EluGradV2)
     .Tiling(Tiling4EluGradV2)
-    .TilingParse<ElewiseCompileInfo>(TilingPrepareForEluGradV2);
+    .TilingParse<EluGradV2CompileInfo>(TilingPrepareForEluGradV2);
 }  // namespace optiling
  

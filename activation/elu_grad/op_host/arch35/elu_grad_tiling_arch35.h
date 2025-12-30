@@ -22,6 +22,12 @@
 
 using namespace Ops::Base;
 namespace optiling {
+
+struct EluGradCompileInfo {
+    uint64_t coreNum = 0;
+    uint64_t ubSize = 0;
+};
+
 class EluGradTiling {
 public:
     explicit EluGradTiling(gert::TilingContext *context) : tilingContext(context){};

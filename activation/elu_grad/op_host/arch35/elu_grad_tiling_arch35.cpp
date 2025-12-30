@@ -144,7 +144,7 @@ ge::graphStatus EluGradTiling::RunTiling()
 static ge::graphStatus Tiling4EluGrad(gert::TilingContext *tilingContextSelf)
 {
     OP_LOGD(tilingContextSelf->GetNodeName(), "Tiling4EluGrad rt2.0 is running.");
-    auto compileInfo = static_cast<const ElewiseCompileInfo*>(tilingContextSelf->GetCompileInfo());
+    auto compileInfo = static_cast<const EluGradCompileInfo*>(tilingContextSelf->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextSelf, compileInfo);
     OP_LOGD("EluGradTiling", "Enter new EluTiling");
     EluGradTiling eluGradTiling(tilingContextSelf);
@@ -153,7 +153,7 @@ static ge::graphStatus Tiling4EluGrad(gert::TilingContext *tilingContextSelf)
 
 static ge::graphStatus TilingPrepareForEluGrad(gert::TilingParseContext* context)
 {
-    auto compileInfoPtr = context->GetCompiledInfo<ElewiseCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<EluGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -166,6 +166,6 @@ static ge::graphStatus TilingPrepareForEluGrad(gert::TilingParseContext* context
 
 IMPL_OP_OPTILING(EluGrad)
     .Tiling(Tiling4EluGrad)
-    .TilingParse<ElewiseCompileInfo>(TilingPrepareForEluGrad);
+    .TilingParse<EluGradCompileInfo>(TilingPrepareForEluGrad);
 }  // namespace optiling
  
