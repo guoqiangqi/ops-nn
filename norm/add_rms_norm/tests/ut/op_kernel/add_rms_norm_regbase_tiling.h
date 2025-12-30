@@ -17,62 +17,64 @@
 #define __CCE_UT_TEST__
 
 #pragma pack(1)
-
-struct AddRMSNormRegbaseTilingData {
-    uint32_t numRow = 0;
-    uint32_t numCol = 0;
-    uint32_t numColAlign = 0;
-    uint32_t blockFactor = 0;
-    uint32_t rowFactor = 0;
-    uint32_t ubFactor = 0;
-    uint32_t ubLoop = 0;
-    uint32_t colBuferLength = 0;
-    uint32_t multiNNum = 0;
-    float epsilon = 0;
-    float avgFactor = 0;
+struct AddRMSNormTilingData {
+    uint32_t num_row;
+    uint32_t num_col;
+    uint32_t block_factor;
+    uint32_t row_factor;
+    uint32_t ub_factor;
+    float epsilon;
+    float avg_factor;
+    uint32_t num_col_align;
+    uint32_t last_block_factor;
+    uint32_t row_loop;
+    uint32_t last_block_row_loop;
+    uint32_t row_tail;
+    uint32_t last_block_row_tail;
+    uint32_t mul_loop_fp32;
+    uint32_t mul_tail_fp32;
+    uint32_t dst_rep_stride_fp32;
+    uint32_t mul_loop_fp16;
+    uint32_t mul_tail_fp16;
+    uint32_t dst_rep_stride_fp16;
+    uint32_t is_performance;
 };
 
+struct AddRMSNormRegbaseTilingData {
+    uint32_t numRow;
+    uint32_t numCol;
+    uint32_t numColAlign;
+    uint32_t blockFactor;
+    uint32_t rowFactor;
+    uint32_t ubFactor;
+    float epsilon;
+    float avgFactor;
+    uint32_t ubLoop;
+    uint32_t colBuferLength;
+    uint32_t multiNNum;
+    uint32_t isNddma;
+};
+
+struct AddRMSNormRegbaseRFullLoadTilingData {
+    uint64_t numRow;
+    uint64_t numCol;
+    uint64_t numColAlign;
+    uint64_t blockFactor;
+    uint64_t rowFactor;
+    uint64_t binAddQuotient;
+    float epsilon;
+    float avgFactor;
+};
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
-
-#define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
-
-#define GET_TILING_DATA(tilingData, tilingPointer)                                   \
-    AddRMSNormRegbaseTilingData tilingData;                                          \
-    INIT_TILING_DATA(AddRMSNormRegbaseTilingData, tilingDataPointer, tilingPointer); \
-    (tilingData).numRow = tilingDataPointer->numRow;                                 \
-    (tilingData).numCol = tilingDataPointer->numCol;                                 \
-    (tilingData).numColAlign = tilingDataPointer->numColAlign;                       \
-    (tilingData).blockFactor = tilingDataPointer->blockFactor;                       \
-    (tilingData).rowFactor = tilingDataPointer->rowFactor;                           \
-    (tilingData).ubFactor = tilingDataPointer->ubFactor;                             \
-    (tilingData).ubLoop = tilingDataPointer->ubLoop;                                 \
-    (tilingData).colBuferLength = tilingDataPointer->colBuferLength;                 \
-    (tilingData).multiNNum = tilingDataPointer->multiNNum;                           \
-    (tilingData).epsilon = tilingDataPointer->epsilon;                               \
-    (tilingData).avgFactor = tilingDataPointer->avgFactor;
-
-#ifdef __NPU_TILING__
-inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AddRMSNormRegbaseTilingData* constData)
+template <typename T>
+inline void InitTilingData(uint8_t* tiling, T* const_data)
 {
-    const __gm__ int64_t* src = (const __gm__ int64_t*)tiling;
-    int64_t* dst = (int64_t*)constData;
-    for (auto i = 0; i < sizeof(AddRMSNormRegbaseTilingData) / sizeof(int64_t); i++)
-        *(dst + i) = *(src + i);
-}
-#else
-inline void InitTilingData(uint8_t* tiling, AddRMSNormRegbaseTilingData* constData)
-{
-    memcpy(constData, tiling, sizeof(AddRMSNormRegbaseTilingData));
-}
-#endif
+    memcpy(const_data, tiling, sizeof(T));
+};
 
-#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
-    tilingStruct tilingData;                                             \
-    InitTilingData(tilingArg, &tilingData)
+#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
+    tiling_struct tiling_data;                                              \
+    InitTilingData<tiling_struct>(tiling_arg, &tiling_data)
 
 #endif

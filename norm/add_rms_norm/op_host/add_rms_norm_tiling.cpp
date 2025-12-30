@@ -13,7 +13,6 @@
  * \brief
  */
 #include "add_rms_norm_tiling.h"
-#include "add_rms_norm_tiling_arch35.h"
 
 namespace optiling {
 constexpr uint32_t DTYPE_KEY_FP16 = 1;
