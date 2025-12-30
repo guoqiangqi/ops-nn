@@ -1055,8 +1055,8 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
             return false;
         };
     }
-    if (nBaseTail > 0UL && inputParams_.transB && !balanceAfterFixp && !inputParams_.isPerBlock &&
-        (isInnerAxisAlign || (inputParams_.nSize >= LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
+    if (nBaseTail > 0UL && inputParams_.transB && !balanceAfterFixp && !inputParams_.isPerBlock && !isMxfp4 &&
+        (isInnerAxisAlign || (inputParams_.nSize >= LOAD_BALANCE_THRESHOLD))) {
         if (!GetOuterNAxisTailCnt(adaptiveWin_.nBaseTailSplitCnt, adaptiveWin_.nTailMain)) {
             return false;
         };
