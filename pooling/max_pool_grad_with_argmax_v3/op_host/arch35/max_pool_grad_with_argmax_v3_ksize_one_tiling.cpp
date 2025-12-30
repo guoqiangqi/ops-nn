@@ -34,8 +34,8 @@ static constexpr int64_t ALIGN_LENTH     = 512;
 
 void MaxPoolGradWithArgmaxV3KsizeOneTiling::InitializationVars()
 {
-    baseData_.vRegSize = platform::GetVRegSize(context_);
-    baseData_.ubBlockSize = platform::GetUbBlockSize(context_);
+    baseData_.vRegSize = Ops::Base::GetVRegSize(context_);
+    baseData_.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData_.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData_.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
     baseData_.availableUb = hardwareData.ubSize - UB_RESVERVED_SIZE;
@@ -57,12 +57,12 @@ void MaxPoolGradWithArgmaxV3KsizeOneTiling::InitializationVars()
 
     baseData_.hProBatchSize = 1;
     if (inputData.hKernel > inputData.hStride) {
-        baseData_.hProBatchSize = ops::CeilDiv(inputData.hKernel, inputData.hStride);
+        baseData_.hProBatchSize = Ops::Base::CeilDiv(inputData.hKernel, inputData.hStride);
     }
 
     baseData_.wProBatchSize = 1;
     if (inputData.wKernel > inputData.wStride) {
-        baseData_.wProBatchSize = ops::CeilDiv(inputData.wKernel, inputData.wStride);
+        baseData_.wProBatchSize = Ops::Base::CeilDiv(inputData.wKernel, inputData.wStride);
     }
 
     baseData_.isOverlap = 0;
@@ -92,16 +92,16 @@ void MaxPoolGradWithArgmaxV3KsizeOneTiling::DoUBTiling()
 {
     ubFactor_ = baseData_.availableUb / BUFFER_NUM / baseData_.inputBytes;
     int64_t alignSize = ALIGN_LENTH / baseData_.inputBytes;
-    int64_t coreData = ops::CeilDiv(inputData.gradShapeSize, baseData_.totalCoreNum);
-    coreData = ops::CeilAlign(coreData, alignSize);
+    int64_t coreData = Ops::Base::CeilDiv(inputData.gradShapeSize, baseData_.totalCoreNum);
+    coreData = Ops::Base::CeilAlign(coreData, alignSize);
     coreData = std::max(coreData, MIN_DATA_SIZE);
-    usedCoreNum_ = ops::CeilDiv(inputData.gradShapeSize, coreData);
+    usedCoreNum_ = Ops::Base::CeilDiv(inputData.gradShapeSize, coreData);
     // 512字节对齐
     blockFactor_ = coreData; 
     tailBlockFactor_ = inputData.gradShapeSize - (usedCoreNum_ - 1) * blockFactor_;
-    coreLoop_ = ops::CeilDiv(blockFactor_, ubFactor_);
+    coreLoop_ = Ops::Base::CeilDiv(blockFactor_, ubFactor_);
     tailUbFactor_ = blockFactor_ - (coreLoop_ - 1) * ubFactor_;
-    tailCoreLoop_ = ops::CeilDiv(tailBlockFactor_, ubFactor_);
+    tailCoreLoop_ = Ops::Base::CeilDiv(tailBlockFactor_, ubFactor_);
     tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
 }
 
