@@ -23,7 +23,7 @@
 
 namespace optiling {
 
-constexpr int32_t UB_SIZE = 192 * 1024;
+constexpr int32_t UB_SIZE = 184 * 1024;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 constexpr int32_t CALC_BUF_NUM = 8;
 constexpr int32_t HALF_SIZE = 2;

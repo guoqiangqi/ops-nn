@@ -51,6 +51,11 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             continue
 
         diff_res = np.isclose(tmp_out, tmp_gold, rtol=rtol, atol=atol, equal_nan=True)
+        
+        print(f"=== Preview first 5 elements for {os.path.basename(out)} ===")
+        for idx in range(min(5, tmp_out.size)):
+            print(f"index: {idx}, output: {tmp_out[idx]:.30f}, golden: {tmp_gold[idx]:.30f}")
+
         if not np.all(diff_res):
             data_same = False
             diff_idx = np.where(diff_res == False)[0]

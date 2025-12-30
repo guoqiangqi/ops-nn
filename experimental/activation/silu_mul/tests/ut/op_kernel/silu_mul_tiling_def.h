@@ -22,9 +22,8 @@
 struct SiluMulTilingData {
   int32_t lastDimSize = 4;
   int32_t batchSize = 2;
-  uint32_t needCoreNum = 1;
-  int32_t approximateMode = 0;
   int32_t PPMaxCalNum = 6144;
+  uint32_t needCoreNum = 1;
 };
 
 inline void ISiluMulTilingData(uint8_t* tiling, SiluMulTilingData* const_data)

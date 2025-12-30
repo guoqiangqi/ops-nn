@@ -8,10 +8,18 @@
 #/
 
 message(STATUS "=== Debug: start ops.activation.silu_mul.tests.CMakeLists.txt ")
-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
-foreach(SUB_DIR ${CURRENT_DIRS})
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+if(NOT DEFINED TEST_DTYPE)
+    set(TEST_DTYPE bfloat16_t)       # float / half / bfloat16_t
+endif()
+
+add_compile_definitions(DTYPE_X=${TEST_DTYPE})
+
+message(STATUS ">>> UT is compiling for DTYPE_X = ${TEST_DTYPE}")
+
+file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
+message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
+foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
+    if(EXISTS "${SUB_DIR}/CMakeLists.txt")
         add_subdirectory(${SUB_DIR})
     endif()
 endforeach()

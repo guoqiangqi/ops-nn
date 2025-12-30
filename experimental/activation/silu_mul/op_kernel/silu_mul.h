@@ -24,7 +24,7 @@ namespace SiluMul {
 
 using namespace AscendC;
 
-constexpr int32_t MAX_UB_SIZE = 192 * 1024;
+constexpr int32_t MAX_UB_SIZE = 184 * 1024;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 
 template <typename T>
@@ -212,23 +212,27 @@ __aicore__ inline void SiluMulND<T>::CopyOut(int64_t outputOffset, int64_t dataC
 template <typename T>
 __aicore__ inline void SiluMulND<T>::SmallTailProcess()
 {
-    auto oneBlockNum = ONE_BLOCK_SIZE / sizeof(T);
-    auto dAlign = (d + oneBlockNum - 1) / oneBlockNum * oneBlockNum;
-    int32_t n = PPMaxCalNum / dAlign;
+    uint32_t sizeOfT = sizeof(T);
+    uint32_t oneBlockNum = 32 / sizeOfT;
+    uint32_t dAlign = (d + oneBlockNum - 1) / oneBlockNum * oneBlockNum;
+
+    uint32_t bytesPerRow = 2 * dAlign * sizeOfT + 3 * dAlign * sizeof(float);
+    uint32_t n = (184 * 1024) / bytesPerRow;
+    if (n == 0)
+        n = 1;
+    if (n > PPMaxCalNum / dAlign)
+        n = PPMaxCalNum / dAlign;
 
     int32_t eachCoreNum = batchSize / needCoreNumber;
-
     int32_t remain = batchSize % needCoreNumber;
-
     if (remain > 0 && blockIdx < remain) {
         eachCoreNum++;
     }
+
     int32_t loopNum = eachCoreNum / n;
     int32_t loopRemain = eachCoreNum % n;
-
-    if (loopRemain > 0) {
+    if (loopRemain > 0)
         loopNum++;
-    }
 
     int32_t totalOffset = eachCoreNum * blockIdx * lastDimSize;
     if (remain > 0) {
@@ -238,28 +242,70 @@ __aicore__ inline void SiluMulND<T>::SmallTailProcess()
             totalOffset = (blockIdx * eachCoreNum + remain) * lastDimSize;
         }
     }
-    pingPongFlag = 0;
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+
+    LocalTensor<T> x1PadTensor = tmpTensor[0].ReinterpretCast<T>();
+    LocalTensor<T> x2PadTensor = tmpTensor[n * dAlign * sizeOfT].ReinterpretCast<T>();
+
+    uint32_t floatBaseOffset = 2 * n * dAlign * sizeOfT;
+    LocalTensor<float> floatBuf = tmpTensor[floatBaseOffset].ReinterpretCast<float>();
+
+    LocalTensor<float> compResTensor = floatBuf;
+    LocalTensor<float> compX1Tensor = floatBuf[n * dAlign];
+    LocalTensor<float> compX2Tensor = floatBuf[2 * n * dAlign];
+
     for (int32_t i = 0; i < loopNum; i++) {
         uint16_t tmpCalNum = n;
         if (loopRemain > 0 && i == loopNum - 1) {
             tmpCalNum = loopRemain;
         }
 
-        int32_t localOffset = i * n * lastDimSize;
-        eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
-        DataCopyExtParams dataCopyParamsIn{
-            tmpCalNum, static_cast<uint32_t>(d * sizeof(T)), static_cast<uint32_t>(d * sizeof(T)), 0, 0};
+        int32_t gmOffset = totalOffset + i * n * lastDimSize;
 
-        CopyIn(totalOffset + localOffset, dataCopyParamsIn);
-        Compute(tmpCalNum * dAlign);
-        DataCopyExtParams dataCopyParamsOut{tmpCalNum, static_cast<uint32_t>(d * sizeof(T)), 0, 0, 0};
-        CopyOut((totalOffset + localOffset) / 2, tmpCalNum * dAlign, dataCopyParamsOut);
-        pingPongFlag = 1 - pingPongFlag;
+        for (int32_t j = 0; j < tmpCalNum; j++) {
+            int32_t batchOffset = gmOffset + j * lastDimSize;
+            for (int32_t k = 0; k < d; k++) {
+                T val1 = inputGm.GetValue(batchOffset + k);
+                x1PadTensor.SetValue(j * dAlign + k, val1);
+
+                T val2 = inputGm.GetValue(batchOffset + d + k);
+                x2PadTensor.SetValue(j * dAlign + k, val2);
+            }
+        }
+
+        PipeBarrier<PIPE_ALL>();
+
+        uint32_t calcLen = tmpCalNum * dAlign;
+
+        if constexpr (std::is_same_v<T, float>) {
+            Sigmoid(compResTensor, x1PadTensor, calcLen);
+            Mul(x1PadTensor, x1PadTensor, compResTensor, calcLen);
+            Mul(x1PadTensor, x1PadTensor, x2PadTensor, calcLen);
+        } else {
+            Cast(compX1Tensor, x1PadTensor, RoundMode::CAST_NONE, calcLen);
+            Cast(compX2Tensor, x2PadTensor, RoundMode::CAST_NONE, calcLen);
+
+            Sigmoid(compResTensor, compX1Tensor, calcLen);
+            Mul(compX1Tensor, compX1Tensor, compResTensor, calcLen);
+            Mul(compX1Tensor, compX1Tensor, compX2Tensor, calcLen);
+
+            if constexpr (std::is_same_v<T, half>) {
+                Cast(x1PadTensor, compX1Tensor, RoundMode::CAST_NONE, calcLen);
+            } else {
+                Cast(x1PadTensor, compX1Tensor, RoundMode::CAST_RINT, calcLen);
+            }
+        }
+
+        PipeBarrier<PIPE_ALL>();
+        int32_t outOffset = gmOffset / 2;
+        for (int32_t j = 0; j < tmpCalNum; j++) {
+            for (int32_t k = 0; k < d; k++) {
+                T val = x1PadTensor.GetValue(j * dAlign + k);
+                outputGm.SetValue(outOffset + j * d + k, val);
+            }
+        }
+
+        PipeBarrier<PIPE_ALL>();
     }
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
 }
 
 } // namespace SiluMul
