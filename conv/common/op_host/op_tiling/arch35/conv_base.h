@@ -107,7 +107,11 @@ const std::vector<std::vector<ConvDtype>> CONV_SUPPORTED_TYPES_910_95 = {
     {ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16},
     {ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32},
     {ConvDtype::BFLOAT16, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16},
-    {ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::FLOAT32}
+    {ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::FLOAT32},
+    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::FLOAT16},
+    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::FLOAT32},
+    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16},
+    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::BFLOAT16, ConvDtype::FLOAT32}
 };
 
 // [fmap, weight, output, bias]
@@ -308,17 +312,18 @@ struct ConvAscendcDescInfo {
     ge::DataType biasDtype = ge::DataType::DT_UNDEFINED;
     ge::DataType outDtype = ge::DataType::DT_UNDEFINED;
     ge::DataType out1Dtype = ge::DataType::DT_UNDEFINED;
-    ge::DataType quantScaleDtype = ge::DataType::DT_INT64;
+    ge::DataType scaleDtype = ge::DataType::DT_INT64;
     ge::Format weightFormat = ge::FORMAT_NCHW;
     ge::Format fMapFormat = ge::FORMAT_NCHW;
     ge::Format biasFormat = ge::FORMAT_ND;
     ge::Format outFormat = ge::FORMAT_NCHW;
     ge::Format out1Format = ge::FORMAT_NCHW;
-    ge::Format quantScaleFormat = ge::FORMAT_ND;
+    ge::Format scaleFormat = ge::FORMAT_ND;
 };
 
 struct ConvAscendcTilingFlag {
     bool hasBias = false;
+    bool hasScale = false;
     bool quantFlag = false; // hif8, fp8, int8 with scale is true; hif8 without scale is false
     bool extendConvFlag = false;
     bool enableC04Flag = false;
@@ -327,6 +332,7 @@ struct ConvAscendcTilingFlag {
     bool mBasicBlockFlag = false;
     bool useTilingRepo = false;
     bool useTilingCache = false;
+    bool isConv3dDequant = false;
 };
 
 enum class ConvAscendcFeatureFlag : uint8_t {
@@ -549,6 +555,7 @@ private:
     std::vector<uint32_t> blockDimInit_;
     ConvOpsConstParams convOpsConstParams_;
     const ConvTilingParseInfo* opInfo_ = nullptr;
+    bool SkipScaleBiasL1Size();
 };
 }
 }

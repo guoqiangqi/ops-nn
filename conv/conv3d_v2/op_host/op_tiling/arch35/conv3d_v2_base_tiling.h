@@ -160,7 +160,7 @@ private:
     ge::graphStatus ParseQuantRoundModeLegal();
     ge::graphStatus SetTilingKey();
     void SetQuantFlag();
-    void SetHasBias();
+    void SetScaleBiasFlag();
     // get tiilingKey params value
     uint64_t GetL0PingPongVal();
     uint64_t GetWeightTilingVal();

@@ -674,6 +674,10 @@ static aclIntArray* ConstructConv3DNewPad(const aclIntArray *padding, aclOpExecu
 
 static aclnnStatus ResetStorageShape(const aclTensor *input, aclTensor *&output)
 {
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  if (socVersion == SocVersion::ASCEND910_95) {
+    return ACLNN_SUCCESS;
+  }
   if (input->GetDataType() == output->GetDataType()) {
     return ACLNN_SUCCESS;
   }
@@ -905,6 +909,18 @@ const aclTensor *Conv3dv2NCDHWFp16(const aclTensor *input, const aclTensor *weig
     auto output =
         executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(), input->GetOriginalFormat());
     Conv3dv2WithFlag(input, weight, bias, nullptr, nullptr, stride, padding, dilation, groups, false, output, executor);
+    return output;
+}
+
+const aclTensor *Conv3dv2L0Func(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
+                                const aclTensor *scale, op::DataType outputDtype, op::Format outputFormat,
+                                const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation,
+                                int groups, bool useHf32, aclOpExecutor *executor)
+{
+    L0_DFX(Conv3dv2L0Func, input, weight, bias, scale, outputDtype, outputFormat, stride, padding, dilation, groups);
+    auto output =
+        executor->AllocTensor(outputDtype, outputFormat, outputFormat);
+    Conv3dv2WithFlag(input, weight, bias, scale, nullptr, stride, padding, dilation, groups, useHf32, output, executor);
     return output;
 }
 

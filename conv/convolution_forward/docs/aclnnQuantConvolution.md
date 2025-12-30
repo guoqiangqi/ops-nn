@@ -10,7 +10,7 @@
 <th style="text-align:center; width:100px">是否支持</th>
 </tr>
 <tr>
-<td><term>昇腾910_95 AI处理器</term></td>
+<td><term>昇腾950 AI处理器</term></td>
 <td style="text-align:center">√</td>
 </tr>
 <tr>
@@ -357,7 +357,7 @@ aclnnStatus aclnnQuantConvolution(
     <tr>
      <th><term>约束类型</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
-     <th><term>昇腾 910_95 AI 处理器</term></th>
+     <th><term>昇腾 950 AI 处理器</term></th>
    </tr>
    </thead>
    <tbody>
@@ -379,7 +379,6 @@ aclnnStatus aclnnQuantConvolution(
      </td>
      <td>
         <ul>
-          <li>当 input 的数据类型是INT8 时，仅支持 INT32。</li>
           <li>当 input 的数据类型是FLOAT8_E4M3FN、HIFLOAT8 时，仅支持 FLOAT。</li>
         </ul>
      </td>
@@ -393,7 +392,7 @@ aclnnStatus aclnnQuantConvolution(
      </td>
      <td>
         <ul>
-          scale 数据类型不支持FLOAT。
+          -
         </ul>
      </td>
    </tr>
@@ -462,7 +461,7 @@ aclnnStatus aclnnQuantConvolution(
      </td>
      <td>
         <ul>
-          <li>当 input 数据类型为 INT8 时，output仅支持 FLOAT16。</li>
+          <li>当 input 数据类型为 INT8 时，output仅支持 FLOAT16、BFLOAT16。</li>
           <li>当 input 数据类型为 FLOAT8_E4M3FN 时，output支持 FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT</li>
           <li>当 input 数据类型为 HIFLOAT8 时，output支持 HIFLOAT8、FLOAT16、BFLOAT16、FLOAT。</li>
         </ul>
@@ -731,7 +730,7 @@ int main() {
 }
 ```
 
-- <term>昇腾910_95 AI处理器</term>：
+- <term>昇腾950 AI处理器</term>：
 ```
 int main() {
   // 1. （固定写法）device/stream 初始化，参考 acl API 手册

@@ -434,7 +434,7 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     tiling.set_hf32Enable(this->hf32Enable);
     tiling.set_hf32TransMode(this->hf32TransMode);
     tiling.set_hasBias(static_cast<uint8_t>(hasBias));
-    tiling.set_hasScale(static_cast<uint8_t>(hasQuantScale));
+    tiling.set_hasScale(static_cast<uint8_t>(hasScale));
     tiling.set_iterateMNOrder(static_cast<uint8_t>(l1TilingInfo.iterateMNOrder));
     tiling.set_biasFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.biasFullLoadFlag));
     tiling.set_fixpParamsFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.fixpParamsFullLoadFlag));
@@ -632,15 +632,20 @@ void Conv2dTiling::SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag = false)
 
 void Conv2dTiling::SetQuantScale(bool hasScale)
 {
-    this->hasQuantScale = hasScale;
+    this->hasScale = hasScale;
     if (hasScale) {
-        this->descInfo.quantScaleType.dtype = ConvDtype::INT64;
+        this->descInfo.scaleType.dtype = ConvDtype::INT64;
     }
 }
 
 void Conv2dTiling::SetExtendConvFlag(bool extendConvEnable)
 {
     this->extendConvFlag = extendConvEnable;
+}
+
+void Conv2dTiling::SetQuantConvFlag(bool quantConvEnable)
+{
+    this->quantConvFlag = quantConvEnable;
 }
 
 void Conv2dTiling::SetFixpipeParams(FixpipeInfo& fixpipeInfo)
@@ -1005,12 +1010,11 @@ bool Conv2dTiling::CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo)
     if (hasBias) {
         biasSize = DTYPE_SIZE_TAB.at(descInfo.biasType.dtype) * conv2DBasicBlockInfo.nTile;
     }
-    if (hasQuantScale) {
+    if (hasScale) {
         scaleSize = shapeInfo.channelWiseCoeff *
-                    DTYPE_SIZE_TAB.at(descInfo.quantScaleType.dtype) * conv2DBasicBlockInfo.nTile;
+                    DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype) * conv2DBasicBlockInfo.nTile;
     }
-    TILING_LOG_DEBUG("scaleSize:%ld, hasQuantScale:%d, channelWiseCoeff:%f", scaleSize, hasQuantScale,
-                    shapeInfo.channelWiseCoeff);
+
     int64_t availableL1Size = platformInfo.l1Size - biasSize - scaleSize;
     int64_t fMapDtypeSize = static_cast<int64_t>(DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype));
     int64_t maxHiWiL1 = availableL1Size / fMapDtypeSize /
@@ -1123,12 +1127,11 @@ bool Conv2dTiling::CheckL1SizeLimit()
     // ensure 32-byte alignment
     uint64_t minBiasSize = hasBias ? AlignB(cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.biasType.dtype), C0_SIZE) : 0;
     uint64_t minScaleSize = 0;
-    if (hasQuantScale) {
+    if (hasScale) {
         minScaleSize = shapeInfo.channelWiseCoeff *
-                       cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.quantScaleType.dtype);
+                       cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype);
     }
-    TILING_LOG_DEBUG("minScaleSize:%lu, hasQuantScale:%d, channelWiseCoeff:%f", minScaleSize, hasQuantScale,
-                    shapeInfo.channelWiseCoeff);
+
     uint64_t minBL1Size = shapeInfo.orgkH * shapeInfo.orgkW * cubeInfo.n0 * cubeInfo.k0 * weightDtypeSize;
     uint64_t minAL1Size = 0;
     uint64_t minHoAL1 = min(MIN_M_L1_SIZE / shapeInfo.orgWo + CONST_VALUE_2, shapeInfo.orgHo);

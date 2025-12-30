@@ -95,6 +95,12 @@ void Conv3dBaseTilingV2::GetDescInfo()
         descInfo_.biasDtype = context_->GetOptionalInputDesc(biasIdx)->GetDataType();
         descInfo_.biasFormat = context_->GetOptionalInputDesc(biasIdx)->GetStorageFormat();
     }
+    if (flagInfo_.hasScale) {
+        auto tmpScaleIdx = flagInfo_.quantFlag ? QUANT_CONV_SCALE_IDX : CONV_SCALE_IDX;
+        descInfo_.scaleDtype = context_->GetOptionalInputDesc(tmpScaleIdx)->GetDataType();
+        descInfo_.scaleFormat = context_->GetOptionalInputDesc(tmpScaleIdx)->GetStorageFormat();
+    }
+    flagInfo_.isConv3dDequant = !flagInfo_.quantFlag && descInfo_.fMapDtype == ge::DataType::DT_INT8;
     paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
 }
  
@@ -106,8 +112,16 @@ ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
     }
     auto biasDescPtr = context_->GetOptionalInputDesc(INPUT_BIAS_INDEX);
     auto biasShapePtr = context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
-    if ((biasDescPtr == nullptr && biasShapePtr != nullptr) || (biasDescPtr == nullptr && biasShapePtr != nullptr)) {
+    if ((biasDescPtr == nullptr && biasShapePtr != nullptr) || (biasDescPtr != nullptr && biasShapePtr == nullptr)) {
         OP_LOGE(context_->GetNodeName(), "%s AscendC: biasDescPtr and biasShapePtr are not consistent.",
+                paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    auto scaleDescPtr = context_->GetOptionalInputDesc(INPUT_SCALE_INDEX);
+    auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
+    if ((scaleDescPtr == nullptr && scaleShapePtr != nullptr) || (scaleDescPtr != nullptr && scaleShapePtr == nullptr)) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: scaleDescPtr and scaleShapePtr are not consistent.",
                 paramInfo_.nodeType.c_str());
         return ge::GRAPH_FAILED;
     }
@@ -133,10 +147,13 @@ void Conv3dBaseTilingV2::SetQuantFlag()
     flagInfo_.quantFlag = isQuantConv3D(context_->GetNodeType());
 }
  
-void Conv3dBaseTilingV2::SetHasBias()
+void Conv3dBaseTilingV2::SetScaleBiasFlag()
 {
     auto tmpBiasIdx = flagInfo_.quantFlag ? QUANT_INPUT_BIAS_INDEX : INPUT_BIAS_INDEX;
     flagInfo_.hasBias = context_->GetOptionalInputShape(tmpBiasIdx) != nullptr;
+
+    auto tmpScaleIdx = flagInfo_.quantFlag ? QUANT_CONV_SCALE_IDX : CONV_SCALE_IDX;
+    flagInfo_.hasScale = context_->GetOptionalInputShape(tmpScaleIdx) != nullptr;
 }
 
 ge::graphStatus Conv3dBaseTilingV2::GetConv3DAxisPosInfo()
@@ -166,12 +183,12 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
     if (CheckNullPtr() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    flagInfo_.hasBias = (context_->GetOptionalInputShape(INPUT_BIAS_INDEX) != nullptr);
+
     if (GetConv3DAxisPosInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     SetQuantFlag();
-    SetHasBias();
+    SetScaleBiasFlag();
     GetDescInfo();
     // paramsFormat get format in CheckInputDesc func
     if (!GetConvParamsIdx(paramInfo_.paramsFormat, paramInfo_.paramsIdxVec)) {

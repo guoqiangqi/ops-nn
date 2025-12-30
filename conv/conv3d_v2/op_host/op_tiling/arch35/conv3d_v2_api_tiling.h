@@ -50,10 +50,12 @@ public:
     void SetOutputOrder(int8_t outOrder);
     void SetScalarParams(optiling::TConv3DTiling& tiling);
     void SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag);
-    void SetQuantScale(bool hasScale);
+    void SetScaleType(TPosition pos, ConvFormat format, ConvDtype dtype);
+    void SetQuantConvFlag(bool quantConvEnable);
     void SetFixpipeParams(const FixpipeInfo& fixpipeInfo);
     void SetOffsetx(int8_t offsetx);
     void SetRoundMode(int8_t roundMode);
+    void InitFlag();
 private:
     shared_ptr<ConvTilingAlgorithmBase> algoPtr;
     void SetTilingData(optiling::TConv3DTiling& tiling);

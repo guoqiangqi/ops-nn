@@ -82,6 +82,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
             "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, ub_size:%lu",
             platformInfo_.core_num, platformInfo_.l0a_size, platformInfo_.l0b_size,
             platformInfo_.l0c_size, platformInfo_.l1_size, platformInfo_.ub_size);
+
     return ge::GRAPH_SUCCESS;
 }
 

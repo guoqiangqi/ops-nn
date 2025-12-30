@@ -326,6 +326,10 @@ constexpr uint32_t FP16_DTYPE_SIZE = 2;
 // load3dv2 hin/win max value
 constexpr uint64_t LOAD3DV2_HIN_WIN_LIMIT_VALUE = 32767;
 
+// conv3d int8 in UB
+constexpr uint64_t MAX_OUT_TYPE_SIZE = 4;
+constexpr uint64_t TOTAL_SCALE_BIAS_16_TYPE_SIZE = 10;
+constexpr uint64_t TOTAL_SCALE_BIAS_32_TYPE_SIZE = 8;
 struct AscendApiCubeTypeMap {
 public:
     struct {

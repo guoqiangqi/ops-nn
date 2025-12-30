@@ -93,6 +93,9 @@ constexpr uint32_t PB_BL1_OFFSET = 4;
 constexpr int COUNT_PARAMS_WITH_BIAS = 4; // [fmap, weight, bias, output]
 constexpr int COUNT_PARAMS_WITHOUT_BIAS = 3; // [fmap, weight, output]
 
+constexpr int QUANT_CONV_SCALE_IDX = 2;
+constexpr int CONV_SCALE_IDX = 3;
+
 struct Conv3dOriginFormatAixsPosInfo {
     uint32_t nIndex = 0;
     uint32_t cIndex = 0;

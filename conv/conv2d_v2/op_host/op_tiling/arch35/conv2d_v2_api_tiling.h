@@ -88,6 +88,7 @@ public:
     void SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag);
     void SetQuantScale(bool hasScale);
     void SetExtendConvFlag(bool extendConvEnable);
+    void SetQuantConvFlag(bool quantConvEnable); 
     void SetFixpipeParams(FixpipeInfo& fixpipeInfo);
     void SetOffsetx(int8_t offsetx);
     void SetC04Flag(bool isC04Enable);

@@ -401,7 +401,14 @@ void ConvBase::InitblockDimConstParas()
                      CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX),
                      CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX));
 }
- 
+
+bool ConvBase::SkipScaleBiasL1Size()
+{
+    return descInfo_.fMapFormat == ge::FORMAT_NCDHW &&
+           !flagInfo_.quantFlag &&
+           descInfo_.fMapDtype == ge::DataType::DT_INT8;
+}
+
 uint64_t ConvBase::CalcMinUsedL1SizeInMsplitMode(uint64_t kAL1min, uint64_t kBL1min)
 {
     uint64_t fMapDtypeSize = dtypeSizeTab.at(descInfo_.fMapDtype);
@@ -410,8 +417,10 @@ uint64_t ConvBase::CalcMinUsedL1SizeInMsplitMode(uint64_t kAL1min, uint64_t kBL1
 
     // ensure 32-byte alignment
     uint64_t nBL1min = convOpsConstParams_.n0;
-    uint64_t biasUsedL1Size = flagInfo_.hasBias ? ConvAlignB(nBL1min * biasDtypeSize, C0_SIZE) : 0;
-    uint64_t scaleUsedL1Size = ConvAlignB(nBL1min * fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE, C0_SIZE);
+    uint64_t biasUsedL1Size = (flagInfo_.hasBias && !SkipScaleBiasL1Size()) ?
+        ConvAlignB(nBL1min * biasDtypeSize, C0_SIZE) : 0;
+    uint64_t scaleUsedL1Size = !SkipScaleBiasL1Size() ?
+        ConvAlignB(nBL1min * fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE, C0_SIZE) : 0;
     uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, C0_SIZE);
     uint64_t hoAL1min = std::min(convOpsConstParams_.m0 / shapeInfo_.wo + CONST_VALUE_2, shapeInfo_.ho);
     uint64_t hiAL1min = ConvInferHiL1(hoAL1min, shapeInfo_.hi, shapeInfo_.kh, attrInfo_.dilationH, attrInfo_.strideH);
@@ -428,8 +437,10 @@ uint64_t ConvBase::CalcMinUsedL1SizeInHWsplitMode(uint64_t kAL1min, uint64_t kBL
     uint64_t biasDtypeSize = dtypeSizeTab.at(descInfo_.biasDtype);
     uint64_t weightDtypeSize = dtypeSizeTab.at(descInfo_.weightDtype);
     uint64_t nBL1min = convOpsConstParams_.n0;
-    uint64_t biasUsedL1Size = flagInfo_.hasBias ? ConvAlignB(nBL1min * biasDtypeSize, C0_SIZE) : 0;
-    uint64_t scaleUsedL1Size = ConvAlignB(nBL1min * fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE, C0_SIZE);
+    uint64_t biasUsedL1Size = (flagInfo_.hasBias && !SkipScaleBiasL1Size()) ?
+        ConvAlignB(nBL1min * biasDtypeSize, C0_SIZE) : 0;
+    uint64_t scaleUsedL1Size = !SkipScaleBiasL1Size() ?
+        ConvAlignB(nBL1min * fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE, C0_SIZE) : 0;
     uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, C0_SIZE);
 
     uint64_t fmapUsedL1Size = 0;

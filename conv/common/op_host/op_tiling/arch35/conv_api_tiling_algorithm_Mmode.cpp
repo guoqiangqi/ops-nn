@@ -27,6 +27,7 @@ int64_t ConvTilingAlgorithmMmode::Process()
     if (GetL1Tiling() == -1) {
         return -1;
     }
+    GetUbTiling();
     // set pb res
     SetPBufferRes();
     return 0;
@@ -51,7 +52,7 @@ bool ConvTilingAlgorithmMmode::CheckMinL1Tiling()
     uint64_t minBiasSize = tilingIns_->hasBias ? AlignB(tilingIns_->cubeInfo.n0 * this->biasDTypeSize, C0_SIZE) : 0;
     uint64_t curUsedL1Size = minAL1Size + minBiasSize + minBL1Size;
  
-    if (tilingIns_->hasQuantScale) {
+    if (tilingIns_->hasScale) {
         // cal channelwise fix params according to channelWiseCoefficient
         float minFixpipeParamsL1Size = tilingIns_->shapeInfo.channelWiseCoeff *
             static_cast<float>(tilingIns_->cubeInfo.n0 * FP16_DTYPE_SIZE);
@@ -610,7 +611,7 @@ void ConvTilingAlgorithmMmode::L1NoFullLoadIter()
 void ConvTilingAlgorithmMmode::BiasL1TilingDecision()
 {
     // decide bias and fixpParams in L1
-    if (!tilingIns_->hasBias && !tilingIns_->hasQuantScale) {
+    if (!tilingIns_->hasBias && !tilingIns_->hasScale) {
         return;
     }
 
@@ -633,7 +634,7 @@ void ConvTilingAlgorithmMmode::BiasL1TilingDecision()
     if (!this->l1TilingFlag.isFixpFullLoad) {
         this->l1TilingFlag.isFixpFullLoad = true;
         bool exceedDataCopyLimits = isSupportSoc && tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
-            this->quantScaleDtypeSize > DATACOPYPARAMS_BURSTLEN_MAX;
+            this->scaleDtypeSize > DATACOPYPARAMS_BURSTLEN_MAX;
         if (!CheckL1Buffer() || exceedDataCopyLimits) {
             this->l1TilingFlag.isFixpFullLoad = false;
         }
@@ -740,7 +741,7 @@ uint64_t ConvTilingAlgorithmMmode::CalcL1SizeForL0Tiling(uint64_t currmL0, uint6
         uint64_t biasSize = currnL0 * biasDTypeSize;
         usedL1Size += biasSize;
     }
-    if (tilingIns_->hasQuantScale) {
+    if (tilingIns_->hasScale) {
         uint64_t scaleSize = static_cast<uint64_t>(tilingIns_->shapeInfo.channelWiseCoeff *
                                                    static_cast<float>(currnL0 * FP16_DTYPE_SIZE));
         usedL1Size += scaleSize;
@@ -926,5 +927,41 @@ void ConvTilingAlgorithmMmode::CheckL0CDoubleBuffer()
     }
 }
 
+void ConvTilingAlgorithmMmode::ScaleBiasUbTilingDecision()
+{
+    if (l0TilingParams.mL0 == 0 || l0TilingParams.nL0 == 0) {
+        return;
+    }
+    if (!tilingIns_->isScaleBiasInUb) {
+        return;
+    }
 
+    uint64_t mUb = 0;
+    std::vector<uint64_t> mUbRange;
+    CalcCommFactor(l0TilingParams.mL0, l0TilingParams.mL0, mUbRange);
+
+    // output + scale + bias(fp16/bf16) + bias(fp32) <= UB_SIZE
+    // output + scale + bias(fp32) <= UB_SIZE
+    uint64_t totalScaleBiasTypeSize = tilingIns_->descInfo.biasType.dtype == ConvDtype::FLOAT32 ?
+        TOTAL_SCALE_BIAS_32_TYPE_SIZE : TOTAL_SCALE_BIAS_16_TYPE_SIZE;
+    for (int32_t i = mUbRange.size() - 1; i >= 0; i--) {
+        if (l0TilingParams.nL0 * (mUbRange[i] * MAX_OUT_TYPE_SIZE + totalScaleBiasTypeSize) <=
+            tilingIns_->platformInfo.ubSize) {
+            mUb = mUbRange[i];
+            break;
+        }
+    }
+
+    // if mUb fullload mL0, split mL0 to use more vector
+    if (mUb == l0TilingParams.mL0) {
+        mUb = CeilDiv(l0TilingParams.mL0, VEC_NUM_PER_CUBE_910D);
+    }
+    tilingIns_->ubTilingInfo.mUb = mUb;
+    tilingIns_->ubTilingInfo.nUb = l0TilingParams.nL0; // nUb fullload nL0 by default;
+}
+
+void ConvTilingAlgorithmMmode::GetUbTiling()
+{
+    ScaleBiasUbTilingDecision();
+}
 } // namespace conv_tiling_algo_m

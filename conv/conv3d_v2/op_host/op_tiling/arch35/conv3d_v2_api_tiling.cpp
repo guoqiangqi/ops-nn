@@ -31,12 +31,24 @@ namespace {
 constexpr int64_t RET_FAIL = -1;
 }
 
+void Conv3dTiling::InitFlag()
+{
+    this->isScaleBiasInUb = descInfo.fMapType.format == ConvFormat::NCDHW &&
+                            descInfo.outputType.format == ConvFormat::NDHWC &&
+                            descInfo.scaleType.dtype == ConvDtype::FLOAT32;
+    // conv3d int8: scale and bias will be stored in UB but not in L1
+    if (this->isScaleBiasInUb) {
+        this->hasBias = false;
+        this->hasScale = false;
+    }
+}
 int64_t Conv3dTiling::GetTiling(optiling::TConv3DTiling &tiling)
 {
     if (!CheckInputParam()) {
         TILING_LOG_ERROR("conv3d api tiling check params failed.");
         return RET_FAIL;
     }
+    InitFlag();
     InferCubeInfo();
     Infer5hdShape();
 
@@ -221,6 +233,13 @@ void Conv3dTiling::SetAttrsTilingData(optiling::TConv3DTiling& tiling)
 
     tiling.set_offsetx(this->attrInfo.offsetx);
     tiling.set_roundMode(this->attrInfo.roundMode);
+    if (this->isScaleBiasInUb) {
+        tiling.set_hasBias(1);
+        tiling.set_hasScale(1);  
+    } else {
+        tiling.set_hasBias(static_cast<uint8_t>(this->hasBias));
+        tiling.set_hasScale(static_cast<uint8_t>(this->hasScale));
+    }
 }
 
 void Conv3dTiling::SetTilingData(optiling::TConv3DTiling& tiling)
@@ -237,6 +256,8 @@ void Conv3dTiling::SetTilingData(optiling::TConv3DTiling& tiling)
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.hoL0));
         tiling.set_woL0(static_cast<uint32_t>(l0TilingInfo.woL0));
     }
+    tiling.set_mUB(static_cast<uint32_t>(ubTilingInfo.mUb));
+    tiling.set_nUB(static_cast<uint32_t>(ubTilingInfo.nUb));
     tiling.set_orgDo(static_cast<uint64_t>(this->shapeInfo.orgDo));
     tiling.set_orgHo(static_cast<uint64_t>(this->shapeInfo.orgHo));
     tiling.set_orgWo(static_cast<uint64_t>(this->shapeInfo.orgWo));
@@ -261,9 +282,6 @@ void Conv3dTiling::SetTilingData(optiling::TConv3DTiling& tiling)
     tiling.set_kL0(static_cast<uint32_t>(this->l0TilingInfo.kL0));
     tiling.set_nL0(static_cast<uint32_t>(this->l0TilingInfo.nL0));
     tiling.set_pBufferFlag(static_cast<uint32_t>(this->dbValue.pBufferFlag));
-
-    tiling.set_hasBias(static_cast<uint8_t>(this->hasBias));
-    tiling.set_hasScale(static_cast<uint8_t>(this->hasQuantScale));
     tiling.set_iterateMNOrder(static_cast<uint8_t>(this->l1TilingInfo.iterateMNOrder));
     tiling.set_biasFullLoadFlag(static_cast<uint8_t>(this->l1TilingInfo.biasFullLoadFlag));
     tiling.set_fixpParamsFullLoadFlag(static_cast<uint8_t>(this->l1TilingInfo.fixpParamsFullLoadFlag));
@@ -752,12 +770,17 @@ void Conv3dTiling::SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag = false)
     this->hf32TransMode = hf32TransModeFlag;
 }
 
-void Conv3dTiling::SetQuantScale(bool hasScale)
+void Conv3dTiling::SetQuantConvFlag(bool quantConvEnable)
 {
-    this->hasQuantScale = hasScale;
-    if (hasScale) {
-        this->descInfo.quantScaleType.dtype = ConvDtype::INT64;
-    }
+    this->quantConvFlag = quantConvEnable;
+}
+
+void Conv3dTiling::SetScaleType(TPosition pos, ConvFormat format, ConvDtype dtype)
+{
+    this->hasScale = true;
+    this->descInfo.scaleType.pos = pos;
+    this->descInfo.scaleType.dtype = dtype;
+    this->descInfo.scaleType.format = format;
 }
 
 void Conv3dTiling::SetFixpipeParams(const FixpipeInfo& fixpipeInfo)

@@ -134,6 +134,8 @@ private:
     void CheckL0CDoubleBuffer();
     bool IsKAL1orKBL1FullLoad();
     bool IsKAL1andKBL1FullLoad();
+    void ScaleBiasUbTilingDecision();
+    void GetUbTiling();
     bool IsAllFullLoadPossible(bool mL1ExceedInstrLimit);
     bool IsWeightFullLoadDominant();
     bool IsWeightFullLoadPossible();

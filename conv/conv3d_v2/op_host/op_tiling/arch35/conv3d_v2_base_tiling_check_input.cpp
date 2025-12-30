@@ -151,13 +151,14 @@ bool Conv3dBaseTilingV2::GetPosByFormat(const ge::Format format, const std::stri
 
 ge::graphStatus Conv3dBaseTilingV2::ParseBiasShape()
 {
-    if (!flagInfo_.hasBias) {
-        return ge::GRAPH_SUCCESS;
+    if (flagInfo_.isConv3dDequant && !flagInfo_.hasBias) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: not support conv3d int8 bias null.", paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
     }
 
     auto biasShapePtr = flagInfo_.quantFlag ?
         context_->GetOptionalInputShape(QUANT_INPUT_BIAS_INDEX) : context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
-    if (biasShapePtr == nullptr) {
+    if (!flagInfo_.hasBias || biasShapePtr == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
     auto biasDimNum = biasShapePtr->GetStorageShape().GetDimNum();
@@ -255,6 +256,21 @@ ge::graphStatus Conv3dBaseTilingV2::ParseOutputShape()
 ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
 {
     if (socVersion == SocVersion::ASCEND910_95 || socVersion == SocVersion::ASCEND910_55) {
+        bool isConv3dDequantFormatLegal = descInfo_.fMapFormat == ge::FORMAT_NCDHW &&
+                                          descInfo_.weightFormat == ge::FORMAT_NCDHW &&
+                                          descInfo_.outFormat == ge::FORMAT_NDHWC;
+        std::stringstream ss;
+        ss <<"The support params format list [fmap, weight, output] for scene ";
+        ss <<"(conv3d dequant) is [NCDHW, NCDHW, NDHWC]";
+        if (flagInfo_.isConv3dDequant && !isConv3dDequantFormatLegal) {
+            OP_LOGE(context_->GetNodeName(),
+                "%s AscendC: unSupported params format [fmap, weight, output]: [%s, %s, %s]. %s",
+                paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.fMapFormat).c_str(),
+                formatToStrTab.at(descInfo_.weightFormat).c_str(), formatToStrTab.at(descInfo_.outFormat).c_str(),
+                ss.str().c_str());
+            return ge::GRAPH_FAILED;
+        }
+
         auto res = CheckInputDescForND();
         if (res != ge::GRAPH_SUCCESS) {
             return res;
@@ -265,36 +281,54 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
 
 ge::graphStatus Conv3dBaseTilingV2::CheckQuantScaleDesc()
 {
-    if (!flagInfo_.quantFlag) {
+    if (!(flagInfo_.isConv3dDequant || flagInfo_.quantFlag)) {
         return ge::GRAPH_SUCCESS;
     }
-    auto scaleDesc = context_->GetOptionalInputDesc(INPUT_SCALE_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
-    if (static_cast<ge::Format>(GetPrimaryFormat(scaleDesc->GetStorageFormat())) != ge::Format::FORMAT_ND) {
+
+    if (flagInfo_.isConv3dDequant && !flagInfo_.hasScale) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: conv3d scale can not be null when input is int8.",
+                paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    if (static_cast<ge::Format>(descInfo_.scaleFormat) != ge::Format::FORMAT_ND) {
         OP_LOGE(context_->GetNodeName(), "%s AscendC: unSupported scale format: %s, only support [ND].",
-                paramInfo_.nodeType.c_str(), formatToStrTab.at(scaleDesc->GetStorageFormat()).c_str());
+                paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.scaleFormat).c_str());
         return ge::GRAPH_FAILED;
     }
-    auto scaleDtype = scaleDesc->GetDataType();
-    if (scaleDtype != ge::DataType::DT_INT64 && scaleDtype != ge::DataType::DT_UINT64) {
-        OP_LOGE(context_->GetNodeName(),
-                "%s AscendC: unSupported scale datatype: %s, only support [INT64] or [UINT64].",
-                paramInfo_.nodeType.c_str(), dtypeToStrTab.at(scaleDtype).c_str());
-        return ge::GRAPH_FAILED;
-    }
-    auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShapePtr);
+    auto tmpScaleIdx = flagInfo_.quantFlag ? QUANT_CONV_SCALE_IDX : CONV_SCALE_IDX;
+    auto scaleShapePtr = context_->GetOptionalInputShape(tmpScaleIdx);
     OP_TILING_CHECK(scaleShapePtr->GetStorageShape().GetDimNum() != FORMAT_ND_DIM,
                     OP_LOGE(context_->GetNodeName(), "%s AscendC: input scale shape dim num: %zu != %u.",
                             paramInfo_.nodeType.c_str(), scaleShapePtr->GetStorageShape().GetDimNum(), FORMAT_ND_DIM),
                     return ge::GRAPH_FAILED);
-    size_t scaleShapeLen = scaleShapePtr->GetStorageShape().GetDim(0);
-    OP_TILING_CHECK(scaleShapeLen != static_cast<size_t>(oriShapeAttrInfo_.oriWeightN),
+    size_t scaleShape = scaleShapePtr->GetStorageShape().GetDim(0);
+    OP_TILING_CHECK(scaleShape != static_cast<size_t>(oriShapeAttrInfo_.oriWeightN),
                     OP_LOGE(context_->GetNodeName(),
-                            "%s AscendC: input illegal scale shape: %lu, which must equal to Cout: %ld.",
-                            paramInfo_.nodeType.c_str(), scaleShapeLen, oriShapeAttrInfo_.oriWeightN),
+                            "%s AscendC: input illegal scale shape: %zu, which must equal to Cout: %ld.",
+                            paramInfo_.nodeType.c_str(), scaleShape, oriShapeAttrInfo_.oriWeightN),
                     return ge::GRAPH_FAILED);
-    fixpipeInfo_.channelWiseCoeff += INT64_DTYPE_SIZE_COMPARE_FP16;
+
+    if (flagInfo_.quantFlag) {
+        if (descInfo_.scaleDtype != ge::DataType::DT_INT64 && descInfo_.scaleDtype != ge::DataType::DT_UINT64) {
+            OP_LOGE(context_->GetNodeName(),
+                    "%s AscendC: unSupported scale datatype: %s, only support int64 and uint64.",
+                    paramInfo_.nodeType.c_str(), dtypeToStrTab.at(descInfo_.scaleDtype).c_str());
+            return ge::GRAPH_FAILED;
+        }
+        fixpipeInfo_.channelWiseCoeff += INT64_DTYPE_SIZE_COMPARE_FP16;
+    } else {
+        // conv3d
+        if (descInfo_.scaleDtype != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context_->GetNodeName(),
+                    "%s AscendC: unSupported scale datatype: %s, only support float32.",
+                    paramInfo_.nodeType.c_str(), dtypeToStrTab.at(descInfo_.scaleDtype).c_str());
+            return ge::GRAPH_FAILED;
+        }
+        // scale will in UB, skip fbsize calc
+        fixpipeInfo_.channelWiseCoeff = 0;
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 

@@ -150,6 +150,7 @@ ge::graphStatus Conv3dBaseTilingV2::GetConv3dApiTiling()
     Conv3dOpTilingSetShape();
     int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1: 0;
     conv3dApiTiling_.SetOutputOrder(outputOrder);
+    conv3dApiTiling_.SetQuantConvFlag(flagInfo_.quantFlag);
     conv3dApiTiling_.SetPadding(static_cast<int64_t>(attrInfo_.padHead), static_cast<int64_t>(attrInfo_.padTail),
                                 static_cast<int64_t>(attrInfo_.padTop), static_cast<int64_t>(attrInfo_.padBottom),
                                 static_cast<int64_t>(attrInfo_.padLeft), static_cast<int64_t>(attrInfo_.padRight));
@@ -165,7 +166,10 @@ ge::graphStatus Conv3dBaseTilingV2::GetConv3dApiTiling()
                                  dtypeMap[descInfo_.fMapDtype]);
     conv3dApiTiling_.SetOutputType(TPosition::CO1, formatMap[descInfo_.outFormat],
                                    dtypeMap[descInfo_.outDtype]);
-    conv3dApiTiling_.SetQuantScale(flagInfo_.quantFlag);
+    if (flagInfo_.quantFlag || flagInfo_.isConv3dDequant) {
+        conv3dApiTiling_.SetScaleType(TPosition::GM, formatMap[descInfo_.scaleFormat],
+                                     dtypeMap[descInfo_.scaleDtype]);
+    }
     conv3dApiTiling_.SetFixpipeParams(fixpipeInfo_);
     conv3dApiTiling_.SetOffsetx(static_cast<int8_t>(attrInfo_.offsetx));
     conv3dApiTiling_.SetRoundMode(static_cast<int8_t>(attrInfo_.roundMode));

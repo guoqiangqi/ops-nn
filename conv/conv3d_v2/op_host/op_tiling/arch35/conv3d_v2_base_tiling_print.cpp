@@ -87,6 +87,8 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
        << ", kAL1: " << tilingData_.conv3dApiTiling.get_kAL1() << ", kBL1: " << tilingData_.conv3dApiTiling.get_kBL1()
        << ", nBL1: " << tilingData_.conv3dApiTiling.get_nBL1() << ", hoL1: " << tilingData_.conv3dApiTiling.get_hoL1()
        << ", woL1: " << tilingData_.conv3dApiTiling.get_woL1()
+       << ", mUB: " << tilingData_.conv3dApiTiling.get_mUB()
+       << ", nUB: " << tilingData_.conv3dApiTiling.get_nUB()
        << ", pBufferFlag: " << tilingData_.conv3dApiTiling.get_pBufferFlag()
        << ", offsetx: " << static_cast<int32_t>(tilingData_.conv3dApiTiling.get_offsetx())
        << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.get_iterateMNOrder())
@@ -133,7 +135,7 @@ void Conv3dBaseTilingV2::PrintLibApiSpaceSize()
     uint64_t biasL1Size = flagInfo_.hasBias ? ConvAlignB(tilingData_.conv3dApiTiling.get_nBL1() * descInfo_.biasDtype,
         C0_SIZE) : 0;
     uint64_t scaleL1Size = flagInfo_.quantFlag ?
-        ConvAlignB(tilingData_.conv3dApiTiling.get_nBL1() * descInfo_.quantScaleDtype,
+        ConvAlignB(tilingData_.conv3dApiTiling.get_nBL1() * descInfo_.scaleDtype,
         C0_SIZE) : 0;
     uint64_t apiL1Size = (tilingData_.conv3dApiTiling.get_aL1SpaceSize() + tilingData_.conv3dApiTiling.get_kBL1() *
         tilingData_.conv3dApiTiling.get_nBL1() * dtypeSizeTab.at(descInfo_.weightDtype) * pbBL1 +
