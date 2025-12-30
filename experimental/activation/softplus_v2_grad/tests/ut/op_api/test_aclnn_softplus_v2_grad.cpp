@@ -32,7 +32,7 @@ protected:
 };
 
 TEST_F(l2_softplus_backward_test, case_01_float) {
-  op::SetPlatformSocVersion(op::SocVersion::ASCEND910B);
+
   auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{-1.023, 2023.08, 3.14, 10987654321.0});
   auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{-1.023, 2023.08, 3.14, 10987654321.0});
   auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
