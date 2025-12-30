@@ -540,7 +540,7 @@
     {"name":"Cumsum", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"TopKV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"LayerNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
-    {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},:
+    {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"GemmV3", "compute_units": ["ascend910_95", "ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"TransposeBatchMatMul", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95", "kirinx90"], "auto_sync": false, "compile_options": {"ascend910_95":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"FusedMatMul", "compute_units": ["ascend910_95"], "auto_sync": false, "compile_options": {"ascend910_95":["-mllvm -cce-aicore-dcci-before-kernel-end=false", "-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
