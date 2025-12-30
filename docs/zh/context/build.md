@@ -56,3 +56,4 @@ bash build.sh --help
 | --experimental   | 可选     | 编译experimental目录下的用户算子。                                                           |
 | --mssanitizer   | 可选     | 开启kernel侧mssanitizer内存检测功能。不可与--oom同时使用。                                                   |
 | --oom           | 可选     | 开启kernel侧oom内存检测功能。不可与--mssanitizer同时使用。                                                  |
+| --cann_3rd_lib_path| 可选   | 离线编译场景下第三方库存放的目录。                                                   |
