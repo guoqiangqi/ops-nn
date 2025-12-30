@@ -379,7 +379,7 @@ __aicore__ inline void DynamicBlockQuantBF16B8<T, U, RMode>::CopyOut(
         for (int32_t colIdx = 0; colIdx < blockCol; colIdx++) {
             outGmOffset = baseXGmOffset + rowIdx * blockSizeRow_ * colNum_ + colIdx * blockSizeCol_;
             scaleUbOffset = (rowIdx * blockCol + colIdx) * 16;
-            scaleGmOffset = baseScaleOffset + (rowIdx * rowBlockLoopNum_ + colIdx);
+            scaleGmOffset = baseScaleOffset + (rowIdx * colBlockLoopNum_ + colIdx);
 
             int32_t rowBlockSize = rowIdx == blockRow - 1 ? blockRowNum - rowIdx * blockSizeRow_ : blockSizeRow_;
             int32_t cowBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
