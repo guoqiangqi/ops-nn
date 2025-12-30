@@ -45,6 +45,24 @@ TEST_F(RmsNorm, RmsNorm_infershape_case_0)
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
 
+TEST_F(RmsNorm, RmsNorm_infershape_case_1)
+{
+    ge::op::RmsNorm op;
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({8}, ge::DT_FLOAT16));
+    //   op.SetAttr("epsilon", 0.1);
+    //   Runtime2TestParam param{{"epsilon"},{},{}};
+    //   EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = op.GetOutputDesc(0);
+    auto output_rstd_desc = op.GetOutputDesc(1);
+    std::vector<int64_t> expected_y_shape = {-2};
+    std::vector<int64_t> expected_rstd_shape = {-2};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
+}
+
 TEST_F(RmsNorm, RmsNorm_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNorm"), nullptr);
