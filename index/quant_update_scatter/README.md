@@ -1,4 +1,4 @@
-# aclnnInplaceQuantScatter
+# QuantUpdateScatter
 
 ## 产品支持情况
 
@@ -16,16 +16,7 @@
 
 先将updates在quantAxis轴上进行量化：quantScales对updates做缩放操作，quantZeroPoints做偏移。然后将量化后的updates中的值按指定的轴axis，根据索引张量indices逐个更新selfRef中对应位置的值。
 
-## 函数原型
-
-每个算子分为[两段式接口](../../docs/zh/context/两段式接口.md)，必须先调用“aclnnInplaceQuantScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceQuantScatter”接口执行计算。
-
-* `aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales, const aclTensor* quantZeroPoints, int64_t axis, int64_t quantAxis, int64_t reduction, uint64_t* workspaceSize, aclOpExecutor** executor)`
-* `aclnnStatus aclnnInplaceQuantScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
-
-## aclnnInplaceQuantScatterGetWorkspaceSize
-
-- **参数说明**：
+## 参数说明
 
   - selfRef（aclTensor*, 计算输入|计算输出）：Device侧的Tensor，源数据张量，数据类型支持INT8，支持3-8维，[数据格式](../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：其最后一维的大小必须32B对齐。
@@ -45,32 +36,6 @@
   - axis（int64_t, 计算输入）：updates上用来更新的轴，数据类型为INT64，取值范围[-len(updates.shape) + 1, -1)或者[1, len(updates.shape) - 1)。
   - quantAxis（int64_t, 计算输入）：updates上用来量化的轴，数据类型为INT64，取值支持-1或者len(updates.shape) - 1。
   - reduction（int64_t, 计算输入）：指定数据操作方式，数据类型为INT64，取值支持1（update）。
-  - workspaceSize（uint64_t *，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor **，出参）：返回op执行器，包含了算子计算流程。
-
-
-- **返回值：**
-
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn返回码.md)。
-  ```
-  第一段接口完成入参校验，出现以下场景时报错: 
-  161001 (ACLNN_ERR_PARAM_NULLPTR)：如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。
-  161002 (ACLNN_ERR_PARAM_INVALID)：1. selfRef、indices、updates、quantScales、quantZeroPoints数据类型不在支持范围内。
-                                    2. selfRef、indices、updates、quantScales、quantZeroPoints数据类型组合不在支持范围内，具体组合请参考约束说明。
-                                    3. selfRef和updates的维度数不一致。
-  ```
-
-## aclnnInplaceQuantScatter
-
-- **参数说明**：
-  * workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  * workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnInplaceQuantScatterGetWorkspaceSize获取。
-  * executor（aclOpExecutor *，入参）：op执行器，包含了算子计算流程。
-  * stream（aclrtStream，入参）：指定执行任务的Stream。
-
-- **返回值**：
-
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
