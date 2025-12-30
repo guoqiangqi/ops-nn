@@ -16,7 +16,6 @@
 #define KL_DIV_LOSS_GRAD_PROTO_H_
 
 #include "graph/operator_reg.h"
-#include "nn_norm.h"
 
 namespace ge {
 /**

@@ -16,7 +16,6 @@
 #define L1_LOSS_GRAD_OP_PROTO_H_
 
 #include "graph/operator_reg.h"
-#include "nn_norm.h"
 namespace ge {
 /**
 * @brief Computes l1_loss_grad or l1_loss_backward.
