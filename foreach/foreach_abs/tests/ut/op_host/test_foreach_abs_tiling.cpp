@@ -236,3 +236,4 @@ TEST_F(ForeachCommonTiling, foreach_abs_test_tiling_float32_2)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 2);
 }
+
