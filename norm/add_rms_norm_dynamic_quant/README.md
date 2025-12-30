@@ -178,7 +178,7 @@
     </tr>
   </tbody></table>
 
-  - <term>昇腾910_95 AI处理器</term>：暂不支持入参`beta`和可选属性`output_mask`的配置。
+  - <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：暂不支持入参`beta`和可选属性`output_mask`的配置。
 
 ## 约束说明
 
