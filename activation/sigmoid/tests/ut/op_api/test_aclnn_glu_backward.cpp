@@ -10,7 +10,7 @@
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
-#include "level2/aclnn_glu_backward.h"
+#include "../../../op_api/aclnn_glu_backward.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
