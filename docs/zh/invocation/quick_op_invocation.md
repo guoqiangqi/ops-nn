@@ -12,7 +12,7 @@
 
 - [ops-nn包](#ops-nn包)：选择整个项目编译生成的包称为ops-nn包，可**完整替换**CANN包对应部分。该包支持aclnn和图模式调用AI Core算子。
 
-- [ops-nn静态库](#ops-nn静态库)：指整个项目编译为一个静态库文件，包含libcann-nn-static.a和aclnn接口头文件。该包仅支持aclnn调用AI Core算子。
+- [ops-nn静态库](#ops-nn静态库)：指整个项目编译为一个静态库文件，包含libcann_nn_static.a和aclnn接口头文件。该包仅支持aclnn调用AI Core算子。
 
   >说明：若您需要**基于本项目进行二次发布**并且对**软件包大小有要求**时，建议采用静态库编译，该库可以链接您的应用开发程序，仅保留业务所需的算子，从而实现软件最小化部署。
 
@@ -132,7 +132,7 @@
     ```
     ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
     │   ├── lib64
-    │   │   ├── libcann-nn-static.a               # 静态库文件
+    │   │   ├── libcann_nn_static.a               # 静态库文件
     │   └── include
     |       ├── ...                                 # aclnn接口头文件
     ```
