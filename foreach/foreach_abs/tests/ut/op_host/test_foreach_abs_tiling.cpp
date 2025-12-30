@@ -61,7 +61,7 @@ TEST_F(ForeachCommonTiling, foreach_abs_test_tiling_float16_1)
 {
     std::string op_type("ForeachAbs");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    
+
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
