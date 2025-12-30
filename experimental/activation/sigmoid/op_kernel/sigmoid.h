@@ -28,7 +28,7 @@ constexpr int32_t BUFFER_NUM = 2;
 // FP32类型下，exp函数的最小输入值，用于裁剪
 constexpr float NEG_LN_FP32_MAX = -89.0f;
 // FP16类型下，exp函数的最小输入值，用于裁剪
-constexpr half NEG_LN_FP16_MAX = -12.0;
+constexpr float  NEG_LN_FP16_MAX = -12.0; // half不是标准数据类型，不支持constexpr, 这里使用float类型的最小值
 
 #if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
     constexpr bool is_high_perf = true;
@@ -109,9 +109,9 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::Init(
     // 分配临时Buffer逻辑
     if constexpr (is_high_perf && SOC_VERSION == SOC_310P) { 
         // 310P 高性能模式 (Poly拟合)
-        if constexpr (std::is_same_v<DTYPE_X, float16_t>) {
-            pipe.InitBuffer(tmpForPloy1, tileDataNum * sizeof(float16_t));
-            pipe.InitBuffer(tmpForPloy2, tileDataNum * sizeof(float16_t));
+        if constexpr (std::is_same_v<DTYPE_X, half>) { // half 类型不是基础数据类型，在Ascend C代码实现中应写为half
+            pipe.InitBuffer(tmpForPloy1, tileDataNum * sizeof(half));
+            pipe.InitBuffer(tmpForPloy2, tileDataNum * sizeof(half));
         } else {
             pipe.InitBuffer(tmpForPloy1, tileDataNum * sizeof(float)); 
             pipe.InitBuffer(tmpForPloy2, tileDataNum * sizeof(float));
@@ -121,7 +121,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::Init(
             pipe.InitBuffer(tmpForCast, tileDataNum * sizeof(float)); 
         }
     } else if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || 
-        (!is_high_perf && std::is_same_v<DTYPE_X, float16_t> &&
+        (!is_high_perf && std::is_same_v<DTYPE_X, half> &&
         (SOC_VERSION == SOC_310P || 
         SOC_VERSION == SOC_910 || 
         SOC_VERSION == SOC_910B || 
@@ -138,7 +138,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::Init(
         pipe.InitBuffer(tmpCommon, tileDataNum * sizeof(DTYPE_X));
         ones = tmpCommon.Get<DTYPE_X>();
         
-        constexpr DTYPE_X one_val = static_cast<DTYPE_X>(1.0f);
+        DTYPE_X one_val = static_cast<DTYPE_X>(1.0f); // DTYPE_X 可能为half， half不是基础数据类型，不支持constexpr
         AscendC::Duplicate(ones, one_val, tileDataNum);
     }
 }
@@ -213,12 +213,12 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputePoly()
         AscendC::LocalTensor<DTYPE_X> tmpTensor2 = tmpForPloy2.Get<DTYPE_X>();
 
         // 多项式系数 (转为 DTYPE_X)
-        constexpr DTYPE_X POLY_A = static_cast<DTYPE_X>(0.229270815f);
-        constexpr DTYPE_X POLY_B = static_cast<DTYPE_X>(-0.0102459298f);
-        constexpr DTYPE_X POLY_C = static_cast<DTYPE_X>(0.000207697530f);
-        constexpr DTYPE_X POLY_D = static_cast<DTYPE_X>(0.5f);
-        constexpr DTYPE_X POLY_0 = static_cast<DTYPE_X>(0.0f);
-        constexpr DTYPE_X POLY_1 = static_cast<DTYPE_X>(1.0f);
+        DTYPE_X POLY_A = static_cast<DTYPE_X>(0.229270815f); // DTYPE_X可能为half，half不支持constexpr
+        DTYPE_X POLY_B = static_cast<DTYPE_X>(-0.0102459298f);
+        DTYPE_X POLY_C = static_cast<DTYPE_X>(0.000207697530f);
+        DTYPE_X POLY_D = static_cast<DTYPE_X>(0.5f);
+        DTYPE_X POLY_0 = static_cast<DTYPE_X>(0.0f);
+        DTYPE_X POLY_1 = static_cast<DTYPE_X>(1.0f);
 
         // 计算流程 (直接使用 xLocal)
         // x2 = x*x
@@ -255,7 +255,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputeStandard()
 
     // 处理 需要类型转换 情况
     if constexpr (std::is_same_v<DTYPE_X, bfloat16_t> || 
-        (!is_high_perf && std::is_same_v<DTYPE_X, float16_t> &&
+        (!is_high_perf && std::is_same_v<DTYPE_X, half> &&
         (SOC_VERSION == SOC_310P || 
         SOC_VERSION == SOC_910 || 
         SOC_VERSION == SOC_910B || 

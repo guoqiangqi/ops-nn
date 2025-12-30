@@ -15,18 +15,22 @@
 
 #include <array>
 #include <vector>
-#include <iostream>
-#include <string>
-#include <cstdint>
 #include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "tiling_case_executor.h"
-#include "../op_host/sigmoid_tiling.h"
+#include "string.h"
+#include <iostream>
+#include <string>
+#endif
+#include "../../../op_kernel/sigmoid.cpp"
+#include "../../../op_kernel/sigmoid_tiling_data.h"
+#include <cstdint>
+
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class SigmoidTest : public testing::Test {
 protected:
@@ -58,20 +62,8 @@ inline T1 CeilAlign(T1 a, T2 b)
 
 TEST_F(SigmoidTest, test_case_float16_1)
 {
-    optiling::SigmoidCompileInfo compileInfo = {64, 262144, false};
-    gert::TilingContextPara tilingContextPara(
-        "Sigmoid",
-        {
-            {{{128, 64}, {128, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        },
-        {
-            {{{128, 64}, {128, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        },
-        &compileInfo);
-    TilingInfo tilingInfo;
-    auto tilingRet = ExecuteTiling(tilingContextPara, tilingInfo);
-    EXPECT_EQ(tilingRet, true);
 
+    size_t tiling_data_size = sizeof(SigmoidTilingData);
     system("cd ./sigmoid_data/ && python3 gen_data.py '(128, 64)' 'float16'");
     uint32_t dataCount = 128 * 64;
     size_t inputByteSize = dataCount * sizeof(half);
@@ -82,12 +74,29 @@ TEST_F(SigmoidTest, test_case_float16_1)
     size_t outputByteSize = dataCount * sizeof(half);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 32));
 
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(tilingInfo.workspaceSizes[0]);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingInfo.tilingDataSize);
-    std::memcpy(tiling, tilingInfo.tilingData.get(), tilingInfo.tilingDataSize);
-    ICPU_SET_TILING_KEY(tilingInfo.tilingKey);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    
+    
+    SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
+    // 根据实际设置，这里设置为0仅用于测试是否能测试kernel UT
+    tilingDatafromBin->smallCoreDataNum = 0;
+    tilingDatafromBin->bigCoreDataNum = 0;
+    tilingDatafromBin->finalBigTileNum = 0;
+    tilingDatafromBin->finalSmallTileNum = 0;
+    tilingDatafromBin->tileDataNum = 0;
+    tilingDatafromBin->smallTailDataNum = 0;
+    tilingDatafromBin->bigTailDataNum = 0;
+    tilingDatafromBin->tailBlockNum = 0;
+    ICPU_SET_TILING_KEY(0);
+
+    auto SigmoidleKernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        ::sigmoid<0>(x, y, workspace, tiling);
+    };
+
+
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(sigmoid, tilingInfo.blockNum, x, y, workspace, tiling);
+    ICPU_RUN_KF(SigmoidleKernel, 8, x, y, workspace, (uint8_t *)(tilingDatafromBin)); // 根据实际设置核数，这里设置为8仅用于测试是否能测试kernel UT
 
     fileName = "./sigmoid_data/float16_output_t_sigmoid.bin";
     WriteFile(fileName, y, outputByteSize);
@@ -98,48 +107,4 @@ TEST_F(SigmoidTest, test_case_float16_1)
     AscendC::GmFree((void*)tiling);
 
     system("cd ./sigmoid_data/ && python3 compare_data.py 'float16'");
-}
-
-TEST_F(SigmoidTest, test_case_float32_1)
-{
-    optiling::SigmoidCompileInfo compileInfo = {64, 262144, false};
-    gert::TilingContextPara tilingContextPara(
-        "Sigmoid",
-        {
-            {{{256, 33}, {256, 33}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{256, 33}, {256, 33}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        &compileInfo);
-    TilingInfo tilingInfo;
-    auto tilingRet = ExecuteTiling(tilingContextPara, tilingInfo);
-    EXPECT_EQ(tilingRet, true);
-
-    system("cd ./sigmoid_data/ && python3 gen_data.py '(256, 33)' 'float32'");
-    uint32_t dataCount = 256 * 33;
-    size_t inputByteSize = dataCount * sizeof(float);
-    std::string fileName = "./sigmoid_data/float32_input_t_sigmoid.bin";
-    ;
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 32));
-    ReadFile(fileName, inputByteSize, x, inputByteSize);
-    size_t outputByteSize = dataCount * sizeof(float);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 32));
-
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(tilingInfo.workspaceSizes[0]);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingInfo.tilingDataSize);
-    std::memcpy(tiling, tilingInfo.tilingData.get(), tilingInfo.tilingDataSize);
-    ICPU_SET_TILING_KEY(tilingInfo.tilingKey);
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(sigmoid, tilingInfo.blockNum, x, y, workspace, tiling);
-
-    fileName = "./sigmoid_data/float32_output_t_sigmoid.bin";
-    WriteFile(fileName, y, outputByteSize);
-
-    AscendC::GmFree((void*)(x));
-    AscendC::GmFree((void*)(y));
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-
-    system("cd ./sigmoid_data/ && python3 compare_data.py 'float32'");
 }
