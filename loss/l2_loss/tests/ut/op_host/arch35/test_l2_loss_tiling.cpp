@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -13,22 +13,19 @@
  * \brief
  */
 #include <iostream>
-#include <fstream>
 #include <vector>
 
 #include <gtest/gtest.h>
-#include "register/op_tiling_registry.h"
-#include "fusion_ops.h"
-#include "array_ops.h"
-#include "nn_norm_ops.h"
-#include "common_unittest.h"
-#include "common/utils/ut_op_util.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tiling_parse_context.h"
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
-#include "../../../op_host/l2_loss_tiling.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "atvoss/elewise/elewise_tiling.h"
+#include "atvoss/broadcast/broadcast_tiling.h"
+#include "../../../../op_host/arch35/l2_loss_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -82,7 +79,7 @@ static void DoL2LossTilingCase(std::initializer_list<int64_t>& inputShape, std::
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics);
 
-    optiling::ReduceOpCompileInfo compileInfo;
+    Ops::Base::ReduceOpCompileInfo compileInfo;
     std::string opType("L2Loss");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
 
@@ -100,7 +97,6 @@ static void DoL2LossTilingCase(std::initializer_list<int64_t>& inputShape, std::
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                            intrinsics);
-    kernelHolder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);                                                                                           
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
