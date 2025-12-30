@@ -7,15 +7,18 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_INC_LEVEL0_ELU_GRAD_V2_H_
-#define OP_API_INC_LEVEL0_ELU_GRAD_V2_H_
 
-#include "opdev/op_executor.h"
-
-namespace l0op {
-const aclTensor* EluGradV2(
-    const aclTensor* gradOutput, float alpha, float scale, float inputScale, bool isResult,
-    const aclTensor* selfOrResult, aclOpExecutor* executor);
+#ifndef OPS_NN_DEV_ELUGRADV2_STRUCT_H
+#define OPS_NN_DEV_ELUGRADV2_STRUCT_H
+#include "atvoss/elewise/elewise_base_struct.h"
+using namespace Ops::Base;
+namespace EluGradV2Ns {
+struct EluGradV2TilingData {
+    EleBaseTilingData baseTiling;
+	float negcoef;
+	float scale;
+	float inputScale;
+	uint32_t alignHolder;
+};
 }
-
-#endif // OP_API_INC_LEVEL0_ELU_GRAD_V2_H_
+#endif // OPS_NN_DEV_ELUGRADV2_STRUCT_H
