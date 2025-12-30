@@ -97,9 +97,13 @@ ops-nn:
       - quant/grouped_dynamic_mx_quant/op_kernel/arch35/grouped_dynamic_mx_quant_not_tail_axis_fp8.h
       - quant/grouped_dynamic_mx_quant/op_kernel/grouped_dynamic_mx_quant.cpp
       - quant/grouped_dynamic_mx_quant/
+      - quant/swi_glu_quant/op_kernel/swi_glu_quant_base.h
+      - quant/swi_glu_quant/op_kernel/swi_glu_quant.h
+      - quant/swi_glu_quant/op_kernel/swi_glu_quant_static.h
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
+      - activation/ge_glu_v2/op_kernel/ge_glu_v2.cpp
       - index/index/op_kernel
       - index/index/op_host
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_common.h
