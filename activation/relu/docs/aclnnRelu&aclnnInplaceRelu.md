@@ -1,17 +1,19 @@
 # aclnnRelu&aclnnInplaceRelu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/relu)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| <term>Ascend 950PR/Ascend 950DT AI处理器</term>                             |     √        |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
 - 算子功能：激活函数，返回与输入tensor shape相同的tensor，tensor中value大于等于0时，取该value，小于0，取0。
 - 计算公式：
-
 $$
 relu(self) = \begin{cases} self, & self\gt 0 \\ 0, & self\le 0 \end{cases}
 $$
@@ -54,6 +56,7 @@ aclnnStatus aclnnInplaceRelu(
   aclOpExecutor    *executor,
   const aclrtStream stream)
 ```
+
 
 ## aclnnReluGetWorkspaceSize
 
@@ -124,6 +127,9 @@ aclnnStatus aclnnInplaceRelu(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT8、INT32、INT64、UINT8。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -158,6 +164,7 @@ aclnnStatus aclnnInplaceRelu(
       <td>self和out的shape超过8维，或者两者shape不一致。</td>
     </tr>
    </tbody></table>
+
 
 ## aclnnRelu
 
@@ -198,9 +205,11 @@ aclnnStatus aclnnInplaceRelu(
   </tbody>
   </table>
 
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
 
 ## aclnnInplaceReluGetWorkspaceSize
 
@@ -261,6 +270,9 @@ aclnnStatus aclnnInplaceRelu(
     </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT8、INT32、INT64、UINT8。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -292,6 +304,7 @@ aclnnStatus aclnnInplaceRelu(
       <td>self的shape超过8维。</td>
     </tr>
   </tbody></table>
+
 
 ## aclnnInplaceRelu
 
@@ -331,6 +344,7 @@ aclnnStatus aclnnInplaceRelu(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值**
 
