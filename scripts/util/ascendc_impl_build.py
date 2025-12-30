@@ -644,11 +644,13 @@ class OpFileNotExistsError(Exception):
         return f"File aic-*-ops-info.ini does not exist in directory {super().__str__()}"
 
 
-def get_ops_info_files(opsinfo_dir: List[str]) -> List[str]:
+def get_ops_info_files(opsinfo_dir: List[str], soc: str) -> List[str]:
     """Get all ops info files."""
     ops_info_files = []
+    soc = soc.split(";")
     for _dir in opsinfo_dir:
-        ops_info_files.extend(glob.glob(f'{_dir}/aic-*-ops-info.ini'))
+        for _soc in soc:
+            ops_info_files.extend(glob.glob(f'{_dir}/aic-{_soc}*-ops-info.ini'))
     return sorted(ops_info_files)
 
 
@@ -657,6 +659,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('argv', nargs='+')
     parser.add_argument('--opsinfo-dir', nargs='*', default=None)
+    parser.add_argument('--soc', nargs='?', default=None)
     return parser.parse_args(argv)
 
 
@@ -677,7 +680,7 @@ if __name__ == '__main__':
 
     ops_infos = []
     if args.opsinfo_dir:
-        ops_infos.extend(get_ops_info_files(args.opsinfo_dir))
+        ops_infos.extend(get_ops_info_files(args.opsinfo_dir, args.soc))
         if not ops_infos:
             raise OpFileNotExistsError(args.opsinfo_dir)
     else:
