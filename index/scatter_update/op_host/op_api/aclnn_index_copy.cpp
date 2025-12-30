@@ -75,6 +75,10 @@ static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST_910_95 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {
   op::DataType::DT_INT64, op::DataType::DT_INT32};
 
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_910_95 = {
+  op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_UINT32,
+  op::DataType::DT_INT64, op::DataType::DT_BF16, op::DataType::DT_INT8, op::DataType::DT_UINT8, op::DataType::DT_UINT64};
+
 static inline bool CheckNotNull(const aclTensor* self, const aclTensor* index, const aclTensor* source,
                                 const aclTensor* out) {
   OP_CHECK_NULL(self, return false);
@@ -211,7 +215,7 @@ static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const 
 }
 
 static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t axis, aclOpExecutor* executor) {
-  auto dimSize = (int64_t)(self->GetViewShape().GetDimNum());
+  auto dimSize = static_cast<int64_t>(self->GetViewShape().GetDimNum());
   std::vector<int64_t> perm(dimSize);
 
   for (int64_t i = 0; i < dimSize; i++) {
@@ -228,9 +232,26 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
   return selfTransposed;
 }
 
+bool IsContiguousExceptDim0(const aclTensor* selfRef){
+  auto xShape = selfRef->GetViewShape();
+  auto xStride = selfRef->GetViewStrides();
+  int64_t validStride = 1;
+  for (int64_t i = static_cast<int64_t>(xShape.GetDimNum()) - 1; i > 0; i--){
+    if (xShape[i] == 1) {
+      continue;
+    }
+    if (validStride != xStride[i]) {
+      return false;
+    }
+    validStride *= xShape[i];
+  }
+  return true;
+}
+
 aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
-                                          const aclTensor* source, aclTensor* outRef,
+                                          const aclTensor* source, aclTensor* outRef, bool isInplace,
                                           uint64_t* workspaceSize, aclOpExecutor** executor) {
+  OP_LOGI("Entering IndexCopy workspace.");
   // 固定写法，创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -242,6 +263,38 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   if (selfRef->IsEmpty() || index->IsEmpty()) {
     *workspaceSize = 0;
     uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+  }
+
+  // scatter轴的非连续场景
+  // 判断条件：只对inplace场景做处理；self除0轴外其他轴连续；index、source连续；aicore支持；910_95芯片支持
+  bool enable = (isInplace &&
+                dim == 0 && IsContiguousExceptDim0(selfRef) &&
+                op::IsContiguous(index) && op::IsContiguous(source) &&
+                CheckType(selfRef->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95) &&
+                GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+  if (enable) {
+    OP_LOGI("Entering noncontinuous scenario.");
+    aclTensor* selfRefNew = uniqueExecutor.get()->CreateView(selfRef,
+                                                selfRef->GetViewShape(),
+                                                selfRef->GetStorageShape(),
+                                                selfRef->GetViewStrides(),
+                                                selfRef->GetViewOffset());
+
+    // 将输入index转换成连续的tensor
+    auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 将输入source转换成连续的tensor
+    auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
+    CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用ScatterUpdate算子
+    const aclTensor* kernelOut = nullptr;
+    kernelOut = l0op::ScatterUpdate(selfRefNew, indexContiguous, sourceContiguous, uniqueExecutor.get(), false);
+    CHECK_RET(kernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 固定写法，获取计算过程中需要使用的workspace大小
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
     return ACLNN_SUCCESS;
   }
 
@@ -315,7 +368,7 @@ aclnnStatus aclnnIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, cons
                                           const aclTensor* source, aclTensor* outRef,
                                           uint64_t* workspaceSize, aclOpExecutor** executor) {
   L2_DFX_PHASE_1(aclnnIndexCopy, DFX_IN(selfRef, dim, index, source), DFX_OUT(outRef));
-  return ExecIndexCopyGetWorkspaceSize(selfRef, dim, index, source, outRef, workspaceSize, executor);
+  return ExecIndexCopyGetWorkspaceSize(selfRef, dim, index, source, outRef, false, workspaceSize, executor);
 }
 
 aclnnStatus aclnnIndexCopy(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
@@ -329,7 +382,7 @@ aclnnStatus aclnnInplaceIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t di
                                                   const aclTensor* source, uint64_t* workspaceSize,
                                                   aclOpExecutor** executor) {
   L2_DFX_PHASE_1(aclnnInplaceIndexCopy, DFX_IN(selfRef, dim, index, source), DFX_OUT(selfRef));
-  return ExecIndexCopyGetWorkspaceSize(selfRef, dim, index, source, selfRef, workspaceSize, executor);
+  return ExecIndexCopyGetWorkspaceSize(selfRef, dim, index, source, selfRef, true, workspaceSize, executor);
 }
 
 aclnnStatus aclnnInplaceIndexCopy(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
