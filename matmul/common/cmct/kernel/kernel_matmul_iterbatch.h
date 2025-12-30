@@ -251,7 +251,8 @@ public:
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto blockShape = bs.GetBlockShape(tileIdx);
             auto blockCoord = bs.GetBlockCoord(tileIdx);
-            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_, bs.GetInnerBatch(), transB);
+            auto blockOffset =
+                GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_, bs.GetInnerBatch(), transB);
             // calculate block-level offset
             int64_t offsetA = Get<0>(blockOffset);
             int64_t offsetB = Get<1>(blockOffset);
@@ -266,9 +267,9 @@ public:
             }
             if ASCEND_IS_AIC {
                 if constexpr (!AscendC::Std::is_same_v<BlockEpilogue, Block::BlockEpilogueEmpty>) {
-                    blockMmadOp(
-                        cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_, blockNum, curIterBatchL1, nextIterBatchL1,
-                        mainIterBatchL1, mainIterBatchL0, baseM, baseN, baseK, isPreLoadRound, isFinalRound);
+                    blockMmadOp(cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_, blockNum, curIterBatchL1,
+                                nextIterBatchL1, mainIterBatchL1, mainIterBatchL0, baseM, baseN, baseK, isPreLoadRound,
+                                isFinalRound);
                 } else {
                     blockMmadOp(
                         cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_, blockNum, curIterBatchL1,
