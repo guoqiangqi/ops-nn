@@ -33,6 +33,9 @@ extern "C" {
 #endif
 
 static constexpr size_t MAX_DIM_LEN = 8;
+static constexpr size_t INDICES_NO_CONTIGUOUS_SUPPORT_DIM = 1;
+static constexpr int64_t INDEX_ADD_SIMD_THRESHOLD = 8192;
+static constexpr int64_t INDEX_ADD_SORTED_THRESHOLD = 5;
 // FLOAT类型在2139095040时为inf，不能sort
 static constexpr int64_t MAX_SORT_SHAPE_DIM = 2139095040;
 
@@ -258,6 +261,50 @@ static bool inplaceScatterAddSupport(const aclTensor * self, int64_t dim, const 
   return true;
 }
 
+static bool IsIndicesNoContiguous(const aclTensor *self, const int64_t dim, const aclTensor *index)
+{
+  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    return false;
+  }
+
+  int64_t isDeterministic = 0;
+  if (rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &isDeterministic) != RT_ERROR_NONE) {
+      isDeterministic = 0;
+  }
+  if (isDeterministic == 1) {
+    OP_LOGD("Op InplaceIndexAdd deterministic not support no contiguous indices!");
+    return false;
+  }
+
+  int64_t indexSize = index->GetViewShape().GetDim(0);
+  int64_t varInAxis = self->GetViewShape().GetDim(dim);
+  int64_t varDimNum = self->GetViewShape().GetDimNum();
+  int64_t afterAxis = 1;
+
+  for (int64_t i = dim + 1; i < varDimNum; i++ ) {
+    afterAxis *= self->GetViewShape().GetDim(i);
+  }
+
+  if (afterAxis >= INDEX_ADD_SIMD_THRESHOLD || (varInAxis != 0 && indexSize / varInAxis >= INDEX_ADD_SORTED_THRESHOLD)) {
+    return false;
+  }
+  
+  bool checkResult = CheckType(index->GetDataType(), INDEX_DTYPE_SUPPORT_LIST);
+  if (!checkResult) {
+      return false;
+  }
+
+  auto indexDimNum = index->GetViewShape().GetDimNum();
+  if (indexDimNum != INDICES_NO_CONTIGUOUS_SUPPORT_DIM) {
+    return false;
+  }
+
+  if (!IsContiguous(index)) {
+        return true;
+  }
+  return false;
+}
+
 aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t dim, const aclTensor *index,
     const aclTensor *source, const aclScalar *alpha, aclTensor *out, uint64_t *workspaceSize,
     aclOpExecutor **executor) {
@@ -309,21 +356,29 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
     alphaTensor = uniqueExecutor.get()->ConvertToTensor(alpha, self->GetDataType());
   }
   CHECK_RET(alphaTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
-  CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* indexAddOut = nullptr;
-  // 当设备类型为A2或A3且index为int32类型时，切为InplaceIndexAddWithSorted算子
-  if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
-    indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
-  } else if (useNewOp) {
-    indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
-                                       uniqueExecutor.get());
-  } else if (IsAICoreSupport(self)) {
-    indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
-                                              uniqueExecutor.get());
+  if (IsIndicesNoContiguous(self, dim, index)) {
+    aclTensor* indexNoContiguous = uniqueExecutor.get()->CreateView(
+        index, index->GetViewShape(), index->GetStorageShape(), index->GetViewStrides(),
+        index->GetViewOffset());
+    indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexNoContiguous, sourceContiguous, alphaTensor,
+                                                uniqueExecutor.get());
   } else {
-    indexAddOut = l0op::InplaceIndexAddAiCpu(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
-                                             uniqueExecutor.get());
+    auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 当设备类型为A2或A3且index为int32类型时，切为InplaceIndexAddWithSorted算子
+    if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
+      indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
+    } else if (useNewOp) {
+      indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                        uniqueExecutor.get());
+    } else if (IsAICoreSupport(self)) {
+      indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                                uniqueExecutor.get());
+    } else {
+      indexAddOut = l0op::InplaceIndexAddAiCpu(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                              uniqueExecutor.get());
+    }
   }
   CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
   if (self->GetDataType() == op::DataType::DT_BF16 && !is91095) {
