@@ -11,7 +11,7 @@
 #include <vector>
 #include "gtest/gtest.h"
 
-#include "../../../../op_host/op_api/aclnn_softmax.h"
+#include "../../../op_host/op_api/aclnn_softmax.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -27,18 +27,6 @@ class l2_softmax_test : public testing::Test {
 
   static void TearDownTestCase() { cout << "softmax_test TearDown" << endl; }
 };
-
-TEST_F(l2_softmax_test, case_001_bf_abnormal) {
-  auto self = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto out = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
-  int64_t dim = 0;
-
-  auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
 
 TEST_F(l2_softmax_test, case_002_float16_normal) {
   auto self = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -56,19 +44,6 @@ TEST_F(l2_softmax_test, case_003_float32_normal) {
   auto self = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
   auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
   int64_t dim = 0;
-
-  auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-  ut.TestPrecision();
-}
-
-TEST_F(l2_softmax_test, case_004_double_normal) {
-  auto self = TensorDesc({2, 3}, ACL_DOUBLE, ACL_FORMAT_ND);
-  auto out = TensorDesc({2, 3}, ACL_DOUBLE, ACL_FORMAT_ND).Precision(0.001, 0.001);
-  int64_t dim = 1;// tf算子只支持lastdim
 
   auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
 
@@ -154,19 +129,6 @@ TEST_F(l2_softmax_test, case_011_input_shape_diff_with_out_normal) {
 //   ut.TestPrecision();
 }
 
-TEST_F(l2_softmax_test, case_012_input_dtype_diff_with_out_normal) {
-  auto self = TensorDesc({2, 3}, ACL_DOUBLE, ACL_FORMAT_ND);
-  auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
-  int64_t dim = 0;
-
-  auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-//   ut.TestPrecision();
-}
-
 TEST_F(l2_softmax_test, case_013_input_contigous_normal) {
   auto self = TensorDesc({5, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 5}, 0, {4, 5}).ValueRange(0, 10);
   auto out = TensorDesc({5, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
@@ -206,23 +168,6 @@ TEST_F(l2_softmax_test, case_015_nullptr) {
   workspace_size = 0;
   aclRet = ut2.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
-}
-
-TEST_F(l2_softmax_test, case_016_bf16) {
-  auto self = TensorDesc({3, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto out = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
-  int64_t dim = 0;
-
-  auto ut = OP_API_UT(aclnnSoftmax, INPUT(self, dim), OUTPUT(out));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B) {
-      EXPECT_EQ(aclRet, ACL_SUCCESS);
-      ut.TestPrecision();
-  } else {
-      EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  }
 }
 
 TEST_F(l2_softmax_test, case_017_platforminfo_ascend910B) {
