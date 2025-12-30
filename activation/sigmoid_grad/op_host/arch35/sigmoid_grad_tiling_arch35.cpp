@@ -117,7 +117,7 @@ ge::graphStatus SigmoidGradTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
-
+// Always capable for current architecture
 bool SigmoidGradTiling::IsCapable()
 {
     return true;

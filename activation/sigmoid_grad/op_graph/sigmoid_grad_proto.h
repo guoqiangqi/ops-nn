@@ -12,8 +12,8 @@
  * \file sigmoid_grad_proto.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_SIZGMOID_GRAD_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_SIZGMOID_GRAD_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_SIGMOID_GRAD_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_SIGMOID_GRAD_H_
 
 #include "graph/operator_reg.h"
 
@@ -24,7 +24,7 @@ namespace ge {
 
 * @par Inputs:
 * @li y: The input is Tensor, dtype is UnaryDataType.
-* @li dy: The input is Tensor, dtype is UnaryDataType . \n
+* @li dy: The input is Tensor, dtype is UnaryDataType.
 
 * @par Attributes:
 * @li complex_conj: An optional attribute indicates whether to use conjugate operations for complex dtype. Defaults to "false"
@@ -40,4 +40,4 @@ REG_OP(SigmoidGrad)
     .OP_END_FACTORY_REG(SigmoidGrad)
 
 } // namespace ge
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_SIZGMOID_GRAD_H_
+#endif  // OPS_BUILT_IN_OP_PROTO_INC_SIGMOID_GRAD_H_
