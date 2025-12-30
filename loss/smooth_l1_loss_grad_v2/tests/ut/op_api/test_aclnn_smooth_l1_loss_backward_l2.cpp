@@ -16,7 +16,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
-#include "../../../op_host/op_api/aclnn_smooth_l1_loss_backward.h"
+#include "../../../op_api/aclnn_smooth_l1_loss_backward.h"
 
 
 using namespace op;
