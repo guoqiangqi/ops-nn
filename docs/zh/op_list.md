@@ -1436,6 +1436,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/index_put_with_sort/README.md">index_put_with_sort</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>执行scatter操作，根据pos_idx的值循环对应的values，累加/替换到linear_index指向的self的位置。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/inplace_index_add_with_sorted/README.md">inplace_index_add_with_sorted</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1473,6 +1483,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>将多维数组 / 矩阵的元素位置映射为单一整数的索引方式。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/masked_scatter/README.md">masked_scatter</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>根据掩码(mask)张量中元素为True的位置，复制(source)中的元素到(selfRef)对应的位置上。</td>
   </tr>
   <tr>
     <td>index</td>
