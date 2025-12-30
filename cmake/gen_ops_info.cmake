@@ -59,7 +59,6 @@ function(add_ops_impl_target)
             \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
             ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
             --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
-            --soc "${ASCEND_COMPUTE_UNIT}"
     COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
     DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
@@ -469,7 +468,7 @@ function(gen_ops_info_and_python)
   )
 
   set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all common_copy)
-  foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
+  foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     message(STATUS "compute_unit=${compute_unit}")
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
