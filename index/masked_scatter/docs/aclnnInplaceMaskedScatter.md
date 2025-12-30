@@ -57,14 +57,7 @@
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-<<<<<<< HEAD
 无
-=======
-
-- 确定性计算：
-  - aclnnInplaceMaskedScatter默认确定性实现。
-
->>>>>>> 654c759c9... fix aclnn md
 
 ## 调用示例
 
