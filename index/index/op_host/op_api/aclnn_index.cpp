@@ -57,6 +57,7 @@ static const int64_t MASK_MODE_01_SIZE = 2;
 static const int64_t UB_LIMIT = 256;
 static const int64_t TAIL_SIZE_LIMIT = 32;
 static constexpr size_t MAX_DIM_LEN = 8;
+static constexpr size_t DIM_BOUND_NON_CONTIGUOUS = 4;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
@@ -276,6 +277,41 @@ static op::ShapeVector GetTransposedOutputShape(const FVector<const aclTensor*, 
   return transposedOutputShape;
 }
 
+static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indices) {
+    auto socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != op::SocVersion::ASCEND910_95) {
+        return false;
+    }
+    size_t xDim = self->GetViewShape().GetDimNum();
+    int64_t indicesSize = static_cast<int64_t>(indices->Size());
+    if (xDim > DIM_BOUND_NON_CONTIGUOUS || indicesSize > DIM_BOUND_NON_CONTIGUOUS) {
+        return false;
+    }
+    FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> allDefinedIndices;
+    FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> masks;
+    bool existIndicesNonContiguous = false;
+    for (int64_t i = 0; i < indicesSize; ++i) {
+        const aclTensor* curIndice = (*indices)[i];
+        if (curIndice->GetViewShape().GetShapeSize() != 0) {
+            allDefinedIndices.emplace_back(curIndice);
+            masks.emplace_back(1);
+            if (!IsContiguous(curIndice)) {
+                existIndicesNonContiguous = true;
+            }
+        } else {
+            masks.emplace_back(0);
+        }
+    }
+    if (allDefinedIndices.size() <= 1) {
+        return false;
+    }
+    bool selfIsNonContiguous = !IsContiguous(self);
+    if (!selfIsNonContiguous && !existIndicesNonContiguous) {
+        return false;
+    }
+    return check_index_aicore(self, allDefinedIndices, masks);
+}
+
 aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
                                        const aclTensorList *indices,
                                        aclTensor *out,
@@ -306,14 +342,26 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   int64_t permMasksNum = 0;
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   int64_t dim = 0;
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
+  size_t xDim = self->GetViewShape().GetDimNum();
+  bool isNonContiguous = IsUseNonContiguous(self, indices);
+  OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
   // 封装输入输出Tensor
   for (int64_t i = 0; i < indicesSize; i++) {
-    if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
-        auto indexContiguous = l0op::Contiguous((*indices)[i], uniqueExecutor.get());
-        allDefinedIndices.emplace_back(indexContiguous);
-        masks.emplace_back(1);
-        indicesNum += 1;
-        dim = i;
+    const aclTensor* curIndice = (*indices)[i];
+    if (curIndice->GetViewShape().GetShapeSize() != 0) {
+      indicesNum += 1;
+      if (isNonContiguous) {
+          auto indexNonContiguous = uniqueExecutor.get()->CreateView(
+              curIndice, curIndice->GetViewShape(), curIndice->GetStorageShape(), curIndice->GetViewStrides(),
+              curIndice->GetViewOffset());
+          allDefinedIndices.emplace_back(indexNonContiguous);
+      } else {
+          auto indexContiguous = l0op::Contiguous(curIndice, uniqueExecutor.get());
+          allDefinedIndices.emplace_back(indexContiguous);
+      }
+      masks.emplace_back(1);
+      dim = i;
     } else {
       masks.emplace_back(0);
     }
@@ -321,7 +369,6 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   }
   OP_LOGI("masksNum is %zu, indicesNum is %zu", masksNum, indicesNum);
   size_t indicesDim = indicesNum > 0 ? allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
-  size_t xDim = self->GetViewShape().GetDimNum();
   size_t outputDim = indicesDim + xDim - static_cast<size_t>(indicesNum);
   OP_LOGI("x dim is %zu, indices dim is %zu, so output dim is %zu", xDim, indicesDim, outputDim);
   if (outputDim > MAX_DIM_LEN) {
@@ -333,7 +380,6 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     tailSize = tailSize * self->GetViewShape().GetDim(i);
   }
   bool isAicore = check_index_aicore(self, allDefinedIndices, masks);
-  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // small tail size will use transpose
   if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT && !is91095) {
     needTranspose = 1;
@@ -368,9 +414,11 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   }
 
   // 固定写法，将输入self转换成连续的tensor
-  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+  const aclTensor* selfContiguous;
+  if (!isNonContiguous){
+      selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+      CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
   auto IndicesTensorList = uniqueExecutor.get()->AllocTensorList(allDefinedIndices.data(), indicesNum);
   auto MaskArray = uniqueExecutor.get()->AllocIntArray(masks.data(), permMasksNum);
   auto indexedSizes = uniqueExecutor.get()->ConvertToTensor(MaskArray, op::ToOpDataType(ACL_INT64));
@@ -393,11 +441,16 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     } else {
       if (is91095 && indicesNum == 1) {
         opOut = l0op::GatherV2(selfContiguous, dim, allDefinedIndices[0], uniqueExecutor.get(), 0, true);
-      } else if((!is91095) && (selfContiguous->GetViewShape().GetDimNum() == 0)) {
+      } else if ((!is91095) && (selfContiguous->GetViewShape().GetDimNum() == 0)) {
         opOut = selfContiguous;
+      } else if (isNonContiguous) {
+          auto newself = uniqueExecutor.get()->CreateView(
+              self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+          opOut = l0op::IndexAiCore(
+              newself, indexedSizes, indexedStrides, outputShape, IndicesTensorList, uniqueExecutor.get());
       } else {
-        opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
-                                uniqueExecutor.get());
+          opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
+                                  uniqueExecutor.get());
       }
     }
   } else {
@@ -405,7 +458,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
       opOut = selfContiguous;
     } else {
       opOut = l0op::IndexAiCpu(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
-                             uniqueExecutor.get());
+                            uniqueExecutor.get());
     }
   }
 
