@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_NN_ACTIVATION_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_NN_ACTIVATION_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_NN_SILU_MUL_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_NN_SILU_MUL_H_
 
 #include "graph/operator_reg.h"
 
@@ -39,4 +39,4 @@ REG_OP(SiluMul)
     .OP_END_FACTORY_REG(SiluMul)
 
 } // namespace ge
-#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_ACTIVATION_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_SILU_MUL_H_

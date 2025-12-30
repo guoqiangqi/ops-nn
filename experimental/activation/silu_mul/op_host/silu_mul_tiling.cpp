@@ -23,19 +23,19 @@
 
 namespace optiling {
 
-constexpr int32_t UB_SIZE = 184 * 1024;
-constexpr int32_t ONE_BLOCK_SIZE = 32;
-constexpr int32_t CALC_BUF_NUM = 8;
-constexpr int32_t HALF_SIZE = 2;
-constexpr int32_t BF16_SIZE = 2;
-constexpr int32_t SIZE_2 = 2;
-constexpr int32_t TILING_KEY_HALF = 1;
-constexpr int32_t TILING_KEY_FLOAT = 2;
-constexpr int32_t TILING_KEY_BFLOAT16 = 3;
+static constexpr int32_t UB_SIZE = 184 * 1024;
+static constexpr int32_t ONE_BLOCK_SIZE = 32;
+static constexpr int32_t CALC_BUF_NUM = 8;
+static constexpr int32_t HALF_SIZE = 2;
+static constexpr int32_t BF16_SIZE = 2;
+static constexpr int32_t SIZE_2 = 2;
+static constexpr int32_t TILING_KEY_HALF = 1;
+static constexpr int32_t TILING_KEY_FLOAT = 2;
+static constexpr int32_t TILING_KEY_BFLOAT16 = 3;
 
-const static int32_t SIZE_16 = 16;
-const static int32_t LENGTH_1024 = 1024;
-const static int32_t LENGTH_LIMIT = 200000;
+static constexpr int32_t SIZE_16 = 16;
+static constexpr int32_t LENGTH_1024 = 1024;
+static constexpr int32_t LENGTH_LIMIT = 200000;
 
 class SiluMulTiling {
 public:
@@ -56,7 +56,7 @@ private:
     int32_t PPMaxCalNum = 0;
     const int32_t workspaceSize_ = SIZE_16 * LENGTH_1024 * LENGTH_1024;
 
-    inline int32_t CeilA2B(const int32_t a, const int32_t b)
+    static inline int32_t CeilA2B(const int32_t a, const int32_t b)
     {
         if (b != 0) {
             return (a + b - 1) / b;

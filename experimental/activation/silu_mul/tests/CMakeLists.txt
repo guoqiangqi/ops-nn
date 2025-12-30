@@ -9,7 +9,7 @@
 
 message(STATUS "=== Debug: start ops.activation.silu_mul.tests.CMakeLists.txt ")
 if(NOT DEFINED TEST_DTYPE)
-    set(TEST_DTYPE bfloat16_t)       # float / half / bfloat16_t
+    set(TEST_DTYPE half)       # float / half / bfloat16_t
 endif()
 
 add_compile_definitions(DTYPE_X=${TEST_DTYPE})
