@@ -53,13 +53,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>approximateOptional</td>
-      <td>可选属性</td>
-      <td>SILU计算的模式，只支持“none”和“tanh”，分别对应SILU的erf模式和tanh模式，输入为空指针时为“none”。</td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>out</td>
       <td>输出</td>
       <td>公式中的out。</td>
