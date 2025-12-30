@@ -116,7 +116,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         <td></td>
         <td>INT8、INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8、INT32、FLOAT、FLOAT4_E2M1</td>
         <td>ND、FRACTAL_NZ</td>
-        <td>支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。k、n大小在[1, 65535]范围内。k, n要求32B对齐。其中若数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。</td>
+        <td>支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。k，n大小在[1, 2 ^ 31 - 1]，其中若数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。</td>
         <td>非连续的Tensor仅支持转置场景。</td>
       </tr>
       <tr>
@@ -223,20 +223,20 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
       - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：
         - `weight`的数据类型为INT8，y的数据类型为非INT8。
         - `weight`的数据类型为INT4/INT32，`weight`转置，y的数据类型为非INT8。
-      - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32，`weight`非转置，`x`非转置，antiquantGroupSize为64或128，k为antiquantGroupSize对齐，n为64对齐，y的数据类型为非INT8。
+      - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32，`weight`非转置，`x`非转置，antiquantGroupSize为64或128，k为antiquantGroupSize对齐，N为64对齐，y的数据类型为非INT8。
     - <term>Atlas 推理系列产品</term>：维度支持2~6维，batch维度需要与`x`的batch维度满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，数据类型支持INT8。具体如下：
       - 当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，输入shape需要为(batch, k, n)，其中batch表示矩阵的批次大小，支持0~4维，k表示单个batch矩阵第1维的大小，n表示单个batch矩阵的第2维的大小。
       - 当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时：
         - 输入shape需要为(batch, n, k)，其中batch表示矩阵的批次大小，支持0~4维，k表示单个batch矩阵第1维的大小，n表示单个batch矩阵的第2维的大小。
         - 配合aclnnCalculateMatmulWeightSizeV2以及aclnnTransMatmulWeight完成输入Format从ND到FRACTAL_NZ的转换，[详情可参考样例](../../trans_mat_mul_weight/docs/aclnnCalculateMatmulWeightSizeV2.md)。
-    - <term>昇腾910_95 AI处理器</term>：维度支持2维，Reduce维度k需要与`x`的Reduce维度k大小相等。数据类型支持INT8、INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8、INT32、FLOAT、FLOAT4_E2M1。shape支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。k、n大小在[1, 65535]范围内。k、n要求32B对齐。其中若数据类型为INT8，FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8，则k、n大小在[1,2^31-1]范围内，k、n不要求32B对齐。其中若数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)仅支持转置场景。
+    - <term>昇腾910_95 AI处理器</term>：维度支持2维，Reduce维度k需要与`x`的Reduce维度k大小相等。数据类型支持INT8、INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8、INT32、FLOAT、FLOAT4_E2M1。shape支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。k、n要求32B对齐。其中若数据类型为INT8，FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8，则k、n大小在[1,2^31-1]范围内，k、n不要求32B对齐。其中若数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)仅支持转置场景。
         - 数据类型为INT32/FLOAT时，必须配合aclnnConvertWeightToINT4Pack接口完成从INT32/FLOAT到紧密排布的INT4/FLOAT4_E2M1的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
         - 数据类型为FLOAT/FLOAT4_E2M1时，仅支持pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)，pergroup[量化模式](../../../docs/zh/context/量化介绍.md)下，要求`antiquantScale`与`x`的数据类型相同，mx[量化模式](../../../docs/zh/context/量化介绍.md)下，要求`antiquantScale`类型为FLOAT8_E8M0类型，且不支持antiquantOffsetOptional输入，且antiquantGroupSize仅支持32。
         - 数据类型为FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8时，只支持perchannel[量化模式](../../../docs/zh/context/量化介绍.md)。
 
       对于不同伪量化算法模式，`weight`的[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ仅在如下场景下支持:
       - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32，`weight`非转置，`x`非转置，y的数据类型为非INT8。
-      - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32/FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置，k为64对齐，n为64对齐，y的数据类型为非INT8。
+      - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32/FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置，y的数据类型为非INT8。
       - mx[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置，k为64对齐，n为64对齐，y的数据类型为非INT8。
 
   - antiquantScale（aclTensor *, 计算输入）：

@@ -610,7 +610,7 @@ static bool CheckShapeForPerGrp(const aclTensor* weight, int antiquantGroupSize)
             kWeight, antiquantGroupSize);
         return false;
     }
-    if ((nWeight % N_ALIGN_VALUE) != 0) {
+    if ((nWeight % N_ALIGN_VALUE) != 0 && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], antiquantGroupSize is larger than 0,"
