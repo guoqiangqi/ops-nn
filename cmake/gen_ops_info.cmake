@@ -183,6 +183,7 @@ function(generate_bin_scripts)
                             --ops ${GENBIN_OP_TYPE}
                     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ops_config_json.py
                             ${GENBIN_OUT_DIR}/gen/${GENBIN_OP_NAME}
+                    DEPENDS ascendc_impl_gen
   )
   if(NOT TARGET ${GENBIN_TARGET})
     add_custom_target(${GENBIN_TARGET})
@@ -551,7 +552,7 @@ function(gen_ops_info_and_python)
           COMPUTE_UNIT ${compute_unit}
         )
 
-        add_dependencies(ascendc_bin_${compute_unit}_${op_name} merge_ini_${compute_unit} ascendc_impl_gen)
+        add_dependencies(ascendc_bin_${compute_unit}_${op_name} merge_ini_${compute_unit} ascendc_impl_gen gen_bin_scripts)
       endforeach()
 
       # binary compile from binary json config
