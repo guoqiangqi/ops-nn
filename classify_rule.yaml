@@ -443,6 +443,9 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_tiling.h
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_tiling.cpp
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/arch35
+        - ops/ops-nn/conv/common/op_host/op_tiling/arch35
+        - ops/ops-nn/conv/common/op_kernel/arch35
+        - ops/ops-nn/conv/common/op_host/conv_forward_infershape.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -466,6 +469,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch35
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35
         - ops/ops-nn/conv/convolution_backward/op_api
+        - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
