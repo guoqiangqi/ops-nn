@@ -70,7 +70,7 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
     }
     else
     {
-        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of audits is the actual number of audits
+        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of cores is the actual number of cores
         coreNum = (coreNum <  inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
     }
 
@@ -104,7 +104,7 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
     tiling->finalSmallTileNum = (uint32_t)finalSmallTileNum;
     // 大核搬运次数
     tiling->finalBigTileNum = (uint32_t)finalBigTileNum;
-    // 大核数
+    // Block个数
     tiling->tailBlockNum = (uint32_t)tailBlockNum;
     tiling->versionNum = (uint32_t)versionNum;
 
