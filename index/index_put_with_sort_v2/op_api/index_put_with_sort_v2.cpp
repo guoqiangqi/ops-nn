@@ -36,6 +36,8 @@ const aclTensor *IndexPutWithSortV2(const aclTensor *self, const aclTensor *line
                                          OP_INPUT(self, linearIndex, posIdx, values),
                                          OP_OUTPUT(out),
                                          OP_ATTR(indexed_sizes, accumulate));
+  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
+                                       "IndexPutWithSortV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return out;
 }
 }  // namespace l0op
