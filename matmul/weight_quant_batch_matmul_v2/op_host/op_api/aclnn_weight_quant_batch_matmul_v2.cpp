@@ -880,7 +880,8 @@ static bool CheckXDtypeValidForNormal(
 
 static bool CheckBiasWithXBf16(const aclTensor* weight, const aclTensor* biasOptional) {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-        if (weight->GetDataType() == DataType::DT_FLOAT4_E2M1) {
+        if (weight->GetDataType() == DataType::DT_FLOAT4_E2M1 || weight -> GetDataType() == DataType::DT_FLOAT8_E5M2 
+            || weight -> GetDataType() == DataType::DT_FLOAT8_E4M3FN || weight->GetDataType() == DataType::DT_HIFLOAT8) {
             if (biasOptional->GetDataType() != DataType::DT_BF16) {
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID, "biasOptional's dtype should be [DT_BF16], actual is [%s].",
