@@ -86,6 +86,7 @@ public:
             }
             else
             {
+                pipe.InitBuffer(tmp1, this->tileDataNum * sizeof(float));
                 pipe.InitBuffer(tmpBuffer, this->tileDataNum * sizeof(float));
             }
         }      
@@ -139,7 +140,7 @@ private:
                 Cast(p2, dyLocal, RoundMode::CAST_NONE, this->processDataNum);
 
                 // 计算
-                Mul(p3, p1, p1, this->processDataNum);      // x*2
+                Mul(p3, p1, p1, this->processDataNum);      // x^2
                 Muls(p3, p3, COEFF0, this->processDataNum); // x^2*COEFF0
                 Adds(p3, p3, COEFF1, this->processDataNum); // x^2*COEFF0+COEFF1
                 Mul(p3, p3, p1, this->processDataNum);      //( x^2*COEFF0+COEFF1 )*x
@@ -166,7 +167,7 @@ private:
             }
             else
             {
-                Mul(zLocal, xLocal, xLocal, this->processDataNum);  // x*2
+                Mul(zLocal, xLocal, xLocal, this->processDataNum);  // x^2
                 Muls(zLocal, zLocal, COEFF0, this->processDataNum); // x^2*COEFF0
                 Adds(zLocal, zLocal, COEFF1, this->processDataNum); // x^2*COEFF0+COEFF1
                 Mul(zLocal, zLocal, xLocal, this->processDataNum);  //( x^2*COEFF0+COEFF1 )*x
@@ -270,8 +271,10 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX, inQueueDY;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueZ;
-    TBuf<QuePosition::VECCALC> tmp1, tmp2;
-    TBuf<QuePosition::VECCALC> tmp3, funBuffer;
+    TBuf<QuePosition::VECCALC> tmp1;
+    TBuf<QuePosition::VECCALC> tmp2;
+    TBuf<QuePosition::VECCALC> tmp3;
+    TBuf<QuePosition::VECCALC> funBuffer;
     TBuf<QuePosition::VECCALC> tmpBuffer;
     GlobalTensor<TYPE_X> xGm;
     GlobalTensor<TYPE_DY> dyGm;
@@ -285,4 +288,4 @@ private:
 };
 
 } // namespace NsGeluGrad
-#endif // GELU_GRAD_H
+#endif // __GELU_GRAD_H__
