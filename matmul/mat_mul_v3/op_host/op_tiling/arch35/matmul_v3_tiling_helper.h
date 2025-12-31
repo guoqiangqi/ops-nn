@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 
 /* !
@@ -19,6 +19,7 @@
 #include "matmul_v3_common_advanced.h"
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_key.h"
+#include "../../../op_kernel/arch35/mat_mul_v3_tiling_key_public.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -28,8 +29,16 @@ public:
     static void CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo);
     static MatMulV3L0C2Out GetL0C2Out(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
         const MatMulV3RunInfo &runInfo);
-    static bool CheckIfDoubleAswt(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                                  const uint64_t batchC);
+    static uint64_t GetStepSmallK(
+        bool isBL1FullLoad, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void AdjustBL1TilingCommon(
+        uint64_t aBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void AdjustAL1TilingCommon(
+        uint64_t bBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
 };
 }
 }

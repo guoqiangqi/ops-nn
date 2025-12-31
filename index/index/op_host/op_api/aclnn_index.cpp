@@ -1,13 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
-
+ */
 
  /*!
  * \file aclnn_index.cpp
@@ -30,6 +29,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "index/gather_v2/op_host/op_api/gather_v2.h"
 
 /* AdvancedIndex operator's flow as:
  *      self          indexed_sizes     indexed_strides     indices_0                 indices_1   ...
@@ -55,6 +55,7 @@ static const int64_t DATA_LIMIT_MULTI_INDEX = 500000;
 static const int64_t MASK_MODE_01_SIZE = 2;
 static const int64_t UB_LIMIT = 256;
 static const int64_t TAIL_SIZE_LIMIT = 32;
+static constexpr size_t MAX_DIM_LEN = 8;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
@@ -138,6 +139,30 @@ static bool CheckFormat(const aclTensor *self,
   return true;
 }
 
+static void CheckShape(const aclTensor *self, const aclTensorList* indices)
+{
+  // 索引个数不能大于self维度数量
+  size_t indicesSize = indices->Size();
+  size_t selfDimNum = self->GetViewShape().GetDimNum();
+  if (selfDimNum == 0 && indicesSize > 1) {
+    OP_LOGW("when self dim nums is 0, indices size must be 1 but got %zu", indicesSize);
+  }
+  if (selfDimNum > 0 && indicesSize > selfDimNum) {
+    OP_LOGW("indices size must not greater than self dim nums, bug got indices size %zu and self dim nums %zu",
+            indicesSize, selfDimNum);
+  }
+}
+
+static inline bool CheckShapeDim(const aclTensor *self, const aclTensorList* indices) {
+  OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
+  int64_t indicesSize = static_cast<int64_t>(indices->Size());
+
+  for (int64_t i = 0; i < indicesSize; i++) {
+    OP_CHECK_MAX_DIM((*indices)[i], MAX_DIM_LEN, return false);
+  }
+  return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indices, const aclTensor *out) {
   // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
   // 1. 检查参数是否为空指针
@@ -146,6 +171,9 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indic
   CHECK_RET(CheckDtypeValid(self, indices, out), ACLNN_ERR_PARAM_INVALID);
   // 3. 检查格式是否支持
   CHECK_RET(CheckFormat(self, indices, out), ACLNN_ERR_PARAM_INVALID);
+  // 4. 检查shape是否支持
+  CheckShape(self, indices);
+  CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
   return ACLNN_SUCCESS;
 }
 
@@ -195,23 +223,26 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
     }
   }
 
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // The input of the aicore does not support float64.
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95) {
+  if (is91095) {
     if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95)) {
-        return false;
+      return false;
     }
   } else if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND910B) {
     if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910B)) {
-        return false;
+      return false;
     }
   } else if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
     return false;
   }
 
   // indices must be continuous
-  for (size_t idx = 1; idx < masks.size(); idx++) {
-    if (masks[idx] - masks[idx - 1] < 0) {
-      return false;
+  if (!is91095) {
+    for (size_t idx = 1; idx < masks.size(); idx++) {
+      if (masks[idx] - masks[idx - 1] < 0) {
+          return false;
+      }
     }
   }
 
@@ -224,6 +255,24 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
       return false;
   }
   return true;
+}
+
+static op::ShapeVector GetTransposedOutputShape(const FVector<const aclTensor*, 8> &allDefinedIndices,
+                                                const aclTensor *self,
+                                                int64_t masksNum,
+                                                int64_t indicesNum) {
+  // construct output shape after transpose
+  op::ShapeVector transposedOutputShape;
+  for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
+    transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
+  }
+  for (int64_t i = 0; i < masksNum - indicesNum; i++) {
+    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  }
+  for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
+    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  }
+  return transposedOutputShape;
 }
 
 aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
@@ -255,6 +304,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   int64_t masksNum = 0;
   int64_t permMasksNum = 0;
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
+  int64_t dim = 0;
   // 封装输入输出Tensor
   for (int64_t i = 0; i < indicesSize; i++) {
     if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
@@ -262,37 +312,50 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
         allDefinedIndices.emplace_back(indexContiguous);
         masks.emplace_back(1);
         indicesNum += 1;
+        dim = i;
     } else {
       masks.emplace_back(0);
     }
     masksNum += 1;
   }
-
+  OP_LOGI("masksNum is %zu, indicesNum is %zu", masksNum, indicesNum);
+  size_t indicesDim = indicesNum > 0 ? allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
+  size_t xDim = self->GetViewShape().GetDimNum();
+  size_t outputDim = indicesDim + xDim - static_cast<size_t>(indicesNum);
+  OP_LOGI("x dim is %zu, indices dim is %zu, so output dim is %zu", xDim, indicesDim, outputDim);
+  if (outputDim > MAX_DIM_LEN) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Outputshape Dim should be less than or equal 8, but got [%zu]", outputDim);
+    return ACLNN_ERR_PARAM_INVALID;
+  }
   int64_t tailSize = 1;
   for (size_t i = masks.size(); i < self->GetViewShape().GetDimNum(); i++) {
     tailSize = tailSize * self->GetViewShape().GetDim(i);
   }
-
   bool isAicore = check_index_aicore(self, allDefinedIndices, masks);
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // small tail size will use transpose
-  if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT) {
+  if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT && !is91095) {
     needTranspose = 1;
     masks.clear();
     for (int64_t i = 0; i < indicesNum; i++) {
       masks.emplace_back(1);
     }
   }
-
+  
   // construct output shape after transpose
   op::ShapeVector transposedOutputShape;
-  for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
-    transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
-  }
-  for (int64_t i = 0; i < masksNum - indicesNum; i++) {
-    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
-  }
-  for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
-    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  if (!is91095) {
+    for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
+      transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
+    }
+    for (int64_t i = 0; i < masksNum - indicesNum; i++) {
+      transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+    }
+    for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
+      transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+    }
+  } else {
+    transposedOutputShape = GetTransposedOutputShape(allDefinedIndices, self, masksNum, indicesNum);
   }
 
   if (needTranspose == 1) {
@@ -327,8 +390,14 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
       auto permBack = GetPermBack(masksNum - indicesNum, indicesDimNum, outDimNum, uniqueExecutor.get());
       opOut = l0op::Transpose(opOut, permBack, uniqueExecutor.get());
     } else {
-      opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
+      if (is91095 && indicesNum == 1) {
+        opOut = l0op::GatherV2(selfContiguous, dim, allDefinedIndices[0], uniqueExecutor.get(), 0, true);
+      } else if((!is91095) && (selfContiguous->GetViewShape().GetDimNum() == 0)) {
+        opOut = selfContiguous;
+      } else {
+        opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
                                 uniqueExecutor.get());
+      }
     }
   } else {
     if (selfContiguous->GetViewShape().GetDimNum() == 0) {

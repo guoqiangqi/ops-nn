@@ -204,6 +204,12 @@ public:
         Init(params);
 
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+        if (bs.GetBL2CacheDisable()) {
+            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        }
+        if (bs.GetAL2CacheDisable()) {
+            aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        }        
         int64_t tileNum = bs.GetTileNum();
         TupleShape iterBatchTuple = bs.GetIterBatchTuple();
         TupleShape tileL0Tuple = bs.GetTileL0Tuple();

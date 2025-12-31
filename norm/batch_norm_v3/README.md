@@ -4,8 +4,13 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -139,6 +144,31 @@
     - 输入x和输出y的数据格式不支持NHWC、NDHWC。
     - 输出参数`save_rstd`保存的是x方差。
   
+  - <term>Atlas 训练系列产品</term>：
+    - 数据类型：所有的输入和输出不支持BFLOAT16。
+    - 数据格式：输入x和输出y不支持NHWC、NDHWC。
+    - 输出参数`save_rstd`保存的是x方差。
+  
+  - <term>Atlas 推理系列产品</term>：
+    - 数据类型：所有的输入和输出不支持BFLOAT16。
+    - 数据格式：输入x和输出y不支持NHWC、NDHWC。
+    - 输出参数`save_rstd`保存的是x方差。
+  
+  - <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：
+  
+    输出参数`save_rstd`保存的是x标准差的倒数。
+  
+<!-- 
+- <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：
+  - 输入running_mean、running_var分别表示推理期使用的均值和方差。
+  - 输出running_mean、running_var不生效。
+  - 输出save_mean、save_var不生效。
+**/
+
+
+- <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：输出参数`save_rstd`保存的是x标准差倒数。
+- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：输出参数`save_rstd`保存的是x方差。
+-->
 
 ## 约束说明
 
@@ -151,5 +181,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_batch_norm_v3](examples/test_aclnn_batch_norm_v3.cpp) | 通过[aclnnBatchNorm](docs/aclnnBatchNorm.md)接口方式调用BatchNormV3算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/batch_norm_v3_proto.h)构图方式调用BatchNormV3算子。         |
-
-<!--[test_geir_batch_norm_v3](examples/test_geir_batch_norm_v3.cpp)-->

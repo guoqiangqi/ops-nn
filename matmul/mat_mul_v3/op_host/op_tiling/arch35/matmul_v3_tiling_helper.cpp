@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /* !
  * \file matmul_v3_tiling_helper.cc
@@ -20,35 +20,6 @@ using Ops::NN::MathUtil;
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
-
-// ------------------------------ ResetBase -------------------------------------------//
-void ResetBaseDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
-{
-    runInfo.usedCoreNum = compileInfo.aicNum;
-    runInfo.baseM = BASIC_BLOCK_SIZE_128;
-    runInfo.baseN = BASIC_BLOCK_SIZE_256;  // 256 is better base
-    runInfo.baseK = BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
-    runInfo.stepM = BASE_STEP;
-    runInfo.stepN = BASE_STEP;
-    runInfo.iterateOrder = ITER_COL_FIRST;
-    runInfo.dbL0C = DB_OFF_SIZE;
-    runInfo.singleCoreK = args.kValue;
-    runInfo.singleCoreM = runInfo.baseM;
-    runInfo.singleCoreN = runInfo.baseN;
-}
-
-void ResetBase91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
-{
-    ResetBaseDefault(compileInfo, args, runInfo);
-    runInfo.baseM = BASIC_BLOCK_SIZE_256;
-    runInfo.singleCoreM = runInfo.baseM;
-}
-
-using ResetBaseFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
-
-const static std::map<platform_ascendc::SocVersion, ResetBaseFunc> ResetBaseFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, ResetBase91095},
-};
 
 // ------------------------------ CalL1Tiling -------------------------------------------//
 void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
@@ -69,17 +40,20 @@ void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Ar
     }
     runInfo.stepKa = std::max(runInfo.depthA1 / DB_SIZE, 1UL);
     runInfo.stepKb = std::max(runInfo.depthB1 / DB_SIZE, 1UL);
+    // 对齐且基本块为[256, 256]则stepK改为2
     if (runInfo.baseM == BASIC_BLOCK_SIZE_256 && runInfo.baseN == BASIC_BLOCK_SIZE_256 &&
         args.mValue % BASIC_BLOCK_SIZE_16 == 0 && args.nValue % BASIC_BLOCK_SIZE_16 == 0 &&
         args.kValue % BASIC_BLOCK_SIZE_16 == 0 && runInfo.singleCoreK <= BASIC_BLOCK_SIZE_256) {
         runInfo.stepKa = std::min(runInfo.stepKa, 2UL);
         runInfo.stepKb = std::min(runInfo.stepKb, 2UL);
     }
+    // 调整stepKa和stepKb为整数倍关系
     if (runInfo.stepKa >= runInfo.stepKb) {
         runInfo.stepKa = runInfo.stepKa / runInfo.stepKb * runInfo.stepKb;
     } else {
         runInfo.stepKb = runInfo.stepKb / runInfo.stepKa * runInfo.stepKa;
     }
+    // 默认开启double buffer
     runInfo.depthA1 = runInfo.stepKa * DB_SIZE;  // depth % (stepKa * stepM) == 0
     runInfo.depthB1 = runInfo.stepKb * DB_SIZE;  // depth % (stepKb * stepN) == 0
     runInfo.singleCoreM = runInfo.baseM;
@@ -129,6 +103,39 @@ const static std::map<platform_ascendc::SocVersion, CalL1TilingFunc> CalL1Tiling
     {platform_ascendc::SocVersion::ASCEND310P, CalL1Tiling310P},
 };
 
+// ------------------------------ ResetBase -------------------------------------------//
+void ResetBaseDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+{
+    runInfo.usedCoreNum = compileInfo.aicNum;
+    runInfo.baseM = BASIC_BLOCK_SIZE_128;
+    runInfo.baseN = BASIC_BLOCK_SIZE_256;  // 256 is better base
+    runInfo.baseK = BASIC_BLOCK_K_128_BYTE / args.aDtypeSize;
+    runInfo.stepM = BASE_STEP;
+    runInfo.stepN = BASE_STEP;
+    runInfo.iterateOrder = ITER_COL_FIRST;
+    runInfo.dbL0C = DB_OFF_SIZE;
+    runInfo.singleCoreK = args.kValue;
+    runInfo.singleCoreM = runInfo.baseM;
+    runInfo.singleCoreN = runInfo.baseN;
+    runInfo.mBaseTailSplitCnt = INIT_SPLIT_CNT;
+    runInfo.nBaseTailSplitCnt = INIT_SPLIT_CNT;
+    runInfo.tailInfo.mTailMain = INIT_SPLIT_VALUE;
+    runInfo.tailInfo.nTailMain = INIT_SPLIT_VALUE;
+}
+
+void ResetBase91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+{
+    ResetBaseDefault(compileInfo, args, runInfo);
+    runInfo.baseM = BASIC_BLOCK_SIZE_256;
+    runInfo.singleCoreM = runInfo.baseM;
+}
+
+using ResetBaseFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
+
+const static std::map<platform_ascendc::SocVersion, ResetBaseFunc> ResetBaseFuncMap = {
+    {platform_ascendc::SocVersion::ASCEND910_95, ResetBase91095},
+};
+
 // ------------------------------ GetL0C2Out -------------------------------------------//
 MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */,
                               const MatMulV3RunInfo & /* runInfo */)
@@ -163,33 +170,45 @@ const static std::map<platform_ascendc::SocVersion, GetL0C2OutFunc> GetL0C2OutFu
     {platform_ascendc::SocVersion::ASCEND910_95, GetL0C2Out91095},
 };
 
-// ------------------------------ CheckIfDoubleAswt -------------------------------------------//
-bool CheckIfDoubleAswtDefault(const MatMulV3Args & /* args */, const uint64_t /* batchC */)
+
+// ------------------------------ GetStepSmallK -------------------------------------------//
+uint64_t GetStepSmallKDefault(const MatMulV3Args& /* args */, const MatMulV3RunInfo& runInfo, bool isBL1FullLoad)
 {
-    return false;
+    return isBL1FullLoad ? runInfo.stepKa : runInfo.stepKb;
 }
 
-bool CheckIfDoubleAswt91095(const MatMulV3Args &args, const uint64_t batchC)
+uint64_t GetStepSmallK91095(const MatMulV3Args& args, const MatMulV3RunInfo& runInfo, bool isBL1FullLoad)
 {
-    constexpr uint64_t halfL2Size = 64UL * 1024UL * 1024UL;  // 64mb
-    constexpr uint64_t cubeBoundRatio = 512UL;
-    if (batchC * args.mValue * args.nValue * args.aDtypeSize < halfL2Size) {  // check matC exceed half L2
-        return false;
+    uint64_t stepBigK = runInfo.stepKa;
+    uint64_t stepSmallK = runInfo.stepKb;
+    uint64_t dtypeSize = args.aDtypeSize;
+    ge::DataType inputType = args.aType;
+    bool isTrans = args.isBTrans;
+    if (isBL1FullLoad) {
+        stepBigK = runInfo.stepKb;
+        stepSmallK = runInfo.stepKa;
+        dtypeSize = args.bDtypeSize;
+        inputType = args.bType;
+        isTrans = args.isATrans;
     }
-    if ((args.mValue * args.nValue / (args.mValue + args.nValue)) > cubeBoundRatio) {  // check if cube bound or streamk
-        return false;
+
+    static const double SMALL_TAIL = 0.25;
+    bool isSmallTail = static_cast<double>(stepBigK % stepSmallK) / stepSmallK <= SMALL_TAIL;
+    isSmallTail = (isSmallTail && !isTrans) || runInfo.baseK * dtypeSize >= BASIC_BLOCK_SIZE_256;
+    // A/B全载场景，stepK big为全载矩阵的stepK, 调整stepK small为2, 减少mte2耗时, 提高搬运带宽
+    if ((inputType == ge::DT_FLOAT && !args.isHf32)) {
+        stepSmallK = 1UL;
+    } else if (isSmallTail) {
+        stepSmallK = 2UL;
     }
-    if (args.kValue > (args.mValue >> 1) ||
-        args.kValue > (args.nValue >> 1)) {  // check if matA or matb occupies most of L2
-        return false;
-    }
-    return true;
+    return stepSmallK;
 }
 
-using CheckIfDoubleAswtFunc = bool (*)(const MatMulV3Args &, const uint64_t);
+using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInfo&, bool);
 
-const static std::map<platform_ascendc::SocVersion, CheckIfDoubleAswtFunc> CheckIfDoubleAswtFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, CheckIfDoubleAswt91095},
+// 全载模板修改stepK
+const static std::map<platform_ascendc::SocVersion, GetStepSmallKFunc> GetStepSmallKFuncMap = {
+    {platform_ascendc::SocVersion::ASCEND910_95, GetStepSmallK91095},
 };
 }  // namespace
 
@@ -222,13 +241,60 @@ MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo &comp
     return iter(compileInfo, args, runInfo);
 }
 
-bool MatMulV3TilingHelper::CheckIfDoubleAswt(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                                             const uint64_t batchC)
+uint64_t MatMulV3TilingHelper::GetStepSmallK(
+    bool isBL1FullLoad, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
 {
-    auto iter = (CheckIfDoubleAswtFuncMap.find(compileInfo.socVersion) == CheckIfDoubleAswtFuncMap.end())
-                    ? CheckIfDoubleAswtDefault
-                    : CheckIfDoubleAswtFuncMap.at(compileInfo.socVersion);
-    return iter(args, batchC);
+    auto iter = (GetStepSmallKFuncMap.find(compileInfo.socVersion) == GetStepSmallKFuncMap.end()) ?
+                    GetStepSmallKDefault :
+                    GetStepSmallKFuncMap.at(compileInfo.socVersion);
+    return iter(args, runInfo, isBL1FullLoad);
+}
+
+void MatMulV3TilingHelper::AdjustBL1TilingCommon(
+    uint64_t aBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    // fine tune tiling basen
+    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t bl0Size = nAlignedValue * runInfo.baseK * args.bDtypeSize * DB_SIZE;
+    runInfo.baseN = bl0Size <= compileInfo.l0BSize ? nAlignedValue : std::min(nAlignedValue, runInfo.baseN);
+    runInfo.stepN = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
+    runInfo.stepKb = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
+    // fine tune stepK for fullload
+    runInfo.stepKa = GetStepSmallK(true, compileInfo, args, runInfo);
+    // take full use of cores
+    if (aBatchDimAll * MathUtil::CeilDivision(args.mValue, runInfo.baseM) < compileInfo.aicNum) {
+        runInfo.baseM =
+            ops::CeilAlign(MathUtil::CeilDivision(aBatchDimAll * args.mValue, compileInfo.aicNum), BASIC_BLOCK_SIZE_16);
+    }
+    runInfo.depthA1 = DB_SIZE * runInfo.stepKa;
+    runInfo.depthB1 = runInfo.stepN * runInfo.stepKb;
+}
+
+void MatMulV3TilingHelper::AdjustAL1TilingCommon(
+    uint64_t bBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t al0Size = mAlignedValue * runInfo.baseK * args.aDtypeSize * DB_SIZE;
+    runInfo.baseM = al0Size <= compileInfo.l0ASize ? mAlignedValue : std::min(mAlignedValue, runInfo.baseM);
+    runInfo.stepM = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
+    runInfo.stepKa = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
+    runInfo.stepKb = GetStepSmallK(false, compileInfo, args, runInfo);
+    // take full use of cores
+    if (bBatchDimAll * MathUtil::CeilDivision(args.nValue, runInfo.baseN) < compileInfo.aicNum) {
+        runInfo.baseN =
+            ops::CeilAlign(MathUtil::CeilDivision(bBatchDimAll * args.nValue, compileInfo.aicNum), BASIC_BLOCK_SIZE_16);
+    }
+    runInfo.depthB1 = DB_SIZE * runInfo.stepKb;
+    runInfo.depthA1 = runInfo.stepM * runInfo.stepKa;
+}
+
+void MatMulV3TilingHelper::ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo)
+{
+    // 全载模板需重置负载均衡计算
+    runInfo.mBaseTailSplitCnt = 1UL;
+    runInfo.nBaseTailSplitCnt = 1UL;
+    runInfo.tailInfo.mTailMain = 0UL;
+    runInfo.tailInfo.nTailMain = 0UL;
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling

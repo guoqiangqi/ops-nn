@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file linear_index_v2.h
@@ -112,13 +112,13 @@ private:
         SyncAll();
     }
 
-    __aicore__ inline void CopyIn(const int progress, const int curTimes, const bool formerFlag)
+    __aicore__ inline void CopyIn(const int64_t progress, const int curTimes, const bool formerFlag)
     {
         LocalTensor<T> indexLocal = indexInQue_.AllocTensor<T>();
         LocalTensor<int> strideLocal = strideQue_.AllocTensor<int>();
         LocalTensor<int> valueSizeLocal = valueSizeQue_.AllocTensor<int>();
         uint32_t copyNum = formerFlag ? formerDataNum_ : tailDataNum_;
-        uint32_t addrOffset =
+        int64_t addrOffset =
             formerFlag ? formerDataNum_ * curTimes : formerDataNum_ * formerTime_ + tailDataNum_ * curTimes;
         DataCopyExtParams idxCopyParams{1, static_cast<uint32_t>(copyNum * sizeof(T)), 0, 0, 0};
         DataCopyExtParams strideCopyParams{1, static_cast<uint32_t>(sizeof(int)), 0, 0, 0};
@@ -182,7 +182,7 @@ private:
     {
         LocalTensor<int> indexOutLocal = indexOutQue_.DeQue<int>();
         uint32_t copyNum = formerFlag ? formerDataNum_ : tailDataNum_;
-        uint32_t addrOffset =
+        int64_t addrOffset =
             formerFlag ? formerDataNum_ * curTimes : formerDataNum_ * formerTime_ + tailDataNum_ * curTimes;
         DataCopyExtParams idxCopyParams{1, static_cast<uint32_t>(copyNum * sizeof(int)), 0, 0, 0};
         SetAtomicAdd<int32_t>();
