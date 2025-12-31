@@ -152,10 +152,11 @@ aclnnStatus aclnnMm(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-  <col style="width: 257px">
-  <col style="width: 121px">
-  <col style="width: 431px">
+  
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 282px">
+  <col style="width: 120px">
+<col style="width: 747px">
   </colgroup>
   <thead>
     <tr>
@@ -182,18 +183,17 @@ aclnnStatus aclnnMm(
     </tr>
   </tbody>
   </table>
+
 ## aclnnMm
 
 - **参数说明：**
 
-
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -218,11 +218,10 @@ aclnnStatus aclnnMm(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
 
 - **返回值：**

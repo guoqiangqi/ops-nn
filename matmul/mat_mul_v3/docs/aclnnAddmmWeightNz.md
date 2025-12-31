@@ -182,51 +182,51 @@ aclnnStatus aclnnAddmmWeightNz(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口完成入参校验，出现如下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-      <col style="width: 257px">
-      <col style="width: 121px">
-      <col style="width: 431px">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>返回值</th>
-          <th>错误码</th>
-          <th>描述</th>
-        </tr></thead>
-      <tbody>
-        <tr>
-          <td>ACLNN_ERR_PARAM_NULLPTR</td>
-          <td>161001</td>
-          <td>传入的self、mat1、mat2或out是空指针。</td>
-        </tr>
-        <tr>
-          <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-          <td rowspan="3">161002</td>
-          <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
-        </tr>
-        <tr>
-          <td>mat1和mat2不满足相乘条件。</td>
-        </tr>
-        <tr>
-          <td>out和 mat1@mat2 shape不一致。</td>
-        </tr>
-      </tbody>
-      </table>
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 282px">
+  <col style="width: 120px">
+  <col style="width: 747px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、mat1、mat2或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>mat1和mat2不满足相乘条件。</td>
+    </tr>
+    <tr>
+      <td>out和 mat1@mat2 shape不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 
 ## aclnnAddmmWeightNz
 
 - **参数说明：**
 
-
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -251,11 +251,10 @@ aclnnStatus aclnnAddmmWeightNz(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
 
 - **返回值：**
@@ -263,6 +262,7 @@ aclnnStatus aclnnAddmmWeightNz(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnAddmmWeightNz默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>: aclnnAddmWeightNz默认非确定性实现，不支持通过aclrtCtxSetSysParamOpt开启确定性。
@@ -271,7 +271,9 @@ aclnnStatus aclnnAddmmWeightNz(
 
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
   #include <iostream>
   #include <vector>

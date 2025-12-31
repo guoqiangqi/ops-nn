@@ -100,20 +100,26 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     $$
 
   * 如果topK采样被跳过，则先对输入logits[b]进行softmax处理：
+
   $$
   logitsValue[b] = logits[b].softmax(dim=-1)
   $$
+
   * 尝试使用topKGuess，对logits进行滚动排序，获取计算topP的mask：
+
   $$
   topPValue[b] = {Max(topKGuess)}_{s=1}^{\left \lceil \frac{S}{v} \right \rceil }\left \{ topPValue[b]\left \{s-1 \right \}  \cup \left \{ logitsValue[b][v] \ge topKMin[b][s-1] \right \} \right \}
   $$
 
   * 如果在访问到logitsValue[b]的第1e4个元素之前，下条件得到满足，则视为topKGuess成功，
+
   $$
   \sum^{topKGuess}(topPValue[b]) \ge topP[b]\\
   topPMask[b][Index(topPValue[b])] = false
   $$
+
   * 如果topKGuess失败，则对当前序logitsValue[b]进行全排序和cumsum，按topP[b]截断采样：
+
   $$
   sortedLogits[b] = sort(logitsValue[b], descendant) \\
   probsSum[b]=sortedLogits[b].cumsum (dim=-1) \\
@@ -149,6 +155,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     $$
     probsOpt = \frac{probs}{q + eps}
     $$
+
   * 从`probsOpt`中取出每个batch的最大元素，从`logitsIdx`中gather相应元素的输入索引，作为输出`logitsSelectIdx`：
     
     $$
@@ -327,6 +334,7 @@ aclnnStatus aclnnTopKTopPSample(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -366,10 +374,11 @@ aclnnStatus aclnnTopKTopPSample(
 ## aclnnTopKTopPSample
 
 - **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>

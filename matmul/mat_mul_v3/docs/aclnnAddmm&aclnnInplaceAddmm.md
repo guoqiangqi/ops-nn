@@ -211,46 +211,48 @@ aclnnStatus aclnnInplaceAddmm(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口完成入参校验，出现如下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-    <col style="width: 257px">
-    <col style="width: 121px">
-    <col style="width: 431px">
-    </colgroup>
-    <thead>
-      <tr>
-        <th>返回值</th>
-        <th>错误码</th>
-        <th>描述</th>
-      </tr></thead>
-    <tbody>
-      <tr>
-        <td>ACLNN_ERR_PARAM_NULLPTR</td>
-        <td>161001</td>
-        <td>传入的self、mat1、mat2或out是空指针。</td>
-      </tr>
-      <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="3">161002</td>
-        <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
-      </tr>
-      <tr>
-        <td>mat1和mat2不满足相乘条件。</td>
-      </tr>
-      <tr>
-        <td>out和 mat1@mat2 shape不一致。</td>
-      </tr>
-    </tbody>
-    </table>
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 282px">
+  <col style="width: 120px">
+  <col style="width: 747px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、mat1、mat2或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>mat1和mat2不满足相乘条件。</td>
+    </tr>
+    <tr>
+      <td>out和 mat1@mat2 shape不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnAddmm
 
 - **参数说明：**
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -277,11 +279,10 @@ aclnnStatus aclnnInplaceAddmm(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
 
 - **返回值：**
@@ -418,48 +419,47 @@ aclnnStatus aclnnInplaceAddmm(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
   第一段接口完成入参校验，出现如下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-      <col style="width: 257px">
-      <col style="width: 121px">
-      <col style="width: 431px">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>返回值</th>
-          <th>错误码</th>
-          <th>描述</th>
-        </tr></thead>
-      <tbody>
-        <tr>
-          <td>ACLNN_ERR_PARAM_NULLPTR</td>
-          <td>161001</td>
-          <td>传入的selfRef、mat1或mat2是空指针。</td>
-        </tr>
-        <tr>
-          <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-          <td rowspan="3">161002</td>
-          <td>selfRef和mat2的数据类型和数据格式不在支持的范围之内。</td>
-        </tr>
-        <tr>
-          <td>mat1和mat2不满足相乘条件。</td>
-        </tr>
-        <tr>
-          <td>selfRef和 mat1@mat2 shape不一致。</td>
-        </tr>
-      </tbody>
-      </table>
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 282px">
+  <col style="width: 120px">
+  <col style="width: 747px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的selfRef、mat1或mat2是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>selfRef和mat2的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>mat1和mat2不满足相乘条件。</td>
+    </tr>
+    <tr>
+      <td>selfRef和 mat1@mat2 shape不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 
 ## aclnnInplaceAddmm
 
 - **参数说明：**
 
-
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -486,11 +486,10 @@ aclnnStatus aclnnInplaceAddmm(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
 
 - **返回值：**

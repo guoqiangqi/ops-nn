@@ -25,6 +25,7 @@
   $$
   H_{out} = {H_{in} + 2 \cdot pad - K} + 1
   $$
+
   卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$
   （对应函数原型中的weight）和偏置 $b$（对应函数原型中的bias）的梯度。
 
@@ -322,6 +323,7 @@ aclnnStatus aclnnConvTbcBackward(
 ## aclnnConvTbcBackward
 
 - **参数说明：**
+
   <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
        <col style="width:100px">
        <col style="width:100px">
@@ -368,11 +370,11 @@ aclnnStatus aclnnConvTbcBackward(
 - 确定性计算
   - aclnnConvTbcBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
-<table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-    <col style="width:90px">
-    <col style="width:200px">
-    <col style="width:300px">
-    <col style="width:400px">
+  <table style="undefined;table-layout: fixed; width: 1396px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 404px">
+  <col style="width: 429px">
+  <col style="width: 395px">
     </colgroup>
    <thead>
     <tr>

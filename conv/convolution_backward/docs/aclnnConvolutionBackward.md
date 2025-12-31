@@ -87,6 +87,7 @@ aclnnStatus aclnnConvolutionBackward(
     aclOpExecutor       *executor,  
     const aclrtStream    stream)
 ```
+
 ## aclnnConvolutionBackwardGetWorkspaceSize
 
 - **参数说明：**
@@ -343,9 +344,9 @@ aclnnStatus aclnnConvolutionBackward(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
 
-    第一段接口完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
@@ -447,12 +448,12 @@ aclnnStatus aclnnConvolutionBackward(
 - 确定性计算
   - aclnnConvolutionBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-    <col style="width:80px">
-    <col style="width:200px">
-    <col style="width:300px">
-    <col style="width:400px">
-    </colgroup>
+  <table style="undefined;table-layout: fixed; width: 1396px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 404px">
+  <col style="width: 429px">
+  <col style="width: 395px">
+  </colgroup>
    <thead>
     <tr>
      <th><term>约束类型</term></th>
