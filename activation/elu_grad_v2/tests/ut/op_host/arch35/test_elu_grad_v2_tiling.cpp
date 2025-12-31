@@ -10,7 +10,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "atvoss/elewise/elewise_tiling.h"
-#include "../../../op_host/arch35/elu_grad_v2_tiling_arch35.h"
+#include "../../../../op_host/arch35/elu_grad_v2_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace ge;

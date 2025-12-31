@@ -30,7 +30,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "atvoss/elewise/elewise_tiling.h"
-#include "../../../op_host/arch35/softmax_v2_tiling.h"
+#include "../../../../op_host/arch35/softmax_v2_tiling.h"
 
 using namespace ut_util;
 using namespace std;
