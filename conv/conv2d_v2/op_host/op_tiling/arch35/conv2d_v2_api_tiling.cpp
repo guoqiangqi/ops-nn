@@ -1011,8 +1011,8 @@ bool Conv2dTiling::CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo)
         biasSize = DTYPE_SIZE_TAB.at(descInfo.biasType.dtype) * conv2DBasicBlockInfo.nTile;
     }
     if (hasScale) {
-        scaleSize = shapeInfo.channelWiseCoeff *
-                    DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype) * conv2DBasicBlockInfo.nTile;
+        scaleSize = static_cast<int64_t>(shapeInfo.channelWiseCoeff *
+                    DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype) * conv2DBasicBlockInfo.nTile);
     }
 
     int64_t availableL1Size = platformInfo.l1Size - biasSize - scaleSize;
@@ -1078,7 +1078,8 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad()
     uint64_t weightDtypeSize = DTYPE_SIZE_TAB.at(descInfo.weightType.dtype);
     uint64_t nBL1min = cubeInfo.n0;
     uint64_t biasUsedL1Size = hasBias ? AlignB(nBL1min * DTYPE_SIZE_TAB.at(descInfo.biasType.dtype), C0_SIZE) : 0;
-    uint64_t scaleUsedL1Size = AlignB(nBL1min * shapeInfo.channelWiseCoeff * FP16_DTYPE_SIZE, C0_SIZE);
+    uint64_t scaleUsedL1Size = AlignB(static_cast<uint64_t>(nBL1min * shapeInfo.channelWiseCoeff * FP16_DTYPE_SIZE),
+                                                            C0_SIZE);
     uint64_t kBL1min = cubeInfo.k0 * shapeInfo.orgkH * shapeInfo.orgkW;
     uint64_t weightUsedL1Size = AlignB(kBL1min * nBL1min * weightDtypeSize, C0_SIZE);
     uint64_t fmapUsedL1Size = 0;
@@ -1128,8 +1129,8 @@ bool Conv2dTiling::CheckL1SizeLimit()
     uint64_t minBiasSize = hasBias ? AlignB(cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.biasType.dtype), C0_SIZE) : 0;
     uint64_t minScaleSize = 0;
     if (hasScale) {
-        minScaleSize = shapeInfo.channelWiseCoeff *
-                       cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype);
+        minScaleSize = static_cast<int64_t>(shapeInfo.channelWiseCoeff *
+                       cubeInfo.n0 * DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype));
     }
 
     uint64_t minBL1Size = shapeInfo.orgkH * shapeInfo.orgkW * cubeInfo.n0 * cubeInfo.k0 * weightDtypeSize;

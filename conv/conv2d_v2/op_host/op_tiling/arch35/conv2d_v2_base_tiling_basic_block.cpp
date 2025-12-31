@@ -23,6 +23,8 @@
 
 namespace optiling {
 namespace conv_ops_tiling {
+constexpr float epsilon = 1e-6f;
+
 void Conv2dBaseTiling::BasicBlock()
 {
     BasicBlockGroupDecision();
@@ -46,7 +48,7 @@ void Conv2dBaseTiling::BasicBlockL0Init()
     if (flagInfo_.hasBias) {
         biasSize = dtypeSizeTab.at(descInfo_.biasDtype) * orgCo;
     }
-    uint64_t scaleSize = fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE * orgCo;
+    uint64_t scaleSize = static_cast<uint64_t>(fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE * orgCo);
     uint64_t availableL1Size = opInfo_->l1Size - biasSize - scaleSize;
 
     uint64_t hoAL1 = ConvCeilDiv(conv2dBasicBlockInfo_.mTile, shapeInfo_.wo) + CONST_VALUE_2;
@@ -136,11 +138,11 @@ unordered_set<pair<uint32_t, uint32_t>, pair_hash> Conv2dBaseTiling::BasicBlockF
     uint64_t curCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
          oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
-    const float calCut1 = sqrt(static_cast<float>(cores * conv2dBasicBlockInfo_.nKernelHKernelW) /
-        static_cast<float>(conv2dBasicBlockInfo_.mIn * conv2dApiTiling_.innerBatch));
-    const float calCut2 = sqrt(static_cast<double>(static_cast<uint64_t>(cores) * fCut * conv2dBasicBlockInfo_.mIn *
-        conv2dApiTiling_.innerBatch) / static_cast<double>(conv2dBasicBlockInfo_.nCut) /
-        static_cast<double>(conv2dBasicBlockInfo_.nKernelHKernelW));
+    const uint32_t calCut1 = static_cast<uint32_t>(sqrt(static_cast<float>(cores * conv2dBasicBlockInfo_.nKernelHKernelW) /
+        static_cast<float>(conv2dBasicBlockInfo_.mIn * conv2dApiTiling_.innerBatch)));
+    const uint32_t calCut2 = static_cast<uint32_t>(sqrt(static_cast<double>(static_cast<uint64_t>(cores) * fCut *
+        conv2dBasicBlockInfo_.mIn * conv2dApiTiling_.innerBatch) / static_cast<double>(conv2dBasicBlockInfo_.nCut) /
+        static_cast<double>(conv2dBasicBlockInfo_.nKernelHKernelW)));
     unordered_set<pair<uint32_t, uint32_t>, pair_hash> candidates =
         GenerateCandidates(cores, fCut, nCut, calCut1, calCut2);
 
@@ -169,10 +171,10 @@ void Conv2dBaseTiling::BasicBlockBatchMDimDecision()
         uint32_t mDim = candidate.first;
         uint32_t batchDim = candidate.second;
         uint32_t cost1 = ConvCeilDiv(batchCut, batchDim) * ConvCeilDiv(mCut, mDim);
-        float cost2 = 1.0 / static_cast<float>(batchDim);
+        float cost2 = 1.0f / static_cast<float>(batchDim);
         float cost = cost1 + cost2;
         if (cost < minCost) {
-            minCost = cost;
+            minCost = static_cast<uint32_t>(cost);
             optDecision = candidate;
         }
     }
@@ -330,7 +332,7 @@ unordered_set<pair<uint32_t, uint32_t>, pair_hash> Conv2dBaseTiling::GenerateCan
     }
 
     if (gcd1 == cores || gcd2 == cores) {
-        float calCut3 = sqrt(cores);
+        float calCut3 = static_cast<float>(sqrt(cores));
         GenerateSingleCandidateCase(cores, calCut3, cut1, cut2, candidates);
     }
 
@@ -347,18 +349,19 @@ int32_t Conv2dBaseTiling::BasicBlockSortFWDimScores(vector<tuple<uint64_t, float
         auto comp = [&scores](int32_t i, int32_t j)
             {return get<0>(scores[i]) > get<0>(scores[j]) ||
                     (get<0>(scores[i]) == get<0>(scores[j]) && get<1>(scores[i]) < get<1>(scores[j])) ||
-                    (get<0>(scores[i]) == get<0>(scores[j]) && get<1>(scores[i]) == get<1>(scores[j]) &&
+                    (get<0>(scores[i]) == get<0>(scores[j]) &&
+                    std::abs(get<1>(scores[i]) - get<1>(scores[j]) < epsilon) &&
                     get<CONST_VALUE_2>(scores[i]) > get<CONST_VALUE_2>(scores[j]));};
         index = *max_element(range.begin(), range.end(), comp);
     } else {
         auto comp = [&scores](int32_t i, int32_t j)
             {return get<1>(scores[i]) < get<1>(scores[j]) ||
-                    (get<1>(scores[i]) == get<1>(scores[j]) &&
+                    (std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
                     get<CONST_VALUE_3>(scores[i]) < get<CONST_VALUE_3>(scores[j])) ||
-                    (get<1>(scores[i]) == get<1>(scores[j]) &&
+                    (std::abs(get<1>(scores[i]) == get<1>(scores[j])) < epsilon &&
                     get<CONST_VALUE_3>(scores[i]) == get<CONST_VALUE_3>(scores[j]) &&
                     get<CONST_VALUE_2>(scores[i]) > get<CONST_VALUE_2>(scores[j])) ||
-                    (get<1>(scores[i]) == get<1>(scores[j]) &&
+                    (std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
                     get<CONST_VALUE_3>(scores[i]) == get<CONST_VALUE_3>(scores[j]) &&
                     get<CONST_VALUE_2>(scores[i]) == get<CONST_VALUE_2>(scores[j]) &&
                     get<0>(scores[i]) > get<0>(scores[j]));};
@@ -375,9 +378,10 @@ unordered_set<pair<uint32_t, uint32_t>, pair_hash> Conv2dBaseTiling::BasicBlockG
     const uint32_t groupCut = flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
         attrInfo_.groups : optGroupInfo_.groupOpt;
 
-    const float calCut1 = sqrt(static_cast<double>(cores * groupCut) / static_cast<double>(fwCut));
-    const float calCut2 = sqrt(static_cast<double>(static_cast<uint64_t>(cores) * fwCut) /
-                               static_cast<double>(groupCut));
+    const uint32_t calCut1 = static_cast<uint32_t>(sqrt(static_cast<double>(cores * groupCut) /
+                                                        static_cast<double>(fwCut)));
+    const uint32_t calCut2 = static_cast<uint32_t>(sqrt(static_cast<double>(static_cast<uint64_t>(cores) * fwCut) /
+                                                        static_cast<double>(groupCut)));
     return GenerateCandidates(cores, fwCut, groupCut, calCut1, calCut2);
 }
 
@@ -387,9 +391,10 @@ unordered_set<pair<uint32_t, uint32_t>, pair_hash> Conv2dBaseTiling::BasicBlockB
     const uint64_t mCut = static_cast<uint64_t>(conv2dBasicBlockInfo_.mCut);
     const uint32_t batchCut =  ConvCeilDiv(shapeInfo_.batch, conv2dApiTiling_.innerBatch);
 
-    const float calCut1 = sqrt(static_cast<double>(cores * batchCut) / static_cast<double>(mCut));
-    const float calCut2 = sqrt(static_cast<double>(static_cast<uint64_t>(cores) * mCut) /
-                               static_cast<double>(batchCut));
+    const uint32_t calCut1 = static_cast<uint32_t>(sqrt(static_cast<double>(cores * batchCut) /
+                                                        static_cast<double>(mCut)));
+    const uint32_t calCut2 = static_cast<uint32_t>(sqrt(static_cast<double>(static_cast<uint64_t>(cores) * mCut) /
+                                                        static_cast<double>(batchCut)));
 
     return GenerateCandidates(cores, mCut, batchCut, calCut1, calCut2);
 }

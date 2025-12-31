@@ -178,7 +178,7 @@ void Conv2dBaseTiling::SelectMModeAlgorithm()
     if (flagInfo_.hasBias) {
         biasSize = dtypeSizeTab.at(descInfo_.biasDtype) * shapeInfo_.co;
     }
-    scaleSize = fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE * shapeInfo_.co;
+    scaleSize = static_cast<int64_t>(fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE * shapeInfo_.co);
     int64_t availableL1Size = L1_SIZE - biasSize - scaleSize;
     int64_t mTile = 0;
     int64_t nTile = 0;
