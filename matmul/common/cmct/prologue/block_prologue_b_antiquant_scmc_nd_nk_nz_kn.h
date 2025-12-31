@@ -269,7 +269,7 @@ public:
         }
         uint64_t weightL1Space = Get<1>(params.tileShapeL1) * kbL1Size_; // weight单块大小
         weightF16L1_ = CreateTensor<L1TensorTrait>(0);
-        weightF16L1DbOffset_ = L1_SIZE * KB_ELEM<half> - weightL1Space;
+        weightF16L1DbOffset_ = L1_SIZE / sizeof(half) - weightL1Space;
         antiQuantGroupSize_ = params.antiQuantGroupSize;
         weightL2Cacheable_ = params.weightL2Cacheable;
     }
