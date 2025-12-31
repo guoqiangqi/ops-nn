@@ -89,7 +89,6 @@ static string TilingData2Str(const void *tilingData, size_t tilingSize)
         result += std::to_string((reinterpret_cast<const int32_t *>(tilingData)[i / sizeof(int32_t)]));
         result += " ";
     }
-
     return result;
 }
 
