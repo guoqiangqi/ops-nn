@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 [联通（广东）产业互联网有限公司].
+ * Copyright (c) 2025 联通（广东）产业互联网有限公司.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.

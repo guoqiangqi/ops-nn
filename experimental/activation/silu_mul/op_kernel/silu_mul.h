@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 [联通（广东）产业互联网有限公司].
+ * Copyright (c) 2025 联通（广东）产业互联网有限公司.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -40,6 +40,13 @@ private:
     __aicore__ inline void CopyIn(int64_t inputOffset, DataCopyExtParams dataCopyParams);
     __aicore__ inline void Compute(int64_t dataCount);
     __aicore__ inline void CopyOut(int64_t outputOffset, int64_t dataCount, DataCopyExtParams dataCopyParams);
+    __aicore__ inline void SmallTailCopyIn(
+        int32_t gmOffset, uint32_t tmpCalNum, uint32_t dAlign, LocalTensor<T>& x1Pad, LocalTensor<T>& x2Pad);
+    __aicore__ inline void SmallTailCompute(
+        uint32_t calcLen, uint32_t maxN, uint32_t dAlign, LocalTensor<T>& x1Pad, LocalTensor<T>& x2Pad,
+        LocalTensor<float>& floatBuf);
+    __aicore__ inline void SmallTailCopyOut(
+        int32_t gmOffset, uint32_t tmpCalNum, uint32_t dAlign, LocalTensor<T>& x1Pad);
 
 private:
     TBuf<QuePosition::VECCALC> ubTBuf;
@@ -212,6 +219,65 @@ __aicore__ inline void SiluMulND<T>::CopyOut(int64_t outputOffset, int64_t dataC
     DataCopyPad(outputGm[outputOffset], x1Tensor, dataCopyParams);
     SetFlag<HardEvent::MTE3_MTE2>(eventId);
 }
+template <typename T>
+__aicore__ inline void SiluMulND<T>::SmallTailCopyIn(
+    int32_t gmOffset, uint32_t tmpCalNum, uint32_t dAlign, LocalTensor<T>& x1Pad, LocalTensor<T>& x2Pad)
+{
+    for (int32_t j = 0; j < tmpCalNum; j++) {
+        int32_t batchOffset = gmOffset + j * lastDimSize;
+        for (int32_t k = 0; k < d; k++) {
+            x1Pad.SetValue(j * dAlign + k, inputGm.GetValue(batchOffset + k));
+            x2Pad.SetValue(j * dAlign + k, inputGm.GetValue(batchOffset + d + k));
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void SiluMulND<T>::SmallTailCompute(
+    uint32_t calcLen, uint32_t maxN, uint32_t dAlign, LocalTensor<T>& x1Pad, LocalTensor<T>& x2Pad,
+    LocalTensor<float>& floatBuf)
+{
+    LocalTensor<float> compRes = floatBuf;
+    LocalTensor<float> compX1 = floatBuf[maxN * dAlign];
+    LocalTensor<float> compX2 = floatBuf[2 * maxN * dAlign];
+
+    if constexpr (std::is_same_v<T, float>) {
+        Sigmoid(compRes, x1Pad, calcLen);
+        PipeBarrier<PIPE_V>();
+        Mul(x1Pad, x1Pad, compRes, calcLen);
+        PipeBarrier<PIPE_V>();
+        Mul(x1Pad, x1Pad, x2Pad, calcLen);
+    } else {
+        Cast(compX1, x1Pad, RoundMode::CAST_NONE, calcLen);
+        Cast(compX2, x2Pad, RoundMode::CAST_NONE, calcLen);
+        PipeBarrier<PIPE_V>();
+
+        Sigmoid(compRes, compX1, calcLen);
+        PipeBarrier<PIPE_V>();
+        Mul(compX1, compX1, compRes, calcLen);
+        PipeBarrier<PIPE_V>();
+        Mul(compX1, compX1, compX2, calcLen);
+
+        if constexpr (std::is_same_v<T, half>) {
+            Cast(x1Pad, compX1, RoundMode::CAST_NONE, calcLen);
+        } else {
+            Cast(x1Pad, compX1, RoundMode::CAST_RINT, calcLen);
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void SiluMulND<T>::SmallTailCopyOut(
+    int32_t gmOffset, uint32_t tmpCalNum, uint32_t dAlign, LocalTensor<T>& x1Pad)
+{
+    int32_t outOffset = gmOffset / 2; // 注意：这里假设输入是 x,y 拼接，输出是 z，且 lastDimSize = 2*d
+    for (int32_t j = 0; j < tmpCalNum; j++) {
+        for (int32_t k = 0; k < d; k++) {
+            T val = x1Pad.GetValue(j * dAlign + k);
+            outputGm.SetValue(outOffset + j * d + k, val);
+        }
+    }
+}
 
 template <typename T>
 __aicore__ inline void SiluMulND<T>::SmallTailProcess()
@@ -221,7 +287,7 @@ __aicore__ inline void SiluMulND<T>::SmallTailProcess()
     uint32_t dAlign = (d + oneBlockNum - 1) / oneBlockNum * oneBlockNum;
 
     uint32_t bytesPerRow = 2 * dAlign * sizeOfT + 3 * dAlign * sizeof(float);
-    uint32_t n = (184 * 1024) / bytesPerRow;
+    uint32_t n = (MAX_UB_SIZE) / bytesPerRow;
     if (n == 0)
         n = 1;
     if (n > PPMaxCalNum / dAlign)
@@ -229,9 +295,8 @@ __aicore__ inline void SiluMulND<T>::SmallTailProcess()
 
     int32_t eachCoreNum = batchSize / needCoreNumber;
     int32_t remain = batchSize % needCoreNumber;
-    if (remain > 0 && blockIdx < remain) {
+    if (remain > 0 && blockIdx < remain)
         eachCoreNum++;
-    }
 
     int32_t loopNum = eachCoreNum / n;
     int32_t loopRemain = eachCoreNum % n;
@@ -240,78 +305,27 @@ __aicore__ inline void SiluMulND<T>::SmallTailProcess()
 
     int32_t totalOffset = eachCoreNum * blockIdx * lastDimSize;
     if (remain > 0) {
-        if (blockIdx < remain) {
-            totalOffset = (eachCoreNum * blockIdx) * lastDimSize;
-        } else {
-            totalOffset = (blockIdx * eachCoreNum + remain) * lastDimSize;
-        }
+        totalOffset = (blockIdx < remain) ? (eachCoreNum * blockIdx * lastDimSize) :
+                                            ((blockIdx * eachCoreNum + remain) * lastDimSize);
     }
 
-    LocalTensor<T> x1PadTensor = tmpTensor[0].ReinterpretCast<T>();
-    LocalTensor<T> x2PadTensor = tmpTensor[n * dAlign * sizeOfT].ReinterpretCast<T>();
-
-    uint32_t floatBaseOffset = 2 * n * dAlign * sizeOfT;
-    LocalTensor<float> floatBuf = tmpTensor[floatBaseOffset].ReinterpretCast<float>();
-
-    LocalTensor<float> compResTensor = floatBuf;
-    LocalTensor<float> compX1Tensor = floatBuf[n * dAlign];
-    LocalTensor<float> compX2Tensor = floatBuf[2 * n * dAlign];
+    LocalTensor<T> x1Pad = tmpTensor[0].ReinterpretCast<T>();
+    LocalTensor<T> x2Pad = tmpTensor[n * dAlign * sizeOfT].ReinterpretCast<T>();
+    LocalTensor<float> floatBuf = tmpTensor[2 * n * dAlign * sizeOfT].ReinterpretCast<float>();
 
     for (int32_t i = 0; i < loopNum; i++) {
-        uint16_t tmpCalNum = n;
-        if (loopRemain > 0 && i == loopNum - 1) {
-            tmpCalNum = loopRemain;
-        }
-
+        uint32_t tmpCalNum = (loopRemain > 0 && i == loopNum - 1) ? loopRemain : n;
         int32_t gmOffset = totalOffset + i * n * lastDimSize;
 
-        for (int32_t j = 0; j < tmpCalNum; j++) {
-            int32_t batchOffset = gmOffset + j * lastDimSize;
-            for (int32_t k = 0; k < d; k++) {
-                T val1 = inputGm.GetValue(batchOffset + k);
-                x1PadTensor.SetValue(j * dAlign + k, val1);
-
-                T val2 = inputGm.GetValue(batchOffset + d + k);
-                x2PadTensor.SetValue(j * dAlign + k, val2);
-            }
-        }
+        SmallTailCopyIn(gmOffset, tmpCalNum, dAlign, x1Pad, x2Pad);
 
         PipeBarrier<PIPE_ALL>();
 
-        uint32_t calcLen = tmpCalNum * dAlign;
-
-        if constexpr (std::is_same_v<T, float>) {
-            Sigmoid(compResTensor, x1PadTensor, calcLen);
-            PipeBarrier<PIPE_V>();
-            Mul(x1PadTensor, x1PadTensor, compResTensor, calcLen);
-            PipeBarrier<PIPE_V>();
-            Mul(x1PadTensor, x1PadTensor, x2PadTensor, calcLen);
-        } else {
-            Cast(compX1Tensor, x1PadTensor, RoundMode::CAST_NONE, calcLen);
-            Cast(compX2Tensor, x2PadTensor, RoundMode::CAST_NONE, calcLen);
-            PipeBarrier<PIPE_V>();
-
-            Sigmoid(compResTensor, compX1Tensor, calcLen);
-            PipeBarrier<PIPE_V>();
-            Mul(compX1Tensor, compX1Tensor, compResTensor, calcLen);
-            PipeBarrier<PIPE_V>();
-            Mul(compX1Tensor, compX1Tensor, compX2Tensor, calcLen);
-
-            if constexpr (std::is_same_v<T, half>) {
-                Cast(x1PadTensor, compX1Tensor, RoundMode::CAST_NONE, calcLen);
-            } else {
-                Cast(x1PadTensor, compX1Tensor, RoundMode::CAST_RINT, calcLen);
-            }
-        }
+        SmallTailCompute(tmpCalNum * dAlign, n, dAlign, x1Pad, x2Pad, floatBuf);
 
         PipeBarrier<PIPE_ALL>();
-        int32_t outOffset = gmOffset / 2;
-        for (int32_t j = 0; j < tmpCalNum; j++) {
-            for (int32_t k = 0; k < d; k++) {
-                T val = x1PadTensor.GetValue(j * dAlign + k);
-                outputGm.SetValue(outOffset + j * d + k, val);
-            }
-        }
+
+        SmallTailCopyOut(gmOffset, tmpCalNum, dAlign, x1Pad);
 
         PipeBarrier<PIPE_ALL>();
     }
