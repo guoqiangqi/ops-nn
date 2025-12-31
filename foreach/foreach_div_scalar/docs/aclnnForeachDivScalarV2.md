@@ -80,7 +80,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>x</td>
       <td>输入</td>
       <td>表示除法运算的第一个输入张量列表。对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>

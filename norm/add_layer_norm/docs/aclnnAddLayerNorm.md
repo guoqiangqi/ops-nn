@@ -252,7 +252,7 @@ aclnnStatus aclnnAddLayerNorm(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入和输出的数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td rowspan="9">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -606,7 +606,7 @@ int main()
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
-    // 5.1 考出不带biasOptional的输出
+    // 5.1 拷出不带biasOptional的输出
     auto outputYSize = GetShapeSize(outputYShape);
     std::vector<float> resultDataY(outputYSize, 0);
     ret = aclrtMemcpy(
@@ -651,7 +651,7 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
     }
 
-    // 5.2 考出带biasOptional的输出
+    // 5.2 拷出带biasOptional的输出
     auto outputYSizebiasOptional = GetShapeSize(outputYShape);
     std::vector<float> resultDataYbiasOptional(outputYSizebiasOptional, 0);
     ret = aclrtMemcpy(

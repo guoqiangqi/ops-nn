@@ -100,7 +100,7 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
       <td>x3</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第三个输入张量列表。对应公式中的`x3`。</td>
-     <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与`x1`入参一致。</li></ul></td>
+     <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -158,9 +158,9 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
   - <term>昇腾910_95 AI处理器</term>：
     - `scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为BFLOAT16、FLOAT32时，数据类型支持FLOAT32、DOUBLE。
-      - 当`x1`的数据类型为FLOAT16时、数据类型支持FLOAT16、FLOAT32、DOUBLE。
+      - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。
       - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。
-    - 入参`x1`、`x2`、`x3`和出参`y`支持的最大长度为50个。
+    - 入参`x1`、`x2`、`x3`和出参`y`支持包含的最大Tensor个数均为50。
 
 - **返回值**：
 

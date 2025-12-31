@@ -862,7 +862,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做反正弦函数运算。</td>
+    <td>按元素进行反正弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -872,7 +872,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做反正切函数运算。</td>
+    <td>按元素进行反正切函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -892,7 +892,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做余弦函数运算。</td>
+    <td>按元素进行余弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -902,7 +902,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做双曲余弦函数运算。</td>
+    <td>按元素进行双曲余弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -942,7 +942,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。</td>
+    <td>按元素进行误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2282,7 +2282,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma做了+1操作。</td>
+    <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma执行了+1操作。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2442,7 +2442,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。</td>
+    <td>将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。</td>
   </tr>
   <tr>
     <td>norm</td>

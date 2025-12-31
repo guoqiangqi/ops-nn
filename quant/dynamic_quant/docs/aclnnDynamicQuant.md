@@ -107,7 +107,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>smoothScalesOptional</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度是x的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与x的最后一维相同。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -332,7 +332,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;

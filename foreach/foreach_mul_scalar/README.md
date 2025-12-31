@@ -75,7 +75,7 @@
   - 当`x`的数据类型为FLOAT32、INT32时，`scalar`数据类型与`x`的数据类型保持一致。
   - 当`x`的数据类型为BFLOAT16时，`scalar`数据类型支持FLOAT32。
   - 当`x`的数据类型为FLOAT16时，`scalar`数据类型支持FLOAT16、FLOAT32。
-  - `x`支持的最大长度为50个。
+  - `x`支持包含的最大Tensor个数为50。
 
 ## 约束说明
 

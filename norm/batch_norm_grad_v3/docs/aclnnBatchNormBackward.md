@@ -270,9 +270,9 @@ aclnnStatus aclnnBatchNormBackward(
     - 参数`gradOut`、`input`、`gradInput`的数据格式不支持NHWC、NDHWC。
 
   - <term>昇腾910_95 AI处理器</term>：
-    - 当`gradOut`为FLOAT32，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`saveInvstd`必须为FLOAT32。
-    - 当`gradOut`为FLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`saveInvstd`必须为FLOAT16或FLOAT32。
-    - 当`gradOut`为BFLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`saveInvstd`必须为BFLOAT16或FLOAT32。
+    - 当`gradOut`为FLOAT32，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT32。
+    - 当`gradOut`为FLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT16或FLOAT32。
+    - 当`gradOut`为BFLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为BFLOAT16或FLOAT32。
     - 当`weight`为FLOAT32，`gradWeight`必须为FLOAT32；当`weight`为FLOAT16，`gradWeight`必须为FLOAT16或FLOAT32；当`weight`为BFLOAT16，`gradWeight`必须为BFLOAT16或FLOAT32。
     - `runningVar`数据类型需要与`runningMean`的数据类型一致。
     - `saveInvstd`数据类型需要与`saveMean`的数据类型一致。

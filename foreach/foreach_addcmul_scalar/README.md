@@ -69,7 +69,7 @@
       <td>scalar</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第一个输入张量，对应公式中的`scalar`。元素个数为1。</td>
-      <td>FLOAT32、FLOAT16、INT32</td><!--v2的aclnn多了DOUBLE和INT64数据类型，待确认-->
+      <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>

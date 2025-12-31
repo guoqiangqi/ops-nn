@@ -144,7 +144,7 @@ aclnnStatus aclnnForeachLerpScalar(
     - 参数`out`的shape size大于等于入参`x1`的shape size。
   - <term>昇腾910_95 AI处理器</term>：
     
-    参数`x1`、`x2`、`out`的shape size保持一致。支持的最大长度为50个。
+    参数`x1`、`x2`、`out`的shape size保持一致。支持包含的最大Tensor个数为50。
 
 - **返回值**：
 

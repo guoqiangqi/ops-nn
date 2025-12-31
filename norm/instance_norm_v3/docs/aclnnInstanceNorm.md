@@ -136,7 +136,7 @@ aclnnStatus aclnnInstanceNorm(
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>表示InstanceNorm的均值，对应公式中的`E(x)。</td>
+      <td>表示InstanceNorm的均值，对应公式中的`E(x)`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与输入`x`的数据类型保持一致。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>（前2维的shape和输入x前2维的shape相同，前2维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
@@ -436,7 +436,7 @@ int main() {
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
-  // 5.1 考出不带bias的输出
+  // 5.1 拷出不带bias的输出
   auto size = GetShapeSize(yShape);
   std::vector<float> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,

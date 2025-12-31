@@ -118,7 +118,7 @@ aclnnStatus aclnnForeachSqrt(
   </table>
 
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：入参`x`的shape size小于等于出参`out`的shape size。
-    - <term>昇腾910_95 AI处理器</term>：入参`x`的shape size与出参`out`的shape size一致。入参`x`和出参`out`支持的最大长度均为50个。
+    - <term>昇腾910_95 AI处理器</term>：入参`x`的shape size与出参`out`的shape size一致。入参`x`和出参`out`支持包含的最大Tensor个数均为50。
 
 - **返回值**：
 

@@ -49,7 +49,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>需要做量化的输入，对应公式中的`x`。</td>
+      <td>需要执行量化的输入，对应公式中的`x`。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>

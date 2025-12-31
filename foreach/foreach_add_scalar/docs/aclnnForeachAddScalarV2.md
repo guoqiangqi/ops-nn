@@ -138,12 +138,12 @@ aclnnStatus aclnnForeachAddScalarV2(
    - 当`x`的数据类型为INT32时，数据类型支持INT32、INT64。
 
 - <term>昇腾910_95 AI处理器</term>：
-  - 入参`x`：支持的最大长度为50个。
+  - 入参`x`支持包含的最大Tensor个数为50。
   - 入参`scalar`与入参`x`的数据类型具有一定对应关系：
     - 当`x`的数据类型为BFLOAT16、FLOAT32时，数据类型支持FLOAT32、DOUBLE。
     - 当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。
     - 当`x`的数据类型为INT32时，数据类型支持INT32、INT64。
-  - 出参`out`支持的最大长度为50个。
+  - 出参`out`支持包含的最大Tensor个数为50。
 
 - **返回值：**
 
