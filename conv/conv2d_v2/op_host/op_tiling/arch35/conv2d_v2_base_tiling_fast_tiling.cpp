@@ -140,7 +140,9 @@ ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
 ge::graphStatus Conv2dBaseTiling::GetC04TilingSplitMode()
 {
     flagInfo_.mSplitModeFlag = false;
-    if (convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
+    bool forceHWSplitModeFlag = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
+                                shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128;
+    if (!forceHWSplitModeFlag && convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
         flagInfo_.mSplitModeFlag = true;
         return ge::GRAPH_SUCCESS;
     }
