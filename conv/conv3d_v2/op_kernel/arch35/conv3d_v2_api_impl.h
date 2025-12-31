@@ -114,6 +114,31 @@ public:
         uint64_t bL1Cin = 0;
         uint64_t bL1CinTail = 0;
         uint64_t bL1CinLoadNum = 0;
+
+        Conv3dFunc::DeQuantL0C2UBTools<Intf> dequantL0C2UBTools;
+        Conv3dFunc::DeQuantLoadParamsTools<Intf> dequantLoadParamsTools;
+        Conv3dFunc::DeQuantCalcTools<Intf> dequantCalcTools;
+        Conv3dFunc::DeQuantUB2GMTools<Intf> dequantUB2GmTools;
+
+        TBuf<TPosition::VECIN> scaleUbBuf;
+        TBuf<TPosition::VECIN> biasB16UbBuf;
+        TBuf<TPosition::VECIN> biasB32UbBuf;
+        TBuf<TPosition::VECIN> mmadResUbBuf;
+
+        LocalTensor<typename Intf::ScaleT> scaleTensor;
+        LocalTensor<typename Intf::BiasT> biasB16Tensor;
+        LocalTensor<float> biasB32Tensor;
+        LocalTensor<typename Intf::L0cT> mmadResUbTensor;
+        LocalTensor<typename Intf::OutputT> outputResUbTensor;
+
+        uint32_t mUbIter = 0;
+        uint32_t maxMUbIter = 0;
+        uint32_t l0C2UbLoopM = 0;
+        uint32_t l0C2UbLoopWo = 0;
+        uint32_t currentMUb = 0;
+        uint32_t currentNUb = 0;
+        uint32_t fixpTimes = 0;
+        uint32_t fixpTimesTotal = 0;
     };
 
     struct ImplDataType {

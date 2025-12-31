@@ -51,6 +51,7 @@ constexpr ConvFormat weightFormat = ConvFormat::FRACTAL_Z_C04;
 constexpr ConvFormat outputFormat = ConvFormat::NHWC;
 #endif
 constexpr ConvFormat biasFormat = ConvFormat::ND;
+constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define SET_KERNEL_TASK_TYPE(key) KERNEL_TASK_TYPE(key, KERNEL_TYPE_AIC_ONLY)
@@ -84,6 +85,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #else
     using biasType = ConvType<TPosition::GM, biasFormat, half>;  // only for compile
 #endif
+    using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 #if defined(DTYPE_Y1)
     using output1Type = DTYPE_Y1;
 #else
@@ -93,13 +95,13 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
 
     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
-        Conv2dBase<fmapType, weightType, outputType, biasType,
+        Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
                           IsExtendConv2D::TRUE, output1Type>> baseConv2d;
         baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
     } else {
-        GroupConv2d<fmapType, weightType, outputType, biasType,
+        GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
                           IsExtendConv2D::TRUE, output1Type>> groupConv2d;

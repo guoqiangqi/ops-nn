@@ -79,7 +79,7 @@ public:
             this->Al1PadHeadSet2d(hiLoadL1, self_->ctx.orgWi);
         }
 
-        if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+        if constexpr (Intf::formatFmap == ConvFormat::NCDHW) {
             LoadAL1Data();
         } else {
             LoadAL1DataHWC();
@@ -240,7 +240,7 @@ private:
             this->Al1PadHeadSet2d(hiLoadL1, wiLoadL1);
         }
 
-        if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+        if constexpr (Intf::formatFmap == ConvFormat::NCDHW) {
             aL1GmOffset = self_->ctx.convTiling->orgHixWi * self_->ctx.convTiling->dilationD;
             LoadAl1Data(realHiTopGmIdx, realWiTopGmIdx, al1Offset, aL1GmOffset);
         } else {
@@ -297,7 +297,7 @@ private:
         } else {
             intriParams.dnNum = hiLoadL1;
             intriParams.nValue = wiLoadL1;
-            if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+            if constexpr (Intf::formatFmap == ConvFormat::NCDHW) {
                 intriParams.srcDnMatrixStride = self_->ctx.orgWi;
             } else {
                 intriParams.srcDnMatrixStride = self_->ctx.orgWi * self_->ctx.orgCi;
@@ -305,7 +305,7 @@ private:
             intriParams.dstNzMatrixStride = wiLoadL1 * Intf::k0;
         }
 
-        if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+        if constexpr (Intf::formatFmap == ConvFormat::NCDHW) {
             intriParams.srcDValue = self_->ctx.convTiling->orgHixWi * self_->ctx.convTiling->orgDi;
         } else {
             intriParams.srcDValue = self_->ctx.orgCi;

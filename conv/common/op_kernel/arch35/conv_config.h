@@ -207,7 +207,7 @@ struct ConvType {
     using T = TYPE;
 };
 
-template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class CONV_CFG>
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 struct ConvDataType {
     using ConvParam = CONV_CFG;
     using FmapT = typename FMAP_TYPE::T;
@@ -215,7 +215,7 @@ struct ConvDataType {
     using OutputT  = typename OUTPUT_TYPE::T;
     using Output1T = typename CONV_CFG::Output1Dtype;
     using BiasT = typename BIAS_TYPE::T;
-    using ScaleT = uint64_t;
+    using ScaleT = typename SCALE_TYPE::T;
     using ReluWeightT = float;
     using ClipValue0T = typename OUTPUT_TYPE::T;
     using ClipValue1T = typename CONV_CFG::Output1Dtype;

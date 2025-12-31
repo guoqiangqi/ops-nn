@@ -89,6 +89,9 @@ public:
     __aicore__ __forceinline__ void CalcStartAddrHWodeHWC(const uint32_t din, const uint32_t dout,
                                                           const uint64_t doIdxStart = 0, const int64_t diIdxStart = 0);
 
+    __aicore__ __forceinline__ void CalcStartAddrDeQuant(const uint32_t din, const uint32_t dout, const uint32_t kd,
+                                                         const uint64_t doIdxStart, const int64_t diIdxStart);
+
     __aicore__ __forceinline__ void InitBufferCommon(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                      const ExtendParams* extendParams);
 
@@ -306,6 +309,34 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
         fmStartAddr += diIdxStart * hwIn * convRunInfo->cin;
         outputStartAddr += doIdxStart * hwOut * convRunInfo->cout;
     }
+}
+
+template <class CONV, class RUN_INFO>
+__aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
+    CalcStartAddrDeQuant(const uint32_t din, const uint32_t dout, const uint32_t kd,
+                         const uint64_t doIdxStart, const int64_t diIdxStart)
+{
+    CalcStartAddrCommon(din, dout);
+
+    if constexpr (CONV::isMMode) {
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + diIdxStart * hwIn;
+
+        outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
+                          convOps->mIdxStart * convRunInfo->cout + convOps->nIdxStart +
+                          doIdxStart * hwOut * convRunInfo->cout;
+    } else {
+        int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convRunInfo->strideH) -
+        static_cast<int64_t>(convRunInfo->padTop);
+        convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->singleCoreHiStartPos *
+            convRunInfo->win + diIdxStart * hwIn;
+        convOps->singleCoreHiStartPos = hiStartPosTmp;
+
+        outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->hoIdxStart *
+                          convRunInfo->wout * convRunInfo->cout + convOps->nIdxStart +
+                          doIdxStart * hwOut * convRunInfo->cout;
+    }
+    weightStartAddr = convOps->nIdxStart * convRunInfo->cin * kd * convRunInfo->kh * convRunInfo->kw;
 }
 
 template <class CONV, class RUN_INFO>

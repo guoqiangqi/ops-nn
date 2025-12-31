@@ -22,6 +22,7 @@ constexpr ConvFormat fmapFormat = ConvFormat::NCDHW;
 constexpr ConvFormat weightFormat = ConvFormat::NCDHW;
 constexpr ConvFormat outputFormat = ConvFormat::NCDHW;
 constexpr ConvFormat biasFormat = ConvFormat::ND;
+constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
          int8_t IterOrder, int8_t GroupType>
@@ -47,16 +48,17 @@ __global__ __aicore__ void quant_conv3d(GM_ADDR x, GM_ADDR filter, GM_ADDR scale
 #else
     using biasType = ConvType<TPosition::GM, biasFormat, half>;  // only for compile
 #endif
+    using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     ExtendParams extendParams(scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
-        Conv3dV2Base<fmapType, weightType, outputType, biasType, Conv3DV2Param<FmapTiling, WeightTiling, L1PingPong,
-            L0PingPong, OutputOrder, IterOrder, GroupType>> baseConv3d;
+        Conv3dV2Base<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType>> baseConv3d;
         baseConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData, &extendParams);
     } else {
-        GroupConv3dV2<fmapType, weightType, outputType, biasType, Conv3DV2Param<FmapTiling, WeightTiling, L1PingPong,
-            L0PingPong, OutputOrder, IterOrder, GroupType>> groupConv3d;
+        GroupConv3dV2<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType>> groupConv3d;
         groupConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData, &extendParams);
     }
 

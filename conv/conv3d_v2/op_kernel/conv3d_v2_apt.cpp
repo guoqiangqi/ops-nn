@@ -20,11 +20,16 @@
 using namespace AscendC;
 using namespace Conv3DV2Key;
 
-#if defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW && \
-    defined(FORMAT_Y) && FORMAT_Y == FORMAT_NCDHW
+#if defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW
 constexpr ConvFormat fmapFormat = ConvFormat::NCDHW;
 constexpr ConvFormat filterFormat = ConvFormat::NCDHW;
+
+#if defined(FORMAT_Y) && FORMAT_Y == FORMAT_NCDHW
 constexpr ConvFormat outputFormat = ConvFormat::NCDHW;
+#elif defined(FORMAT_Y) && FORMAT_Y == FORMAT_NDHWC
+constexpr ConvFormat outputFormat = ConvFormat::NDHWC;
+#endif
+
 #endif
 
 #if defined(FORMAT_X) && FORMAT_X == FORMAT_NDHWC && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_DHWCN && \
@@ -35,6 +40,7 @@ constexpr ConvFormat outputFormat = ConvFormat::NDHWC;
 #endif
 
 constexpr ConvFormat biasFormat = ConvFormat::ND;
+constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
          int8_t IterOrder, int8_t GroupType>
@@ -60,15 +66,32 @@ __global__ __aicore__ void conv3dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using biasType = ConvType<TPosition::GM, biasFormat, half>;  // only for compile
 #endif
 
+#if defined(ORIG_DTYPE_X) && ORIG_DTYPE_X == DT_INT8 && defined(DTYPE_SCALE)
+    using scaleType = ConvType<TPosition::GM, scaleFormat, DTYPE_SCALE>;
+    ExtendParams extendParams(scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
-        Conv3dV2Base<fmapType, weightType, outputType, biasType, Conv3DV2Param<FmapTiling, WeightTiling, L1PingPong,
-            L0PingPong, OutputOrder, IterOrder, GroupType>> baseConv3d;
+        Conv3dV2Base<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType>> baseConv3d;
+        baseConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData, &extendParams);
+    } else {
+        GroupConv3dV2<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong,
+            L0PingPong, OutputOrder, IterOrder, GroupType>> groupConv3d;
+        groupConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData, &extendParams);
+    }
+#else
+    using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
+    if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
+        Conv3dV2Base<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType>> baseConv3d;
         baseConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData);
     } else {
-        GroupConv3dV2<fmapType, weightType, outputType, biasType, Conv3DV2Param<FmapTiling, WeightTiling, L1PingPong,
+        GroupConv3dV2<fmapType, weightType, outputType, biasType, scaleType, Conv3DV2Param<
+            FmapTiling, WeightTiling, L1PingPong,
             L0PingPong, OutputOrder, IterOrder, GroupType>> groupConv3d;
         groupConv3d.RunConv3dV2Kernel(x, filter, bias, y, tilingData);
     }
+#endif
 
 #endif
 }
