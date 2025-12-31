@@ -23,10 +23,12 @@ extern "C" __global__ __aicore__ void silu_mul(GM_ADDR input, GM_ADDR output, GM
 {
     GET_TILING_DATA(tilingData, tiling);
 
-    GM_ADDR userWs = nullptr;
+    if (TILING_KEY_IS(0)) {
+        GM_ADDR userWs = nullptr;
 
-    SiluMulND<DTYPE_X> op;
+        SiluMulND<DTYPE_X> op;
 
-    op.Init(input, output, userWs, &tilingData);
-    op.Process();
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
+    }
 }

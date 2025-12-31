@@ -185,7 +185,12 @@ __aicore__ inline void SiluMulND<T>::Compute(int64_t dataCount)
 
     // Silu Calculation: x1 * Sigmoid(x1)
     Sigmoid(tempResTensor, x1TensorFp32, dataCount);
+
+    PipeBarrier<PIPE_V>();
+
     Mul(x1TensorFp32, x1TensorFp32, tempResTensor, dataCount);
+
+    PipeBarrier<PIPE_V>();
 
     // Silu * x2
     Mul(x1TensorFp32, x1TensorFp32, x2TensorFp32, dataCount);
@@ -277,14 +282,19 @@ __aicore__ inline void SiluMulND<T>::SmallTailProcess()
 
         if constexpr (std::is_same_v<T, float>) {
             Sigmoid(compResTensor, x1PadTensor, calcLen);
+            PipeBarrier<PIPE_V>();
             Mul(x1PadTensor, x1PadTensor, compResTensor, calcLen);
+            PipeBarrier<PIPE_V>();
             Mul(x1PadTensor, x1PadTensor, x2PadTensor, calcLen);
         } else {
             Cast(compX1Tensor, x1PadTensor, RoundMode::CAST_NONE, calcLen);
             Cast(compX2Tensor, x2PadTensor, RoundMode::CAST_NONE, calcLen);
+            PipeBarrier<PIPE_V>();
 
             Sigmoid(compResTensor, compX1Tensor, calcLen);
+            PipeBarrier<PIPE_V>();
             Mul(compX1Tensor, compX1Tensor, compResTensor, calcLen);
+            PipeBarrier<PIPE_V>();
             Mul(compX1Tensor, compX1Tensor, compX2Tensor, calcLen);
 
             if constexpr (std::is_same_v<T, half>) {

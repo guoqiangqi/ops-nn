@@ -29,9 +29,9 @@ static constexpr int32_t CALC_BUF_NUM = 8;
 static constexpr int32_t HALF_SIZE = 2;
 static constexpr int32_t BF16_SIZE = 2;
 static constexpr int32_t SIZE_2 = 2;
-static constexpr int32_t TILING_KEY_HALF = 1;
-static constexpr int32_t TILING_KEY_FLOAT = 2;
-static constexpr int32_t TILING_KEY_BFLOAT16 = 3;
+// static constexpr int32_t TILING_KEY_HALF = 1;
+// static constexpr int32_t TILING_KEY_FLOAT = 2;
+// static constexpr int32_t TILING_KEY_BFLOAT16 = 3;
 
 static constexpr int32_t SIZE_16 = 16;
 static constexpr int32_t LENGTH_1024 = 1024;
@@ -154,20 +154,16 @@ ge::graphStatus SiluMulTiling::FillTilingKey()
     auto temp = tilingContext->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, temp);
     dataType = tilingContext->GetInputDesc(0)->GetDataType();
-    int32_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
         oneBlockNum = ONE_BLOCK_SIZE / HALF_SIZE;
-        tilingKey = TILING_KEY_HALF;
     } else if (dataType == ge::DT_FLOAT) {
         oneBlockNum = ONE_BLOCK_SIZE / static_cast<int32_t>(sizeof(float));
-        tilingKey = TILING_KEY_FLOAT;
     } else if (dataType == ge::DT_BF16) {
         oneBlockNum = ONE_BLOCK_SIZE / BF16_SIZE;
-        tilingKey = TILING_KEY_BFLOAT16;
     } else {
         return ge::GRAPH_FAILED;
     }
-    tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetTilingKey(0);
     return ge::GRAPH_SUCCESS;
 }
 
