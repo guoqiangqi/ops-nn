@@ -54,7 +54,6 @@ inline static bool SelectFixPipe (int64_t M) {
 
 // bias can be nullptr
 inline static bool CheckNotNull(const aclTensor *x1, const aclTensor *x2,
-                                const aclTensor *addOffset, const aclTensor *mulScale,
                                 const aclTensor *diagonalMatrix, const aclTensor *deqOffset,
                                 const aclTensor *deqScale, const aclTensor *out, bool transposeX1)
 {
@@ -141,7 +140,7 @@ static bool CheckAntiQuantTensorValid(const aclTensor *addOffset, const aclTenso
       return false;
     }
     // diagmatrix check shape need equal to [32, 32], length = 2
-    int64_t diagDim = 2;
+    size_t diagDim = 2;
     int64_t diagSize = 32;
     if ((diagonalMatrix->GetViewShape().GetDimNum() != diagDim) ||
         (diagonalMatrix->GetViewShape().GetDim(0) != diagSize) ||
@@ -232,7 +231,7 @@ inline static aclnnStatus CheckParam(const aclTensor *x1, const aclTensor *x2, c
                                      const aclTensor *diagonalMatrix, const aclTensor *deqOffset,
                                      const aclTensor *deqScale, const aclTensor *out, bool transposeX1, bool transposeX2) {
   // 1. 检查参数是否为空指针
-  CHECK_RET(CheckNotNull(x1, x2, addOffset, mulScale, diagonalMatrix, deqOffset, deqScale, out, transposeX1), ACLNN_ERR_INNER_NULLPTR);
+  CHECK_RET(CheckNotNull(x1, x2, diagonalMatrix, deqOffset, deqScale, out, transposeX1), ACLNN_ERR_INNER_NULLPTR);
   // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
   CHECK_RET(CheckDtypeValid(x1, x2, bias, addOffset, mulScale, diagonalMatrix, deqOffset, deqScale, out, transposeX1), ACLNN_ERR_PARAM_INVALID);
   // 3. 检查Shape是否支持
@@ -240,12 +239,10 @@ inline static aclnnStatus CheckParam(const aclTensor *x1, const aclTensor *x2, c
   return ACLNN_SUCCESS;
 }
 
-static const aclTensor* ProcessEmptyTensor(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+static const aclTensor* ProcessEmptyTensor(const aclTensor* x1, const aclTensor* bias,
                                            const aclTensor* out, aclOpExecutor* executor)
 {
   // 获取shape信息
-  op::Shape x1Shape = x1->GetViewShape();
-  op::Shape x2Shape = x2->GetViewShape();
   op::Shape outShape = out->GetViewShape();
   auto output = executor->AllocTensor(outShape, x1->GetDataType());
   if (output->IsEmpty()) {
@@ -361,7 +358,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(const aclTensor *x1, con
   const aclTensor *matmulOut;
   // 空tensor 处理
   if (x1->IsEmpty() || x2->IsEmpty()) {
-    matmulOut = ProcessEmptyTensor(x1, x2, bias, out, unique_executor.get());
+    matmulOut = ProcessEmptyTensor(x1, bias, out, unique_executor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(matmulOut, out, unique_executor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
