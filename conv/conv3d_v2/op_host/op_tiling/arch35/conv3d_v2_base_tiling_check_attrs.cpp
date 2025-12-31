@@ -252,7 +252,6 @@ ge::graphStatus Conv3dBaseTilingV2::ParseGroupLegal()
     auto groupsPtr = context_->GetAttrs()->GetInt(attrGroupIndex);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groupsPtr);
     oriShapeAttrInfo_.oriGroups = *groupsPtr;
-    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
     bool notSupportGroupConv = (apiInputPlatformInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_55) ||
                                flagInfo_.isConv3dDequant;
     if (notSupportGroupConv && oriShapeAttrInfo_.oriGroups != 1) {

@@ -630,10 +630,10 @@ void Conv2dTiling::SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag = false)
     this->hf32TransMode = hf32TransModeFlag;
 }
 
-void Conv2dTiling::SetQuantScale(bool hasScale)
+void Conv2dTiling::SetQuantScale(bool hasScaleFlag)
 {
-    this->hasScale = hasScale;
-    if (hasScale) {
+    this->hasScale = hasScaleFlag;
+    if (hasScaleFlag) {
         this->descInfo.scaleType.dtype = ConvDtype::INT64;
     }
 }

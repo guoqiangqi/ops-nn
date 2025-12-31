@@ -86,7 +86,7 @@ public:
     void SetDilation(int32_t dilationH, int32_t dilationW);
     void SetStride(int32_t strideH, int32_t strideW);
     void SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag);
-    void SetQuantScale(bool hasScale);
+    void SetQuantScale(bool hasScaleFlag);
     void SetExtendConvFlag(bool extendConvEnable);
     void SetQuantConvFlag(bool quantConvEnable); 
     void SetFixpipeParams(FixpipeInfo& fixpipeInfo);
