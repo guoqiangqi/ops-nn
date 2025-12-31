@@ -86,12 +86,21 @@ int main() {
   aclTensor* gradOutput = nullptr;
   aclTensor* gradInput = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
+<<<<<<< HEAD
   std::vector<float> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
   std::vector<float> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+=======
+  std::vector<int> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
+  std::vector<int> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_INT32, &gradOutput);
+>>>>>>> 5a5c1982d ([add][normal]1.提交Ascend C实现的GeluGrad算子)
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
