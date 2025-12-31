@@ -39,6 +39,7 @@ public:
  private:
     __aicore__ inline float exp(float a);
     __aicore__ inline float logsumexp(LocalTensor<float> &a, int32_t count);
+    __aicore__ inline void LogAdd(LocalTensor<float> &a, LocalTensor<float> &b, int32_t count);
     __aicore__ inline void ComputeLogProbs(uint64_t idx);
     __aicore__ inline void ComputeLogProbsForLogSoftmax(uint64_t idx);
     __aicore__ inline void ComputeAlpha(uint64_t idx);
@@ -50,7 +51,7 @@ public:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> Qin_logits;
     TQue<QuePosition::VECOUT, BUFFER_NUM> Qout_loss, Qout_grad;
-    TBuf<QuePosition::VECCALC> B1, B2, B_cast;
+    TBuf<QuePosition::VECCALC> B1, B2, B3, B4, B_cast;
     GlobalTensor<T> logitsGm, lossGm, gradGm;
     GlobalTensor<int32_t> targetsGm, logitLengthsGm, targetLengthsGm;
     GlobalTensor<float> probsGm, denGm, alphaGm, betaGm;
@@ -80,6 +81,19 @@ __aicore__ inline float OptimizedTransducer<T>::logsumexp(LocalTensor<float> &a,
     ReduceSum<float>(buf1, buf1, buf1, count);
     Log(buf1, buf1, 1);
     return maxv + buf1.GetValue(0);
+}
+
+template <typename T>
+__aicore__ inline void OptimizedTransducer<T>::LogAdd(LocalTensor<float> &a, LocalTensor<float> &b, int32_t count)
+{
+    LocalTensor<float> maxv = B4.Get<float>();
+    Max(maxv, a, b, count);
+    Min(b, a, b, count);
+    Sub(b, b, maxv, count);
+    Exp(b, b, count);
+    Adds(b, b, (float)1, count);
+    Log(b, b, count);
+    Add(a, b, maxv, count);
 }
 
 template <typename T>
@@ -121,7 +135,18 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     pipe.InitBuffer(Qout_loss, BUFFER_NUM, 32);
     pipe.InitBuffer(Qout_grad, BUFFER_NUM, V * sizeof(T));
     pipe.InitBuffer(B1, V * sizeof(float));
-    pipe.InitBuffer(B2, 32);
+    if (maxT > maxU) 
+    {
+        pipe.InitBuffer(B2, maxT * sizeof(float));
+        pipe.InitBuffer(B3, maxT * sizeof(float));
+        pipe.InitBuffer(B4, maxT * sizeof(float));
+    }
+    else
+    {
+        pipe.InitBuffer(B2, maxU * sizeof(float));
+        pipe.InitBuffer(B3, maxU * sizeof(float));
+        pipe.InitBuffer(B4, maxU * sizeof(float));
+    }
     pipe.InitBuffer(B_cast, V * sizeof(float));
 }
 
@@ -236,15 +261,106 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeAlpha(uint64_t idx)
         alphaGm.SetValue(offset + t * len_U, alphaGm.GetValue(offset + (t - 1) * len_U) + probsGm.GetValue(offset * 2 + (t - 1) * len_U * 2));
     for (int32_t u = 1; u != len_U; u ++)
         alphaGm.SetValue(offset + u, alphaGm.GetValue(offset + u - 1) + probsGm.GetValue(offset * 2 + (u - 1) * 2 + 1));
-    for (int32_t t = 1; t != len_T; t ++)
-        for (int32_t u = 1; u != len_U; u ++)
+    LocalTensor<float> buf2 = B2.Get<float>();
+    LocalTensor<float> buf3 = B3.Get<float>();
+    if (len_T < len_U)
+    {
+        for (int32_t n = 2; n < len_T; n ++)
         {
-            LocalTensor<float> buf2 = B2.Get<float>();
-            buf2.SetValue(0, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
-            buf2.SetValue(1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
-            float res = logsumexp(buf2, 2);
-            alphaGm.SetValue(offset + t * len_U + u, res);
+            for (int32_t t = 1; t < n; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t - 1, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(t - 1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, n - 1);
+            for (int32_t t = 1; t < n; t ++)
+            {
+                int u = n - t;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t - 1));
+            }
         }
+        for (int32_t n = len_T; n < len_U; n ++)
+        {
+            for (int32_t t = 1; t < len_T; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t - 1, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(t - 1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, len_T - 1);
+            for (int32_t t = 1; t < len_T; t ++)
+            {
+                int u = n - t;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t - 1));
+            }
+        }
+        for (int32_t n = len_U; n < len_T + len_U - 1; n ++)
+        {
+            int32_t count = 0;
+            for (int32_t t = n - len_U + 1; t < len_T; t ++, count ++)
+            {
+                int u = n - t;
+                buf2.SetValue(count, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(count, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, count);
+            for (int32_t t = n - len_U + 1, j = 0; t < len_T; t ++, j ++)
+            {
+                int u = n - t;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(j));
+            }
+        }
+    }
+    else
+    {
+        for (int32_t n = 2; n < len_U; n ++)
+        {
+            for (int32_t t = 1; t < n; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t - 1, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(t - 1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, n - 1);
+            for (int32_t t = 1; t < n; t ++)
+            {
+                int u = n - t;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t - 1));
+            }
+        }
+        for (int32_t n = len_U; n < len_T; n ++)
+        {
+            for (int32_t u = 1; u < len_U; u ++)
+            {
+                int t = n - u;
+                buf2.SetValue(u - 1, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(u - 1, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, len_U - 1);
+            for (int32_t u = 1; u < len_U; u ++)
+            {
+                int t = n - u;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(u - 1));
+            }
+        }
+        for (int32_t n = len_T; n < len_T + len_U - 1; n ++)
+        {
+            int32_t count = 0;
+            for (int32_t u = n - len_T + 1; u < len_U; u ++, count ++)
+            {
+                int t = n - u;
+                buf2.SetValue(count, alphaGm.GetValue(offset + (t - 1) * len_U + u) + probsGm.GetValue(offset * 2 + ((t - 1) * len_U + u) * 2));
+                buf3.SetValue(count, alphaGm.GetValue(offset + t * len_U + u - 1) + probsGm.GetValue(offset * 2 + (t * len_U + u - 1) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, count);
+            for (int32_t u = n - len_T + 1, j = 0; u < len_U; u ++, j ++)
+            {
+                int t = n - u;
+                alphaGm.SetValue(offset + t * len_U + u, buf2.GetValue(j));
+            }
+        }
+    }
 }
 
 template <typename T>
@@ -257,15 +373,104 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeBeta(uint64_t idx)
         betaGm.SetValue(offset + t * len_U + len_U - 1, betaGm.GetValue(offset + (t + 1) * len_U + len_U - 1) + probsGm.GetValue(offset * 2 + (t + 1) * len_U * 2 - 2));
     for (int32_t u = len_U - 2; u >= 0; u --)
         betaGm.SetValue(offset + (len_T - 1) * len_U + u, betaGm.GetValue(offset + (len_T - 1) * len_U + u + 1) + probsGm.GetValue(offset * 2 + ((len_T - 1) * len_U + u) * 2 + 1));
-    for (int32_t t = len_T - 2; t >= 0; t --)
-        for (int32_t u = len_U - 2; u >= 0; u --)
+    LocalTensor<float> buf2 = B2.Get<float>();
+    LocalTensor<float> buf3 = B3.Get<float>();
+    if (len_T < len_U)
+    {
+        for (int32_t n = len_T + len_U - 4, count = 1; n >= len_U - 1; n --, count ++)
         {
-            LocalTensor<float> buf2 = B2.Get<float>();
-            buf2.SetValue(0, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
-            buf2.SetValue(1, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
-            float res = logsumexp(buf2, 2);
-            betaGm.SetValue(offset + t * len_U + u, res);
+            for (int32_t t = len_T - 2, j = 0; j < count; j ++, t --)
+            {
+                int u = n - t;
+                buf2.SetValue(j, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(j, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, count);
+            for (int32_t t = len_T - 2, j = 0; j < count; j ++, t --)
+            {
+                int u = n - t;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(j));
+            }
         }
+        for (int32_t n = len_U - 2; n >= len_T - 1; n --)
+        {
+            for (int32_t t = 0; t < len_T - 1; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(t, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, len_T - 1);
+            for (int32_t t = 0; t < len_T - 1; t ++)
+            {
+                int u = n - t;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t));
+            }
+        }
+        for (int32_t n = len_T - 2; n >= 0; n --)
+        {
+            for (int32_t t = 0; t <= n; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(t, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, n + 1);
+            for (int32_t t = 0; t <= n; t ++)
+            {
+                int u = n - t;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t));
+            }
+        }
+    }
+    else
+    {
+        for (int32_t n = len_T + len_U - 4, count = 1; n >= len_T - 1; n --, count ++)
+        {
+            for (int32_t t = len_T - 2, j = 0; j < count; j ++, t --)
+            {
+                int u = n - t;
+                buf2.SetValue(j, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(j, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, count);
+            for (int32_t t = len_T - 2, j = 0; j < count; j ++, t --)
+            {
+                int u = n - t;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(j));
+            }
+        }
+        for (int32_t n = len_T - 2; n >= len_U - 1; n --)
+        {
+            for (int32_t u = 0; u < len_U - 1; u ++)
+            {
+                int t = n - u;
+                buf2.SetValue(u, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(u, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, len_U - 1);
+            for (int32_t u = 0; u < len_U - 1; u ++)
+            {
+                int t = n - u;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(u));
+            }
+        }
+        for (int32_t n = len_U - 2; n >= 0; n --)
+        {
+            for (int32_t t = 0; t <= n; t ++)
+            {
+                int u = n - t;
+                buf2.SetValue(t, betaGm.GetValue(offset + (t + 1) * len_U + u) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2));
+                buf3.SetValue(t, betaGm.GetValue(offset + t * len_U + u + 1) + probsGm.GetValue(offset * 2 + (t * len_U + u) * 2 + 1));
+            }
+            LogAdd(buf2, buf3, n + 1);
+            for (int32_t t = 0; t <= n; t ++)
+            {
+                int u = n - t;
+                betaGm.SetValue(offset + t * len_U + u, buf2.GetValue(t));
+            }
+        }
+    }
     LocalTensor<T> loss = Qout_loss.AllocTensor<T>();
     if constexpr (std::is_same_v<T, float>)
         loss.SetValue(0, -betaGm.GetValue(offset));
