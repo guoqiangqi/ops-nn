@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../../common/arch35/conv_common.h"
 #include "conv3d_v2_api.h"
+#include "../conv3d_v2_tiling_data.h"
 
 using namespace AscendC;
 using namespace conv3d;
@@ -46,14 +47,14 @@ public:
     __aicore__ inline Conv3dV2Base() {}
 
     __aicore__ inline void RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                             const Conv3DTilingData& conv3dTilingData,
+                                             const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData,
                                              const ExtendParams* extendParams = nullptr);
 protected:
     __aicore__ inline bool Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                               const ExtendParams* extendParams,
-                                              const Conv3DTilingData& conv3dTilingData);
+                                              const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData);
 
-    __aicore__ inline void InitTilingData(const Conv3DTilingData& conv3dTilingData);
+    __aicore__ inline void InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData);
 
     __aicore__ inline bool InitSingleCoreData(uint32_t blockPerNDim, uint32_t blockPerHoDim, uint32_t blockPerMDim);
 
@@ -72,11 +73,11 @@ public:
 
     // Conv3D API
     Conv3d<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG> conv;
-    ConvCommon<Conv3dV2Base, Conv3DRunInfo> convCommon;
+    ConvCommon<Conv3dV2Base, Ops::NN::Conv3dV2::Conv3DRunInfo> convCommon;
 
     // Tiling data
-    const TConv3DTiling* conv3dApiTiling;
-    const Conv3DRunInfo* conv3dRunInfo;
+    const Ops::NN::Conv3dV2::TConv3DTiling* conv3dApiTiling;
+    const Ops::NN::Conv3dV2::Conv3DRunInfo* conv3dRunInfo;
 
     // Input and output tensor declare
     GlobalTensor<FMAP_T> fmapGm;
@@ -121,8 +122,8 @@ public:
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Conv3DTilingData& conv3dTilingData,
-                      const ExtendParams* extendParams)
+    RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                      const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData, const ExtendParams* extendParams)
 {
     if (Conv3dV2KernelInit(x, filter, bias, y, extendParams, conv3dTilingData)) {
         Conv3dV2KernelImpl();
@@ -132,7 +133,7 @@ __aicore__ inline void Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TY
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline bool Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
     Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams,
-                       const Conv3DTilingData& conv3dTilingData)
+                       const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData)
 {
     hasScale = (extendParams != nullptr);
     InitTilingData(conv3dTilingData);
@@ -170,7 +171,7 @@ __aicore__ inline bool Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TY
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitTilingData(const Conv3DTilingData& conv3dTilingData)
+    InitTilingData(const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData)
 {
     conv3dRunInfo = &(conv3dTilingData.conv3dRunInfo);
     conv3dApiTiling = &(conv3dTilingData.conv3dApiTiling);

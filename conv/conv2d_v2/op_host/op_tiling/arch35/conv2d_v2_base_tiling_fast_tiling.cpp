@@ -37,7 +37,6 @@ ge::graphStatus Conv2dBaseTiling::PrepareTiling()
     if (CheckInstructionLimits() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-
     if (Conv2DInfoInitAndCheck() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -87,8 +86,9 @@ ge::graphStatus Conv2dBaseTiling::GetTilingFromFastTiling()
 ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
 {
     convBase_.ConvBaseInitAttrInfo(attrInfo_);
+    convBase_.ConvBaseInitOpInfo(opInfo_);
+    convBase_.updatePlatformInfoFromOpInfo();
     convBase_.ConvBaseInitFixpipeInfo(fixpipeInfo_);
-    convBase_.ConvBaseInitOpInfo(opInfo_); 
     convBase_.InitblockDimConstParas();
     convBase_.GetConvBaseCoreInfo(convOpsConstParams_);
     // check if enable c04 mode
@@ -99,6 +99,21 @@ ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
     if (GetTilingSplitMode() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetC04TilingSplitMode()
+{
+    flagInfo_.mSplitModeFlag = false;
+    if (convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
+        flagInfo_.mSplitModeFlag = true;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (convBase_.CheckC04L1SizeLimitsInHWSplitMode() != ge::GRAPH_SUCCESS) {
+        flagInfo_.enableC04Flag = false;
+        return convBase_.CheckL1SizeLimitsInHWsplitMode();
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -135,23 +150,6 @@ ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
         return ge::GRAPH_SUCCESS;
     }
     return ge::GRAPH_FAILED;
-}
-
-ge::graphStatus Conv2dBaseTiling::GetC04TilingSplitMode()
-{
-    flagInfo_.mSplitModeFlag = false;
-    bool forceHWSplitModeFlag = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
-                                shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128;
-    if (!forceHWSplitModeFlag && convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
-        flagInfo_.mSplitModeFlag = true;
-        return ge::GRAPH_SUCCESS;
-    }
-    if (convBase_.CheckC04L1SizeLimitsInHWSplitMode() != ge::GRAPH_SUCCESS) {
-        flagInfo_.enableC04Flag = false;
-        return convBase_.CheckL1SizeLimitsInHWsplitMode();
-    }
-
-    return ge::GRAPH_SUCCESS;
 }
 
 void Conv2dBaseTiling::SelectMModeAlgorithm()

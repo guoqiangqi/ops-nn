@@ -142,39 +142,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3dBaseTilingV2::SetQuantFlag()
-{
-    flagInfo_.quantFlag = isQuantConv3D(context_->GetNodeType());
-}
- 
-void Conv3dBaseTilingV2::SetScaleBiasFlag()
-{
-    auto tmpBiasIdx = flagInfo_.quantFlag ? QUANT_INPUT_BIAS_INDEX : INPUT_BIAS_INDEX;
-    flagInfo_.hasBias = context_->GetOptionalInputShape(tmpBiasIdx) != nullptr;
-
-    auto tmpScaleIdx = flagInfo_.quantFlag ? QUANT_CONV_SCALE_IDX : CONV_SCALE_IDX;
-    flagInfo_.hasScale = context_->GetOptionalInputShape(tmpScaleIdx) != nullptr;
-}
-
-ge::graphStatus Conv3dBaseTilingV2::GetConv3DAxisPosInfo()
-{
-    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
-    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());    
-    OP_TILING_CHECK(fmapOriFormat != "NCDHW" && fmapOriFormat != "NDHWC",
-                    OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported fmapOriFormat %s.",
-                            paramInfo_.nodeType.c_str(), fmapOriFormat.c_str()),
-                    return ge::GRAPH_FAILED);
-
-    conv3dOriginFormatAixsPosInfo_.nIndex = fmapOriFormat.find('N');
-    conv3dOriginFormatAixsPosInfo_.cIndex = fmapOriFormat.find('C');
-    conv3dOriginFormatAixsPosInfo_.dIndex = fmapOriFormat.find('D');
-    conv3dOriginFormatAixsPosInfo_.hIndex = fmapOriFormat.find('H');
-    conv3dOriginFormatAixsPosInfo_.wIndex = fmapOriFormat.find('W');
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
 {
     if (ApiTilingGetPlatformInfo() != ge::GRAPH_SUCCESS) {
@@ -216,6 +183,39 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv3dBaseTilingV2::SetScaleBiasFlag()
+{
+    auto tmpBiasIdx = flagInfo_.quantFlag ? QUANT_INPUT_BIAS_INDEX : INPUT_BIAS_INDEX;
+    flagInfo_.hasBias = context_->GetOptionalInputShape(tmpBiasIdx) != nullptr;
+
+    auto tmpScaleIdx = flagInfo_.quantFlag ? QUANT_CONV_SCALE_IDX : CONV_SCALE_IDX;
+    flagInfo_.hasScale = context_->GetOptionalInputShape(tmpScaleIdx) != nullptr;
+}
+
+void Conv3dBaseTilingV2::SetQuantFlag()
+{
+    flagInfo_.quantFlag = isQuantConv3D(context_->GetNodeType());
+}
+
+ge::graphStatus Conv3dBaseTilingV2::GetConv3DAxisPosInfo()
+{
+    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
+    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());    
+    OP_TILING_CHECK(fmapOriFormat != "NCDHW" && fmapOriFormat != "NDHWC",
+                    OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported fmapOriFormat %s.",
+                            paramInfo_.nodeType.c_str(), fmapOriFormat.c_str()),
+                    return ge::GRAPH_FAILED);
+
+    conv3dOriginFormatAixsPosInfo_.nIndex = fmapOriFormat.find('N');
+    conv3dOriginFormatAixsPosInfo_.cIndex = fmapOriFormat.find('C');
+    conv3dOriginFormatAixsPosInfo_.dIndex = fmapOriFormat.find('D');
+    conv3dOriginFormatAixsPosInfo_.hIndex = fmapOriFormat.find('H');
+    conv3dOriginFormatAixsPosInfo_.wIndex = fmapOriFormat.find('W');
+
+    return ge::GRAPH_SUCCESS;
+}
+
 ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
 {
     if (attrInfo_.groups == 1) {
@@ -245,6 +245,28 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
     }
 }
 
+// reset conv3d API's tilingdata
+ge::graphStatus Conv3dBaseTilingV2::DoLibApiTiling()
+{
+    if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (GetConv3dApiTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (SetTilingKey() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    PrintLibApiTilingData();
+    if (AddTilingToCache()) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add fast_tiling to cache",
+                paramInfo_.nodeType.c_str());
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
 // calculate total tilingdata
 ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
 {
@@ -261,12 +283,12 @@ ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
         }
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        blockDimRes.batchDim = tilingData_.conv3dRunInfo.get_batchDim();
-        blockDimRes.nDim = tilingData_.conv3dRunInfo.get_nDim();
-        blockDimRes.mDim = tilingData_.conv3dRunInfo.get_hoDim();
-        blockDimRes.hoDim = tilingData_.conv3dRunInfo.get_hoDim();
-        blockDimRes.doDim = tilingData_.conv3dRunInfo.get_doDim();
-        blockDimRes.groupDim = tilingData_.conv3dRunInfo.get_groupDim();
+        blockDimRes.batchDim = tilingData_.conv3dRunInfo.batchDim;
+        blockDimRes.nDim = tilingData_.conv3dRunInfo.nDim;
+        blockDimRes.mDim = tilingData_.conv3dRunInfo.hoDim;
+        blockDimRes.hoDim = tilingData_.conv3dRunInfo.hoDim;
+        blockDimRes.doDim = tilingData_.conv3dRunInfo.doDim;
+        blockDimRes.groupDim = tilingData_.conv3dRunInfo.groupDim;
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -292,28 +314,6 @@ ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-// reset conv3d API's tilingdata
-ge::graphStatus Conv3dBaseTilingV2::DoLibApiTiling()
-{
-    if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        return ge::GRAPH_SUCCESS;
-    }
-    if (GetConv3dApiTiling() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (SetTilingKey() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    PrintLibApiTilingData();
-    if (AddTilingToCache()) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add fast_tiling to cache",
-                paramInfo_.nodeType.c_str());
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
 uint64_t Conv3dBaseTilingV2::GetTilingKey() const
 {
     // default 0
@@ -331,10 +331,20 @@ ge::graphStatus Conv3dBaseTilingV2::GetWorkspaceSize()
 
 ge::graphStatus Conv3dBaseTilingV2::PostTiling()
 {
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
-                             context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
-
+    void *tilingBuf = context_->GetRawTilingData()->GetData();
+    size_t tilingBufCap = context_->GetRawTilingData()->GetCapacity();
+    if (tilingBuf == nullptr || tilingBufCap < sizeof(tilingData_)) {
+        OP_LOGE(context_->GetNodeName(),
+                "Conv3D AscendC: tiling buffer null or capacity too small, cap=%zu need=%zu.",
+                tilingBufCap, sizeof(tilingData_));
+        return ge::GRAPH_FAILED;
+    }
+    errno_t cpyRet = memcpy_s(tilingBuf, tilingBufCap, &tilingData_, sizeof(tilingData_));
+    if (cpyRet != EOK) {
+        OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: memcpy_s tiling data failed, ret=%d.", cpyRet);
+        return ge::GRAPH_FAILED;
+    }
+    context_->GetRawTilingData()->SetDataSize(sizeof(tilingData_));
     if (flagInfo_.mSplitModeFlag) {
         context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.doDim * blockDimRes.mDim * blockDimRes.nDim *
             blockDimRes.groupDim);

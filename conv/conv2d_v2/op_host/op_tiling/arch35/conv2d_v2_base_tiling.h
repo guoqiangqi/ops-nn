@@ -32,7 +32,6 @@
 namespace optiling {
 namespace conv_ops_tiling {
 using conv_tiling::IterateMNOrder;
-using conv_tiling::ConvGroupType;
 using conv_tiling::TPosition;
 using conv_tiling::BoundType;
 class Conv2dTilingCache : public ConvTilingCache<Conv2dCacheTilingData>
@@ -109,11 +108,11 @@ protected:
 
 private:
     conv_tiling::Conv2dTiling conv2dApiTiling_;
-    conv_tiling::ConvOriGroupInfo oriGroupInfo_;
-    conv_tiling::ConvOptGroupInfo optGroupInfo_;
+    optiling::conv_ops_tiling::ConvOriGroupInfo oriGroupInfo_;
+    optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::ConvC04Info c04Info_;
     conv_tiling::Conv2DBasicBlockInfo conv2dBasicBlockInfo_;
-    conv_tiling::FixpipeInfo fixpipeInfo_;
+    optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
 
     ConvTilingParseInfo* opInfo_ = nullptr;
     Conv2DTilingParseInfo quantOpInfo_;

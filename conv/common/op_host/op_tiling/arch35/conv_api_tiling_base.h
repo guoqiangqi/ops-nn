@@ -194,7 +194,7 @@ struct CubeInfo {
     ConvDtype biasType = ConvDtype::UNDEFINED;
 };
 
-class ConvTilingBase {
+class __attribute__((visibility("default"))) ConvTilingBase {
 public:
     ConvTilingBase() {};
     explicit ConvTilingBase(const PlatformInfo& platform);

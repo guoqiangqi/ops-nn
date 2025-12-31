@@ -18,6 +18,7 @@
 
 #include "conv3d_v2.h"
 #include "../../common/arch35/conv_group_common.h"
+#include "../conv3d_v2_tiling_data.h"
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 class GroupConv3dV2 : public Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG> {
@@ -25,13 +26,13 @@ public:
     __aicore__ inline GroupConv3dV2() {}
 
     __aicore__ inline void RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                             const Conv3DTilingData& conv3dTilingData,
+                                             const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData,
                                              const ExtendParams* extendParams = nullptr);
 
 private:
     __aicore__ inline bool Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                               const ExtendParams* extendParams,
-                                              const Conv3DTilingData& conv3dTilingData);
+                                              const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData);
 
     __aicore__ inline bool InitSingleCoreData();
     __aicore__ inline bool InitSingleCoreDataOriGroup();
@@ -63,7 +64,7 @@ public:
     uint64_t singleCi = 0;
     bool isGroupDimTail = false;
     bool hasScale =false;
-    ConvGroupCommon<GroupConv3dV2, Conv3DRunInfo> convCommon;
+    ConvGroupCommon<GroupConv3dV2, Ops::NN::Conv3dV2::Conv3DRunInfo> convCommon;
 
     constexpr static bool isOptGroup = CONV_CFG::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);
     uint32_t batchBlockNums = 0;
@@ -75,8 +76,8 @@ public:
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Conv3DTilingData& conv3dTilingData,
-                      const ExtendParams* extendParams)
+    RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                      const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData, const ExtendParams* extendParams)
 {
     if (Conv3dV2KernelInit(x, filter, bias, y, extendParams, conv3dTilingData)) {
         Conv3dV2KernelImpl();
@@ -86,7 +87,7 @@ __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
     Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams,
-                       const Conv3DTilingData& conv3dTilingData)
+                       const Ops::NN::Conv3dV2::Conv3DV2TilingData& conv3dTilingData)
 {
     hasScale = (extendParams != nullptr);
     this->InitTilingData(conv3dTilingData);

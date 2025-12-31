@@ -20,7 +20,7 @@
 
 namespace Conv3dApiTiling {
 
-class Conv3dTiling : public Conv3dTilingBase {
+class __attribute__((visibility("default"))) Conv3dTiling : public Conv3dTilingBase {
 public:
     Conv3dTiling() = default;
     explicit Conv3dTiling(const PlatformInfo& platform) : Conv3dTilingBase(platform) {};

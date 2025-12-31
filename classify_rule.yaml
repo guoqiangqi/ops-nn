@@ -57,6 +57,8 @@ ops-nn:
       - conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
       - conv/extend_conv2d/op_host/op_tiling/extend_conv2d_tiling.cpp
       - conv/conv2d_v2/op_kernel/conv2d_v2.cpp
+      - conv/conv3d_v2/examples/demo/*
+      - conv/conv3d_v2/op_kernel/conv3d_v2_template.h
       - conv/quant_conv3d/op_kernel/quant_conv3d.cpp
       - conv/extend_conv2d/op_kernel/extend_conv2d.cpp
       - index/index_fill_d/op_api/aclnn_index_fill.cpp

@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "conv_config.h"
 
 #if defined(FORMAT_X)
 #if FORMAT_X == FORMAT_NCHW || FORMAT_X == FORMAT_NHWC
@@ -28,6 +29,8 @@ using namespace conv2d;
 using namespace conv3d;
 #endif
 #endif
+
+using namespace conv;
  
 constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
 constexpr uint8_t M0 = 16;
@@ -104,7 +107,7 @@ public:
     __aicore__ __forceinline__ int64_t Max(const int64_t numA, const int64_t numB);
 
 public:
-    uint32_t blockIdx = get_block_idx();
+    uint32_t blockIdx = 0;
 
 protected:
     CONV *convOps;
@@ -124,6 +127,13 @@ template <class CONV, class RUN_INFO>
 __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
     Init(CONV *convPtr, const RUN_INFO* tilingPtr, bool hasScaleFlag)
 {
+    if ASCEND_IS_AIV {
+        blockIdx = GetBlockIdx();
+        uint32_t subblocknum = GetSubBlockNum();
+        blockIdx = blockIdx / subblocknum;
+    } else {
+        blockIdx = GetBlockIdx();
+    }
     convOps = convPtr;
     convRunInfo = tilingPtr;
     hasScale = hasScaleFlag;

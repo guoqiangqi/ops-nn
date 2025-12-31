@@ -19,7 +19,12 @@
 #include "conv2d_v2_api_tilingdata.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_base.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_base.h"
+
 namespace conv_tiling {
+using optiling::conv_ops_tiling::FixpipeInfo;
+using optiling::conv_ops_tiling::ConvOriGroupInfo;
+using optiling::conv_ops_tiling::ConvOptGroupInfo;
+
 struct Conv2DBasicBlockTilingParams {
     uint32_t mTile = 0; // Tile is the size of the block in singleCore
     uint32_t nTile = 0;

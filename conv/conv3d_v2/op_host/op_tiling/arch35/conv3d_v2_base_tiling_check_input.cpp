@@ -39,6 +39,33 @@ ge::graphStatus Conv3dBaseTilingV2::ParseFmapShape()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus Conv3dBaseTilingV2::ParseWeightShape()
+{
+    auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
+    auto weightShape = weightShapePtr->GetStorageShape();
+    if (weightShape.GetDimNum() != CONV3D_DIM_SIZE_LIMIT) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: input weight shape dim num: %zu != %u.",
+                paramInfo_.nodeType.c_str(), weightShape.GetDimNum(), CONV3D_DIM_SIZE_LIMIT);
+        return ge::GRAPH_FAILED;
+    }
+    oriShapeAttrInfo_.oriWeightN = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_N_IDX]);
+    oriShapeAttrInfo_.oriWeightC = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_C_IDX]);
+    oriShapeAttrInfo_.oriWeightD = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_D_IDX]);
+    oriShapeAttrInfo_.oriWeightH = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_H_IDX]);
+    oriShapeAttrInfo_.oriWeightW = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_W_IDX]);
+    shapeInfo_.kd = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightD);
+    shapeInfo_.kh = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH);
+    shapeInfo_.kw = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
+    shapeInfo_.co = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightN);
+
+    auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX);
+    if (k0 == 0) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: Get k0 = 0.", paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv3dBaseTilingV2::CheckFmapShape()
 {
     if (oriShapeAttrInfo_.oriFmapN < 1 || oriShapeAttrInfo_.oriFmapN > MAX_N_BF16_SHAPE) {
@@ -104,33 +131,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckWeightShape()
         OP_LOGE(context_->GetNodeName(),
                 "%s AscendC: Cout (%ld) is out of range[1, %ld].",
                 paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriWeightN, MAX_COUT_BF16_SHAPE);
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv3dBaseTilingV2::ParseWeightShape()
-{
-    auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
-    auto weightShape = weightShapePtr->GetStorageShape();
-    if (weightShape.GetDimNum() != CONV3D_DIM_SIZE_LIMIT) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: input weight shape dim num: %zu != %u.",
-                paramInfo_.nodeType.c_str(), weightShape.GetDimNum(), CONV3D_DIM_SIZE_LIMIT);
-        return ge::GRAPH_FAILED;
-    }
-    oriShapeAttrInfo_.oriWeightN = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_N_IDX]);
-    oriShapeAttrInfo_.oriWeightC = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_C_IDX]);
-    oriShapeAttrInfo_.oriWeightD = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_D_IDX]);
-    oriShapeAttrInfo_.oriWeightH = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_H_IDX]);
-    oriShapeAttrInfo_.oriWeightW = weightShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.WEIGHT_PARAM_IDX][IDX_LIST_W_IDX]);
-    shapeInfo_.kd = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightD);
-    shapeInfo_.kh = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH);
-    shapeInfo_.kw = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
-    shapeInfo_.co = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightN);
-
-    auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX);
-    if (k0 == 0) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: Get k0 = 0.", paramInfo_.nodeType.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -233,26 +233,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckOutputShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv3dBaseTilingV2::ParseOutputShape()
-{
-    auto outputShapePtr = context_->GetOutputShape(OUTPUT_INDEX);
-    auto outputShape = outputShapePtr->GetStorageShape();
-    if (outputShape.GetDimNum() != CONV3D_DIM_SIZE_LIMIT) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: output shape dim num: %zu != %u.",
-                paramInfo_.nodeType.c_str(), outputShape.GetDimNum(), CONV3D_DIM_SIZE_LIMIT);
-        return ge::GRAPH_FAILED;
-    }
-    oriShapeAttrInfo_.oriOutputN = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_N_IDX]);
-    oriShapeAttrInfo_.oriOutputC = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_C_IDX]);
-    oriShapeAttrInfo_.oriOutputD = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_D_IDX]);
-    oriShapeAttrInfo_.oriOutputH = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_H_IDX]);
-    oriShapeAttrInfo_.oriOutputW = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX]);
-    shapeInfo_.dout = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputD);
-    shapeInfo_.ho = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputH);
-    shapeInfo_.wo = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputW);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
 {
     if (socVersion == SocVersion::ASCEND910_95 || socVersion == SocVersion::ASCEND910_55) {
@@ -276,6 +256,26 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
             return res;
         }
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3dBaseTilingV2::ParseOutputShape()
+{
+    auto outputShapePtr = context_->GetOutputShape(OUTPUT_INDEX);
+    auto outputShape = outputShapePtr->GetStorageShape();
+    if (outputShape.GetDimNum() != CONV3D_DIM_SIZE_LIMIT) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: output shape dim num: %zu != %u.",
+                paramInfo_.nodeType.c_str(), outputShape.GetDimNum(), CONV3D_DIM_SIZE_LIMIT);
+        return ge::GRAPH_FAILED;
+    }
+    oriShapeAttrInfo_.oriOutputN = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_N_IDX]);
+    oriShapeAttrInfo_.oriOutputC = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_C_IDX]);
+    oriShapeAttrInfo_.oriOutputD = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_D_IDX]);
+    oriShapeAttrInfo_.oriOutputH = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_H_IDX]);
+    oriShapeAttrInfo_.oriOutputW = outputShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX]);
+    shapeInfo_.dout = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputD);
+    shapeInfo_.ho = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputH);
+    shapeInfo_.wo = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputW);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -332,30 +332,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckQuantScaleDesc()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv3dBaseTilingV2::CheckInputDescForND()
-{
-    bool formatMatchTag = false;
-    std::vector<std::vector<ge::Format>> supportFormats;
-    std::stringstream ss;
-    convBase_.GetSupportedFormats(flagInfo_.quantFlag, false, apiInputPlatformInfo_.socVersion, ss, supportFormats);
-    for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
-        if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
-            formatMatchTag = true;
-            break;
-        }
-    }
-    if (!formatMatchTag) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: unSupported params format [fmap, weight, output]: [%s, %s, %s]. %s",
-            paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.fMapFormat).c_str(),
-            formatToStrTab.at(descInfo_.weightFormat).c_str(), formatToStrTab.at(descInfo_.outFormat).c_str(),
-            ss.str().c_str());
-        return ge::GRAPH_FAILED;
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv3dBaseTilingV2::CheckParamsDtype()
 {
     std::vector<ConvDtype> paramsType;
@@ -395,6 +371,30 @@ ge::graphStatus Conv3dBaseTilingV2::CheckParamsDtype()
             DTYPE_TO_STR.at(dtypeMap.at(descInfo_.outDtype)).c_str());
     }
     return ge::GRAPH_FAILED;
+}
+
+ge::graphStatus Conv3dBaseTilingV2::CheckInputDescForND()
+{
+    bool formatMatchTag = false;
+    std::vector<std::vector<ge::Format>> supportFormats;
+    std::stringstream ss;
+    convBase_.GetSupportedFormats(flagInfo_.quantFlag, false, apiInputPlatformInfo_.socVersion, ss, supportFormats);
+    for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
+        if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
+            formatMatchTag = true;
+            break;
+        }
+    }
+    if (!formatMatchTag) {
+        OP_LOGE(context_->GetNodeName(),
+            "%s AscendC: unSupported params format [fmap, weight, output]: [%s, %s, %s]. %s",
+            paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.fMapFormat).c_str(),
+            formatToStrTab.at(descInfo_.weightFormat).c_str(), formatToStrTab.at(descInfo_.outFormat).c_str(),
+            ss.str().c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
 }
 }
 }

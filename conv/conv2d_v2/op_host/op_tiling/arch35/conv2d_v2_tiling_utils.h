@@ -40,6 +40,23 @@ constexpr uint32_t FORMAT_NCHW_DIM = 4;
 constexpr uint32_t FORMAT_ND_DIM = 1;
 constexpr uint32_t CONV2D_DIM_SIZE_LIMIT = 4;
 
+constexpr uint32_t ATTR_STRIDE_INDEX = 0;
+constexpr uint32_t ATTR_PAD_INDEX = 1;
+constexpr uint32_t ATTR_DILATION_INDEX = 2;
+constexpr uint32_t ATTR_GROUP_INDEX = 3;
+constexpr uint32_t ATTR_DATAFORMAT_INDEX = 4;
+constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
+constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
+ 
+constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
+constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
+constexpr uint32_t ATTR_QUANT_PAD_INDEX = 2;
+constexpr uint32_t ATTR_QUANT_DILATION_INDEX = 3;
+constexpr uint32_t ATTR_QUANT_GROUP_INDEX = 4;
+constexpr uint32_t ATTR_QUANT_DATAFORMAT_INDEX = 5;
+constexpr uint32_t ATTR_QUANT_OFFSETX_INDEX = 6;
+constexpr uint32_t ATTR_QUANT_ROUNDMODE_INDEX = 7;
+
 constexpr uint32_t EXTENDCONV_ATTR_STRIDES_INDEX = 0;
 constexpr uint32_t EXTENDCONV_ATTR_PADS_INDEX = 1;
 constexpr uint32_t EXTENDCONV_ATTR_DILATIONS_INDEX = 2;

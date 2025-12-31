@@ -82,6 +82,15 @@ bool Conv2dTiling::GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optilin
     return true;
 }
 
+void Conv2dTiling::Infer5hdShape()
+{
+    shapeInfo.singleCi1 = isC04Flag ? CONST_VALUE_1 : CeilDiv(shapeInfo.singleCi, cubeInfo.k0);
+    shapeInfo.singleCo1 = CeilDiv(shapeInfo.singleCo, cubeInfo.n0);
+    if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
+        shapeInfo.singleM1 = CeilDiv(shapeInfo.singleM, cubeInfo.m0);
+    }
+}
+
 void Conv2dTiling::SetDefaultDdim()
 {
     shapeInfo.orgkD = 1;
@@ -92,15 +101,6 @@ void Conv2dTiling::SetDefaultDdim()
     attrInfo.padTail = 0;
     attrInfo.dilationD = 1;
     attrInfo.strideD = 1;
-}
-
-void Conv2dTiling::Infer5hdShape()
-{
-    shapeInfo.singleCi1 = isC04Flag ? CONST_VALUE_1 : CeilDiv(shapeInfo.singleCi, cubeInfo.k0);
-    shapeInfo.singleCo1 = CeilDiv(shapeInfo.singleCo, cubeInfo.n0);
-    if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
-        shapeInfo.singleM1 = CeilDiv(shapeInfo.singleM, cubeInfo.m0);
-    }
 }
 
 int64_t Conv2dTiling::Compute()
@@ -264,48 +264,6 @@ void Conv2dTiling::GetDmaUbTiling(ConvDmaParams& params)
     params.khUb = static_cast<uint32_t>(khUbRange[khUbIdx]);
 }
 
-void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
-{
-    if (isDmaFlag) {
-        ConvDmaParams params = {l1TilingInfo.hoAL1, l1TilingInfo.woAL1, l1TilingInfo.khL1,
-            l1TilingInfo.kwL1, cubeInfo.k0, descInfo.fMapType.dtype};
-        GetDmaUbTiling(params);
-        tiling.set_khUb(params.khUb);
-        tiling.set_kwUb(params.kwUb);
-        return;
-    }
-
-    if (isC04Flag) {
-        ConvC04Info c04Info = {l1TilingInfo.nBL1, static_cast<uint64_t>(shapeInfo.orgkH),
-            static_cast<uint64_t>(shapeInfo.orgkW), cubeInfo.k0, cubeInfo.n0, dbValue.pbBL1, descInfo.weightType.dtype};
-        tiling.set_bUbNStep(CalcC04UbLoadNsize(c04Info));
-        tiling.set_bUbKStep(0);
-        return;
-    }
-
-    uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
-    uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
-    bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * VEC_NUM_PER_CUBE_910D *
-        DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <= (platformInfo.ubSize - VGATHER_REGISTER_SIZE);
-    bool weightUbFlag = !this->extendConvFlag && attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
-        (descInfo.weightType.dtype == ConvDtype::FLOAT16 || descInfo.weightType.dtype == ConvDtype::BFLOAT16 ||
-        this->hf32Enable) &&
-        !(kernelHxkernelW == 1) && !(kernelHxkernelW % VGATHER_PERF_LIMIT == 0) && l1TilingInfo.kBL1 != weightKSize &&
-        dbValue.pbBL1 == DOUBLE_BUFFER_NUM && weightUbSizeLimit;
-    if (weightUbFlag) {
-        ConvWeightUbTransParams params = {l1TilingInfo.nBL1, l1TilingInfo.kBL1,
-            static_cast<uint64_t>(shapeInfo.orgkH), static_cast<uint64_t>(shapeInfo.orgkW),
-            cubeInfo.k0, cubeInfo.n0, descInfo.weightType.dtype};
-        GetWeightUBTiling(params);
-        tiling.set_bUbNStep(params.bUbNStep);
-        tiling.set_bUbKStep(params.bUbKStep);
-        return;
-    }
-
-    tiling.set_bUbNStep(0);
-    tiling.set_bUbKStep(0);
-}
-
 void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
 {
     // calculate the follow params in tiling process, for scalar optimization in kernel
@@ -355,6 +313,48 @@ void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
     tiling.set_aL1SpaceSize(CalcAL1SpaceSize(tiling));
 }
 
+void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
+{
+    if (isDmaFlag) {
+        ConvDmaParams params = {l1TilingInfo.hoAL1, l1TilingInfo.woAL1, l1TilingInfo.khL1,
+            l1TilingInfo.kwL1, cubeInfo.k0, descInfo.fMapType.dtype};
+        GetDmaUbTiling(params);
+        tiling.set_khUb(params.khUb);
+        tiling.set_kwUb(params.kwUb);
+        return;
+    }
+
+    if (isC04Flag) {
+        ConvC04Info c04Info = {l1TilingInfo.nBL1, static_cast<uint64_t>(shapeInfo.orgkH),
+            static_cast<uint64_t>(shapeInfo.orgkW), cubeInfo.k0, cubeInfo.n0, dbValue.pbBL1, descInfo.weightType.dtype};
+        tiling.set_bUbNStep(CalcC04UbLoadNsize(c04Info));
+        tiling.set_bUbKStep(0);
+        return;
+    }
+
+    uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
+    uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
+    bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * VEC_NUM_PER_CUBE_910D *
+        DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <= (platformInfo.ubSize - VGATHER_REGISTER_SIZE);
+    bool weightUbFlag = !this->extendConvFlag && attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
+        (descInfo.weightType.dtype == ConvDtype::FLOAT16 || descInfo.weightType.dtype == ConvDtype::BFLOAT16 ||
+        this->hf32Enable) &&
+        !(kernelHxkernelW == 1) && !(kernelHxkernelW % VGATHER_PERF_LIMIT == 0) && l1TilingInfo.kBL1 != weightKSize &&
+        dbValue.pbBL1 == DOUBLE_BUFFER_NUM && weightUbSizeLimit;
+    if (weightUbFlag) {
+        ConvWeightUbTransParams params = {l1TilingInfo.nBL1, l1TilingInfo.kBL1,
+            static_cast<uint64_t>(shapeInfo.orgkH), static_cast<uint64_t>(shapeInfo.orgkW),
+            cubeInfo.k0, cubeInfo.n0, descInfo.weightType.dtype};
+        GetWeightUBTiling(params);
+        tiling.set_bUbNStep(params.bUbNStep);
+        tiling.set_bUbKStep(params.bUbKStep);
+        return;
+    }
+
+    tiling.set_bUbNStep(0);
+    tiling.set_bUbKStep(0);
+}
+
 void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
 {
     // set extendConv2d fixpipe mode to tilingdata
@@ -365,29 +365,6 @@ void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
     tiling.set_reluMode1(shapeInfo.reluMode1);
     tiling.set_clipMode1(shapeInfo.clipMode1);
     tiling.set_dualOutput(shapeInfo.dualOutput);
-}
-
-void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
-{
-    tiling.set_strideH(static_cast<uint32_t>(attrInfo.strideH));
-    tiling.set_strideW(static_cast<uint32_t>(attrInfo.strideW));
-    tiling.set_dilationH(static_cast<uint32_t>(attrInfo.dilationH));
-    tiling.set_dilationW(static_cast<uint32_t>(attrInfo.dilationW));
-    tiling.set_padTop(static_cast<uint32_t>(attrInfo.padTop));
-    tiling.set_padBottom(static_cast<uint32_t>(attrInfo.padBottom));
-    tiling.set_padLeft(static_cast<uint32_t>(attrInfo.padLeft));
-    tiling.set_padRight(static_cast<uint32_t>(attrInfo.padRight));
-
-    tiling.set_groups(static_cast<uint32_t>(attrInfo.groups));
-
-    if (this->optGroupFlag) {
-        tiling.set_singleCoreGroups(static_cast<uint32_t>(shapeInfo.singleGroups));
-        tiling.set_singleCoreGroupOpt(static_cast<uint32_t>(shapeInfo.singleGroupOpt));
-        tiling.set_enlarge(static_cast<uint32_t>(shapeInfo.enlarge));
-    }
-
-    tiling.set_offsetx(attrInfo.offsetx);
-    tiling.set_roundMode(attrInfo.roundMode);
 }
 
 void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
@@ -443,6 +420,29 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     SetUbTiling(tiling);
     SetScalarParams(tiling);
     SetExtendConv2DParams(tiling);
+}
+
+void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
+{
+    tiling.set_strideH(static_cast<uint32_t>(attrInfo.strideH));
+    tiling.set_strideW(static_cast<uint32_t>(attrInfo.strideW));
+    tiling.set_dilationH(static_cast<uint32_t>(attrInfo.dilationH));
+    tiling.set_dilationW(static_cast<uint32_t>(attrInfo.dilationW));
+    tiling.set_padTop(static_cast<uint32_t>(attrInfo.padTop));
+    tiling.set_padBottom(static_cast<uint32_t>(attrInfo.padBottom));
+    tiling.set_padLeft(static_cast<uint32_t>(attrInfo.padLeft));
+    tiling.set_padRight(static_cast<uint32_t>(attrInfo.padRight));
+
+    tiling.set_groups(static_cast<uint32_t>(attrInfo.groups));
+
+    if (this->optGroupFlag) {
+        tiling.set_singleCoreGroups(static_cast<uint32_t>(shapeInfo.singleGroups));
+        tiling.set_singleCoreGroupOpt(static_cast<uint32_t>(shapeInfo.singleGroupOpt));
+        tiling.set_enlarge(static_cast<uint32_t>(shapeInfo.enlarge));
+    }
+
+    tiling.set_offsetx(attrInfo.offsetx);
+    tiling.set_roundMode(attrInfo.roundMode);
 }
 
 uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
@@ -715,15 +715,6 @@ void Conv2dTiling::CalcOptGroupParams(const ConvOriGroupInfo& oriGroupInfo, Conv
     optGroupInfo.coutOpt = oriGroupInfo.coPerGroup * optGroupInfo.enlarge;
 }
 
-uint64_t Conv2dTiling::CalcC04UbLoadMaxNsize(const ConvC04Info &c04Info) const
-{
-    uint64_t fullLoadK = AlignB(c04Info.orgkH * c04Info.orgkW * C04_CIN_SIZE, c04Info.k0);
-    uint32_t weightDtypeSize = DTYPE_SIZE_TAB.at(c04Info.weightDtype);
-    uint64_t nMaxStep = ((platformInfo.ubSize - VGATHER_REGISTER_SIZE) / fullLoadK /
-        C04_VEC_USE_BUFF_NUM / weightDtypeSize / c04Info.n0) * c04Info.n0;
-    return nMaxStep;
-}
-
 uint32_t Conv2dTiling::GetVecNumBySoc() const
 {
     if (platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
@@ -731,6 +722,15 @@ uint32_t Conv2dTiling::GetVecNumBySoc() const
     } else {
         return 0;
     }
+}
+
+uint64_t Conv2dTiling::CalcC04UbLoadMaxNsize(const ConvC04Info &c04Info) const
+{
+    uint64_t fullLoadK = AlignB(c04Info.orgkH * c04Info.orgkW * C04_CIN_SIZE, c04Info.k0);
+    uint32_t weightDtypeSize = DTYPE_SIZE_TAB.at(c04Info.weightDtype);
+    uint64_t nMaxStep = ((platformInfo.ubSize - VGATHER_REGISTER_SIZE) / fullLoadK /
+        C04_VEC_USE_BUFF_NUM / weightDtypeSize / c04Info.n0) * c04Info.n0;
+    return nMaxStep;
 }
 
 uint64_t Conv2dTiling::CalcC04UbLoadNsize(const ConvC04Info &c04Info) const
@@ -781,17 +781,6 @@ bool Conv2dTiling::CheckAttrBeforeCoreBind()
     return true;
 }
 
-bool Conv2dTiling::CheckAttrBBModePhase1()
-{
-    if (!CheckAttrBeforeCoreBind()) {
-        return false;
-    }
-    if (!CheckGroupsBBModePhase1()) {
-        return false;
-    }
-    return true;
-}
-
 bool Conv2dTiling::CheckAttr()
 {
     if (!CheckAttrBeforeCoreBind()) {
@@ -801,6 +790,17 @@ bool Conv2dTiling::CheckAttr()
         return false;
     }
     if (!CheckGroups()) {
+        return false;
+    }
+    return true;
+}
+
+bool Conv2dTiling::CheckAttrBBModePhase1()
+{
+    if (!CheckAttrBeforeCoreBind()) {
+        return false;
+    }
+    if (!CheckGroupsBBModePhase1()) {
         return false;
     }
     return true;
@@ -1032,20 +1032,6 @@ bool Conv2dTiling::CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo)
     return true;
 }
 
-bool Conv2dTiling::CheckDataCopyLimits()
-{
-    uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
-    uint64_t loadAL1loop1SrcStride = shapeInfo.orgHi * shapeInfo.orgWi * DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
-    if (descInfo.fMapType.format == ConvFormat::NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
-        TILING_LOG_ERROR(
-            "Fmap shape not satisfy DataCopy's limits: hin(%ld)*win(%ld)*typesize(%u)=%lu, must <= %lu",
-            shapeInfo.orgHi, shapeInfo.orgWi, DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
-            loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
-        return false;
-    }
-    return true;
-}
-
 bool Conv2dTiling::CheckFixpipeLimits()
 {
     uint64_t fixpipeLoop2DstStrideLimit = MAX_32_BIT_NUM;
@@ -1068,6 +1054,20 @@ bool Conv2dTiling::CheckFixpipeLimits()
         return false;
     }
 
+    return true;
+}
+
+bool Conv2dTiling::CheckDataCopyLimits()
+{
+    uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
+    uint64_t loadAL1loop1SrcStride = shapeInfo.orgHi * shapeInfo.orgWi * DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
+    if (descInfo.fMapType.format == ConvFormat::NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
+        TILING_LOG_ERROR(
+            "Fmap shape not satisfy DataCopy's limits: hin(%ld)*win(%ld)*typesize(%u)=%lu, must <= %lu",
+            shapeInfo.orgHi, shapeInfo.orgWi, DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
+            loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
+        return false;
+    }
     return true;
 }
 
