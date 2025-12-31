@@ -142,6 +142,11 @@ ops-nn:
       - index/index_put_v2/op_kernel
       - index/index_put_v2/op_host
       - pooling/pool_3d
+      - pooling/max_pool_with_argmax/op_kernel/max_pool_with_argmax.cpp
+      - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_base.h
+      - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_nhwc_big_c.h
+      - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_nhwc_small_c.h
+      - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_simt.h
       - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
       - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
       - optim/apply_ftrl/op_host/apply_ftrl_tiling.h

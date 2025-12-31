@@ -584,6 +584,7 @@
     {"name":"ReduceMean", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ReduceSum", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ReduceAny", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"MaxPoolWithArgmax", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPoolWithArgmaxV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPoolGradWithArgmaxV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"KlDivLossGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
