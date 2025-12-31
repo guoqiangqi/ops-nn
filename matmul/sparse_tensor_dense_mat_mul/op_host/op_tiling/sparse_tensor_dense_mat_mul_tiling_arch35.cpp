@@ -555,8 +555,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
             ((m_ >= INT32_MAX_FLOATING / p_) || (n_ >= INT32_MAX_FLOATING / p_) || (nnz_ >= INT32_MAX_INTEGER / p_)),
         OP_LOGE(
             context_->GetNodeName(),
-            "Some multiplications (m*p, n*p, nnz*p) of params (m: %ld, n: %ld, p:%ld, nnz:%ld) is calculated "
-            "exceeds INT32_MAX.",
+            "Some multiplications (m*p, n*p, nnz*p) of params (m: %ld, n: %ld, p:%ld, nnz:%ld) calculated to "
+            "exceed INT32_MAX.",
             m_, n_, p_, nnz_),
         return ge::GRAPH_FAILED);
 
