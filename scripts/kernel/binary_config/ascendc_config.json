@@ -588,6 +588,7 @@
     {"name":"MaxPoolWithArgmaxV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPoolGradWithArgmaxV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"KlDivLossGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"MaxPoolGradWithArgmax", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"MemSetV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMaxWithValue", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
