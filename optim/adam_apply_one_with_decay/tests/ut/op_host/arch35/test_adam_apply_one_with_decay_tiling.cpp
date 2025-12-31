@@ -20,7 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../op_host/arch35/adam_apply_one_with_decay_tiling_arch35.h"
+#include "optim/adam_apply_one_with_decay/op_host/arch35/adam_apply_one_with_decay_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
