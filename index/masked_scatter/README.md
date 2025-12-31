@@ -112,7 +112,6 @@ aclnnStatus aclnnInplaceMaskedScatter(
       </tr>
     </tbody></table>
 
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT。
 
 - **返回值**
 
