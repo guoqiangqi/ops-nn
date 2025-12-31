@@ -807,8 +807,7 @@ static aclnnStatus BuildAiCpuGraph(
 
     static const std::string dataFormat = FORMAT_NCHW_STR;
     auto avgPoolingOut = l0op::AvgPoolNchw(self, kernelSize, strides, paddingMode, paddings, dataFormat,
-        globalPooling, ceilMode, exclusive, divisorOverride, uniqueExecutor.get());
-
+                    globalPooling, ceilMode, exclusive, divisorOverride, uniqueExecutor.get());
     auto castOut = l0op::Cast(avgPoolingOut, out->GetDataType(), uniqueExecutor.get());
     CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -910,6 +909,17 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
     OP_LOGD("Current isSupport2dTo3d flag is: %d", isSupport2dTo3d);
 
     auto cDims = self4d->GetViewShape().GetDim(NCHW_C_IDX);
+    static const std::string paddingMode = "CALCULATED";
+    static const std::string dataFormat = FORMAT_NCHW_STR;
+    const bool globalPooling = false;
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        auto avgPoolingOut = l0op::AvgPoolV2(self4d, kernel4, stride4, paddingMode, paddings4, dataFormat,
+                    globalPooling, ceilMode, !countIncludePad, divisorOverride, uniqueExecutor.get());
+        CHECK_RET(ACLNN_SUCCESS == HandleOut(out, avgPoolingOut, uniqueExecutor), ACLNN_ERR_INNER);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
     // 计算图构建
     if (CheckGlobalPool(avgPoolInfo)) {
         const aclTensor *cast4dTensor = nullptr;

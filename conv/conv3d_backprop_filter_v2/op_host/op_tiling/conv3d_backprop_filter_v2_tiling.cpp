@@ -21,6 +21,7 @@
 #include "common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 
+
 namespace Ops {
 namespace NN {
 namespace Conv {
