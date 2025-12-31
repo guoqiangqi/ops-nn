@@ -258,10 +258,10 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape 
     return true;
 }
 
-bool QuantBatchMatmulV4Checker4MmadS8S4::CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
-                                                    const gert::StorageShape *biasShape,
-                                                    const gert::StorageShape *pertokenShape,
-                                                    const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantBatchMatmulV4Checker4MmadS8S4::CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                                                    const gert::StorageShape* biasShape,
+                                                    const gert::StorageShape* /* pertokenShape */,
+                                                    const std::vector<int64_t>& dimValueOfMKN) const
 {
     auto &x1Shape = *mandtoryShape[0];     // using index 0 to get x1Shape
     auto &x2Shape = *mandtoryShape[1];     // using index 1 to get x2Shape
