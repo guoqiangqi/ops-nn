@@ -99,9 +99,12 @@ public:
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         blockIdx_ = AscendC::GetBlockIdx();
         blockNum_ = AscendC::GetBlockNum();
-        endBlockIdx_ = totalCnt_ % blockNum_ - 1;
+        endBlockIdx_ = (totalCnt_ - 1) % blockNum_;
         roundIdx_ = 0;
         round_ = Cmct::Gemm::CeilDiv(totalCnt_, blockNum_);
+        if (blockIdx_ > endBlockIdx_) {
+            round_ -= 1;
+        }
         usedCoreNum_ = params.usedCoreNum;
     }
 
@@ -196,7 +199,7 @@ public:
             return false;
         }
 
-        int64_t newBlockIdx = roundIdx_ == round_ - 1 ? blockIdx_ / totalTailTile_ : blockIdx_;
+        int64_t newBlockIdx = (roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_;
         int64_t tileIdx = newBlockIdx + roundIdx_ * usedCoreNum_;
         if (blockIdx_ < startBlockIdx_) {
             tileIdx += blockNum_ - startBlockIdx_;
