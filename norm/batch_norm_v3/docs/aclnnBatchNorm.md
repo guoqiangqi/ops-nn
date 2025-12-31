@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
@@ -211,7 +211,7 @@ aclnnStatus aclnnBatchNorm(
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 参数`input`、`output`的数据格式不支持NHWC、NDHWC。
     - 参数`saveInvstd`表示input的方差。
-  - <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：参数`saveInvstd`表示input标准差的倒数。
+  - <term>Ascend 950PR/Ascend 950DT</term>：参数`saveInvstd`表示input标准差的倒数。
   
 - **返回值：**
 

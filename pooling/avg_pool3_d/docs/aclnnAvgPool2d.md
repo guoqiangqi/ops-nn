@@ -195,7 +195,6 @@ aclnnStatus aclnnAvgPool2d(
     * 2：USE_FP16，支持将输入降精度至FLOAT16计算。
       * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为BFLOAT16时不支持该选项。
     * 3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
       * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
 - **返回值**：
 

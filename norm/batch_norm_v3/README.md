@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
@@ -140,19 +140,19 @@
     - 输入x和输出y的数据格式不支持NHWC、NDHWC。
     - 输出参数`save_rstd`保存的是x方差。
    
-  - <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：
+  - <term>Ascend 950PR/Ascend 950DT</term>：
   
     输出参数`save_rstd`保存的是x标准差的倒数。
   
 <!-- 
-- <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：
+- <term>Ascend 950PR/Ascend 950DT</term>：
   - 输入running_mean、running_var分别表示推理期使用的均值和方差。
   - 输出running_mean、running_var不生效。
   - 输出save_mean、save_var不生效。
 **/
 
 
-- <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：输出参数`save_rstd`保存的是x标准差倒数。
+- <term>Ascend 950PR/Ascend 950DT</term>：输出参数`save_rstd`保存的是x标准差倒数。
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：输出参数`save_rstd`保存的是x方差。
 -->
 
