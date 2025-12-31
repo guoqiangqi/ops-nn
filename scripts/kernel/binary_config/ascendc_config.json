@@ -411,6 +411,7 @@
     {"name":"FlatQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95": ["-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name":"ViewCopy", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SwinTransformerLnQKV", "compute_units": ["ascend910b"], "auto_sync" : false},
+    {"name":"MaxPoolV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPoolV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPool3D", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ScatterList", "compute_units": ["ascend910_93", "ascend910b", "ascend910", "ascend310p", "kirinx90"], "auto_sync" : true, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"], "ascend910":["-mllvm -cce-aicore-jump-expand=true"]}},
