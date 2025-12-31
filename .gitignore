@@ -63,9 +63,3 @@ ascend_download
 # tbetoolkits log files
 tbetoolkits-*.log
 *_result.csv
-
-# jupyter
-**/.ipynb_checkpoints/
-
-# doc
-experimental/loss/optimized_transducer/doc
