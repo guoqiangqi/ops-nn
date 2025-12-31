@@ -47,6 +47,7 @@ constexpr uint8_t MM_SPLIT_MODE = 3;
 constexpr uint8_t MM_HIGH_MODE = 4;
 constexpr uint8_t MM_ONE_MODE = 5;
 constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
+constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 
 class FlatQuantTiling {
 public:
@@ -110,6 +111,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     tilingData.set_N(xShape.GetDim(INDEX_TWO));
     tilingData.set_clipRatio(*clipRatio);
     auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
+    
     int64_t aivNum = FACTOR_TWO * compileInfo->coreNum;
     GetKernelMode(aivNum);
     if (mmMode == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
@@ -132,29 +134,45 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     int64_t K = xShape.GetDim(INDEX_ZERO);
     int64_t Nceil = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
     int64_t Mceil = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
-    if (M == 1 && N % NUM_EIGHT == 0) {
-        mmMode = MM_ONE_MODE;
-    } else if (Mceil <= BASE_SIZE / FACTOR_TWO && Nceil <= BASE_SIZE && K > 1) {
-        mmMode = MM_DOUBLE_MODE;
-    } else if (Mceil * Mceil + Nceil * Nceil + FACTOR_TWO * FACTOR_TWO * Mceil * Nceil > L1_SIZE / BYTE_LEN_2) {
-        mmMode = MM_HIGH_MODE;
-    } else if (Mceil > BASE_SIZE || Nceil > BASE_SIZE) {
-        mmMode = MM_SPLIT_MODE;
+    auto outDtype = tilingContext->GetOutputDesc(0)->GetDataType();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    // 使用soc和out_dtype区分 mxfp4和int的tiling
+    if (outDtype == ge::DT_FLOAT4_E2M1) {
+        if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95) {
+            mmMode = MM_HIGH_MODE;
+            size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+            int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
+            workspaces[0] =
+                useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * Mceil * N * BYTE_LEN_4) +
+                WORK_SPACE_SIZE_APT;
+        }
     } else {
-        mmMode = MM_BASE_MODE;
-    }
+        if (M == 1 && N % NUM_EIGHT == 0) {
+            mmMode = MM_ONE_MODE;
+        } else if (Mceil <= BASE_SIZE / FACTOR_TWO && Nceil <= BASE_SIZE && K > 1) {
+            mmMode = MM_DOUBLE_MODE;
+        } else if (Mceil * Mceil + Nceil * Nceil + FACTOR_TWO * FACTOR_TWO * Mceil * Nceil > L1_SIZE / BYTE_LEN_2) {
+            mmMode = MM_HIGH_MODE;
+        } else if (Mceil > BASE_SIZE || Nceil > BASE_SIZE) {
+            mmMode = MM_SPLIT_MODE;
+        } else {
+            mmMode = MM_BASE_MODE;
+        }
 
-    size_t *workspaces = tilingContext->GetWorkspaceSizes(1);
-    if (mmMode == MM_HIGH_MODE) {
-        int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
-        workspaces[0] = useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * Mceil * N * BYTE_LEN_4) + WORK_SPACE_SIZE;
-    } else if (mmMode == MM_DOUBLE_MODE) {
-        K += (K % FACTOR_TWO);
-        workspaces[0] = (K * Mceil * N + Mceil * Mceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
-    } else if (mmMode == MM_ONE_MODE) {
-        workspaces[0] = K * Mceil * Nceil * BYTE_LEN_2 + WORK_SPACE_SIZE;
-    } else {
-        workspaces[0] = (K * Mceil * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+        if (mmMode == MM_HIGH_MODE) {
+            int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
+            workspaces[0] =
+                useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * Mceil * N * BYTE_LEN_4) +
+                WORK_SPACE_SIZE;
+        } else if (mmMode == MM_DOUBLE_MODE) {
+            K += (K % FACTOR_TWO);
+            workspaces[0] = (K * Mceil * N + Mceil * Mceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        } else if (mmMode == MM_ONE_MODE) {
+            workspaces[0] = K * Mceil * Nceil * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        } else {
+            workspaces[0] = (K * Mceil * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        }
     }
 }
 

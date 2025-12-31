@@ -16,10 +16,10 @@
 
 ## 功能说明
 
-- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
+- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和perblock量化方式，分别对应int4和float4_e2m1量化输出类型。
 
-- **计算公式**：
-  
+- **矩阵乘计算公式**：
+
   1.输入x右乘kroneckerP2：
   
     $$
@@ -31,18 +31,51 @@
     $$
     x'' = kroneckerP1@x'
     $$
-  
-  3.沿着x''的0维计算最大绝对值并除以(7 / clipRatio)以计算需量化为INT4格式的量化因子：
+- **量化计算方式**：
+
+  pertoken量化方式：
+
+  1.沿着x''的0维计算最大绝对值并除以(7 / clipRatio)以计算需量化为INT4格式的量化因子：
 
     $$
     quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[K,:,:]))]/(7 / clipRatio)
     $$
   
-  4.计算输出的out：
+  2.计算输出的out：
   
     $$
     out = x'' / quantScale
     $$
+
+  perblock量化方式
+
+  1.矩阵乘后x''的shape为[K,M,N],在计算perblock量化方式其中的mx_quantize时，需reshape为[K,M*N],记为x2
+
+  2.在x2第二维上按照blocksize进行分组，包含元素e0,e1...e31。计算出emax
+
+  $$
+  emax = max(e0,e1....e31)
+  $$
+
+  3.计算出reduceMaxValue和sharedExp
+  $$
+  reduceMaxValue = log2(reduceMax(x2),blockSize=32)
+  $$
+
+  $$
+  sharedExp[K,M*N/32] = reduceMaxValue -emax
+  $$
+
+  4.计算quantScale
+  $$
+  quantScale[K,M*N/32] = 2 ^ {sharedExp[K,M*N/32]}
+  $$
+
+  5.每blocksize共享一个quantScale，计算out
+  $$
+  out = x2 / quantScale
+  $$
+  
 
 ## 函数原型
 
@@ -98,7 +131,7 @@ aclnnStatus aclnnFlatQuant(
       <td>x</td>
       <td>输入</td>
       <td>输入的原始数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[K, M, N]，其中，K不超过262144，M和N不超过256。</li><li>如果out的数据类型为INT32，N必须是8的整数倍。</li><li>如果out的数据类型为INT4，N必须是偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[K, M, N]，其中，K不超过262144，M和N不超过256。</li><li>如果out的数据类型为INT32，N必须是8的整数倍。</li><li>如果out的数据类型为INT4，N必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -183,6 +216,7 @@ aclnnStatus aclnnFlatQuant(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -202,8 +236,8 @@ aclnnStatus aclnnFlatQuant(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -222,10 +256,16 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP2的维度不为2，或者第一维度和第二维度与x的第三维度不一致。</td>
     </tr>
     <tr>
-      <td>quantScale的维度不为1，或者第一维度与x的第一维度不一致。</td>
+      <td>int4或int32场景下quantScale的维度不为1，或者第一维度与x的第一维度不一致。</td>
+    </tr>
+    <tr>
+      <td>float4_e2m1场景下quantScale的维度不为3，或者第一维度与x的第一维度不一致。</td>
     </tr>
     <tr>
       <td>clipRatio的数值超出范围(0, 1]。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型为float4_e2m1时，out的shape不是两维，或者out的shape的第二维的值与x第二维和第三维乘积的值不相同。</td>
     </tr>
     <tr>
       <td>out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。</td>
@@ -233,7 +273,9 @@ aclnnStatus aclnnFlatQuant(
     <tr>
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
     </tr>
-  </tbody></table>
+
+  </tbody>
+</table>
 
 ## aclnnFlatQuant
 

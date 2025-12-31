@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -37,15 +38,17 @@ namespace ge {
 
  * @par Attributes:
  * clip_ratio: An optional float. Used to control the quantization cropping ratio. Defaults to 1. \n
+ * dst_dtype: An optional int. Used to control the quantization dst_type. Defaults to 3. \n
  */
 REG_OP(FlatQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(out, TensorType({DT_INT4}))
-    .OUTPUT(quant_scale, TensorType({DT_FLOAT}))
+    .OUTPUT(out, TensorType({DT_INT4, DT_FLOAT4_E2M1}))
+    .OUTPUT(quant_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .ATTR(clip_ratio, Float, 1)
+    .ATTR(dst_dtype, Int, DT_INT32)
     .OP_END_FACTORY_REG(FlatQuant)
-}  // namespace ge
+} // namespace ge
 
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_FLAT_QUANT_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_FLAT_QUANT_H_
