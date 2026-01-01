@@ -24,7 +24,7 @@ namespace NsOptimizedTransducer {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 
 template <typename T>
 class OptimizedTransducer {
@@ -32,13 +32,13 @@ public:
     __aicore__ inline OptimizedTransducer(){};
 
      __aicore__ inline void Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
-        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
+        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t tileDataNum, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
         int blank, float clamp, bool fused_log_softmax, bool requires_grad);
     __aicore__ inline void Process();
 
  private:
     __aicore__ inline float exp(float a);
-    __aicore__ inline float logsumexp(LocalTensor<float> &a, int32_t count);
+    __aicore__ inline float logsumexp(LocalTensor<float> a, int32_t count);
     __aicore__ inline void LogAdd(LocalTensor<float> &a, LocalTensor<float> &b, int32_t count);
     __aicore__ inline void ComputeLogProbs(uint64_t idx);
     __aicore__ inline void ComputeLogProbsForLogSoftmax(uint64_t idx);
@@ -49,13 +49,13 @@ public:
 
  private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> Qin_logits;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> Qout_loss, Qout_grad;
+    TQue<QuePosition::VECIN, BUFFER_NUM> Qin;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> Qout;
     TBuf<QuePosition::VECCALC> B1, B2, B3, B4, B_cast;
     GlobalTensor<T> logitsGm, lossGm, gradGm;
     GlobalTensor<int32_t> targetsGm, logitLengthsGm, targetLengthsGm;
     GlobalTensor<float> probsGm, denGm, alphaGm, betaGm;
-    uint64_t maxT, maxU, V, processNum, globalBufferIndex;
+    uint64_t maxT, maxU, V, processNum, globalBufferIndex, tileDataNum;
     int blank;
     float clamp;
     bool fused_log_softmax, requires_grad;
@@ -71,7 +71,7 @@ __aicore__ inline float OptimizedTransducer<T>::exp(float a)
 }
 
 template <typename T>
-__aicore__ inline float OptimizedTransducer<T>::logsumexp(LocalTensor<float> &a, int32_t count)
+__aicore__ inline float OptimizedTransducer<T>::logsumexp(LocalTensor<float> a, int32_t count)
 {
     LocalTensor<float> buf1 = B1.Get<float>();
     ReduceMax<float>(buf1, a, buf1, count, false);
@@ -98,13 +98,14 @@ __aicore__ inline void OptimizedTransducer<T>::LogAdd(LocalTensor<float> &a, Loc
 
 template <typename T>
 __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
-        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
+        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t tileDataNum, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
         int blank, float clamp, bool fused_log_softmax, bool requires_grad)
 {
     uint64_t coreIdx = GetBlockIdx();
     this->maxT = maxT;
     this->maxU = maxU;
     this->V = V;
+    this->tileDataNum = tileDataNum;
     if (blank >= 0)
         this->blank = blank;
     else
@@ -131,9 +132,8 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     denGm.SetGlobalBuffer((__gm__ float *)workspace + batch_size * TU * 2+ globalBufferIndex * TU, processNum * TU);
     alphaGm.SetGlobalBuffer((__gm__ float *)workspace + batch_size * TU * 3 + globalBufferIndex * TU, processNum * TU);
     betaGm.SetGlobalBuffer((__gm__ float *)workspace + batch_size * TU * 4 + globalBufferIndex * TU, processNum * TU);
-    pipe.InitBuffer(Qin_logits, BUFFER_NUM, V * sizeof(T));
-    pipe.InitBuffer(Qout_loss, BUFFER_NUM, 32);
-    pipe.InitBuffer(Qout_grad, BUFFER_NUM, V * sizeof(T));
+    pipe.InitBuffer(Qin, BUFFER_NUM, tileDataNum * (V * sizeof(T) + 32 - 1) / 32 * 32);
+    pipe.InitBuffer(Qout, BUFFER_NUM, V * sizeof(T));
     pipe.InitBuffer(B1, V * sizeof(float));
     if (maxT > maxU) 
     {
@@ -180,46 +180,61 @@ __aicore__ inline void OptimizedTransducer<T>::Process()
 template <typename T>
 __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbs(uint64_t idx)
 {
-    int32_t len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
+    int32_t len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1, block = 32 / sizeof(T);
+    int32_t align_V = (V + block - 1) / block * block;
     uint64_t idx_probs = 0, offset = idx * maxT * maxU;
-    LocalTensor<T> logits = Qin_logits.AllocTensor<T>();
-    DataCopyExtParams copyParams{1, (uint32_t)(V * sizeof(T)), 0, 0, 0};
+    LocalTensor<T> logits = Qin.AllocTensor<T>();
+    DataCopyExtParams copyParams{(uint16_t)tileDataNum, (uint32_t)(V * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     if constexpr (std::is_same_v<T, float>)
     {
         for (int32_t t = 0; t != len_T; t ++)
-            for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
+        {
+            int32_t loopCount = (len_U + tileDataNum - 1) / tileDataNum;
+            int32_t count = tileDataNum;
+            for (int32_t k = 0; k < loopCount; k ++)
             {
-                uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
-                DataCopyPad(logits, logitsGm[idx_logits], copyParams, padParams);
-                Qin_logits.EnQue(logits);
-                logits = Qin_logits.DeQue<T>();
-                float res = logsumexp(logits, (int32_t)V);
-                probsGm.SetValue(offset * 2 + idx_probs, logits.GetValue(blank) - res);
-                denGm.SetValue(offset + idx_probs / 2, res);
-                if (u < len_U - 1)
-                    probsGm.SetValue(offset * 2 + idx_probs + 1, logits.GetValue(targetsGm.GetValue(idx * (maxU - 1) + u)) - res);
+                if (k == loopCount - 1 && len_U % tileDataNum)
+                    count = len_U % tileDataNum, copyParams.blockCount = count;
+                DataCopyPad(logits, logitsGm[idx * maxT * maxU * V + t * maxU * V + k * tileDataNum * V], copyParams, padParams);
+                Qin.EnQue(logits);
+                logits = Qin.DeQue<T>();
+                for (int32_t u = 0; u < count; u ++, idx_probs += 2)
+                {
+                    float res = logsumexp(logits[u * align_V], (int32_t)V);
+                    probsGm.SetValue(offset * 2 + idx_probs, logits.GetValue(u * align_V + blank) - res);
+                    denGm.SetValue(offset + idx_probs / 2, res);
+                    probsGm.SetValue(offset * 2 + idx_probs + 1, logits.GetValue(u * align_V + targetsGm.GetValue(idx * (maxU - 1) + u)) - res);
+                }
             }
+        }
     }
     else
     {
         LocalTensor<float> logits_float = B_cast.Get<float>();
         for (int32_t t = 0; t != len_T; t ++)
-            for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
+        {
+            int32_t loopCount = (len_U + tileDataNum - 1) / tileDataNum;
+            int32_t count = tileDataNum;
+            for (int32_t k = 0; k < loopCount; k ++)
             {
-                uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
-                DataCopyPad(logits, logitsGm[idx_logits], copyParams, padParams);
-                Qin_logits.EnQue(logits);
-                logits = Qin_logits.DeQue<T>();
-                Cast(logits_float, logits, RoundMode::CAST_NONE, (int32_t)V);
-                float res = logsumexp(logits_float, (int32_t)V);
-                probsGm.SetValue(offset * 2 + idx_probs, logits_float.GetValue(blank) - res);
-                denGm.SetValue(offset + idx_probs / 2, res);
-                if (u < len_U - 1)
+                if (k == loopCount - 1 && len_U % tileDataNum)
+                    count = len_U % tileDataNum, copyParams.blockCount = count;
+                DataCopyPad(logits, logitsGm[idx * maxT * maxU * V + t * maxU * V + k * tileDataNum * V], copyParams, padParams);
+                Qin.EnQue(logits);
+                logits = Qin.DeQue<T>();
+                for (int32_t u = 0; u < count; u ++, idx_probs += 2)
+                {
+                    Cast(logits_float, logits[u * align_V], RoundMode::CAST_NONE, (int32_t)V);
+                    float res = logsumexp(logits_float, (int32_t)V);
+                    probsGm.SetValue(offset * 2 + idx_probs, logits_float.GetValue(blank) - res);
+                    denGm.SetValue(offset + idx_probs / 2, res);
                     probsGm.SetValue(offset * 2 + idx_probs + 1, logits_float.GetValue(targetsGm.GetValue(idx * (maxU - 1) + u)) - res);
+                }
             }
+        }
     }
-    Qin_logits.FreeTensor(logits);
+    Qin.FreeTensor(logits);
 }
 
 template <typename T>
@@ -471,7 +486,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeBeta(uint64_t idx)
             }
         }
     }
-    LocalTensor<T> loss = Qout_loss.AllocTensor<T>();
+    LocalTensor<T> loss = Qout.AllocTensor<T>();
     if constexpr (std::is_same_v<T, float>)
         loss.SetValue(0, -betaGm.GetValue(offset));
     else
@@ -482,7 +497,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeBeta(uint64_t idx)
     }
     DataCopyExtParams copyParams{1, (uint32_t)(sizeof(T)), 0, 0, 0};
     DataCopyPad(lossGm[idx], loss, copyParams);
-    Qout_loss.FreeTensor(loss);
+    Qout.FreeTensor(loss);
 }
 
 template <typename T>
@@ -491,8 +506,8 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
     int len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
     uint64_t offset = idx * maxT * maxU;
     float loss = -1 * betaGm.GetValue(offset);
-    LocalTensor<T> logits = Qin_logits.AllocTensor<T>();
-    LocalTensor<T> grad = Qout_grad.AllocTensor<T>();
+    LocalTensor<T> logits = Qin.AllocTensor<T>();
+    LocalTensor<T> grad = Qout.AllocTensor<T>();
     DataCopyExtParams copyParams{1, (uint32_t)(V * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     if constexpr (std::is_same_v<T, float>)
@@ -504,8 +519,8 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 int32_t target_u = (u < len_U - 1) ? targetsGm.GetValue(idx * (maxU - 1) + u) : -1;
                 uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
                 DataCopyPad(logits, logitsGm[idx_logits], copyParams, padParams);
-                Qin_logits.EnQue(logits);
-                logits = Qin_logits.DeQue<T>();
+                Qin.EnQue(logits);
+                logits = Qin.DeQue<T>();
                 float g_blank = logits.GetValue(blank) + c;
                 float g_target;
                 if (target_u != -1)
@@ -523,8 +538,8 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                     Mins(grad, grad, clamp, (int32_t)V);
                     Maxs(grad, grad, -clamp, (int32_t)V);
                 }
-                Qout_grad.EnQue(grad);
-                grad = Qout_grad.DeQue<T>();
+                Qout.EnQue(grad);
+                grad = Qout.DeQue<T>();
                 DataCopyPad(gradGm[idx_logits], grad, copyParams);
             }
     }
@@ -538,8 +553,8 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 int32_t target_u = (u < len_U - 1) ? targetsGm.GetValue(idx * (maxU - 1) + u) : -1;
                 uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
                 DataCopyPad(logits, logitsGm[idx_logits], copyParams, padParams);
-                Qin_logits.EnQue(logits);
-                logits = Qin_logits.DeQue<T>();
+                Qin.EnQue(logits);
+                logits = Qin.DeQue<T>();
                 Cast(logits_float, logits, RoundMode::CAST_NONE, (int32_t)V);
                 float g_blank = logits_float.GetValue(blank) + c;
                 float g_target;
@@ -559,13 +574,13 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                     Maxs(logits_float, logits_float, -clamp, (int32_t)V);
                 }
                 Cast(grad, logits_float, RoundMode::CAST_RINT, (int32_t)V);
-                Qout_grad.EnQue(grad);
-                grad = Qout_grad.DeQue<T>();
+                Qout.EnQue(grad);
+                grad = Qout.DeQue<T>();
                 DataCopyPad(gradGm[idx_logits], grad, copyParams);
             }
     }
-    Qin_logits.FreeTensor(logits);
-    Qout_grad.FreeTensor(grad);
+    Qin.FreeTensor(logits);
+    Qout.FreeTensor(grad);
 }
 
 template <typename T>

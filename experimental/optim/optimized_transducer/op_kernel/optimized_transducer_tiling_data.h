@@ -21,6 +21,7 @@ struct OptimizedTransducerTilingData {
     uint64_t maxU;
     uint64_t V;
     uint64_t batch_size;
+    uint64_t tileDataNum;
     uint64_t bigCoreNum;
     uint64_t bigCoreProcessNum;
     uint64_t smallCoreProcessNum;

@@ -23,6 +23,10 @@
 
 namespace optiling {
 
+#define BLOCK_SIZE 32U
+#define UB_DATA_NUM 3U
+#define MAX_TILE_DATA_NUM 4095U
+
 struct OptimizedTransducerCompileInfo {};
 
 static ge::graphStatus TilingParseForOptimizedTransducer([[maybe_unused]] gert::TilingParseContext* context)
@@ -73,6 +77,13 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     uint64_t maxT = logitsShape->GetStorageShape().GetDim(1);
     uint64_t maxU = logitsShape->GetStorageShape().GetDim(2);
     uint64_t V = logitsShape->GetStorageShape().GetDim(3);
+    uint64_t blockNum = ((V * sizeof(float) + BLOCK_SIZE - 1) / BLOCK_SIZE + (std::max(maxT, maxU) * sizeof(float) + BLOCK_SIZE - 1) / BLOCK_SIZE) * UB_DATA_NUM;
+    uint64_t tileBlockNum = ubSize / BLOCK_SIZE / 2;
+    tileBlockNum -= blockNum;
+    uint32_t typeLength = 0;
+    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+    uint32_t blockV = (V * typeLength + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    uint32_t tileDataNum = tileBlockNum / blockV;
     coreNum = (batch_size < coreNum) ? batch_size : coreNum;
     uint64_t bigCoreNum = batch_size % coreNum;
     uint64_t smallCoreProcessNum = batch_size / coreNum;
@@ -81,6 +92,7 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     tiling->maxU = maxU;
     tiling->V = V;
     tiling->batch_size = batch_size;
+    tiling->tileDataNum = (tileDataNum < MAX_TILE_DATA_NUM) ? tileDataNum : MAX_TILE_DATA_NUM;
     tiling->bigCoreNum = bigCoreNum;
     tiling->bigCoreProcessNum = bigCoreProcessNum;
     tiling->smallCoreProcessNum = smallCoreProcessNum;
