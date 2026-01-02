@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 
-
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -19,6 +18,9 @@
 #include "../../../op_kernel/sigmoid_tiling_data.h"
 #include "log/log.h"
 #include "ut_op_common.h"
+// 补充参考代码中的缺失头文件
+#include "ut_op_util.h"
+#include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_info.h"
 #include "test_cube_util.h"
@@ -27,8 +29,11 @@
 #include "kernel_run_context_facker.h"
 #include "array_ops.h"
 
+// 补充参考代码中的命名空间
+using namespace ut_util;
 using namespace std;
 using namespace ge;
+
 class SigmoidTilingTest : public testing::Test
 {
 protected:
@@ -44,10 +49,6 @@ protected:
 
 TEST_F(SigmoidTilingTest, sigmoid_001)
 {
-    // gert::StorageShape x_shape = {{2, 2}};
-    // gert::StorageShape x_shape({2, 2});
-    // gert::StorageShape output_shapes = {{2, 2}};
-    // gert::StorageShape output_shapes({2, 2});
     gert::StorageShape x_shape = {{2,2}, {2,2}};
     gert::StorageShape output_shapes = {{2,2}, {2,2}};
 
@@ -93,13 +94,16 @@ TEST_F(SigmoidTilingTest, sigmoid_001)
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
-    auto param = gert::TilingData::CreateCap(4);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4);
+    // 对齐参考代码：调整Cap容量为4096，避免容量不足
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
+    
+    // 对齐参考代码：修正IrInstanceNum（输入实例数为{1}，匹配1个输入）
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
+                      .IrInstanceNum({1})
                       .InputShapes({&x_shape})
                       .OutputShapes({&output_shapes})
                       .CompileInfo(&compile_info)
@@ -112,7 +116,12 @@ TEST_F(SigmoidTilingTest, sigmoid_001)
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    
+    // 关键修改：对齐参考代码，给TilingContext的PlatformInfo补充完整平台资源配置
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
-
-

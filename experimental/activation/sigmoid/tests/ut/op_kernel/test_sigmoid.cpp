@@ -52,7 +52,7 @@ private:
 };
 
 const std::string SigmoidTest::rootPath = "../../../../";
-const std::string SigmoidTest::dataPath = rootPath + "math/sigmoid/tests/ut/op_kernel/sigmoid_data";
+const std::string SigmoidTest::dataPath = rootPath + "experimental/activation/sigmoid/tests/ut/op_kernel/sigmoid_data";
 
 template <typename T1, typename T2>
 inline T1 CeilAlign(T1 a, T2 b)
@@ -68,7 +68,7 @@ TEST_F(SigmoidTest, test_case_float16_1)
     uint32_t dataCount = 128 * 64;
     size_t inputByteSize = dataCount * sizeof(half);
     std::string fileName = "./sigmoid_data/float16_input_t_sigmoid.bin";
-    ;
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 32));
     ReadFile(fileName, inputByteSize, x, inputByteSize);
     size_t outputByteSize = dataCount * sizeof(half);
@@ -79,16 +79,15 @@ TEST_F(SigmoidTest, test_case_float16_1)
     
     
     SigmoidTilingData* tilingDatafromBin = reinterpret_cast<SigmoidTilingData*>(tiling);
-    // 根据实际设置，这里设置为0仅用于测试是否能测试kernel UT
-    tilingDatafromBin->smallCoreDataNum = 0;
-    tilingDatafromBin->bigCoreDataNum = 0;
-    tilingDatafromBin->finalBigTileNum = 0;
-    tilingDatafromBin->finalSmallTileNum = 0;
-    tilingDatafromBin->tileDataNum = 0;
-    tilingDatafromBin->smallTailDataNum = 0;
-    tilingDatafromBin->bigTailDataNum = 0;
-    tilingDatafromBin->tailBlockNum = 0;
-    ICPU_SET_TILING_KEY(0);
+    tilingDatafromBin->bigCoreDataNum = 8208;      // 每个大核处理的总数据量（通常包含对齐预留）
+    tilingDatafromBin->smallCoreDataNum = 8192;    // 每个小核处理的总数据量
+    tilingDatafromBin->finalBigTileNum = 1;       // 大核需要循环计算的次数
+    tilingDatafromBin->finalSmallTileNum = 1;     // 小核需要循环计算的次数
+    tilingDatafromBin->tileDataNum = 12288;       // 每一块（Tile）存入本地内存的大小（字节或个数）
+    tilingDatafromBin->bigTailDataNum = 8208;      // 大核最后一块处理的数据量
+    tilingDatafromBin->smallTailDataNum = 8192;    // 小核最后一块处理的数据量
+    tilingDatafromBin->tailBlockNum = 0;          // 尾部剩余的核数（如果不整除）
+    ICPU_SET_TILING_KEY(2);
 
     auto SigmoidleKernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         ::sigmoid<0>(x, y, workspace, tiling);
@@ -96,7 +95,7 @@ TEST_F(SigmoidTest, test_case_float16_1)
 
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(SigmoidleKernel, 8, x, y, workspace, (uint8_t *)(tilingDatafromBin)); // 根据实际设置核数，这里设置为8仅用于测试是否能测试kernel UT
+    ICPU_RUN_KF(SigmoidleKernel, 1, x, y, workspace, (uint8_t *)(tilingDatafromBin)); // 根据实际设置核数，这里设置为8仅用于测试是否能测试kernel UT
 
     fileName = "./sigmoid_data/float16_output_t_sigmoid.bin";
     WriteFile(fileName, y, outputByteSize);

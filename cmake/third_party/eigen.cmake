@@ -14,7 +14,7 @@ endif()
 if (IS_DIRECTORY "${CANN_3RD_LIB_PATH}/eigen")
   set(REQ_URL "${CANN_3RD_LIB_PATH}/eigen")
 else()
-  set(REQ_URL "https://gitcode.com/cann-src-third-party/eigen/releases/download/3.4.0/eigen-3.4.0.tar.gz")
+  set(REQ_URL "file:///home/ma-user/work/eigen-3.4.0.tar.gz")
 endif()
 
 include(ExternalProject)

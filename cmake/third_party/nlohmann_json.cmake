@@ -44,7 +44,7 @@ if(json_FOUND AND NOT FORCE_REBUILD_CANN_3RD)
 else()
     include(ExternalProject)
     ExternalProject_Add(nlohmann_json
-      URL                         https://gitcode.com/cann-src-third-party/json/releases/download/v3.11.3/include.zip
+      URL                         file:///home/ma-user/work/include.zip
       URL_MD5                     e2f46211f4cf5285412a63e8164d4ba6
       DOWNLOAD_DIR                download/nlohmann_json
       PREFIX                      third_party
