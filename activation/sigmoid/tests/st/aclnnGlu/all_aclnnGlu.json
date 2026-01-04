@@ -1,0 +1,1180 @@
+[
+    {
+        "id": 0,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    2
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 1,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    2
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 2,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    2
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 3,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    2
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 4,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 5,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 6,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 7,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp64",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 8,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 9,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 10,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    8
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 11,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    16
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 12,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    1,
+                    16
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 13,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    16
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 14,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    16
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 15,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    16
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 16,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp64",
+                "shape": [
+                    18
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 17,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp64",
+                "shape": [
+                    18
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 18,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    1,
+                    18
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 19,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [
+                    18
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": 0,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 20,
+        "name": "torch.ops.aten.glu",
+        "aclnn_name": "Glu",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_glu",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": {
+                "single_bm": {
+                    "type": "high_performance"
+                }
+            },
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [
+                    20
+                ],
+                "range_values": [
+                    -10,
+                    10
+                ],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "dim",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": -1,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    }
+]
