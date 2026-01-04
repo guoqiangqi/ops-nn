@@ -1,12 +1,18 @@
 # aclnnMaxUnpool3d
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_elements)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -15,7 +21,6 @@
 - 计算公式：
 
   - 输入为4维，各维度分别为N、D、H、W，（其中N（Batch）表示批量大小、H（Height）表示特征图高度、W（Width）表示特征图宽度、D（Depth）表示特征图深度）时：
-
     $$
     outRef[N][indices[N][i]] = self[N][i]
     $$
@@ -41,7 +46,7 @@
 - **参数说明：**
   
   - self（aclTensor\*，计算输入）：表示待转换的目标张量，公式中的输入`self`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与outRef的数据类型一致，shape与indices保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
-  - indices（aclTensor\*，计算输入）：表示输入self的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64、INT32，且shape与self保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
+  - indices（aclTensor\*，计算输入）：表示输入self的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64、INT32，且shape与self保持一致，其元素值大于等于0且小于outputSize的三个元素乘积值。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
   - outputSize（aclIntArray\*，计算输入）：Host侧的aclIntArray，size大小为3，三个元素乘积值需大于等于self在D、H和W维度上的size乘积值。表示输出结果在D、H和W维度上的空间大小。
   - stride（aclIntArray\*，计算输入）：预留参数，当前版本不参与计算，需要传入size大小为3、值大于0的Host侧aclIntArray。表示最大池化窗口在D、H和W维度上的步长大小。
   - padding（aclIntArray\*，计算输入）：预留参数，当前版本不参与计算，需要传入size大小为3的Host侧aclIntArray。表示最大池化窗口在D、H和W维度上的填充值。
