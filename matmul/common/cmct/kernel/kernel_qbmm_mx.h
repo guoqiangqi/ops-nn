@@ -255,12 +255,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
         params.qbmmParams.baseN, params.qbmmParams.baseK);
     BlockCoord blockIdx;
-    auto & mTailTile = params.schParams.mTailTile;
-    auto & nTailTile = params.schParams.nTailTile;
-    if (isTailRound && ((bs.GetEndBlockIdx() + 1) + (batchCnt * bs.GetTotalCnt())) * mTailTile * nTailTile <= AscendC::GetBlockNum()) {
+    auto& mTailTile = params.schParams.mTailTile;
+    auto& nTailTile = params.schParams.nTailTile;
+    if (needUpdateTail_ ||
+        (isTailRound && ((bs.GetEndBlockIdx() + 1) + (batchCnt * bs.GetTotalCnt())) * mTailTile * nTailTile <=
+                            AscendC::GetBlockNum())) {
         needUpdateTail_ = true;
-    }
-    if (needUpdateTail_) {
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
     while (bs.GetTileIdx(blockIdx)) {

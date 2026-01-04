@@ -312,9 +312,6 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
 
 uint64_t AdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
 {
-    if (inputParams_.isPerBlock) {
-        return inputParams_.batchC;
-    }
     return 1UL;
 }
 
