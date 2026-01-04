@@ -552,9 +552,6 @@ ge::graphStatus DequantSwigluQuantTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     isPerfBranch = isPerformanceBranch();
-    if(!CheckKernelUBUpBound()){
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
