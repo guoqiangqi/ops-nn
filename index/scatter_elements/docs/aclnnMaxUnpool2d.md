@@ -1,12 +1,18 @@
 # aclnnMaxUnpool2d
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_elements)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -32,7 +38,7 @@ $$
 - **参数说明：**
   
   - self(aclTensor\*, 计算输入): 公式中的输入`self`, Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与out的数据类型一致，shape与indices保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND和NCHW，维度支持3-4维，当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。
-  - indices(aclTensor\*, 计算输入): 公式中的输入`indices`, Device侧的aclTensor。表示输入self的元素在输出结果中的索引位置。数据类型支持INT64、INT32，且shape与self保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND和NCHW，维度支持3-4维，当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。
+  - indices(aclTensor\*, 计算输入): 公式中的输入`indices`, Device侧的aclTensor。表示输入self的元素在输出结果中的索引位置。数据类型支持INT64、INT32，且shape与self保持一致，其元素值大于等于0且小于outputSize的两个元素乘积值。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND和NCHW，维度支持3-4维，当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。
   - outputSize(aclIntArray*, 计算输入):表示输出结果在H和W维度上的空间大小，Host侧的aclIntArray。size大小为2, 两个元素乘积值需大于等于self在H和W维度上的size乘积值。
   - out(aclTensor\*, 计算输出):公式中的输出`out`, Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与self的数据类型一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND和NCHW，维度支持3-4维，当维度为3时，各维度依次表示C、H、W，当维度为4时，各维度依次表示N、C、H、W，其中C代表channel, N代表Batch，H代表Height，W代表Width。
   - workspaceSize(uint64_t\*, 出参): 返回需要在Device侧申请的workspace大小。
