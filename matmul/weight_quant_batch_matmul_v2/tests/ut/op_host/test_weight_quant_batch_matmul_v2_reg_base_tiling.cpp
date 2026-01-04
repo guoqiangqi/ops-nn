@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -281,6 +281,10 @@ static WeightQuantBatchMatmulV2TilingRegBaseTestParam casesParams[] = {
     {"davidCase_1_8192_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 32, 34410090498UL},
     {"davidCase_304_128_448_0_0_0_0_0_1_96_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 30, 58740738UL},
     {"davidCase_1_8192_2560_1_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_1", 0, 0UL}, // 异常场景
+    {"davidCase_1_60_700_1_0_0_0_0_0_32_BF16_INT4_UINT64_BF16_32_64_0_0", 22, 4345319426UL},
+    {"davidCase_1_60_699_1_0_0_0_0_0_32_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 22, 4345319426UL},
+    {"davidCase_624_192_1344_1_0_0_0_0_0_64_BF16_INT4_UINT64_BF16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_624_192_1344_1_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2RegBaseTiling, testing::ValuesIn(casesParams));
