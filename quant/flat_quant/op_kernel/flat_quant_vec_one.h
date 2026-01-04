@@ -192,7 +192,7 @@ public:
         LocalTensor<int4b_t> outTensor = GetYTensor(count).template ReinterpretCast<int4b_t>();
         LocalTensor<half> outTensorHalf = GetYTensor(count).template ReinterpretCast<half>();
         int64_t fullCount = rowNum * shape.Nceil;
-        uint8_t repeatStride = shape.Nceil >> LOG2_16 - 1;
+        uint8_t repeatStride = shape.Nceil >> (LOG2_16 - 1);
         in_empty.wait();
         DataCopyStruct dataCopyStruct{shape.N == shape.Nceil ? 1 : rowNum, shape.N == shape.Nceil ? static_cast<uint32_t>(rowNum * shape.Mceil * shape.N * sizeof(T)) : static_cast<uint32_t>(shape.Mceil * shape.N * sizeof(T)),
                 0, static_cast<uint32_t>((shape.Nceil - shape.N) / CEIL_SIZE), shape.N != shape.Nceil, 0, static_cast<uint8_t>((shape.Nceil - shape.N) % 16)};
@@ -224,7 +224,7 @@ public:
         uint32_t brcbRepeat = (rowNum + NUM_EIGHT - 1) / NUM_EIGHT;
         Brcb(inTensor[DATA_COUNT_ONE_HALF_HALF], qscaleTensor[k - scaleK], brcbRepeat, {1, 8});
         PipeBarrier<PIPE_V>();
-        int32_t repeatTimes = shape.Nceil >> LOG2_128 - 1;   // 除64
+        int32_t repeatTimes = shape.Nceil >> (LOG2_128 - 1);   // 除64
         BinaryRepeatParams repeatParams = {1, 1, 0, repeatStride, repeatStride, 1};
         for (int64_t i = 0; i < repeatTimes; i++) {
             Div(outTensorFloat[FLOAT_BASE_SIZE * i], outTensorFloat[FLOAT_BASE_SIZE * i], inTensor[DATA_COUNT_ONE_HALF_HALF], FLOAT_BASE_SIZE, rowNum, repeatParams);
