@@ -210,8 +210,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
     uint64_t batchA1Offset = 0;
     uint64_t batchB1Offset = 0;
     uint64_t curBatchC = 1UL;
-    uint64_t batchAll = batchC2C3C4 * params.qbmmParams.batchC1;
-    uint64_t totalCnt = bs.GetTotalCnt() * batchAll;
+    uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
     for (uint64_t b1Index = 0; b1Index < params.qbmmParams.batchC1; ++b1Index) {
         uint64_t batchC2Offset = batchC1Offset;
         uint64_t batchA2Offset = batchA1Offset;
@@ -227,7 +226,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
                     bool isTailRound =
                         curBatchC * bs.GetTotalCnt() > (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
-                    ProcessSingleBatch(params, bs, (batchAll - curBatchC), isTailRound);
+                    ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
                     curBatchC++;
                     batchCOffset_ += 1;
                     batchAOffset_ += multiA4C4;
@@ -249,7 +248,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound)
+    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
     CoordClass coord(
         params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
@@ -257,8 +256,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     BlockCoord blockIdx;
     auto& mTailTile = params.schParams.mTailTile;
     auto& nTailTile = params.schParams.nTailTile;
+    // both tail of current batch and rest batch are tail round
     if (needUpdateTail_ ||
-        (isTailRound && ((bs.GetEndBlockIdx() + 1) + (batchCnt * bs.GetTotalCnt())) * mTailTile * nTailTile <=
+        (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) * mTailTile * nTailTile <=
                             AscendC::GetBlockNum())) {
         needUpdateTail_ = true;
         bs.UpdateTailTile(mTailTile, nTailTile);
