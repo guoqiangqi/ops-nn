@@ -67,7 +67,6 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000104, ScatterElementsV2AscTiling
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000106, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000127, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000109, ScatterElementsV2AscTilingData)
-REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000112, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000200, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000201, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000202, ScatterElementsV2AscTilingData)
@@ -88,7 +87,6 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001104, ScatterElementsV2AscTiling
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001106, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001127, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001109, ScatterElementsV2AscTilingData)
-REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001112, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001200, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001201, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1001202, ScatterElementsV2AscTilingData)
@@ -109,7 +107,6 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010104, ScatterElementsV2AscTiling
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010106, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010127, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010109, ScatterElementsV2AscTilingData)
-REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010112, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010200, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010201, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1010202, ScatterElementsV2AscTilingData)
@@ -130,7 +127,6 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011104, ScatterElementsV2AscTiling
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011106, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011127, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011109, ScatterElementsV2AscTilingData)
-REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011112, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011200, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011201, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011202, ScatterElementsV2AscTilingData)
@@ -166,7 +162,7 @@ protected:
     void ComputeStride();
     void GetCastTypeSize();
     void CombineIndicesAxis();
-    uint32_t GetMaxSortTmpBuf(int64_t sortDim);
+    uint32_t GetMaxSortTmpBuf([[maybe_unused]] int64_t sortDim);
     int64_t CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd);
 
 private:
