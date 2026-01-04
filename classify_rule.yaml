@@ -953,7 +953,7 @@ HPTG5@ops-nn:
       non_delivery: null
       open_source: null
 
-HTPG3@ops-nn:
+HPTG3@ops-nn:
   src:
     release:
       huawei_style:
