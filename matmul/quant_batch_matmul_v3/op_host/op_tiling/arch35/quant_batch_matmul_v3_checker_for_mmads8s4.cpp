@@ -254,7 +254,7 @@ the size of k dimension of x2[%lu]",
 
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
                                                     const gert::StorageShape *biasShape,
-                                                    const gert::StorageShape *pertokenShape,
+                                                    const gert::StorageShape* /* pertokenShape */,
                                                     const std::vector<int64_t> &dimValueOfMKN) const
 {
     auto &x1Shape = *mandtoryShape[0];     // using index 0 to get x1Shape
