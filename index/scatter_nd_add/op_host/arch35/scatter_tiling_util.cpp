@@ -48,6 +48,7 @@ ge::graphStatus TilingPrepare4Scatter(gert::TilingParseContext* context) {
 bool CheckScatterOpsTensorShape(const gert::TilingContext* context, const CalcShapeInfo& calc_shape_info) {
   if (calc_shape_info.var_shape != calc_shape_info.out_shape) {
     OP_LOGE(context->GetNodeName(), "the length of var must be same as the length of output.");
+    OP_LOGE(context->GetNodeName(), "the length of var must be same as the length of output.");
     return false;
   }
 

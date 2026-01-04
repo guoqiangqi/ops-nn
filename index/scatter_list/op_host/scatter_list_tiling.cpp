@@ -218,6 +218,7 @@ ge::graphStatus ScatterListTiling::GetVarAndUpdateData()
     updatesDims = updatesShape.GetDimNum();
     dim0Count = updatesShape.GetDim(DIM_0);
     OP_CHECK_IF(updatesDims < 2, OP_LOGE(context, "The dimension of updates must >= 2"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesDims < 2, OP_LOGE(context, "The dimension of updates must >= 2"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         varTensorNum != dim0Count, OP_LOGE(context, "The tensor num of var must equal to update first dim"),
         return ge::GRAPH_FAILED);
