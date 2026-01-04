@@ -42,6 +42,20 @@ constexpr uint64_t DETERMINISTIC_FILTER_V2_STRIDE_MAX_VALUE = 7;
 constexpr uint64_t DETERMINISTIC_PADDING_COEF = 2;
 constexpr uint64_t DETERMINISTIC_CHANNEL_16 = 16;
 
+const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_CAST_WHITE_LIST =
+{
+  {
+    DataType::DT_BF16,  // input data type
+    7, 4096, 1, 1,        // input shape
+    64, 1024, 1, 2,        // filter shape
+    7, 64, 1, 12,        // outBackprop shape
+    1, 5,                  // stride
+    0, 50,                  // padding
+    1, 45,                  // dilation
+    4                      // groups
+  },
+};
+
 const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_V2_WHITE_LIST =
 {
   {
@@ -1214,6 +1228,16 @@ bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params) {
     return true;
   }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_V2_WHITE_LIST);
+}
+
+bool IsConv2DBackpropInputToCastCase(const ConvBackpropParams &params) {
+  vector<int64_t> caseInfo;
+  ConstructCaseInfo(params, caseInfo);
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  if (socVersion == SocVersion::ASCEND910_95) {
+    return false;
+  }
+  return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_CAST_WHITE_LIST);
 }
 
 bool IsConv2DBpFilterTo3Dcase(const ConvBackpropParams &params) {

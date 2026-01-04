@@ -1016,6 +1016,23 @@ static aclnnStatus Conv2DBackpropFilterBy1x1DwReshapeResult(ConvolutionBackwardI
 }
 }
 
+static bool isConv2dToCastFloat(const ConvolutionBackwardInputTensor &inputTensor,
+                         const ConvolutionBackwardParams &params) {
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
+  if (inputDim != CONV2DINPUTDIM) {
+    return false;
+  }
+  if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+    l0op::ConvBackpropParams conv2DBackpropParams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
+      params.stride, params.padding, params.dilation, params.groups};
+    bool gradInputWhiteListCase = l0op::IsConv2DBackpropInputToCastCase(conv2DBackpropParams);
+    return gradInputWhiteListCase;
+  }
+
+  return false;
+}
+
 
 static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &inputTensor,
                                            ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
@@ -1051,6 +1068,11 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
     }
   }
   auto promoteType = CalcPromoteType(inputTensor);
+  bool isCastFloat = isConv2dToCastFloat(inputTensor, params);
+  if (isCastFloat) {
+    promoteType =  DataType::DT_FLOAT;
+  }
+
   CHECK_RET(InputPreProcess(inputTensor.gradOutput, "gradOutput", params, promoteType, executor) == ACLNN_SUCCESS,
             ACLNN_ERR_INNER_NULLPTR);
 
