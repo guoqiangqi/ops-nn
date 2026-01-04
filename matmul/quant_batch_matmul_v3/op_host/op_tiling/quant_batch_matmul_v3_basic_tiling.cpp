@@ -1280,7 +1280,7 @@ bool QuantBatchMatmulV3BasicTiling::DoBasicTiling()
 
     // add to cache
     hashValue.SetTiling(basicTiling_);
-    tilingHashCache.Add(tilingKey, hashValue);
+    tilingHashCache.Add(tilingKey, hashValue.input(), hashValue);
     PrintBasicTiling();
     return true;
 }
