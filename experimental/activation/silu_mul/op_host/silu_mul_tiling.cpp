@@ -128,9 +128,15 @@ ge::graphStatus SiluMulTiling::RunBigKernelTiling()
         OP_LOGE(tilingContext->GetNodeName(), "Input shape dim should be no less than 2."), return ge::GRAPH_FAILED);
     lastDimSize = inputShape.GetDim(inputShapeDim - 1);
     inputShapeSize = inputShape.GetShapeSize();
-    OP_CHECK_IF(
-        (lastDimSize <= 0), OP_LOGE(tilingContext->GetNodeName(), "Last dim elements can not be zero."),
-        return ge::GRAPH_FAILED);
+    
+    // OP_CHECK_IF(
+    //     (lastDimSize <= 0), OP_LOGE(tilingContext->GetNodeName(), "Last dim elements can not be zero."),
+    //     return ge::GRAPH_FAILED);
+    if (lastDimSize == 0) {
+        OP_LOGE(tilingContext->GetNodeName(),
+            "Last dim elements can not be zero.");
+        return ge::GRAPH_FAILED;
+    }
 
     batchSize = inputShapeSize / lastDimSize;
 
