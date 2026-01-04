@@ -71,15 +71,6 @@
 161002 ACLNN_ERR_PARAM_INVALID：1. dy数据类型不在支持的范围之内。
                                 2. mean、rstd、x、gamma、beta的数据类型与dy不同。
                                 3. dxOut的数据类型与dy不同。
-                                6. numGroups不大于0。
-                                7. C不能被group整除。
-                                8. dy的元素个数不等于 N * C * HxW。
-                                9. mean的元素个数不等于 N * group。
-                                10. rstd的元素个数不等于 N * group。
-                                11. x的元素个数不等于 N * C * HxW。
-                                12. gamma的元素个数不等于 C。
-                                13. beta的元素个数不等于 C。
-                                14. C与group比值超过4000。
 ```
 
 ## aclnnGroupNormSwishGrad
@@ -98,6 +89,17 @@
 
 - 确定性计算
   - aclnnGroupNormSwishGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- 输入shape限制：
+    1. numGroups大于0。
+    2. C能被group整除。
+    3. dy的元素个不等于 N * C * HxW。
+    4. mean的元素个数等于 N * group。
+    5. rstd的元素个数等于 N * group。
+    6. x的元素个数等于 N * C * HxW。
+    7. gamma的元素个数等于 C。
+    8. beta的元素个数等于 C。
+    9. C与group比值超不过4000。
 
 ## 调用示例
 
