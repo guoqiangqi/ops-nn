@@ -53,12 +53,10 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
 
 inline static int64_t Div(int64_t value, int64_t factor)
 {
-    int64_t valueNum = 0;
     if (factor == 0) {
-        return valueNum;
+        return 0;
     }
-    valueNum = value / factor;
-    return valueNum;
+    return value / factor;
 }
 
 OP_TYPE_REGISTER(AvgPoolV2);
@@ -94,7 +92,7 @@ const aclTensor *AvgPoolNchw(const aclTensor *x, const aclIntArray *window, cons
     // modify pads if ceil_mode
     int64_t outH = 0;
     int64_t outW = 0;
-    if (ceilMode == true) {
+    if (ceilMode) {
         // padding is symmetrical (pad[0]==pad[1], pad[2]==pad[3]), so here multiplier is 2
         // window, pad, stride are aclIntArray of length 4, so [0], [2] is index
         outH = CeilDiv(x->GetViewShape().GetDim(2) + 2 * (*pad)[0] - (*window)[2], (*stride)[2]) + 1;
@@ -112,7 +110,7 @@ const aclTensor *AvgPoolNchw(const aclTensor *x, const aclIntArray *window, cons
     int64_t padL = (*pad)[2]; // 2 is index of array
     int64_t padR = (*pad)[3]; // 3 is index of array
 
-    if (ceilMode == true) {
+    if (ceilMode) {
         // window, pad, stride are aclIntArray of length 4, so [0], [2] is index
         if ((outH - 1) * (*stride)[2] >= x->GetViewShape().GetDim(2) + (*pad)[0]) {
             // x ViewShape is NCHW, so Dim(2) is H
@@ -196,90 +194,63 @@ static inline const aclTensor* AvgPoolV2AiCPU(
     return output;
 }
 
-
 const aclTensor *AvgPoolV2(const aclTensor *x, const aclIntArray *ksize, const aclIntArray *strides,
                              const std::string &paddingMode, const aclIntArray *pads, const std::string &dataFormat,
                              const bool globalPooling, const bool ceilMode, const bool exclusive,
                              const int64_t divisorOverride, aclOpExecutor *executor)
 {   
-    int64_t dimH = dataFormat == "NHWC" ? DIM_H - 1 : DIM_H;
-    int64_t dimW = dataFormat == "NHWC" ? DIM_W - 1 : DIM_W;
-
     int64_t outH = 0;
     int64_t outW = 0;
     int64_t topPad = (*pads)[TOP_IDX];
     int64_t bottomPad = (*pads)[BOTTOM_IDX];
     int64_t leftPad = (*pads)[LEFT_IDX];
     int64_t rightPad = (*pads)[RIGHT_IDX];
-    int64_t ksizeH = (*ksize)[dimH];
-    int64_t ksizeW = (*ksize)[dimW];
-    int64_t strideH = (*strides)[dimH];
-    int64_t strideW = (*strides)[dimW];
+    int64_t ksizeH = (*ksize)[DIM_H];
+    int64_t ksizeW = (*ksize)[DIM_W];
+    int64_t strideH = (*strides)[DIM_H];
+    int64_t strideW = (*strides)[DIM_W];
 
-    if (globalPooling == true) {
-        ksizeH = x->GetViewShape().GetDim(dimH);
-        ksizeW = x->GetViewShape().GetDim(dimW);
-        strideH = x->GetViewShape().GetDim(dimH);
-        strideW = x->GetViewShape().GetDim(dimW);
-        topPad = 0;
-        bottomPad = 0;
-        leftPad = 0;
-        rightPad = 0;
-    }
-
-    if (paddingMode == "VALID") {
-        outH = Div(x->GetViewShape().GetDim(dimH) - ksizeH + strideH, strideH);
-        outW = Div(x->GetViewShape().GetDim(dimW) - ksizeW + strideW, strideW);
-        if (ceilMode == true) {
-            outH = Div(x->GetViewShape().GetDim(dimH) - ksizeH + strideH - 1, strideH) + 1;
-            outW = Div(x->GetViewShape().GetDim(dimW) - ksizeW + strideW - 1, strideW) + 1;
-            bottomPad = std::max(static_cast<int64_t>(0), (outH - 1) * strideH + ksizeH - x->GetViewShape().GetDim(dimH));
-            rightPad = std::max(static_cast<int64_t>(0), (outW - 1) * strideW + ksizeW - x->GetViewShape().GetDim(dimW)); 
-        }
-    } else if (paddingMode == "SAME") {
-        outH = Div(x->GetViewShape().GetDim(dimH) + strideH - 1, strideH);
-        outW = Div(x->GetViewShape().GetDim(dimW) + strideW - 1, strideW);
-        int64_t hPadNeed = std::max(static_cast<int64_t>(0), (outH - 1) * strideH + ksizeH - x->GetViewShape().GetDim(dimH));
-        topPad = hPadNeed / DIGIT_TWO;
-        bottomPad = hPadNeed - topPad;
-        int64_t wPadNeed = std::max(static_cast<int64_t>(0), (outW - 1) * strideW + ksizeW - x->GetViewShape().GetDim(dimW));
-        leftPad = wPadNeed / DIGIT_TWO;
-        rightPad = wPadNeed - leftPad;
+    if (globalPooling) {
+        outH = 1;
+        outW = 1;
     } else {
-        outH = Div(x->GetViewShape().GetDim(dimH) - ksizeH + topPad + bottomPad, strideH) + 1;
-        outW = Div(x->GetViewShape().GetDim(dimW) - ksizeW + leftPad + rightPad, strideW) + 1;
-        if (ceilMode) {
-            outH = Div(x->GetViewShape().GetDim(dimH) - ksizeH + topPad + bottomPad + strideH - 1, strideH) + 1;
-            outW = Div(x->GetViewShape().GetDim(dimW) - ksizeW + leftPad + rightPad + strideW - 1, strideW) + 1;
-            if ((outH - 1) * strideH >= x->GetViewShape().GetDim(dimH) + topPad) {
-                outH = outH - 1;
+        if (paddingMode == "VALID") {
+            outH = Div(x->GetViewShape().GetDim(DIM_H) - ksizeH + strideH, strideH);
+            outW = Div(x->GetViewShape().GetDim(DIM_W) - ksizeW + strideW, strideW);
+            if (ceilMode) {
+                outH = Div(x->GetViewShape().GetDim(DIM_H) - ksizeH + strideH - 1, strideH) + 1;
+                outW = Div(x->GetViewShape().GetDim(DIM_W) - ksizeW + strideW - 1, strideW) + 1;
             }
-            if ((outW - 1) * strideW >= x->GetViewShape().GetDim(dimW) + leftPad) {
-                outW = outW - 1;
+        } else if (paddingMode == "SAME") {
+            outH = Div(x->GetViewShape().GetDim(DIM_H) + strideH - 1, strideH);
+            outW = Div(x->GetViewShape().GetDim(DIM_W) + strideW - 1, strideW);
+        } else {
+            outH = Div(x->GetViewShape().GetDim(DIM_H) - ksizeH + topPad + bottomPad, strideH) + 1;
+            outW = Div(x->GetViewShape().GetDim(DIM_W) - ksizeW + leftPad + rightPad, strideW) + 1;
+            if (ceilMode) {
+                outH = Div(x->GetViewShape().GetDim(DIM_H) - ksizeH + topPad + bottomPad + strideH - 1, strideH) + 1;
+                outW = Div(x->GetViewShape().GetDim(DIM_W) - ksizeW + leftPad + rightPad + strideW - 1, strideW) + 1;
+                if ((outH - 1) * strideH >= x->GetViewShape().GetDim(DIM_H) + topPad) {
+                    outH = outH - 1;
+                }
+                if ((outW - 1) * strideW >= x->GetViewShape().GetDim(DIM_W) + leftPad) {
+                    outW = outW - 1;
+                }
             }
         }
-        bottomPad = std::max(static_cast<int64_t>(0), (outH - 1) * strideH + ksizeH - x->GetViewShape().GetDim(dimH) - topPad);
-        rightPad = std::max(static_cast<int64_t>(0), (outW - 1) * strideW + ksizeW - x->GetViewShape().GetDim(dimW) - leftPad);    
     }
-
-    FVector<int64_t> newPad { topPad, bottomPad, leftPad, rightPad  };
-    auto pads4 = executor->AllocIntArray(newPad.data(), 4);
-    FVector<int64_t> newKsize { 1, ksizeH, ksizeW, 1 };
-    auto ksize4 = executor->AllocIntArray(newKsize.data(), 4);
-    FVector<int64_t> newStrides { 1, strideH, strideW, 1 };
-    auto strides4 = executor->AllocIntArray(newStrides.data(), 4);
 
     auto outputShape = x->GetViewShape();
-    outputShape.SetDim(dimH, outH);
-    outputShape.SetDim(dimW, outW);
+    outputShape.SetDim(DIM_H, outH);
+    outputShape.SetDim(DIM_W, outW);
     auto output = executor->AllocTensor(outputShape, x->GetDataType(), x->GetStorageFormat());
     CHECK_RET(output != nullptr, nullptr);
 
     if (IsAiCoreSupport(x)) {
-        return AvgPoolV2AiCore(x, output, ksize4, strides4, paddingMode, pads4, dataFormat, globalPooling,
+        return AvgPoolV2AiCore(x, output, ksize, strides, paddingMode, pads, dataFormat, globalPooling,
             ceilMode, exclusive, divisorOverride, executor);
     } else {
-        return AvgPoolV2AiCPU(x, output, ksize4, strides4, paddingMode, pads4, dataFormat, globalPooling,
+        return AvgPoolV2AiCPU(x, output, ksize, strides, paddingMode, pads, dataFormat, globalPooling,
             ceilMode, exclusive, divisorOverride, executor);
     }
 }
