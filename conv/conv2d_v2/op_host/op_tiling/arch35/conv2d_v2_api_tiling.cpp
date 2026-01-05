@@ -336,9 +336,8 @@ void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
     uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
     bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * VEC_NUM_PER_CUBE_910D *
         DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <= (platformInfo.ubSize - VGATHER_REGISTER_SIZE);
-    bool weightUbFlag = !this->extendConvFlag && attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
-        (descInfo.weightType.dtype == ConvDtype::FLOAT16 || descInfo.weightType.dtype == ConvDtype::BFLOAT16 ||
-        this->hf32Enable) &&
+    bool weightUbFlag = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
+ 	    !(descInfo.weightType.dtype == ConvDtype::FLOAT32 && !this->hf32Enable) &&
         !(kernelHxkernelW == 1) && !(kernelHxkernelW % VGATHER_PERF_LIMIT == 0) && l1TilingInfo.kBL1 != weightKSize &&
         dbValue.pbBL1 == DOUBLE_BUFFER_NUM && weightUbSizeLimit;
     if (weightUbFlag) {
