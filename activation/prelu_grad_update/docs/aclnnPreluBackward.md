@@ -15,7 +15,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
-算子功能：完成[aclnnPreluBackward](../../prelu_grad_update/docs/aclnnPreluBackward.md)的反向函数。
+接口功能：完成[aclnnPreluBackward](../../prelu_grad_update/docs/aclnnPreluBackward.md)的反向函数。
 gradInput的计算公式如下：
 
 $$

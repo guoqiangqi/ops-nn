@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行Gelu激活后，对激活的结果进行量化，输出量化后的结果。
+- 接口功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行Gelu激活后，对激活的结果进行量化，输出量化后的结果。
 
 - 计算公式：
 1. 先计算gelu计算得到geluOut

@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：完成[Softshrink](../../softshrink/docs/aclnnSoftshrink.md)函数的反向接口。
+- 接口功能：完成[Softshrink](../../softshrink/docs/aclnnSoftshrink.md)函数的反向接口。
 - 计算公式：
   - Softshrink正向计算公式：
 

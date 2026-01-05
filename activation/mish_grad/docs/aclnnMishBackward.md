@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：计算[aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish.md)的反向传播过程。
+- 接口功能：计算[aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish.md)的反向传播过程。
 
 ## 函数原型
 

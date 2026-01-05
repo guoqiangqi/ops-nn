@@ -15,7 +15,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
-- 算子功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
 - 计算公式：  
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>

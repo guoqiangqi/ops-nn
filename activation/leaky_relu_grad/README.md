@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-算子功能：[aclnnLeakyRelu](../../leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md)激活函数反向。
+接口功能：[aclnnLeakyRelu](../../leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md)激活函数反向。
 计算公式：
 
 $$
@@ -126,8 +126,7 @@ $$
 
 ## 约束说明
 
-- 确定性计算：
-    - aclnnLeakyReluBackward默认确定性实现。
+无
 
 ## 调用说明
 

@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnElu](../../elu/docs/aclnnElu&aclnnInplaceElu.md)激活函数的反向计算，输出ELU激活函数正向输入的梯度。
+- 接口功能：[aclnnElu](../../elu/docs/aclnnElu&aclnnInplaceElu.md)激活函数的反向计算，输出ELU激活函数正向输入的梯度。
 
 - 计算公式：$x$是selfOrResult中的某个元素。
 
