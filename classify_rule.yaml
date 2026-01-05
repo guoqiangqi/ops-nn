@@ -397,7 +397,7 @@ HPTG1@ops-nn:
             non_delivery: null
             open_source: null
 
-conv_backward-c@ops-conv:
+conv_backward-c@ops-nn:
   src:
     release:
       huawei_style:
@@ -410,7 +410,6 @@ conv_backward-c@ops-conv:
         - ops/ops-nn/common/inc/
         - ops/ops-nn/common/stub/
         - ops/ops-nn/common/src/legacy_common_manager.cpp
-
       opensource_style: null
       kernel_style: null
     unrelease:
