@@ -229,6 +229,9 @@ ops-nn:
       - pooling/max_pool_v3/op_host/*.cpp
       - pooling/max_pool_v3/op_kernel
       - pooling/max_pool3_d
+      - pooling/common/op_kernel/*
+      - pooling/adaptive_max_pool3d_grad/op_kernel/adaptive_max_pool3d_grad_scatter_base.h
+      - pooling/max_pool3d_grad_with_argmax/op_kernel/max_pool3d_grad_with_argmax_scatter_base.h
       - activation/fast_gelu
       - activation/fast_gelu_grad
       - activation/hardtanh_grad/op_host/**/arch35
