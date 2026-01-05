@@ -16,7 +16,7 @@
 #include "kernel_operator_intf.h"
 #include "arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 #include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
-#include "arch35/qbmmia_mx_basic_api_act.h"
+#include "arch35/qbmmia_mx_basic_api_cmct.h"
 
 using namespace AscendC;
 using namespace matmul;
@@ -31,38 +31,38 @@ __global__ __aicore__ void quant_batch_matmul_inplace_add(
     if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
         if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::RowMajor, Act::Gemm::layout::RowMajor,
-                Act::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::RowMajor, Act::Gemm::layout::ColumnMajor,
-                Act::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::RowMajor,
-                Act::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::ColumnMajor,
-                Act::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         }
     } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
         if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::RowMajor, Act::Gemm::layout::RowMajor,
-                Act::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::RowMajor, Act::Gemm::layout::ColumnMajor,
-                Act::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::RowMajor,
-                Act::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
             QbmmiaMxBasicApiKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::ColumnMajor,
-                Act::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 1>(x1, x2, x2_scale, x1_scale, y, &tilingData);
         }
     }
 }
