@@ -127,32 +127,7 @@ static ge::graphStatus Tiling4LayerNormV3(gert::TilingContext* context) {
   // norm template tiling_stratery
   OP_LOGD(context->GetNodeName(), "LayerNormV3Tiling running.");
 
-  if (compile_info->is_regbase) {
-    return Tiling4LayerNormV3ForAscendC(context);
-  }
-
-  // change to unknow reduce mode
-  if (compile_info->is_unknown_mode) {
-    return LayerNormV3UnknowAxisTiling(context, compile_info);
-  }
-
-  OP_CHECK_IF(compile_info->reduce_mean_cof_dtype.empty(),
-                  OP_LOGD(context->GetNodeName(), "need not do AddReduceMeanCof, LayerNormV3Tiling end."),
-                  return ge::GRAPH_SUCCESS);
-
-  const gert::StorageShape* input_shape_cls = context->GetInputShape(0);
-  OP_CHECK_NULL_WITH_CONTEXT(context, input_shape_cls);
-  const gert::Shape& input_shape = EnsureNotScalar(input_shape_cls->GetStorageShape());
-  gert::TilingData* tiling_data = context->GetRawTilingData();
-  OP_CHECK_NULL_WITH_CONTEXT(context, tiling_data);
-  OP_CHECK_IF(
-      !AddReduceMeanCof(input_shape, compile_info->reduce_mean_cof_ge_dtype, compile_info->ori_reduce_axis,
-                        tiling_data),
-      OP_LOGE(context->GetNodeName(), "LayerNormV3Tiling, do AddReduceMeanCof failed"),
-      return ge::GRAPH_FAILED);
-
-  OP_LOGD(context->GetNodeName(), "LayerNormV3Tiling end.");
-  return ge::GRAPH_SUCCESS;
+  return Tiling4LayerNormV3ForAscendC(context);
 }
 
 // register tiling interface of LayerNormV3 op.

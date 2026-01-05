@@ -44,7 +44,7 @@ struct LayerNormOpInfo {
   bool is_unknown_mode;
   ge::DataType reduce_mean_cof_ge_dtype;
   LayerNormV3CompileInfo regbaseCompileInfo;
-  bool is_regbase = false;
+  bool is_regbase = true;
 };
 }  // namespace optiling
 #endif  // LAYER_NORM_H_
