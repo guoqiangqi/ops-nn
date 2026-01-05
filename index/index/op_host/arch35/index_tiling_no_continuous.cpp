@@ -51,7 +51,6 @@ static constexpr int64_t IN_X_IDX = 0;
 static constexpr int64_t IN_INDEXSIZE_IDX = 1;
 static constexpr int64_t IN_INDEX_IDX = 3;
 static constexpr int64_t OUT_Y_IDX = 0;
-std::vector<gert::Stride> indexstrideList = {};
 
 uint64_t IndexNonContinuousTiling::GetDataTypeInByte(gert::TilingContext *context) {  
   auto paramsDesc = context->GetInputDesc(0);
