@@ -311,7 +311,7 @@ void ConvTilingAlgorithmMmode::InitABL1TilingMode()
         this->l1TilingFlag.abL1Mode = L1TilingMode::FULL_LOAD_BL1;
         return;
     }
-    // If none of the above conditions are met, set to NONE_FULL_L
+    // If none of the above conditions are met, set to NONE_FULL_LOAD
     this->l1TilingFlag.abL1Mode = L1TilingMode::NONE_FULL_LOAD;
     return;
 }

@@ -18,6 +18,7 @@
 #include "tiling/conv/conv3d/conv3d_tiling.h"
 #include "platform/platform_info.h"
 #include "../../../op_host/op_tiling/arch35/conv3d_v2_api_tiling.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_base_blockdim_decision.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 
@@ -44,6 +45,133 @@ protected:
     virtual void TearDown() {}
     conv_tiling::PlatformInfo platform;
 };
+
+TEST_F(TestConv3dV2Tiling, Demo_api_tiling)
+{
+    static uint32_t g_blockDim = 1;
+    optiling::conv_ops_tiling::ConvAscendcTilingInfo tilingInfo {};
+    tilingInfo.shapeInfo.batch  = static_cast<uint64_t>(1);
+    tilingInfo.shapeInfo.ci     = static_cast<uint64_t>(4);
+    tilingInfo.shapeInfo.di     = static_cast<uint64_t>(120);
+    tilingInfo.shapeInfo.hi     = static_cast<uint64_t>(16);
+    tilingInfo.shapeInfo.wi     = static_cast<uint64_t>(16);
+    tilingInfo.shapeInfo.kd     = static_cast<uint64_t>(1);
+    tilingInfo.shapeInfo.kh     = static_cast<uint64_t>(2);
+    tilingInfo.shapeInfo.kw     = static_cast<uint64_t>(2);
+    tilingInfo.shapeInfo.co     = static_cast<uint64_t>(1152);
+    tilingInfo.shapeInfo.dout     = static_cast<uint64_t>(120);
+    tilingInfo.shapeInfo.ho     = static_cast<uint64_t>(8);
+    tilingInfo.shapeInfo.wo     = static_cast<uint64_t>(8);
+    tilingInfo.descInfo.weightDtype    = ge::DataType::DT_FLOAT;
+    tilingInfo.descInfo.fMapDtype      = ge::DataType::DT_FLOAT;
+    tilingInfo.descInfo.biasDtype      = ge::DataType::DT_FLOAT;
+    tilingInfo.descInfo.outDtype       = ge::DataType::DT_FLOAT;
+    tilingInfo.descInfo.out1Dtype      = ge::DataType::DT_FLOAT;
+    tilingInfo.descInfo.weightFormat   = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.fMapFormat     = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.biasFormat     = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.outFormat      = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.out1Format     = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.scaleFormat = ge::FORMAT_NCDHW;
+    tilingInfo.descInfo.scaleDtype = ge::DataType::DT_INT64;
+    tilingInfo.flagInfo.hasBias        = false;
+    tilingInfo.flagInfo.quantFlag      = false;
+    tilingInfo.flagInfo.extendConvFlag = false;
+    tilingInfo.flagInfo.enableC04Flag  = false;
+    tilingInfo.flagInfo.mSplitModeFlag = true;
+    tilingInfo.flagInfo.convGroupType  = optiling::conv_ops_tiling::ConvGroupType::NORMAL_CONV;
+    tilingInfo.flagInfo.mBasicBlockFlag = false;
+    tilingInfo.flagInfo.useTilingRepo  = false;
+    tilingInfo.flagInfo.useTilingCache = false;
+
+    tilingInfo.attrInfo.dilationD  = 1;
+    tilingInfo.attrInfo.dilationH  = 1;
+    tilingInfo.attrInfo.dilationW  = 1;
+    tilingInfo.attrInfo.strideD    = 1;
+    tilingInfo.attrInfo.strideH    = 2;
+    tilingInfo.attrInfo.strideW    = 2;
+    tilingInfo.attrInfo.padHead    = 0;
+    tilingInfo.attrInfo.padTail    = 0;
+    tilingInfo.attrInfo.padTop     = 0;
+    tilingInfo.attrInfo.padBottom  = 0;
+    tilingInfo.attrInfo.padLeft    = 0;
+    tilingInfo.attrInfo.padRight   = 0;
+    tilingInfo.attrInfo.hf32Mode   = 0;
+    tilingInfo.attrInfo.offsetx    = 0;
+    tilingInfo.attrInfo.groups     = 1;
+    tilingInfo.attrInfo.roundMode  = 0;
+    tilingInfo.attrInfo.dualOutput = 0;
+
+    tilingInfo.nodeInfo.nodeName = "conv3d_v2";
+    tilingInfo.nodeInfo.nodeType = "conv3d_v2";
+
+    tilingInfo.blockDimRes.batchDim = 1;
+    tilingInfo.blockDimRes.mDim = 1;
+    tilingInfo.blockDimRes.nDim = 4;
+    tilingInfo.blockDimRes.doDim = 8;
+    tilingInfo.blockDimRes.hoDim = 1;
+    tilingInfo.blockDimRes.woDim = 1;
+    tilingInfo.blockDimRes.groupDim = 1;
+    tilingInfo.blockDimRes.minCost = 7008;
+
+    // Init tilingData
+    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
+    tilingData.conv3dRunInfo.batch = 1;
+    tilingData.conv3dRunInfo.cin = 4;
+    tilingData.conv3dRunInfo.din = 120;
+    tilingData.conv3dRunInfo.hin = 16;
+    tilingData.conv3dRunInfo.win = 16;
+    tilingData.conv3dRunInfo.cout = 1152;
+    tilingData.conv3dRunInfo.kd = 1;
+    tilingData.conv3dRunInfo.kh = 2;
+    tilingData.conv3dRunInfo.kw = 2;
+    tilingData.conv3dRunInfo.dout = 120;
+    tilingData.conv3dRunInfo.hout = 8;
+    tilingData.conv3dRunInfo.wout = 8;
+    tilingData.conv3dRunInfo.batchDim = 1;
+    tilingData.conv3dRunInfo.doDim = 8;
+    tilingData.conv3dRunInfo.mDim = 0;
+    tilingData.conv3dRunInfo.wDim = 0;
+    tilingData.conv3dRunInfo.nDim = 4;
+    tilingData.conv3dRunInfo.groupDim = 1;
+    tilingData.conv3dRunInfo.hoDim = 1;
+    tilingData.conv3dRunInfo.strideH = 2;
+    tilingData.conv3dRunInfo.strideW = 2;
+    tilingData.conv3dRunInfo.strideD = 1;
+    tilingData.conv3dRunInfo.dilationH = 1;
+    tilingData.conv3dRunInfo.dilationW = 1;
+    tilingData.conv3dRunInfo.dilationD = 1;
+    tilingData.conv3dRunInfo.padHead = 0;
+    tilingData.conv3dRunInfo.padTail = 0;
+    tilingData.conv3dRunInfo.padTop = 0;
+    tilingData.conv3dRunInfo.padBottom = 0;
+    tilingData.conv3dRunInfo.padLeft = 0;
+    tilingData.conv3dRunInfo.padRight = 0;
+    tilingData.conv3dRunInfo.groups = 1;
+    tilingData.conv3dRunInfo.enlarge = 0;
+    tilingData.conv3dRunInfo.cinOpt = 0;
+    tilingData.conv3dRunInfo.coutOpt = 0;
+    tilingData.conv3dRunInfo.groupOpt = 0;
+    tilingData.conv3dRunInfo.hasBias = 0;
+
+    conv_tiling::PlatformInfo platform;
+    platform.socVersion = platform_ascendc::SocVersion::ASCEND910_95;
+    platform.l1Size = 524288;
+    platform.l0ASize = 65536;
+    platform.l0BSize = 65536;
+    platform.l0CSize = 262144;
+    platform.ubSize = 262144;
+    platform.btSize = 4096;
+
+    tilingInfo.convOpsConstParams.m0 = 16;
+    tilingInfo.convOpsConstParams.k0 = 8;
+    tilingInfo.convOpsConstParams.n0 = 16;
+    tilingInfo.convOpsConstParams.ci1 = optiling::conv_ops_tiling::ConvCeilDiv(tilingInfo.shapeInfo.ci, tilingInfo.convOpsConstParams.k0);
+    tilingInfo.convOpsConstParams.co1 = optiling::conv_ops_tiling::ConvCeilDiv(tilingInfo.shapeInfo.co, tilingInfo.convOpsConstParams.n0);
+    conv_tiling::Conv3dTiling conv3dApiTiling(platform);
+
+    EXPECT_EQ(conv3dApiTiling.GetTilingData(tilingInfo.attrInfo, tilingInfo.descInfo, tilingInfo.flagInfo, tilingInfo.shapeInfo, tilingInfo.convOpsConstParams, tilingInfo.blockDimRes, tilingData), 0);
+}
 
 TEST_F(TestConv3dV2Tiling, L0Range_cout_prime)
 {
