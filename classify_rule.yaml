@@ -130,10 +130,10 @@ ops-nn:
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_small_pool.h
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_big_pool.h
-      - index/masked_scatter/op_host/op_tiling/arch35
+      - index/masked_scatter/op_host/arch35
       - index/masked_scatter/op_host/masked_scatter_infershape.cpp
       - index/masked_scatter/op_host/masked_scatter_def.cpp
-      - index/quant_update_scatter/op_host/op_tiling/arch35
+      - index/quant_update_scatter/op_host/arch35
       - index/quant_update_scatter/op_host/quant_update_scatter_def.cpp
       - index/quant_update_scatter/op_host/quant_update_scatter_infershape.cpp
       - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position_tiling_struct.h
