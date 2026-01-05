@@ -7,16 +7,19 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_RELU_GRAD_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_RELU_GRAD_H_
 
-#include "opdev/op_executor.h"
+/*!
+ * \file elu_grad_infershape.cpp
+ * \brief
+ */
+#include "infershape_broadcast_util.h"
+#include "register/op_impl_registry.h"
+using namespace Ops::Base;
 
-namespace l0op {
-const aclTensor *ReluGrad(const aclTensor *gradOutput,
-                          const aclTensor *self,
-                          aclOpExecutor *executor);
-
+namespace ops {
+static ge::graphStatus InferShape4EluGrad(gert::InferShapeContext* context) {
+  return InferShape4Broadcast(context);
 }
 
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_RELU_GRAD_H_
+IMPL_OP_INFERSHAPE(EluGrad).InferShape(InferShape4EluGrad);
+}  // namespace ops
