@@ -16,9 +16,9 @@
 
 ## 功能说明
 
-- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和perblock量化方式，分别对应int4和float4_e2m1量化输出类型。
+- 接口功能：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和perblock量化方式，分别对应int4和float4_e2m1量化输出类型。
 
-- **矩阵乘计算公式**：
+- 矩阵乘计算公式：
 
   1.输入x右乘kroneckerP2：
   
@@ -31,7 +31,7 @@
     $$
     x'' = kroneckerP1@x'
     $$
-- **量化计算方式**：
+- 量化计算方式：
 
   pertoken量化方式：
 
