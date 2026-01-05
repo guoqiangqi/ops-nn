@@ -1,7 +1,5 @@
 # ApplyAdagradD
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/apply_adagrad_d)
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
