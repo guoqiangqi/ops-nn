@@ -368,10 +368,8 @@ static void TransOriginalShape(aclTensor *weightInt4Pack)
 }
 
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack,
-    uint64_t *workspaceSize, aclOpExecutor **executor)
+    [[maybe_unused]] uint64_t *workspaceSize, [[maybe_unused]] aclOpExecutor **executor)
 {
-    (void)workspaceSize;
-    (void)executor;
     auto checkRet = ParamsCheck(weight, weightInt4Pack);
     CHECK_RET(checkRet == ACLNN_SUCCESS, checkRet);
     int64_t weightInt4PackDimNum = weightInt4Pack->GetStorageShape().GetDimNum();
@@ -408,13 +406,9 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-    aclrtStream stream)
+aclnnStatus aclnnConvertWeightToINT4Pack([[maybe_unused]] void *workspace, [[maybe_unused]] uint64_t workspaceSize, [[maybe_unused]] aclOpExecutor *executor,
+    [[maybe_unused]] aclrtStream stream)
 {
-    (void)workspace;
-    (void)workspaceSize;
-    (void)executor;
-    (void)stream;
     return ACLNN_SUCCESS;
 }
 }
