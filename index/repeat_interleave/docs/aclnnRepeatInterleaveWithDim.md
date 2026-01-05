@@ -15,7 +15,8 @@
 | <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
-  - 算子功能：将tensor中的每个元素根据dim这个维度，重复Tensor repeats中对应位置的相应次数。
+
+  - 接口功能：将tensor中的每个元素根据dim这个维度，重复Tensor repeats中对应位置的相应次数。
 
   - 示例：假设input tensor是 [[a, b], [c, d], [e, f]]。repeats为([1, 2, 3]), dim为0。
     那么最后生成的tensor为 ([[a, b], [c, d], [c, d], [e, f], [e, f], [e, f]])。
@@ -30,60 +31,211 @@
 
 - 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnRepeatInterleaveWithDimGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRepeatInterleaveWithDim”接口执行计算。
 
-  - `aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, const aclTensor* repeats, int64_t dim, int64_t outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  - `aclnnStatus aclnnRepeatInterleaveWithDim(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+  ```cpp
+  aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(
+    const aclTensor* self, 
+    const aclTensor* repeats, 
+    int64_t          dim, 
+    int64_t          outputSize, 
+    aclTensor*       out, 
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
+  ```
+  
+  ```cpp
+  aclnnStatus aclnnRepeatInterleaveWithDim(
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
+    aclrtStream    stream)
+  ```
 
 ## aclnnRepeatInterleaveWithDimGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
-  - self(aclTensor*, 计算输入)：Device侧的aclTensor，功能说明中待被数据复制的输入tensor。支持空tensor, 支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持1-8维。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT类型。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT类型。
+  <table style="undefined;table-layout: fixed; width: 1733px"><colgroup>
+  <col style="width: 138px">
+  <col style="width: 120px">
+  <col style="width: 306px">
+  <col style="width: 414px">
+  <col style="width: 318px">
+  <col style="width: 132px">
+  <col style="width: 160px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度（shape）</th>
+      <th>非连续张量Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>功能说明中待被数据复制的输入tensor。</td>
+      <td>支持空tensor。</td>
+      <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>repeats</td>
+      <td>输入</td>
+      <td>重复的次数。</td>
+      <td>repeats只能为0D / 1D tensor。如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。支持空tensor。</td>
+      <td>INT32、INT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>进行重复的维度。</td>
+      <td>范围为[-self.dim(), self.dim() - 1]。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>outputSize</td>
+      <td>输入</td>
+      <td>dim维度再进行重复后的最终大小。</td>
+      <td>如果repeats中有多个值，则outputSize值必须为repeats的求和。如果repeats只有一个元素时，则outputSize值必须为repeats * self的dim维度size。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>功能说明中数据复制完成的输出tensor。</td>
+      <td>如果repeats中有多个值，out的shape在dim维度下的size等于repeats中所有元素的和，如果repeats只有一个元素时，out的shape在dim维度下的size等于repeats* self的dim维度下的size。</td>
+      <td>与self一致</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  - repeats(aclTensor*, 计算输入)：重复的次数。Device侧的aclTensor，数据类型支持INT32、INT64。repeats只能为0D / 1D tensor。如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。支持空tensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16类型。
 
-  - dim(int64_t, 计算输入)：进行重复的维度，Host侧的int64_t类型。范围为[-self.dim(), self.dim() - 1]。
-
-  - outputSize(int64_t, 计算输入)：dim维度再进行重复后的最终大小。Host侧的int64_t类型。如果repeats中有多个值，则outputSize值必须为repeats的求和。如果repeats只有一个元素时，则outputSize值必须为repeats * self的dim维度size。
-
-  - out(aclTensor*, 计算输出)：Device侧的aclTensor，功能说明中数据复制完成的输出tensor。数据类型需要与self一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。如果repeats中有多个值，out的shape在dim维度下的size等于repeats中所有元素的和，如果repeats只有一个元素时，out的shape在dim维度下的size等于repeats * self的dim维度下的size。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT类型。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT类型。
-
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
-
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的self、repeats或out是空指针
-  返回161002 (ACLNN_ERR_PARAM_INVALID): 1. self、repeats的数据类型不在支持范围内
-                                        2. self、out的数据类型不一样
-                                        3. repeats不为0D / 1D tensor。
-                                        4. dim的值不在[-self的维度数量， self的维度数量-1]之间
-                                        5. 当repeats为1D tensors，repeats的size不为1，不为self的dim维度的size。
-                                        6. self的维度数超过8。
-                                        7. 当self为0维时，不支持传入dim。
-  ```
+  <table style="undefined;table-layout: fixed; width: 1017px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 138px">
+  <col style="width: 626px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、repeats或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>self、repeats的数据类型不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>self、out的数据类型不一样</td>
+    </tr>
+    <tr>
+      <td>repeats不为0D / 1D tensor。</td>
+    </tr>
+    <tr>
+      <td>dim的值不在[-self的维度数量， self的维度数量-1]之间</td>
+    </tr>
+    <tr>
+      <td>当repeats为1D tensors，repeats的size不为1，不为self的dim维度的size。</td>
+    </tr>
+    <tr>
+      <td>self的维度数超过8。</td>
+    </tr>
+    <tr>
+      <td>当self为0维时，不支持传入dim。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnRepeatInterleaveWithDim
 
-- **参数说明：**
+- **参数说明**
 
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnRepeatInterleaveWithDimGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1045px"><colgroup>
+  <col style="width: 141px">
+  <col style="width: 110px">
+  <col style="width: 794px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRepeatInterleaveWithDimGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
@@ -95,6 +247,7 @@
   - aclnnRepeatInterleaveWithDim默认确定性实现。
 
 在计算时需要满足以下要求：
+
   - repeats只能为0D / 1D tensor。
     如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。
     repeats tensor中的值必须为自然数。
@@ -104,7 +257,9 @@
     当repeats中有多个值时，outputSize = repeats的值之和。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -247,4 +402,3 @@ int main() {
   return 0;
 }
 ```
-

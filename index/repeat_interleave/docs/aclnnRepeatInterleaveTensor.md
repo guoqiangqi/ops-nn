@@ -15,7 +15,8 @@
 | <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
-  - 算子功能：针对Tensor repeats的第i个元素，将 i 重复 repeats[i]次。
+
+  - 接口功能：针对Tensor repeats的第i个元素，将 i 重复 repeats[i]次。
 
   - 示例：假设 repeats为([1, 3])。那么最后生成的tensor为 tensor([0, 1, 1, 1])。
     对于repeats的第0个元素 1，意为将0重复1次。对于repeats的第1个元素3，意为将1重复3次。
@@ -24,49 +25,178 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnRepeatInterleaveTensorGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRepeatInterleaveTensor”接口执行计算。
 
-  - `aclnnStatus aclnnRepeatInterleaveTensorGetWorkspaceSize(const aclTensor* repeats, int64_t outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  - `aclnnStatus aclnnRepeatInterleaveTensor(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+  ```CPP
+  aclnnStatus aclnnRepeatInterleaveTensorGetWorkspaceSize(
+    const aclTensor* repeats, 
+    int64_t          outputSize, 
+    aclTensor*       out, 
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
+  ```
+
+  ```CPP
+  aclnnStatus aclnnRepeatInterleaveTensor(
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
+    aclrtStream    stream)
+  ```
 
 ## aclnnRepeatInterleaveTensorGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
-  - repeats(aclTensor*, 计算输入)：重复的次数。Device侧的aclTensor，数据类型支持INT32、INT64。repeats为1D Tensor（包括shape=[0,]的场景），支持空tensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  <table style="undefined;table-layout: fixed; width: 1534px"><colgroup>
+  <col style="width: 138px">
+  <col style="width: 120px">
+  <col style="width: 306px">
+  <col style="width: 394px">
+  <col style="width: 139px">
+  <col style="width: 132px">
+  <col style="width: 160px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度（shape）</th>
+      <th>非连续张量Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>repeats</td>
+      <td>输入</td>
+      <td>重复的次数。</td>
+      <td>repeats为1D Tensor（包括shape=[0,]的场景），支持空tensor。</td>
+      <td>INT32、INT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>outputSize</td>
+      <td>输入</td>
+      <td>进行重复后的tensor最终大小。</td>
+      <td>outputSize必须等于repeats的值之和。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>-</td>
+      <td>shape维度与repeats一致，元素个数等于repeats的值之和。</td>
+      <td>与self一致</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  - outputSize(int64_t, 计算输入)：进行重复后的tensor最终大小。Host侧的int64_t类型。outputSize必须等于repeats的值之和。
-
-  - out(aclTensor*, 计算输出)：Device侧的aclTensor，数据类型需要与repeats一致，shape维度与repeats一致，元素个数等于repeats的值之和。
-
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
-
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的repeats或out是空指针。
-  返回161002 (ACLNN_ERR_PARAM_INVALID): 1. repeats的数据类型不在支持范围内。
-                                        2. repeats、out的数据类型不一样。
-                                        3. repeats不为1D tensor或空tensor。
-                                        4. repeatInterleave计算的结果与out的shape不一致。
-  ```
+
+  <table style="undefined;table-layout: fixed; width: 1057px"><colgroup>
+  <col style="width: 263px">
+  <col style="width: 143px">
+  <col style="width: 651px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的repeats或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>repeats的数据类型不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>repeats、out的数据类型不一样。</td>
+    </tr>
+    <tr>
+      <td>repeats不为1D tensor或空tensor。</td>
+    </tr>
+    <tr>
+      <td>repeatInterleave计算的结果与out的shape不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnRepeatInterleaveTensor
 
-- **参数说明：**
+- **参数说明**
 
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnRepeatInterleaveTensorGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1045px"><colgroup>
+  <col style="width: 141px">
+  <col style="width: 110px">
+  <col style="width: 794px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRepeatInterleaveTensorGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
@@ -78,6 +208,7 @@
   - aclnnRepeatInterleaveTensor默认确定性实现。
 
 在计算时需要满足以下要求：
+
   - repeats只能为1D tensor（包括shape=[0,]的场景） 。
     repeats tensor中的值必须为自然数。
   - outputSize的值必须等于 repeats的值之和。
