@@ -41,7 +41,7 @@ protected:
 
     uint64_t GetBlockDim() const override;
 
-    ge::graphStatus GetTilingData(BatchMatMulV3TilingData& tilingData) const override;
+    ge::graphStatus GetTilingData(BatchMatMulV3TilingData& tilingData) override;
 
 private:
     void GetTransposeBatchMatMulInfo();

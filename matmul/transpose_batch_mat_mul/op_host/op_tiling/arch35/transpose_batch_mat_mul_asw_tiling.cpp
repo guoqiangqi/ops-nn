@@ -71,7 +71,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetBlockDim() const
     return compileInfo_.aicNum;
 }
 
-ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(BatchMatMulV3TilingData& tilingData) const
+ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(BatchMatMulV3TilingData& tilingData)
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
     return MatMulV3BaseTiling::GetTilingData(tilingData);

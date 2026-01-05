@@ -320,7 +320,7 @@ protected:
     }
 
     // MM高阶API模板GetTilingData
-    virtual ge::graphStatus GetTilingData(MatMulV3TilingData& tilingData) const
+    virtual ge::graphStatus GetTilingData(MatMulV3TilingData& tilingData)
     {
         ge::graphStatus ret = InitTCubeTilingData(tilingData.tCubeTiling);
         tilingData.tCubeTiling.usedCoreNum = runInfo_.usedCoreNum;
@@ -356,7 +356,7 @@ protected:
         return ret;
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulV3TilingData &tilingData) const
+    virtual ge::graphStatus GetTilingData(BatchMatMulV3TilingData &tilingData)
     {
         tilingData.aBatchDimAll = batchInfo_->batchA;
         tilingData.bBatchDimAll = batchInfo_->batchB;
@@ -379,7 +379,7 @@ protected:
         return GetTilingData(tilingData.matMulTilingData);
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulV3BasicTilingData &tilingData) const
+    virtual ge::graphStatus GetTilingData(BatchMatMulV3BasicTilingData &tilingData)
     {   
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
@@ -387,7 +387,7 @@ protected:
     };
 
     // MM基础API模板GetTilingData
-    virtual ge::graphStatus GetTilingData(MatMulV3BasicTilingData &tilingData) const
+    virtual ge::graphStatus GetTilingData(MatMulV3BasicTilingData &tilingData)
     {
         tilingData.usedCoreNum = runInfo_.usedCoreNum;
         tilingData.m = args_.mValue;
@@ -432,7 +432,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulV3IterBatchBasicTilingData &iterbatchTilingBasicData) const
+    virtual ge::graphStatus GetTilingData(BatchMatMulV3IterBatchBasicTilingData &iterbatchTilingBasicData)
     {
         iterbatchTilingBasicData.m = args_.mValue;
         iterbatchTilingBasicData.n = args_.nValue;
@@ -450,7 +450,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulV3MergeBatchBasicTilingData &mergebatchTilingBasicData) const
+    virtual ge::graphStatus GetTilingData(BatchMatMulV3MergeBatchBasicTilingData &mergebatchTilingBasicData)
     {
         mergebatchTilingBasicData.m = args_.mValue;
         mergebatchTilingBasicData.n = args_.nValue;
@@ -467,7 +467,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const
+    virtual ge::graphStatus GetTilingData(BatchMatMulToMulBasicTilingData &matmulToMulBasicData)
     {
         matmulToMulBasicData.m = runInfo_.toMulInfo.m;
         matmulToMulBasicData.n = runInfo_.toMulInfo.n;
@@ -482,7 +482,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    virtual ge::graphStatus GetTilingData(MatMulV3KEqZeroBasicTilingData &kEqZeroBasicTilingData) const
+    virtual ge::graphStatus GetTilingData(MatMulV3KEqZeroBasicTilingData &kEqZeroBasicTilingData)
     {
         kEqZeroBasicTilingData.totalDataAmount = runInfo_.totalDataAmount;
         kEqZeroBasicTilingData.aivNum = runInfo_.usedCoreNum;

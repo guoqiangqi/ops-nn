@@ -117,6 +117,7 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     return ge::GRAPH_SUCCESS;
 }
 
+
 } // namespace
 
 namespace optiling {

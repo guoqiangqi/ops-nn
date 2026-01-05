@@ -34,7 +34,7 @@ op::DataType CalcUseHf32PromoteType(const op::DataType cubeTensorPromoteType);
 op::DataType CalcAllowFp32DownPrecisionPromoteType(const op::DataType cubeTensorPromoteType);
 op::DataType CalcKeepDtypePromoteType(const op::DataType cubeTensorPromoteType);
 op::DataType CalcPromoteTypeCubeMathTypeNew(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);
-
+op::DataType CalcForceGrpAccForFp32PromoteType(const op::DataType cubeTensorPromoteType);
 // 根据promoteType + cubeMathType 判断是否要走HF32分支
 bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);
 
