@@ -22,8 +22,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
-#include <iostream>
-
 using namespace ge;
 using namespace EluGradV2Op;
 
