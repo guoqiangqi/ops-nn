@@ -64,7 +64,7 @@ void Conv2dBaseTiling::PrintTilingInfo()
     OP_LOGD(context_->GetNodeName(), "%s AscendC: output desc: format: %s, dtype: %s.",
             paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.outFormat).c_str(),
             dtypeToStrTab.at(descInfo_.outDtype).c_str());
-    if (flagInfo_.extendConvFlag && attrInfo_.dualOutput) {
+    if (flagInfo_.extendConvFlag && (attrInfo_.dualOutput != 0)) {
         OP_LOGD(context_->GetNodeName(), "%s AscendC: output1 desc: format: %s, dtype: %s.",
                 paramInfo_.nodeType.c_str(), formatToStrTab.at(descInfo_.out1Format).c_str(),
                 dtypeToStrTab.at(descInfo_.out1Dtype).c_str());

@@ -108,7 +108,7 @@ void Conv2dBaseTiling::SetApiInputPlatformInfo(const platform_ascendc::SocVersio
             socNameTab.at(curShortSoc).c_str());
 }
 
-bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue)
+bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue) const
 {
     if (dimValue <= 0) {
         return false;

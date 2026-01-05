@@ -170,7 +170,7 @@ bool Conv2dTiling::CheckParamsBBModePhase1()
     return true;
 }
 
-uint64_t Conv2dTiling::CalcWeightUBSize(ConvWeightUbTransParams& params, uint64_t ci1Ub, uint64_t co1Ub)
+uint64_t Conv2dTiling::CalcWeightUBSize(ConvWeightUbTransParams& params, uint64_t ci1Ub, uint64_t co1Ub) const
 {
     uint64_t kernelHxkernelW = params.orgkH * params.orgkW;
     uint64_t weightDtypeSize = DTYPE_SIZE_TAB.at(params.weightDtype);
@@ -220,7 +220,7 @@ void Conv2dTiling::GetWeightUBTiling(ConvWeightUbTransParams& params)
     params.bUbKStep = static_cast<uint32_t>(ci1UbRange[ci1UbIndex] * kernelHxkernelW * params.k0);
 }
 
-uint64_t Conv2dTiling::CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb)
+uint64_t Conv2dTiling::CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb) const
 {
     uint64_t fmapDtypeSize = DTYPE_SIZE_TAB.at(params.fmapDtype);
  

@@ -115,8 +115,8 @@ private:
     void SetScalarParams(optiling::TConv2DTiling& tiling);
     void SetUbTiling(optiling::TConv2DTiling& tiling);
     void SetExtendConv2DParams(optiling::TConv2DTiling& tiling);
-    uint64_t CalcWeightUBSize(ConvWeightUbTransParams& params, uint64_t ci1Ub, uint64_t co1Ub);
-    uint64_t CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb);
+    uint64_t CalcWeightUBSize(ConvWeightUbTransParams& params, uint64_t ci1Ub, uint64_t co1Ub) const;
+    uint64_t CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb) const;
     uint32_t CalcAL1SpaceSize(optiling::TConv2DTiling& tiling);
     void SetDefaultDdim();
     void PrintTilingData() const;

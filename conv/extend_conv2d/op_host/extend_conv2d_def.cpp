@@ -48,7 +48,6 @@
  *\n
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 namespace ops {
 static const std::map<std::string, std::vector<ge::DataType>> extendConv2dFmpDataType = {

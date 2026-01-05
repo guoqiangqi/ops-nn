@@ -19,7 +19,6 @@
 #include <cmath>
 
 #include "conv2d_v2_base_tiling.h"
-#include "conv/common/op_host/op_tiling/arch35/conv_base_utils.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -307,7 +306,7 @@ void Conv2dBaseTiling::GenerateSingleCandidateCaseCommon(const uint32_t cores, c
 }
 
 unordered_set<pair<uint32_t, uint32_t>, pair_hash> Conv2dBaseTiling::GenerateCandidates(const uint32_t cores,
-    const uint64_t cut1, const uint32_t cut2, const uint32_t calCut1, const uint32_t calCut2)
+    const uint64_t cut1, const uint32_t cut2, const uint32_t calCut1, const uint32_t calCut2) const
 {
     unordered_set<pair<uint32_t, uint32_t>, pair_hash> candidates;
 
@@ -350,7 +349,7 @@ int32_t Conv2dBaseTiling::BasicBlockSortFWDimScores(vector<tuple<uint64_t, float
             {return get<0>(scores[i]) > get<0>(scores[j]) ||
                     (get<0>(scores[i]) == get<0>(scores[j]) && get<1>(scores[i]) < get<1>(scores[j])) ||
                     (get<0>(scores[i]) == get<0>(scores[j]) &&
-                    std::abs(get<1>(scores[i]) - get<1>(scores[j]) < epsilon) &&
+                    std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
                     get<CONST_VALUE_2>(scores[i]) > get<CONST_VALUE_2>(scores[j]));};
         index = *max_element(range.begin(), range.end(), comp);
     } else {
@@ -358,11 +357,11 @@ int32_t Conv2dBaseTiling::BasicBlockSortFWDimScores(vector<tuple<uint64_t, float
             {return get<1>(scores[i]) < get<1>(scores[j]) ||
                     (std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
                     get<CONST_VALUE_3>(scores[i]) < get<CONST_VALUE_3>(scores[j])) ||
-                    (std::abs(get<1>(scores[i]) == get<1>(scores[j])) < epsilon &&
-                    get<CONST_VALUE_3>(scores[i]) == get<CONST_VALUE_3>(scores[j]) &&
+                    (std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
+                    std::abs(get<CONST_VALUE_3>(scores[i]) - get<CONST_VALUE_3>(scores[j])) < epsilon &&
                     get<CONST_VALUE_2>(scores[i]) > get<CONST_VALUE_2>(scores[j])) ||
                     (std::abs(get<1>(scores[i]) - get<1>(scores[j])) < epsilon &&
-                    get<CONST_VALUE_3>(scores[i]) == get<CONST_VALUE_3>(scores[j]) &&
+                    std::abs(get<CONST_VALUE_3>(scores[i]) - get<CONST_VALUE_3>(scores[j])) < epsilon &&
                     get<CONST_VALUE_2>(scores[i]) == get<CONST_VALUE_2>(scores[j]) &&
                     get<0>(scores[i]) > get<0>(scores[j]));};
         index = *max_element(range.begin(), range.end(), comp);

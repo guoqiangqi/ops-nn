@@ -179,7 +179,7 @@ ge::graphStatus Conv2dBaseTiling::ParseBiasShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::CheckBiasShape()
+ge::graphStatus Conv2dBaseTiling::CheckBiasShape() const
 {
     return ge::GRAPH_SUCCESS;
 }

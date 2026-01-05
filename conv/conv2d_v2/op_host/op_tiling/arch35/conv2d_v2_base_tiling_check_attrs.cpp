@@ -272,7 +272,7 @@ ge::graphStatus Conv2dBaseTiling::CheckExtendReluLegal()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, enableRelu1Ptr);
 
     // check scale1 and enablerelu1 when dualoutput is false
-    if (!attrInfo_.dualOutput) {
+    if (attrInfo_.dualOutput == 0) {
         auto scale1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_SCALE_1_INDEX);
         if (*enableRelu1Ptr || scale1Desc != nullptr) {
             OP_LOGE(context_->GetNodeName(),
@@ -287,7 +287,7 @@ ge::graphStatus Conv2dBaseTiling::CheckExtendReluLegal()
         != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (attrInfo_.dualOutput) {
+    if (attrInfo_.dualOutput != 0) {
         if (this->CheckExtendConv2dReluWeightAndClipValue(1, fixpipeInfo_.reluMode1)
             != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
@@ -315,7 +315,7 @@ ge::graphStatus Conv2dBaseTiling::CheckEnableHf32Legal()
         descInfo_.outDtype == ge::DataType::DT_FLOAT;
  
     if (flagInfo_.hasBias) {
-        IsFp32InputFp32OutputFlag &= descInfo_.biasDtype == ge::DataType::DT_FLOAT;
+        IsFp32InputFp32OutputFlag = descInfo_.biasDtype == ge::DataType::DT_FLOAT;
     }
     bool enbaleHf32 = *enableHf32Ptr;
     OP_TILING_CHECK(enbaleHf32 && !IsFp32InputFp32OutputFlag,

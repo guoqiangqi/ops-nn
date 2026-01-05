@@ -13,7 +13,6 @@
  * \brief
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 namespace ops {
 static const std::vector<ge::DataType> quantConv3dFmpDataType = {
