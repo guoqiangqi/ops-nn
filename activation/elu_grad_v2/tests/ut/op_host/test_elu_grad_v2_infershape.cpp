@@ -48,7 +48,6 @@ TEST_F(EluGradV2Test, elu_grad_v2_infershape_success_fp16_1) {
                                   {"input_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
                                   {"is_result", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .Build();
-
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output_desc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expected_output_shape = {3, 4};
