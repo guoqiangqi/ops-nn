@@ -16,7 +16,6 @@
 #ifndef CONV_2D_H
 #define CONV_2D_H
 
-#include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../../common/arch35/conv_common.h"
 #include "conv2d_v2_api.h"

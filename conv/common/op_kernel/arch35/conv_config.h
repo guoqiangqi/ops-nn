@@ -16,7 +16,7 @@
 #ifndef CONV_CONFIG_H
 #define CONV_CONFIG_H
 
-#include "kernel_operator.h"
+#include "kernel_basic_intf.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_utils.h"
 #include "conv_util.h"
