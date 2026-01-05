@@ -64,7 +64,6 @@ public:
         pipe.InitBuffer(inQueueDY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_DY));
         pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(outQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Z));
-
         pipe.InitBuffer(tmpBuffer, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(funBuffer, this->tileDataNum * sizeof(float));
         if constexpr(Is0versionNum)
