@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：LSTM（Long Short-Term Memory，长短时记忆）网络是一种特殊的循环神经网络（RNN）模型。进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。相比[aclnnBidirectionLSTM](../aclnnBidirectionLSTM.md)新增了Sequence不等长场景。
+- 接口功能：LSTM（Long Short-Term Memory，长短时记忆）网络是一种特殊的循环神经网络（RNN）模型。进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。相比[aclnnBidirectionLSTM](../aclnnBidirectionLSTM.md)新增了Sequence不等长场景。
 - 计算公式：
   
   $$
