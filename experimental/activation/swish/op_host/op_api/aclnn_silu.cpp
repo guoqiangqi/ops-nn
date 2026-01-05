@@ -73,15 +73,15 @@ aclnnStatus aclnnSiluGetWorkspaceSize(const aclTensor* self, aclTensor* out, uin
 
   auto shapeOri = self->GetViewShape();
   int64_t dimSize = self->GetViewShape().GetDimNum();
-  auto shapeOriDetial = GetTensorShapeActivation(selfContiguous, uniqueExecutor.get());
+  auto shapeOriDetail = GetTensorShapeActivation(selfContiguous, uniqueExecutor.get());
   auto reshapeSelf = selfContiguous;
 
   if (dimSize > (int64_t)MAX_SUPPORT_DIMS_NUMS) {
-    int64_t AllDimValue = 1;
+    int64_t allDimValue = 1;
     for (int i = 0; i < dimSize; i++) {
-      AllDimValue *= shapeOri[i];
+      allDimValue *= shapeOri[i];
     }
-    int64_t AllDim[1] = {AllDimValue};
+    int64_t AllDim[1] = {allDimValue};
     auto shape1d = (uniqueExecutor)->AllocIntArray(AllDim, 1);
     reshapeSelf = ReshapeLongTensorActivation(selfContiguous, uniqueExecutor.get(), dimSize, shape1d);
   }
@@ -92,7 +92,7 @@ aclnnStatus aclnnSiluGetWorkspaceSize(const aclTensor* self, aclTensor* out, uin
 
   auto reshapeSiluOut = siluOut;
   if (dimSize > (int64_t)MAX_SUPPORT_DIMS_NUMS) {
-    reshapeSiluOut = ReshapeLongTensorActivation(siluOut, uniqueExecutor.get(), dimSize, shapeOriDetial);
+    reshapeSiluOut = ReshapeLongTensorActivation(siluOut, uniqueExecutor.get(), dimSize, shapeOriDetail);
   }
 
   auto viewCopyOut = l0op::ViewCopy(reshapeSiluOut, out, uniqueExecutor.get());
