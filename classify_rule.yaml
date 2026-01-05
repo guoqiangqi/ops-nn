@@ -305,6 +305,7 @@ ops-nn:
       - norm/lp_norm_v2/op_host/*.cpp
       - norm/lp_norm_v2/op_kernel
       - index/map_index
+      - norm/group_norm_grad/op_host/group_norm_grad_empty_tiling_arch35.cpp
       - activation/leaky_relu/op_host/**/arch35
       - activation/leaky_relu/op_host/*.cpp
       - activation/leaky_relu/op_kernel
