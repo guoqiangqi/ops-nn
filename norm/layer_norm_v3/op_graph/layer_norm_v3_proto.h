@@ -17,7 +17,7 @@
 #define OPS_NORM_LAYER_NORM_V3_H_
 
 #include "graph/operator_reg.h"
-#include "nn_norm.h"
+
 namespace ge {
 /**
 * @brief LayernormV3 operator interface implementation \n
