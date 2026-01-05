@@ -26,7 +26,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int32",
             "format": "ND",
             "paramType": "required",
@@ -58,17 +58,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       },
@@ -97,7 +97,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int32",
             "format": "ND",
             "paramType": "required",
@@ -129,17 +129,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       },
@@ -168,7 +168,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int32",
             "format": "ND",
             "paramType": "required",
@@ -200,17 +200,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       },
@@ -239,7 +239,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int64",
             "format": "ND",
             "paramType": "required",
@@ -271,17 +271,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       },
@@ -310,7 +310,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int64",
             "format": "ND",
             "paramType": "required",
@@ -342,17 +342,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       },
@@ -381,7 +381,7 @@
           },
           {
             "name": "argmax",
-            "index": 0,
+            "index": 1,
             "dtype": "int64",
             "format": "ND",
             "paramType": "required",
@@ -413,17 +413,17 @@
           {
             "name": "include_batch_in_index",
             "dtype": "bool",
-            "value": false
+            "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "nan_prop",
             "dtype": "bool",
-            "value": false
+            "value": null
           }
         ]
       }
