@@ -321,7 +321,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::CopyInBefore(
         } else if constexpr (sizeof(T1) == sizeof(int32_t)) {
             VfPerCoreNonZeroNum3(loopCore, beforeNum, xUbSize, maskUbSize, addUbSize);
         } else if constexpr (sizeof(T1) == sizeof(int64_t)) {
-            VfPerCoreNonZeroNum4(loopNum, tailNum, xUbSize, maskUbSize, addUbSize);
+            VfPerCoreNonZeroNum4(loopCore, beforeNum, xUbSize, maskUbSize, addUbSize);
         }
         inQueX_.EnQue<QuePosition::VECCALC, QuePosition::VECOUT>(xUbSize);
         LocalTensor<T1> outUbSize = inQueX_.DeQue<QuePosition::VECCALC, QuePosition::VECOUT, T1>();
