@@ -300,19 +300,19 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
     return ge::GRAPH_FAILED;
   }
   auto nodeName = context;
-  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling start");
+  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling is start");
   if (IsRegbaseSocVersion4CELOSSGrad(context)) {
     CrossEntropyLossGradRegbaseTiling regbaseTiling(context);
     return regbaseTiling.RunTiling();
   }
   uint64_t weightKey = 0;
   OP_CHECK_IF(GetTilingInput(context, weightKey) != ge::GRAPH_SUCCESS,
-      OP_LOGE(nodeName, "GetTilingInput failed."),
+      OP_LOGE(nodeName, "GetTilingInput is failed"),
       return ge::GRAPH_FAILED);
 
   uint64_t reductionKey = 0;
   OP_CHECK_IF(GetTilingAttr(context, reductionKey) != ge::GRAPH_SUCCESS,
-                  OP_LOGE(nodeName, "GetTilingAttr failed."),
+                  OP_LOGE(nodeName, "GetTilingAttr is failed."),
                   return ge::GRAPH_FAILED);
 
   uint64_t dtypeSize = 0;
@@ -335,10 +335,10 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
 
   // 核间切分
   InitSplitInfo(context);
-  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling InitSplitInfo finished");
+  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling InitSplitInfo is finished");
   // 核内切分
   CELossGradCoreSplitInfo(context, dtypeSize, reductionKey);
-  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling CELossGradCoreSplitInfo finished");
+  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling CELossGradCoreSplitInfo is finished");
 
   ceLossGradTiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
   context->GetRawTilingData()->SetDataSize(ceLossGradTiling.GetDataSize());
@@ -349,7 +349,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
   currentWorkspace[0] = usrSize + sysWorkspaceSize;
 
   PrintInfo(context);
-  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling end");
+  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling is end");
   return ge::GRAPH_SUCCESS;
 }
 

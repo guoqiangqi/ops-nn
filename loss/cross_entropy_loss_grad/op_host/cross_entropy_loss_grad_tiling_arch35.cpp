@@ -516,6 +516,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::RunTiling() {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(ceLossGradTilingKey.schId, ceLossGradTilingKey.reduction, ceLossGradTilingKey.isWeight, ceLossGradTilingKey.labelS, ceLossGradTilingKey.isIgnore);
     OP_LOGI(tilingContext, "tilingKey is %lu", tilingKey);
     tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetScheduleMode(1);
 
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext, "SetTilingData failed."),

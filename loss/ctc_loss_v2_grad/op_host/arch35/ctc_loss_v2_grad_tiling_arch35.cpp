@@ -235,6 +235,7 @@ ge::graphStatus CTCLossV2GradTiling4AscendC::RunKernelTiling()
         context_->SetTilingKey(TILING_KEY_INT32);
     }
     context_->SetBlockDim(coreNum);
+    context_->SetScheduleMode(1);
     tilingData.set_alphaLength(alphaLength);
     tilingData.set_maxInputLength(maxInputLength);
     tilingData.set_symbolSet(symbolSet);
