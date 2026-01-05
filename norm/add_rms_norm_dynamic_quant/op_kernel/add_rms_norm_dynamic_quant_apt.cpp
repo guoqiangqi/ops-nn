@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -14,6 +15,7 @@
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/add_rms_norm_dynamic_quant_regbase.h"
+#include "arch35/add_rms_norm_dynamic_quant_regbase_perf.h"
 #include "arch35/add_rms_norm_dynamic_quant_regbase_split_reduce.h"
 #include "arch35/add_rms_norm_dynamic_quant_empty.h"
 #else
@@ -88,6 +90,15 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
         } else if (TILING_KEY_IS(131)) {
             KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
+        } else if (TILING_KEY_IS(102)) {
+            KernelAddRmsNormDynamicQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, 102> op(&pipe);
+            INIT_AND_PROCESS;
+        } else if (TILING_KEY_IS(122)) {
+            KernelAddRmsNormDynamicQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, 122> op(&pipe);
+            INIT_AND_PROCESS;
+        } else if (TILING_KEY_IS(132)) {
+            KernelAddRmsNormDynamicQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, 132> op(&pipe);
+            INIT_AND_PROCESS;
         } else if (TILING_KEY_IS(TILING_KEY_UNRUN)) {
             // Do nothing
         }
