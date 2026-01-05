@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -56,12 +56,14 @@ private:
     static constexpr int64_t MODE_1 = 200; // c_full_load
     static constexpr int64_t MODE_2 = 300; // recompute
     static constexpr int64_t MODE_3 = 400; // small NxG
+    static constexpr int64_t MODE_4 = 500; // large_cg (CPerG > 8000)
     static constexpr int64_t STAGE2_MODE_1 = 1;
     static constexpr int64_t STAGE2_MODE_2 = 2;
 
     uint32_t GetTypeSize(ge::DataType dtypeStr) const;
     ge::graphStatus BlockTiling();
     ge::graphStatus UbTiling();
+    ge::graphStatus LargeCGUbTiling();
     ge::graphStatus Mode2UbTiling();
     void CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK, uint32_t& binaryLastNum);
     ge::graphStatus ParamsCheck();

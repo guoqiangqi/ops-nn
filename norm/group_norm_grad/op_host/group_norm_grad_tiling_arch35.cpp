@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /* !
@@ -343,8 +343,14 @@ ge::graphStatus GroupNormGradRegBaseTiling::UbTiling()
             modeKey_ = MODE_1;
         }
     } else if (mode1UbCapCNum_ <= 0) {
-        modeKey_ = MODE_2;
-        return Mode2UbTiling();
+        // 判断是否为large_cg模式（CPerG > 8000）
+        if (CPerG_ > UPPER_CARRYING_LIMIT) {
+            modeKey_ = MODE_4;
+            return LargeCGUbTiling();
+        } else {
+            modeKey_ = MODE_2;
+            return Mode2UbTiling();
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -515,11 +521,20 @@ ge::graphStatus GroupNormGradRegBaseTiling::GetWorkspaceSize()
 {
     if (this->modeKey_ == MODE_3) {
         workSpaceSize_ = N_ * C_;
+    } else if (this->modeKey_ == MODE_4) {
+        // large_cg模式: 需要额外的sum1和sum2空间
+        workSpaceSize_ = Ops::Base::CeilDiv(N_, static_cast<int64_t>(SPLIT_COUNT)) * C_;
     } else {
         workSpaceSize_ = Ops::Base::CeilDiv(N_, static_cast<int64_t>(SPLIT_COUNT)) * C_;
     }
     auto workspaces = context_->GetWorkspaceSizes(1);
     auto usrWorkspaceSize = WORKSPACE_COPIES * workSpaceSize_ * FLOAT_DTYPE_BYTES;
+    
+    // large_cg模式需要额外的sum1和sum2空间
+    if (this->modeKey_ == MODE_4) {
+        usrWorkspaceSize += 2 * N_ * G_ * FLOAT_DTYPE_BYTES;
+    }
+    
     workspaces[0] = sysWorkspaceSize_ + usrWorkspaceSize;
 
     auto alignFactor = this->blockSize_ / FLOAT_DTYPE_BYTES;
@@ -542,6 +557,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::PostTiling()
     } else {
         context_->SetBlockDim(std::max(std::max(this->stage1CoreUsed_, this->clrBlockNum_), this->stage2CoreUsed_));
     }
+    context_->SetScheduleMode(1);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -662,5 +678,48 @@ void GroupNormGradRegBaseTiling::PrintTilingData() const
     OP_LOGD(opName, "dgammaIsRequire:         %d.", dgammaIsRequire_);
     OP_LOGD(opName, "dbetaIsRequire:          %d.", dbetaIsRequire_);
     OP_LOGD(opName, "modeKey_:                %ld.", this->modeKey_);
+}
+
+ge::graphStatus GroupNormGradRegBaseTiling::LargeCGUbTiling()
+{
+    // large_cg模式: CPerG > 8000，需要分块处理
+    // 计算Stage 1和Stage 3的K值（每次处理的channel数）
+    int64_t tAlignFactor = this->blockSize_ / this->tTypeBytes_;
+    uint32_t capElemAllocSpace = Ops::Base::CeilAlign(HxW_, tAlignFactor) * this->tTypeBytes_ * UB_COPIES_3;
+    uint32_t kAllocSpace = Ops::Base::CeilAlign(1, this->blockSize_ / sizeof(float)) * sizeof(float);
+    
+    // 计算可用的UB空间
+    uint32_t reserveSpaceForLargeCG = 2 * this->blockSize_ + 4 * kAllocSpace;
+    if (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16) {
+        reserveSpaceForLargeCG = 2 * this->blockSize_ + 4 * kAllocSpace + 2 * kAllocSpace;
+    }
+    
+    auto canUseUbSize = (ubSize_ - reserveSpaceForLargeCG) / DOUBLE_BUFFER;
+    
+    // 计算K值（每次处理的channel数）
+    uint32_t memPerK = 0;
+    if (tTypeStr_ == ge::DT_FLOAT && uTypeStr_ == ge::DT_FLOAT) {
+        memPerK = 8 * sizeof(float);  // x,dy + dbeta,ds,dgamma
+    } else if ((tTypeStr_ == ge::DT_FLOAT16 || tTypeStr_ == ge::DT_BF16) && uTypeStr_ == ge::DT_FLOAT) {
+        memPerK = 2 * sizeof(float16) + 4 * sizeof(float);  // x,dy + dbeta,ds,dgamma
+    } else if ((tTypeStr_ == ge::DT_FLOAT16 || tTypeStr_ == ge::DT_BF16) && 
+               (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16)) {
+        memPerK = 2 * sizeof(float16) + 2 * sizeof(float) + 2 * sizeof(float16);  // x,dy + dbeta,ds + gamma,dbeta
+    }
+    
+    uint32_t kValue = canUseUbSize / memPerK;
+    // 32字节对齐（8个float32 = 32 bytes）
+    kValue = (kValue / 8) * 8;
+    
+    if (kValue == 0) {
+        OP_LOGE(context_->GetNodeName(), "Error:[LargeCGUbTiling] kValue is zero");
+        return ge::GRAPH_FAILED;
+    }
+    
+    mode1UbCapCNum = kValue;
+    
+    OP_LOGD(opName, "large_cg mode1UbCapCNum: %d.", mode1UbCapCNum);
+    
+    return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling

@@ -1,0 +1,335 @@
+@startuml GroupNormGrad算子设计示意图
+
+!define RECTANGLE class
+!define CIRCLE actor
+!define NOTE note
+!define DATABASE database
+!define COMPONENT component
+!define NODE node
+!define FOLDER folder
+!define PACKAGE package
+
+' 样式定义
+skinparam rectangle {
+    backgroundColor<<UB>> #LightGreen
+    backgroundColor<<Core>> #LightBlue
+    backgroundColor<<Memory>> #LightYellow
+    backgroundColor<<Input>> #LightPink
+    backgroundColor<<Output>> #LightPurple
+}
+
+skinparam component {
+    backgroundColor #E0E0E0
+    borderColor #333333
+}
+
+skinparam node {
+    backgroundColor #E0E0E0
+    borderColor #333333
+}
+
+skinparam note {
+    backgroundColor #FFFFCC
+    borderColor #333333
+    fontColor #333333
+}
+
+skinparam arrow {
+    color #333333
+    fontColor #333333
+}
+
+' 第一部分：计算图与变量Shape
+package "计算图与变量Shape" {
+    ' 输入变量
+    RECTANGLE "dy" <<Input>> {
+        shape: (N, C, *)
+        dtype: FLOAT16/FLOAT32/BFLOAT16
+        说明: 反向传播梯度输入
+    }
+    
+    RECTANGLE "mean" <<Input>> {
+        shape: (N, G)
+        dtype: FLOAT16/FLOAT32/BFLOAT16
+        说明: 正向计算均值
+    }
+    
+    RECTANGLE "rstd" <<Input>> {
+        shape: (N, G)
+        dtype: FLOAT16/FLOAT32/BFLOAT16
+        说明: 正向计算标准差倒数
+    }
+    
+    RECTANGLE "x" <<Input>> {
+        shape: (N, C, *)
+        dtype: FLOAT16/FLOAT32/BFLOAT16
+        说明: 正向计算输入
+    }
+    
+    RECTANGLE "gamma" <<Input>> {
+        shape: (C,)
+        dtype: FLOAT16/FLOAT32/BFLOAT16
+        说明: 缩放参数
+    }
+    
+    ' 属性
+    RECTANGLE "属性" {
+        num_groups: G
+        data_format: NCHW
+        dx_is_require: bool
+        dgamma_is_require: bool
+        dbeta_is_require: bool
+    }
+    
+    ' 输出变量
+    RECTANGLE "dx" <<Output>> {
+        shape: (N, C, *)
+        dtype: 与输入相同
+        说明: 输入x的梯度
+    }
+    
+    RECTANGLE "dgamma" <<Output>> {
+        shape: (C,)
+        dtype: 与输入相同
+        说明: 缩放参数gamma的梯度
+    }
+    
+    RECTANGLE "dbeta" <<Output>> {
+        shape: (C,)
+        dtype: 与输入相同
+        说明: 偏置参数beta的梯度
+    }
+    
+    ' 计算图连接
+    "dy" --> "GroupNormGrad算子"
+    "mean" --> "GroupNormGrad算子"
+    "rstd" --> "GroupNormGrad算子"
+    "x" --> "GroupNormGrad算子"
+    "gamma" --> "GroupNormGrad算子"
+    "属性" --> "GroupNormGrad算子"
+    "GroupNormGrad算子" --> "dx"
+    "GroupNormGrad算子" --> "dgamma"
+    "GroupNormGrad算子" --> "dbeta"
+    
+    ' 计算公式
+    note right of "GroupNormGrad算子"
+    计算公式：
+    dβ = Σ(dy)
+    dγ = Σ(dy · ŷ)
+    dx = mean · rstd · γ [ dy - (dβ + ŷ · dγ) / N ]
+    
+    其中：
+    - ŷ：归一化后的输入
+    - N：批量大小
+    - C：通道数
+    - G：组数
+    end note
+}
+
+' 第二部分：分核分块设计
+package "分核分块设计" {
+    ' 硬件资源
+    COMPONENT "AI Core集群" {
+        NODE "AI Core 0" <<Core>>
+        NODE "AI Core 1" <<Core>>
+        NODE "AI Core 2" <<Core>>
+        NODE "AI Core ..." <<Core>>
+        NODE "AI Core K-1" <<Core>>
+    }
+    
+    ' 输入数据分块
+    COMPONENT "输入数据分块" {
+        NODE "数据块 0" {
+            shape: (N/GPUs, C, *)
+            说明: 每个核心处理的数据块
+        }
+        NODE "数据块 1"
+        NODE "数据块 2"
+        NODE "数据块 ..."
+        NODE "数据块 K-1"
+    }
+    
+    ' 分块策略
+    RECTANGLE "分块策略" {
+        mode0: 全组加载 (G个组同时处理)
+        mode1: 通道迭代 (按通道数迭代处理)
+        mode2: 空间迭代 (按空间维度迭代处理)
+        mode3: 混合迭代 (通道+空间迭代)
+        mode5: 特殊情况 (HXW=1)
+    }
+    
+    ' 连接关系
+    "输入数据" --> "分块策略"
+    "分块策略" --> "输入数据分块"
+    "输入数据分块" --> "AI Core集群"
+    "AI Core集群" --> "输出数据"
+    
+    note right of "分块策略"
+    分块依据：
+    1. 输入规模 (N, C, HxW)
+    2. 硬件资源 (AI Core数量, UB大小)
+    3. 数据类型 (影响UB使用效率)
+    4. 是否需要确定性
+    end note
+}
+
+' 第三部分：UB分配设计
+package "UB分配设计" {
+    ' AI Core内部结构
+    COMPONENT "AI Core内部" {
+        RECTANGLE "Unified Buffer (UB)" <<UB>> {
+            capacity: 约32KB-64KB
+            说明: AI Core上的高速缓存
+        }
+        RECTANGLE "计算单元" {
+            vector_unit: 向量计算单元
+            scalar_unit: 标量计算单元
+            reducetion_unit: 归约计算单元
+        }
+        RECTANGLE "Local Memory" <<Memory>> {
+            capacity: 约256KB-512KB
+            说明: AI Core上的本地内存
+        }
+    }
+    
+    ' UB分配方案
+    RECTANGLE "UB分配方案" {
+        ' UB分区
+        NODE "dy_ub" {
+            大小: ceil(C/G * HxW, ele_per_block) * dtype_bytes * copies
+            copies: 3 (UB_COPIES_1)
+        }
+        NODE "x_ub" {
+            大小: ceil(C/G * HxW, ele_per_block) * dtype_bytes * copies
+            copies: 3 (UB_COPIES_1)
+        }
+        NODE "mean_ub" {
+            大小: G * dtype_bytes
+        }
+        NODE "rstd_ub" {
+            大小: G * dtype_bytes
+        }
+        NODE "gamma_ub" {
+            大小: C * dtype_bytes
+        }
+        NODE "workspace_ub" {
+            大小: 预留空间
+        }
+        NODE "reserve_space" {
+            大小: 1024字节
+        }
+    }
+    
+    ' 数据传输
+    RECTANGLE "数据传输" {
+        GM2UB: 全局内存到UB
+        UB2GM: UB到全局内存
+        UB2Local: UB到本地内存
+        Local2UB: 本地内存到UB
+    }
+    
+    ' 连接关系
+    "Global Memory" <<Memory>> --> "数据传输"
+    "数据传输" --> "Unified Buffer (UB)"
+    "Unified Buffer (UB)" --> "计算单元"
+    "计算单元" --> "Unified Buffer (UB)"
+    "Unified Buffer (UB)" --> "Local Memory"
+    "Local Memory" --> "Unified Buffer (UB)"
+    "UB分配方案" --> "Unified Buffer (UB)"
+    
+    note right of "UB分配方案"
+    UB使用优化：
+    1. 根据数据类型调整元素块大小
+    2. 使用多副本提高并行效率
+    3. 预留空间避免溢出
+    4. 动态调整分配方案
+    end note
+}
+
+' 第四部分：计算流程
+package "计算流程" {
+    ' Stage1：计算dx
+    RECTANGLE "Stage1: 计算dx" {
+        1. 加载输入数据到UB
+        2. 计算归一化输入 ŷ = (x - mean) * rstd
+        3. 计算中间结果: dy - (dβ + ŷ·dγ)/N
+        4. 计算dx = mean·rstd·γ·中间结果
+        5. 将dx写回全局内存
+    }
+    
+    ' Stage2：计算dgamma和dbeta
+    RECTANGLE "Stage2: 计算dgamma和dbeta" {
+        1. 加载dy和x到UB
+        2. 计算dy·ŷ (用于dgamma)
+        3. 计算dy的和 (用于dbeta)
+        4. 归约操作得到最终的dgamma和dbeta
+        5. 将结果写回全局内存
+    }
+    
+    ' 确定性处理
+    RECTANGLE "确定性处理" {
+        条件: N > 2
+        措施: 使用额外工作空间
+        算法: 保证归约顺序一致性
+    }
+    
+    ' 连接关系
+    "输入数据" --> "Stage1: 计算dx"
+    "Stage1: 计算dx" --> "dx输出"
+    "输入数据" --> "Stage2: 计算dgamma和dbeta"
+    "Stage2: 计算dgamma和dbeta" --> "dgamma输出"
+    "Stage2: 计算dgamma和dbeta" --> "dbeta输出"
+    "Stage2: 计算dgamma和dbeta" --> "确定性处理"
+    
+    note right of "计算流程"
+    优化策略：
+    1. 数据预取隐藏延迟
+    2. 计算与传输并行
+    3. 向量化计算提高效率
+    4. 归约操作优化
+    end note
+}
+
+' 第五部分：整体架构
+package "整体架构" {
+    ' 层次结构
+    RECTANGLE "API层" {
+        aclnnGroupNormBackwardGetWorkspaceSize
+        aclnnGroupNormBackward
+    }
+    
+    RECTANGLE "调度层" {
+        任务分配
+        内存管理
+        硬件资源调度
+    }
+    
+    RECTANGLE "内核层" {
+        分核分块
+        UB分配
+        计算优化
+    }
+    
+    RECTANGLE "硬件层" {
+        AI Core集群
+        全局内存
+        高速互联
+    }
+    
+    ' 连接关系
+    "上层框架" --> "API层"
+    "API层" --> "调度层"
+    "调度层" --> "内核层"
+    "内核层" --> "硬件层"
+    
+    note right of "整体架构"
+    设计原则：
+    1. 层次化设计
+    2. 硬件抽象
+    3. 可扩展性
+    4. 性能优化
+    5. 易用性
+    end note
+}
+
+@enduml

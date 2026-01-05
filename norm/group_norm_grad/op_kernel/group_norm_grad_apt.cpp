@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,6 +17,7 @@
 #include "arch35/group_norm_grad_c_full_load.h"
 #include "arch35/group_norm_grad_recompute.h"
 #include "arch35/group_norm_grad_small_ng_c_full_load.h"
+#include "arch35/group_norm_grad_large_cg.h"
 #include "arch35/group_norm_grad_empty_load.h"
 
 using namespace GroupNormGrad;
@@ -42,6 +43,11 @@ namespace {
 #define SMALL_NG_C_FULL_LOAD_BF16_BF16 403
 #define SMALL_NG_C_FULL_LOAD_HALF_FLOAT 404
 #define SMALL_NG_C_FULL_LOAD_BF16_FLOAT 405
+#define LARGE_CG_FLOAT_FLOAT 501
+#define LARGE_CG_HALF_HALF 502
+#define LARGE_CG_BF16_BF16 503
+#define LARGE_CG_HALF_FLOAT 504
+#define LARGE_CG_BF16_FLOAT 505
 #define GROUP_NORM_GRAD_EMPTY_TENSOR_KEY 500
 } // namespace
 
@@ -137,6 +143,26 @@ extern "C" __global__ __aicore__ void group_norm_grad(
         GroupNormGradReCompute<bfloat16_t, float> opBF16FP32Det;
         opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
         opBF16FP32Det.Process();
+    } else if (TILING_KEY_IS(LARGE_CG_FLOAT_FLOAT)) {
+        GroupNormGradLargeCG<float, float> opFP32Det;
+        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32Det.Process();
+    } else if (TILING_KEY_IS(LARGE_CG_HALF_HALF)) {
+        GroupNormGradLargeCG<half, half> opFP16Det;
+        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP16Det.Process();
+    } else if (TILING_KEY_IS(LARGE_CG_BF16_BF16)) {
+        GroupNormGradLargeCG<bfloat16_t, bfloat16_t> opBF16Det;
+        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16Det.Process();
+    } else if (TILING_KEY_IS(LARGE_CG_HALF_FLOAT)) {
+        GroupNormGradLargeCG<half, float> opF16FP32Det;
+        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opF16FP32Det.Process();
+    } else if (TILING_KEY_IS(LARGE_CG_BF16_FLOAT)) {
+        GroupNormGradLargeCG<bfloat16_t, float> opBF16FP32Det;
+        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16FP32Det.Process();
     } else if (TILING_KEY_IS(GROUP_NORM_GRAD_EMPTY_TENSOR_KEY)) {
         GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(GroupNormGradEmptyTilingData, tiling_data_in, tilingdata);
@@ -145,5 +171,5 @@ extern "C" __global__ __aicore__ void group_norm_grad(
         EmptyDgamma<2> opDG(&pipe, tiling_data);
         opDG.Init(dgamma, dbeta);
         opDG.Process();
-    } 
+    }
 }

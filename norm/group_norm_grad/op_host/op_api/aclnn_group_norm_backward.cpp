@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,13 +18,13 @@
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 #include "level0/unsqueeze.h"
-#include "../../../batch_norm_grad_v3/op_host/op_api/batch_norm_backward.h"
+#include "norm/batch_norm_grad_v3/op_host/op_api/batch_norm_backward.h"
 #include "group_norm_grad.h"
 #include "aclnn_kernels/cast.h"
 #include "level0/expand.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
-#include "../../../norm_common/op_host/norm_tensor_util.h"
+#include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -52,6 +52,8 @@ const int64_t AXIS_ONE = 1;
 const int64_t AXIS_TWO = 2;
 const int64_t UPPER_CARRYING_LIMIT = 8000;
 const int64_t MAX_C_SIZE = 240000;
+const int64_t OUTPUT_DGAMMA_INDEX = 1;
+const int64_t OUTPUT_DBETA_INDEX = 2;
 constexpr size_t MAX_BN_DIMS = 5;
 constexpr size_t BN2D_INPUT_DIMS = 4;
 constexpr size_t UPDATE_GRAD_RESULT_CNT = 2;
@@ -626,6 +628,60 @@ static const aclTensor* GetgammaContiguous(
     return gammaContiguous;
 }
 
+aclnnStatus ComputeGroupNormBackwardEmptyInput(
+    const aclTensor* gradOutContiguous, const aclTensor* inputContiguous, const aclTensor* meanContiguous,
+    const aclTensor* rstdContiguous, const aclTensor* gammaContiguous, int64_t N, int64_t C, int64_t group,
+    const aclBoolArray* outputMask, aclTensor* gradGammaOut, aclTensor* gradBetaOut, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
+{
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // reshape为 N C HxW 的维度
+    auto meanReshape = meanContiguous;
+    auto rstdReshape = rstdContiguous;
+    if ((meanContiguous->IsEmpty() || rstdContiguous->IsEmpty()) == false) {
+        meanReshape = l0op::Reshape(meanContiguous, {N, group}, uniqueExecutor.get());
+        rstdReshape = l0op::Reshape(rstdContiguous, {N, group}, uniqueExecutor.get());
+    }
+    auto gammaReshape = l0op::Reshape(
+        gammaContiguous,
+        {
+            C,
+        },
+        uniqueExecutor.get());
+    CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::string data_format = "NCHW";
+
+    // 创建输出Tensor
+    aclTensor* dx_output = uniqueExecutor.get()->AllocTensor(
+        gradOutContiguous->GetViewShape(), gradOutContiguous->GetDataType(), op::Format::FORMAT_ND);
+    aclTensor* dgamma_output = uniqueExecutor.get()->AllocTensor(
+        gammaReshape->GetViewShape(), gammaReshape->GetDataType(), op::Format::FORMAT_ND);
+    aclTensor* dbeta_output = uniqueExecutor.get()->AllocTensor(
+        gammaReshape->GetViewShape(), gammaReshape->GetDataType(), op::Format::FORMAT_ND);
+
+    auto GroupNormGradOut = l0op::GroupNormGrad(
+        gradOutContiguous, meanReshape, rstdReshape, inputContiguous, gammaReshape, group, data_format,
+        (*outputMask)[AXIS_ZERO], (*outputMask)[AXIS_ONE], (*outputMask)[AXIS_TWO], dx_output, dgamma_output,
+        dbeta_output, uniqueExecutor.get());
+
+    // 将 dgamma 输出
+    auto dgamma = std::get<OUTPUT_DGAMMA_INDEX>(GroupNormGradOut);
+    CHECK_RET(dgamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto dgammaViewCopyResult = l0op::ViewCopy(dgamma, gradGammaOut, uniqueExecutor.get());
+    CHECK_RET(dgammaViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 将 dbeta 输出
+    auto dbeta = std::get<OUTPUT_DBETA_INDEX>(GroupNormGradOut);
+    CHECK_RET(dbeta != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto dbetaViewCopyResult = l0op::ViewCopy(dbeta, gradBetaOut, uniqueExecutor.get());
+    CHECK_RET(dbetaViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
     const aclTensor* gamma, int64_t N, int64_t C, int64_t HxW, int64_t group, const aclBoolArray* outputMask,
@@ -647,8 +703,9 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
         gradOut, input, mean, rstd, gamma, N, C, HxW, group, outputMask, gradInput, gradGammaOut, gradBetaOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空tensor在kernel中支持
-    if (gradOut->IsEmpty() || input->IsEmpty()) {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    // 空tensor在kernel中支持，非91095场景
+    if ((gradOut->IsEmpty() || input->IsEmpty()) && socVersion != SocVersion::ASCEND910_95) {
         // 根据实际支持情况补充
         *workspaceSize = 0UL;
         uniqueExecutor.ReleaseTo(executor);
@@ -666,6 +723,22 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(rstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gammaContiguous = GetgammaContiguous(gradOut, gamma, C, uniqueExecutor.get());
     CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 空tensor在kernel中支持，91095场景
+    bool isNeedProcessEmpty = (socVersion == SocVersion::ASCEND910_95 && (gradOut->IsEmpty() || input->IsEmpty()
+                               || mean->IsEmpty() || rstd->IsEmpty()) && !gammaContiguous->IsEmpty());
+    if (isNeedProcessEmpty) {
+        ret = ComputeGroupNormBackwardEmptyInput(
+            gradOutContiguous, inputContiguous, meanContiguous, rstdContiguous, gammaContiguous, N, C, group,
+            outputMask, gradGammaOut, gradBetaOut, workspaceSize, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        return ACLNN_SUCCESS;
+    } else if (socVersion == SocVersion::ASCEND910_95 && gammaContiguous->IsEmpty()) {
+        *workspaceSize = 0UL;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     // reshape为 N C HxW 的维度
     auto gradOutReshape = l0op::Reshape(gradOutContiguous, {N, C, HxW}, uniqueExecutor.get());
     auto inputReshape = l0op::Reshape(inputContiguous, {N, C, HxW}, uniqueExecutor.get());
@@ -683,7 +756,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(rstdReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::string data_format = "NCHW";
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
         socVersion == SocVersion::ASCEND910_95) {
         // 创建输出Tensor
@@ -710,7 +783,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
             CHECK_RET(dxViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         if ((*outputMask)[AXIS_ONE]) {
-            auto dgamma = std::get<1>(GroupNormGradOut);
+            auto dgamma = std::get<OUTPUT_DGAMMA_INDEX>(GroupNormGradOut);
             CHECK_RET(dgamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto dgammaReshape = l0op::Reshape(dgamma, gradGammaOut->GetViewShape(), uniqueExecutor.get());
             CHECK_RET(dgammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -718,7 +791,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
             CHECK_RET(dgammaViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         if ((*outputMask)[AXIS_TWO]) {
-            auto dbeta = std::get<2>(GroupNormGradOut);
+            auto dbeta = std::get<OUTPUT_DBETA_INDEX>(GroupNormGradOut);
             CHECK_RET(dbeta != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto dbetaReshape = l0op::Reshape(dbeta, gradBetaOut->GetViewShape(), uniqueExecutor.get());
             CHECK_RET(dbetaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
