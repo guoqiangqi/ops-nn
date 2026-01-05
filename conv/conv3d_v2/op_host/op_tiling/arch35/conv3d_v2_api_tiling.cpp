@@ -815,74 +815,74 @@ void Conv3dTiling::SetRoundMode(int8_t roundMode)
 }
 
 void Conv3dTiling::SetShape(optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
-                            optiling::conv_ops_tiling::ConvAscendcShapesInfo shapeInfo,
+                            optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                             optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
                             optiling::conv_ops_tiling::BlockDimRes blockDimRes)
 {
-    SetOrgWeightShape(static_cast<int64_t>(shapeInfo.co), static_cast<int64_t>(shapeInfo.kd),
-                                       static_cast<int64_t>(shapeInfo.kh), static_cast<int64_t>(shapeInfo.kw));
-    SetOrgFmapShape(static_cast<int64_t>(shapeInfo.ci), static_cast<int64_t>(shapeInfo.di),
-                                     static_cast<int64_t>(shapeInfo.hi), static_cast<int64_t>(shapeInfo.wi));
+    SetOrgWeightShape(static_cast<int64_t>(convShapeInfo.co), static_cast<int64_t>(convShapeInfo.kd),
+                                       static_cast<int64_t>(convShapeInfo.kh), static_cast<int64_t>(convShapeInfo.kw));
+    SetOrgFmapShape(static_cast<int64_t>(convShapeInfo.ci), static_cast<int64_t>(convShapeInfo.di),
+                                     static_cast<int64_t>(convShapeInfo.hi), static_cast<int64_t>(convShapeInfo.wi));
 
-    uint64_t singleCoreCi = shapeInfo.ci;                          
-    SetSingleWeightShape(static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(shapeInfo.kd),
-                                          static_cast<int64_t>(shapeInfo.kh), static_cast<int64_t>(shapeInfo.kw));
+    uint64_t singleCoreCi = convShapeInfo.ci;                          
+    SetSingleWeightShape(static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(convShapeInfo.kd),
+                                          static_cast<int64_t>(convShapeInfo.kh), static_cast<int64_t>(convShapeInfo.kw));
 
-    uint64_t curCo = shapeInfo.co;
+    uint64_t curCo = convShapeInfo.co;
     int64_t singleCoreCo = ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams.n0), blockDimRes.nDim);
-    int64_t singleCoreDo = ConvCeilDiv(shapeInfo.dout, blockDimRes.doDim);
-    int64_t singleCoreBatch = ConvCeilDiv(shapeInfo.batch, blockDimRes.batchDim);
+    int64_t singleCoreDo = ConvCeilDiv(convShapeInfo.dout, blockDimRes.doDim);
+    int64_t singleCoreBatch = ConvCeilDiv(convShapeInfo.batch, blockDimRes.batchDim);
     int64_t singleCoreHo = 0;
     int64_t singleCoreMo = 0;
     if (flagInfo.mSplitModeFlag) {
-        singleCoreMo = ConvCeilDiv(ConvAlignB(shapeInfo.ho * shapeInfo.wo, convOpsConstParams.m0), blockDimRes.mDim);
+        singleCoreMo = ConvCeilDiv(ConvAlignB(convShapeInfo.ho * convShapeInfo.wo, convOpsConstParams.m0), blockDimRes.mDim);
         SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreBatch);
     } else {
-        singleCoreHo = ConvCeilDiv(shapeInfo.ho, blockDimRes.hoDim);
+        singleCoreHo = ConvCeilDiv(convShapeInfo.ho, blockDimRes.hoDim);
         SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo,
-            static_cast<int64_t>(shapeInfo.wo), singleCoreBatch);
+            static_cast<int64_t>(convShapeInfo.wo), singleCoreBatch);
     }
 }
 
-int64_t Conv3dTiling::GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrInfo attrInfo, 
-                                    optiling::conv_ops_tiling::ConvAscendcDescInfo descInfo, 
+int64_t Conv3dTiling::GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrInfo convAttrInfo, 
+                                    optiling::conv_ops_tiling::ConvAscendcDescInfo convDescInfo, 
                                     optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
-                                    optiling::conv_ops_tiling::ConvAscendcShapesInfo shapeInfo,
+                                    optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                                     optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
                                     optiling::conv_ops_tiling::BlockDimRes blockDimRes,
                                     Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData)
 {
-    SetShape(flagInfo, shapeInfo, convOpsConstParams, blockDimRes);
-    bool hf32TransMode = false;
-    bool isHF32 = (attrInfo.hf32Mode == 1);
+    SetShape(flagInfo, convShapeInfo, convOpsConstParams, blockDimRes);
+    bool hf32TransModeEnable = false;
+    bool isHF32 = (convAttrInfo.hf32Mode == 1);
     if (isHF32) {
-        SetHF32(isHF32, hf32TransMode);
+        SetHF32(isHF32, hf32TransModeEnable);
     }
 
-    int8_t outputOrder = flagInfo.mSplitModeFlag ? 1: 0;
-    SetOutputOrder(outputOrder);
-    SetPadding(static_cast<int64_t>(attrInfo.padHead), static_cast<int64_t>(attrInfo.padTail),
-                                static_cast<int64_t>(attrInfo.padTop), static_cast<int64_t>(attrInfo.padBottom),
-                                static_cast<int64_t>(attrInfo.padLeft), static_cast<int64_t>(attrInfo.padRight));
-    SetDilation(static_cast<int64_t>(attrInfo.dilationH), static_cast<int64_t>(attrInfo.dilationW),
-                                 static_cast<int64_t>(attrInfo.dilationD));
-    SetStride(static_cast<int64_t>(attrInfo.strideH), static_cast<int64_t>(attrInfo.strideW),
-                               static_cast<int64_t>(attrInfo.strideD));
-    SetGroups(static_cast<int32_t>(attrInfo.groups));
+    int8_t outputOrderFlag = flagInfo.mSplitModeFlag ? 1: 0;
+    SetOutputOrder(outputOrderFlag);
+    SetPadding(static_cast<int64_t>(convAttrInfo.padHead), static_cast<int64_t>(convAttrInfo.padTail),
+                                static_cast<int64_t>(convAttrInfo.padTop), static_cast<int64_t>(convAttrInfo.padBottom),
+                                static_cast<int64_t>(convAttrInfo.padLeft), static_cast<int64_t>(convAttrInfo.padRight));
+    SetDilation(static_cast<int64_t>(convAttrInfo.dilationH), static_cast<int64_t>(convAttrInfo.dilationW),
+                                 static_cast<int64_t>(convAttrInfo.dilationD));
+    SetStride(static_cast<int64_t>(convAttrInfo.strideH), static_cast<int64_t>(convAttrInfo.strideW),
+                               static_cast<int64_t>(convAttrInfo.strideD));
+    SetGroups(static_cast<int32_t>(convAttrInfo.groups));
 
-    SetWeightType(TPosition::GM, optiling::conv_ops_tiling::formatMap[descInfo.weightFormat],
-                                   optiling::conv_ops_tiling::dtypeMap[descInfo.weightDtype]);
-    SetFmapType(TPosition::GM, optiling::conv_ops_tiling::formatMap[descInfo.fMapFormat],
-                                 optiling::conv_ops_tiling::dtypeMap[descInfo.fMapDtype]);
-    SetOutputType(TPosition::CO1, optiling::conv_ops_tiling::formatMap[descInfo.outFormat],
-                                   optiling::conv_ops_tiling::dtypeMap[descInfo.outDtype]);
+    SetWeightType(TPosition::GM, optiling::conv_ops_tiling::formatMap[convDescInfo.weightFormat],
+                                   optiling::conv_ops_tiling::dtypeMap[convDescInfo.weightDtype]);
+    SetFmapType(TPosition::GM, optiling::conv_ops_tiling::formatMap[convDescInfo.fMapFormat],
+                                 optiling::conv_ops_tiling::dtypeMap[convDescInfo.fMapDtype]);
+    SetOutputType(TPosition::CO1, optiling::conv_ops_tiling::formatMap[convDescInfo.outFormat],
+                                   optiling::conv_ops_tiling::dtypeMap[convDescInfo.outDtype]);
     SetQuantConvFlag(flagInfo.quantFlag);
-    SetOffsetx(static_cast<int8_t>(attrInfo.offsetx));
-    SetRoundMode(static_cast<int8_t>(attrInfo.roundMode));
+    SetOffsetx(static_cast<int8_t>(convAttrInfo.offsetx));
+    SetRoundMode(static_cast<int8_t>(convAttrInfo.roundMode));
 
     if (flagInfo.hasBias) {
-        SetBiasType(TPosition::GM, optiling::conv_ops_tiling::formatMap[descInfo.biasFormat],
-                                     optiling::conv_ops_tiling::dtypeMap[descInfo.biasDtype]);
+        SetBiasType(TPosition::GM, optiling::conv_ops_tiling::formatMap[convDescInfo.biasFormat],
+                                     optiling::conv_ops_tiling::dtypeMap[convDescInfo.biasDtype]);
     }
 
     if (GetTiling(tilingData.conv3dApiTiling) == -1) {
