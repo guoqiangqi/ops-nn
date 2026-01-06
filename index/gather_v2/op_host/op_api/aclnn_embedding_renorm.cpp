@@ -122,16 +122,15 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *indices) {
 }
 
 static bool CheckFormatValid(const aclTensor *self, const aclTensor *indices) {
-  // 检查self和indices的fotmat是否不为NZ
+  // 检查self和indices的format是否不为NZ
   if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ || indices->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
     OP_LOGE(
     ACLNN_ERR_PARAM_INVALID,
-    "Input and output format only support [ND]. Actual: self:[%s], indices:[%s].",
+    "Input and output format do not support [NZ]. Actual: self:[%s], indices:[%s].",
     op::ToString(self->GetStorageFormat()).GetString(), op::ToString(indices->GetStorageFormat()).GetString());
   return false;
-  } else {
-    return true;
   }
+  return true;
 }
 
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *indices) {
