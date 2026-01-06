@@ -745,7 +745,6 @@ matmul-quant@ops-nn:
         - ops/ops-nn/matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/quant_batch_matmul_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/
-        - ops/ops-nn/common/act/
       opensource_style: null
       kernel_style: null
     unrelease:
