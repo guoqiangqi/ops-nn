@@ -285,7 +285,7 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
     }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
     adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
@@ -307,6 +307,11 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
         }
     }
     return true;
+}
+
+uint64_t AdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
+{
+    return 1UL;
 }
 
 bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
@@ -373,7 +378,7 @@ bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
             adaptiveWin_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
         }
     }
-    uint64_t oriBlock =
+    uint64_t oriBlock = GetBatchCoreCnt() *
         ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM) * ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
     bool isSmallBlock = oriBlock < aicoreParams_.aicNum;
     if (isSmallBlock && !inputParams_.isPerBlock) {
@@ -408,34 +413,35 @@ void AdaptiveSlidingWindowTiling::AdjustBasicBlock()
     uint64_t nMaxtile = MathUtil::CeilDivision(inputParams_.nSize, baseNAlignNum);
     uint64_t tempBaseM = adaptiveWin_.baseM;
     uint64_t tempBaseN = adaptiveWin_.baseN;
-    if (mMaxtile * nMaxtile >= aicoreParams_.aicNum || (!inputParams_.transA && inputParams_.transB)) {
+    uint64_t coreNumMN = aicoreParams_.aicNum / GetBatchCoreCnt();
+    if (mMaxtile * nMaxtile >= coreNumMN || (!inputParams_.transA && inputParams_.transB)) {
         uint64_t mCore = MathUtil::CeilDivision(inputParams_.mSize, adaptiveWin_.baseM);
         uint64_t nCore = MathUtil::CeilDivision(inputParams_.nSize, adaptiveWin_.baseN);
         if (mMaxtile < nMaxtile || (mMaxtile == nMaxtile && baseNAlignNum == CUBE_BLOCK)) {
             tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
             mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
-            nCore = aicoreParams_.aicNum / mCore;
+            nCore = coreNumMN / mCore;
             tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
         } else {
             tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
             nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
-            mCore = aicoreParams_.aicNum / nCore;
+            mCore = coreNumMN / nCore;
             tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
         }
 
-        while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < aicoreParams_.aicNum / NUM_HALF &&
+        while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF &&
                tempBaseN != baseNAlignNum) {
             nCore = nCore * DOUBLE_CORE_NUM;
-            mCore = aicoreParams_.aicNum / nCore;
+            mCore = coreNumMN / nCore;
             tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
             tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
             mCore = MathUtil::CeilDivision(inputParams_.mSize, static_cast<uint64_t>(tempBaseM));
             nCore = MathUtil::CeilDivision(inputParams_.nSize, static_cast<uint64_t>(tempBaseN));
         }
-        while (tempBaseM >= tempBaseN * BASEM_BASEN_RATIO && mCore < aicoreParams_.aicNum / NUM_HALF &&
+        while (tempBaseM >= tempBaseN * BASEM_BASEN_RATIO && mCore < coreNumMN / NUM_HALF &&
                tempBaseM != baseMAlignNum) {
             mCore = mCore * DOUBLE_CORE_NUM;
-            nCore = aicoreParams_.aicNum / mCore;
+            nCore = coreNumMN / mCore;
             tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
             tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
             mCore = MathUtil::CeilDivision(inputParams_.mSize, static_cast<uint64_t>(tempBaseM));
@@ -654,7 +660,8 @@ void AdaptiveSlidingWindowTiling::CalStepKs()
     if (basicTiling_.stepKb > basicTiling_.stepKa) {
         basicTiling_.stepKb = basicTiling_.stepKb / basicTiling_.stepKa * basicTiling_.stepKa;
     }
-    if (inputParams_.isPerBlock) {
+    if (inputParams_.isPerBlock || (inputParams_.isMxPerGroup && (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                                                                  inputParams_.aDtype == ge::DT_FLOAT8_E5M2))) {
         basicTiling_.stepKa =
             std::min(basicTiling_.stepKa, static_cast<uint32_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
         basicTiling_.stepKb =

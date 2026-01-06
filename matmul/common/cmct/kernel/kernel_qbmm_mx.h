@@ -3,8 +3,8 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -123,9 +123,10 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs);
+    __aicore__ inline void ProcessSingleBatch(
+        const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
-    __aicore__ inline TupleShape ToShapeTuple(const ProblemShape &problemShape)
+    __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
         return {problemShape.m, problemShape.n, problemShape.k};
     }
@@ -145,6 +146,7 @@ private:
     uint64_t batchAOffset_{0};
     uint64_t batchBOffset_{0};
     bool isBias_{false};
+    bool needUpdateTail_{false};
 };
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
@@ -154,13 +156,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
     BlockSchedulerOp bs(params.problemShape, params.schParams);
     problemShape_ = ToShapeTuple(params.problemShape);
 
-    BlockShape l0TileShape {params.qbmmParams.baseM, params.qbmmParams.baseN, params.qbmmParams.baseK, 0};
+    BlockShape l0TileShape{params.qbmmParams.baseM, params.qbmmParams.baseN, params.qbmmParams.baseK, 0};
     bool enableL0CPingPong = (params.qbmmParams.dbL0C > 1);
     mmadOp_.Init(problemShape_, l0TileShape, params.l1Params, isBias_, enableL0CPingPong);
 
     if (params.problemShape.b == 1) {
-        bs.ResetAddrOffsets();
-        ProcessSingleBatch(params, bs);
+        ProcessSingleBatch(params, bs, 0, true);
         return;
     }
 
@@ -185,8 +186,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Init(const
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWithBatch(const Params &params,
-                                                                                       BlockSchedulerOp &bs)
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWithBatch(
+    const Params& params, BlockSchedulerOp& bs)
 {
     uint64_t batchC3C4 = static_cast<uint64_t>(params.qbmmParams.batchC3) * params.qbmmParams.batchC4;
     uint64_t batchC2C3C4 = params.qbmmParams.batchC2 * batchC3C4;
@@ -206,6 +207,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
     uint64_t batchC1Offset = 0;
     uint64_t batchA1Offset = 0;
     uint64_t batchB1Offset = 0;
+    uint64_t curBatchC = 1UL;
+    uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
     for (uint64_t b1Index = 0; b1Index < params.qbmmParams.batchC1; ++b1Index) {
         uint64_t batchC2Offset = batchC1Offset;
         uint64_t batchA2Offset = batchA1Offset;
@@ -219,8 +222,10 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
                 batchAOffset_ = batchA3Offset;
                 batchBOffset_ = batchB3Offset;
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
-                    bs.ResetAddrOffsets();
-                    ProcessSingleBatch(params, bs);
+                    bool isTailRound =
+                        curBatchC * bs.GetTotalCnt() > (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
+                    ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
+                    curBatchC++;
                     batchCOffset_ += 1;
                     batchAOffset_ += multiA4C4;
                     batchBOffset_ += multiB4C4;
@@ -240,12 +245,22 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(const Params &params,
-                                                                                         BlockSchedulerOp &bs)
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
+    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
-    CoordClass coord(params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
-                     params.qbmmParams.baseN, params.qbmmParams.baseK);
+    CoordClass coord(
+        params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
+        params.qbmmParams.baseN, params.qbmmParams.baseK);
     BlockCoord blockIdx;
+    auto& mTailTile = params.schParams.mTailTile;
+    auto& nTailTile = params.schParams.nTailTile;
+    // both tail of current batch and rest batch are tail round
+    if (needUpdateTail_ ||
+        (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) * mTailTile * nTailTile <=
+                            AscendC::GetBlockNum())) {
+        needUpdateTail_ = true;
+        bs.UpdateTailTile(mTailTile, nTailTile);
+    }
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape = bs.GetBlockShape(blockIdx);
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
@@ -260,10 +275,11 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         Get<IDX_B_OFFSET>(blockOffset_) += batchBOffset_ * params.problemShape.n * params.problemShape.k;
         Get<IDX_C_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.m * params.problemShape.n;
 
-        mmadOp_(aGlobal_[Get<IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<IDX_B_OFFSET>(blockOffset_)],
-                x1scaleGlobal_[Get<IDX_X1SCALE_OFFSET>(blockOffset_)],
-                x2scaleGlobal_[Get<IDX_X2SCALE_OFFSET>(blockOffset_)], biasGlobal_[Get<IDX_BIAS_OFFSET>(blockOffset_)],
-                cGlobal_[Get<IDX_C_OFFSET>(blockOffset_)], singleShape);
+        mmadOp_(
+            aGlobal_[Get<IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<IDX_B_OFFSET>(blockOffset_)],
+            x1scaleGlobal_[Get<IDX_X1SCALE_OFFSET>(blockOffset_)],
+            x2scaleGlobal_[Get<IDX_X2SCALE_OFFSET>(blockOffset_)], biasGlobal_[Get<IDX_BIAS_OFFSET>(blockOffset_)],
+            cGlobal_[Get<IDX_C_OFFSET>(blockOffset_)], singleShape);
 
         bs.IncrementRoundIdx();
     }

@@ -68,6 +68,7 @@ public:
 
 protected:
     ge::graphStatus CalcUbTiling() override;
+    virtual uint64_t GetBatchCoreCnt() const;
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape,
