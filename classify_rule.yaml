@@ -278,9 +278,6 @@ ops-nn:
       - index/embedding_dense_grad_v2/op_host/*.cpp
       - index/embedding_dense_grad_v2/op_kernel
       - index/scatter_add
-      - index/scatter_elements/op_host/**/arch35
-      - index/scatter_elements/op_host/*.cpp
-      - index/scatter_elements/op_kernel
       - index/scatter_nd
       - index/scatter_nd_add
       - index/scatter/op_host/**/arch35
@@ -1129,11 +1126,103 @@ VC6@ops-nn:
   src:
     release:
       huawei_style:
-        - ops/ops-nn/index/gather_v2/op_host/
+        - ops/ops-nn/index/non_zero/
+        - ops/ops-nn/index/index/
+        - ops/ops-nn/index/index_put_v2/
       opensource_style: null
       kernel_style: null
     unrelease:
-      test_code: null
+      test_code: 
+        ## non_zero
+        - ops/ops-nn/index/non_zero/examples/
+        - ops/ops-nn/index/non_zero/tests/
+        ## index
+        - ops/ops-nn/index/index/examples/
+        - ops/ops-nn/index/index/tests/
+        ## index_put_v2
+        - ops/ops-nn/index/index_put_v2/examples/
+        - ops/ops-nn/index/index_put_v2/tests/
+      non_delivery: null
+      open_source: null
+
+VC7@ops-nn:
+  src:
+    release:
+      huawei_style:
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax_v3/op_host/
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax_v3/op_kernel/
+        - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_host/
+        - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_kernel/
+        - ops/ops-nn/pooling/avg_pool3_d/
+        - ops/ops-nn/pooling/max_pool3_d/op_host/
+        - ops/ops-nn/pooling/max_pool3_d/op_kernel/
+        - ops/ops-nn/pooling/max_pool_v2/op_host/
+        - ops/ops-nn/pooling/max_pool_v2/op_kernel/
+        - ops/ops-nn/pooling/max_pool_v3/op_host/
+        - ops/ops-nn/pooling/max_pool_v3/op_kernel/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax/
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax_common/
+        - ops/ops-nn/index/masked_scatter_with_position/op_kernel/
+        - ops/ops-nn/index/masked_scatter_with_position/op_host/
+        - ops/ops-nn/pooling/avg_pool3_d_grad/op_host/
+        - ops/ops-nn/pooling/avg_pool3_d_grad/op_kernel/
+        - ops/ops-nn/pooling/pool_3d/op_host/arch35/
+        - ops/ops-nn/pooling/pool_3d/op_kernel/arch35/
+        - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/
+        - ops/ops-nn/pooling/adaptive_max_pool3d/op_kernel/
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_host/
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_kernel/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_host/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_kernel/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_host/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_kernel/
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_host/
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_kernel/
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code: 
+        ## max_pool_grad_with_argmax_v3
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax_v3/tests/
+        ## max_pool_with_argmax_v3
+        - ops/ops-nn/pooling/max_pool_with_argmax_v3/tests/
+        ## avg_pool3_d
+        - ops/ops-nn/pooling/avg_pool3_d/examples/
+        - ops/ops-nn/pooling/avg_pool3_d/tests/
+        ## max_pool3_d
+        - ops/ops-nn/pooling/max_pool3_d/tests/
+        ## max_pool_v2
+        - ops/ops-nn/pooling/max_pool_v2/tests/
+        ## max_pool_v3
+        - ops/ops-nn/pooling/max_pool_v2/tests/
+        - ops/ops-nn/pooling/max_pool_v2/examples/
+        ## max_pool3d_with_argmax_v2
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/tests/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/examples/
+        ## max_pool_grad_with_argmax
+        - ops/ops-nn/pooling/max_pool_grad_with_argmax/tests/
+        ## masked_scatter_with_position
+        - ops/ops-nn/index/masked_scatter_with_position/tests/
+        - ops/ops-nn/index/masked_scatter_with_position/examples/
+        ## avg_pool3_d_grad
+        - ops/ops-nn/pooling/avg_pool3_d_grad/tests/
+        - ops/ops-nn/pooling/avg_pool3_d_grad/examples/
+        ## adaptive_max_pool3d
+        - ops/ops-nn/pooling/adaptive_max_pool3d/tests/
+        - ops/ops-nn/pooling/adaptive_max_pool3d/examples/
+        ## adaptive_max_pool3d_grad
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/tests/
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/examples/
+        ## adaptive_avg_pool3d
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/tests/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/examples/
+        ## adaptive_avg_pool3d_grad
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/tests/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/examples/
+        ## max_pool3d_grad_with_argmax
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/tests/
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/examples/
       non_delivery: null
       open_source: null
 
@@ -1141,10 +1230,51 @@ VC8@ops-nn:
   src:
     release:
       huawei_style:
-        - ops/ops-nn/index/index/op_host/
+        - ops/ops-nn/index/scatter_elements/op_host/arch35/
+        - ops/ops-nn/index/scatter_elements/op_kernel/arch35/
+        - ops/ops-nn/index/scatter_elements_v2/op_host/
+        - ops/ops-nn/index/scatter_elements_v2/op_kernel/
+        - ops/ops-nn/index/masked_scatter/op_host/arch35/
+        - ops/ops-nn/index/masked_scatter/op_kernel/arch35/
+        - ops/ops-nn/index/scatter_nd_add/op_host/arch35/
+        - ops/ops-nn/index/scatter_nd_add/op_kernel/arch35/
+        - ops/ops-nn/index/reverse_v2/op_host/
+        - ops/ops-nn/index/index_fill_d/op_host/arch35/
+        - ops/ops-nn/index/index_fill_d/op_kernel/arch35/
+        - ops/ops-nn/index/gather_nd/op_host/
+        - ops/ops-nn/index/gather_v2/op_host/arch35/
+        - ops/ops-nn/index/gather_v2/op_kernel/arch35/
+        - ops/ops-nn/index/scatter/op_host/
+        - ops/ops-nn/index/scatter_nd/op_host/arch35/
+        - ops/ops-nn/index/scatter_nd/op_kernel/arch35/
+        - ops/ops-nn/index/scatter_add/op_host/arch35/
+        - ops/ops-nn/index/scatter_add/op_kernel/arch35/
+        - ops/ops-nn/index/inplace_index_add/op_host/
+        - ops/ops-nn/index/scatter_nd_update/op_host/
+        - ops/ops-nn/index/scatter_update/op_host/
+        - ops/ops-nn/index/linear_index_v2/op_host/
+        - ops/ops-nn/index/linear_index_v2/op_kernel/arch35/
+        - ops/ops-nn/index/sparse_to_dense/op_host/
+        - ops/ops-nn/index/sparse_to_dense/op_kernel/arch35/
       opensource_style: null
       kernel_style: null
     unrelease:
-      test_code: null
+      test_code: 
+        - ops/ops-nn/index/scatter_elements/examples/
+        - ops/ops-nn/index/scatter_elements/tests/
+        - ops/ops-nn/index/scatter_elements_v2/examples/
+        - ops/ops-nn/index/scatter_elements_v2/tests/
+        - ops/ops-nn/index/masked_scatter/examples/
+        - ops/ops-nn/index/masked_scatter/tests/
+        - ops/ops-nn/index/index_fill_d/examples/
+        - ops/ops-nn/index/index_fill_d/tests/
+        - ops/ops-nn/index/gather_v2/examples/
+        - ops/ops-nn/index/gather_v2/tests/
+        - ops/ops-nn/index/scatter_nd/examples/
+        - ops/ops-nn/index/scatter_nd/tests/
+        - ops/ops-nn/index/scatter_add/examples/
+        - ops/ops-nn/index/scatter_add/tests/
+        - ops/ops-nn/index/linear_index_v2/tests/
+        - ops/ops-nn/index/sparse_to_dense/tests/
       non_delivery: null
       open_source: null
