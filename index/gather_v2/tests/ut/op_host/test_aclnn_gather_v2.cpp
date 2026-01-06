@@ -4,14 +4,14 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_gather_v2.h"
+#include "../../../op_api/aclnn_gather_v2.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -305,7 +305,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_test_FLOAT64) {
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 // test_dtype: index_dtype = int64, self_dtype = COMPLEX64
@@ -329,7 +329,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_test_COMPLEX64) {
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 // test_dtype: index_dtype = int64, self_dtype = BFLOAT16
 TEST_F(l2GatherV2Test, l2_gather_v2_test_BFLOAT16) {

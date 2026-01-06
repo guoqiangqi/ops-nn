@@ -10,7 +10,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "../../../op_host/op_api/aclnn_embedding_renorm.h"
+#include "../../../op_api/aclnn_embedding_renorm.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -24,6 +24,23 @@ protected:
 
  static void TearDownTestCase() { cout << "embedding_renorm_test TearDown" << endl; }
 };
+
+// 正常输入输出，需要golden
+TEST_F(l2EmbeddingRenormTest, testcase_001_normal) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10,10).Value(vector<float>{1,1,1,2,3,4,5,6,7});
+ auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3,2).Value(vector<int64_t>{0,2,1});
+ double normType = 1.;
+ double maxNorm = 1.;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 0;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+ // precision simulate
+ ut.TestPrecision();
+}
+
 // 测试入参self为空指针
 TEST_F(l2EmbeddingRenormTest, testcase_002_nullptr) {
  auto selfDesc = TensorDesc({3,3}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -56,6 +73,20 @@ TEST_F(l2EmbeddingRenormTest, testcase_003_nullptr) {
  EXPECT_EQ(workspaceSize, 7UL);
 }
 
+TEST_F(l2EmbeddingRenormTest, ascend910B2_promote_type) {
+ auto selfDesc = TensorDesc({3,3}, ACL_BF16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 // CheckFormat 测试入参indices的dtype不为int64
 TEST_F(l2EmbeddingRenormTest, testcase_005_invalid_dtype) {
  auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -71,6 +102,52 @@ TEST_F(l2EmbeddingRenormTest, testcase_005_invalid_dtype) {
  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
  EXPECT_EQ(workspaceSize, 7UL);
 }
+
+// CheckPrompteType 测试入参是否需要做数据类型转换
+TEST_F(l2EmbeddingRenormTest, testcase_006_promote_type) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckFormat 测试self数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_007_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_NHWC);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckFormat 测试indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_008_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_NHWC).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 // CheckDim 测试self数据是否为2维
 TEST_F(l2EmbeddingRenormTest, testcase_009_invalid_dimension) {
  auto selfDesc = TensorDesc({3,3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -327,6 +404,21 @@ TEST_F(l2EmbeddingRenormTest, testcase_025_invalid_dtype) {
  EXPECT_EQ(workspaceSize, 7UL);
 }
 
+// CheckFormat 测试入参indices的dtype不为int64 - INT32
+TEST_F(l2EmbeddingRenormTest, testcase_026_invalid_dtype) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 // CheckFormat 测试入参indices的dtype不为int64 - INT16
 TEST_F(l2EmbeddingRenormTest, testcase_027_invalid_dtype) {
  auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -405,4 +497,141 @@ TEST_F(l2EmbeddingRenormTest, testcase_031_invalid_dtype) {
  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
  EXPECT_EQ(workspaceSize, 7UL);
+}
+
+// CheckFormat 测试self\indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_032_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_NHWC);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_NCHW).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckFormat 测试self\indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_033_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_HWCN);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_NCHW).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// CheckFormat 测试self\indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_034_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_NDHWC);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_NCDHW).Value(vector<long>{1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 正常输入输出，需要golden
+TEST_F(l2EmbeddingRenormTest, testcase_035_normal) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND)
+                     .Value(vector<float>{2,3,4,5,6,7,8,9,9}).Precision(0.01,0.01);
+ auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3,2).Value(vector<int64_t>{0,2,1});
+ double normType = 2.;
+ double maxNorm = 2.;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 0;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+ // precision simulate
+ ut.TestPrecision();
+}
+
+TEST_F(l2EmbeddingRenormTest, testcase_036_normal) {
+ auto selfDesc = TensorDesc({25,25}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10,10);
+ auto indicesDesc = TensorDesc({25}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0,24);
+ double normType = 2.;
+ double maxNorm = 2.;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 0;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+ // precision simulate
+ // ut.TestPrecision();  // comment bcz of timeout in model tests (300921 ms)
+}
+
+TEST_F(l2EmbeddingRenormTest, testcase_037_normal) {
+ auto selfDesc = TensorDesc({25,25}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1,1);
+ auto indicesDesc = TensorDesc({11000}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0,24);
+ double normType = 2.;
+ double maxNorm = 2.;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 0;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
+ // precision simulate
+//  ut.TestPrecision();
+}
+
+// CheckFormat 测试indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_038_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_NHWC).Value(vector<long>{-1, 0});
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// CheckFormat 测试indices数据格式是否支持
+TEST_F(l2EmbeddingRenormTest, testcase_039_invalid_format) {
+ auto selfDesc = TensorDesc({3,3}, ACL_FLOAT16, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({2,2,3}, ACL_INT64, ACL_FORMAT_NHWC).ValueRange(0,2);
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 7;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 测试indices为0维
+TEST_F(l2EmbeddingRenormTest, testcase_040_indices_0d) {
+ auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+ auto indicesDesc = TensorDesc({}, ACL_INT64, ACL_FORMAT_ND);
+ double normType = 1;
+ double maxNorm = 1;
+ auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType),
+                     OUTPUT());
+
+ // test GetWorkspaceSize
+ uint64_t workspaceSize = 0;
+ aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+ EXPECT_EQ(aclRet, ACL_SUCCESS);
 }

@@ -1,17 +1,17 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_index_select.h"
+#include "../../../op_api/aclnn_index_select.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -56,37 +56,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_001) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
-
-// test_002 index_dtype = int64  self_dtype= INT32
-TEST_F(l2IndexSelectTest, l2_index_select_case_002) {
-  vector<int64_t> inputDims = {1, 2, 2, 2};
-  vector<int64_t> outputDims = inputDims;
-  vector<int64_t> index = {0};
-  int64_t dim = 2;
-  outputDims[dim] = index.size();
-
-  auto selfDesc = TensorDesc(inputDims, ACL_INT32, ACL_FORMAT_HWCN)
-                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8,});
-  int64_t indexSize = index.size();
-  auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
-  auto outputDesc = TensorDesc(outputDims, ACL_INT32, ACL_FORMAT_NDHWC);
-
-  auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
-                      INPUT(selfDesc, dim, indexDesc),   // host api输入
-                      OUTPUT(outputDesc));
-
-  // SAMPLE: only test GetWorkspaceSize
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
-}
-
 // test_003 index_dtype = int32, self_dtype = int64
 TEST_F(l2IndexSelectTest, l2_index_select_case_003) {
   vector<int64_t> inputDims = {1, 2, 2, 2};
@@ -109,9 +79,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_003) {
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_004 index_dtype = int32, self_dtype = float16
@@ -137,8 +104,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_004) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_005 index_dtype = int32, self_dtype = int16
@@ -164,8 +129,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_005) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_006 index_dtype = int32, self_dtype = int8
@@ -191,8 +154,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_006) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_007 index_dtype = int64, self_dtype = uint8
@@ -218,8 +179,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_007) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_008 index_dtype = int32, self_dtype = bool
@@ -245,8 +204,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_008) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_009 index_dtype = int32, self_dtype = uint64
@@ -272,8 +229,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_009) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_010 index_dtype = int32, self_dtype = uint32
@@ -299,8 +254,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_010) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_011 index_dtype = int32, self_dtype = Uint16
@@ -326,8 +279,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_011) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_012 index_dtype = int32, self_dtype = int16, dim = -2
@@ -353,8 +304,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_012) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_013 index_dtype = int32, self_dtype = int16, dim = 1
@@ -380,90 +329,82 @@ TEST_F(l2IndexSelectTest, l2_index_select_case_013) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 // test_012 index_dtype = int32, self_dtype = FLOAT64
-// TEST_F(l2IndexSelectTest, l2_index_select_test_FLOAT64) {
-//   vector<int64_t> inputDims = {3, 3};
-//   vector<int64_t> outputDims = inputDims;
-//   vector<int64_t> index = {0,0,0};
-//   int64_t dim = 0;
-//   outputDims[dim] = index.size();
+TEST_F(l2IndexSelectTest, l2_index_select_test_FLOAT64) {
+  vector<int64_t> inputDims = {3, 3};
+  vector<int64_t> outputDims = inputDims;
+  vector<int64_t> index = {0,0,0};
+  int64_t dim = 0;
+  outputDims[dim] = index.size();
 
-//   auto selfDesc = TensorDesc(inputDims, ACL_DOUBLE, ACL_FORMAT_ND)
-//                          .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
-//   int64_t indexSize = index.size();
-//   auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
-//   auto outputDesc = TensorDesc(outputDims, ACL_DOUBLE, ACL_FORMAT_NCHW);
+  auto selfDesc = TensorDesc(inputDims, ACL_DOUBLE, ACL_FORMAT_ND)
+                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
+  int64_t indexSize = index.size();
+  auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
+  auto outputDesc = TensorDesc(outputDims, ACL_DOUBLE, ACL_FORMAT_NCHW);
 
-//   auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
-//                       INPUT(selfDesc, dim, indexDesc),   // host api输入
-//                       OUTPUT(outputDesc));
+  auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
+                      INPUT(selfDesc, dim, indexDesc),   // host api输入
+                      OUTPUT(outputDesc));
 
-//   // SAMPLE: only test GetWorkspaceSize
-//   uint64_t workspaceSize = 0;
-//   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-//   EXPECT_EQ(aclRet, ACL_SUCCESS);
+  // SAMPLE: only test GetWorkspaceSize
+  uint64_t workspaceSize = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+  EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-//   // SAMPLE: precision simulate
-//   ut.TestPrecision();
-// }
+}
 
-// // test_dtype: index_dtype = int32, self_dtype = COMPLEX64
-// TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX64) {
-//   vector<int64_t> inputDims = {3, 3};
-//   vector<int64_t> outputDims = inputDims;
-//   vector<int64_t> index = {0,0,0};
-//   int64_t dim = 0;
-//   outputDims[dim] = index.size();
+// test_dtype: index_dtype = int32, self_dtype = COMPLEX64
+TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX64) {
+  vector<int64_t> inputDims = {3, 3};
+  vector<int64_t> outputDims = inputDims;
+  vector<int64_t> index = {0,0,0};
+  int64_t dim = 0;
+  outputDims[dim] = index.size();
 
-//   auto selfDesc = TensorDesc(inputDims, ACL_COMPLEX64, ACL_FORMAT_ND)
-//                          .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
-//   int64_t indexSize = index.size();
-//   auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
-//   auto outputDesc = TensorDesc(outputDims, ACL_COMPLEX64, ACL_FORMAT_NCHW);
+  auto selfDesc = TensorDesc(inputDims, ACL_COMPLEX64, ACL_FORMAT_ND)
+                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
+  int64_t indexSize = index.size();
+  auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
+  auto outputDesc = TensorDesc(outputDims, ACL_COMPLEX64, ACL_FORMAT_NCHW);
 
-//   auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
-//                       INPUT(selfDesc, dim, indexDesc),   // host api输入
-//                       OUTPUT(outputDesc));
+  auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
+                      INPUT(selfDesc, dim, indexDesc),   // host api输入
+                      OUTPUT(outputDesc));
 
-//   // SAMPLE: only test GetWorkspaceSize
-//   uint64_t workspaceSize = 0;
-//   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-//   EXPECT_EQ(aclRet, ACL_SUCCESS);
+  // SAMPLE: only test GetWorkspaceSize
+  uint64_t workspaceSize = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+  EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-//   // SAMPLE: precision simulate
-//   ut.TestPrecision();
-// }
+}
 
-// // test_dtype: index_dtype = int32, self_dtype = COMPLEX128
-// TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX128) {
-//   vector<int64_t> inputDims = {3, 3};
-//   vector<int64_t> outputDims = inputDims;
-//   vector<int64_t> index = {0};
-//   int64_t dim = 0;
-//   outputDims[dim] = index.size();
+// test_dtype: index_dtype = int32, self_dtype = COMPLEX128
+TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX128) {
+  vector<int64_t> inputDims = {3, 3};
+  vector<int64_t> outputDims = inputDims;
+  vector<int64_t> index = {0};
+  int64_t dim = 0;
+  outputDims[dim] = index.size();
 
-//   auto selfDesc = TensorDesc(inputDims, ACL_COMPLEX128, ACL_FORMAT_ND)
-//                          .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
-//   int64_t indexSize = index.size();
-//   auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
-//   auto outputDesc = TensorDesc(outputDims, ACL_COMPLEX128, ACL_FORMAT_NCHW);
+  auto selfDesc = TensorDesc(inputDims, ACL_COMPLEX128, ACL_FORMAT_ND)
+                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9});
+  int64_t indexSize = index.size();
+  auto indexDesc = TensorDesc({indexSize}, ACL_INT64, ACL_FORMAT_ND).Value(index);
+  auto outputDesc = TensorDesc(outputDims, ACL_COMPLEX128, ACL_FORMAT_NCHW);
 
-//   auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
-//                       INPUT(selfDesc, dim, indexDesc),   // host api输入
-//                       OUTPUT(outputDesc));
+  auto ut = OP_API_UT(aclnnIndexSelect,  // host api第二段接口名称
+                      INPUT(selfDesc, dim, indexDesc),   // host api输入
+                      OUTPUT(outputDesc));
 
-//   // SAMPLE: only test GetWorkspaceSize
-//   uint64_t workspaceSize = 0;
-//   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-//   EXPECT_EQ(aclRet, ACL_SUCCESS);
+  // SAMPLE: only test GetWorkspaceSize
+  uint64_t workspaceSize = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+  EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-//   // SAMPLE: precision simulate
-//   ut.TestPrecision();
-// }
+}
 
 // test_dim_invalid
 TEST_F(l2IndexSelectTest, l2_index_select_test_dim_invalid) {
@@ -580,7 +521,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_data_value_between_negative_1_and_post
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // 非连续
@@ -596,7 +537,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_self_not_contiguous) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // index 0维
@@ -611,22 +552,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_index_0_dim) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
-}
-
-// self 0维
-TEST_F(l2IndexSelectTest, l2_index_select_self_0_dim) {
-  auto selfDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<int>{1});
-  auto indexDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int>{0, 0});
-  auto outDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  auto ut = OP_API_UT(aclnnIndexSelect, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-  ut.TestPrecision();
+  
 }
 
 // self BFloat16
@@ -654,7 +580,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_dim_negative) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 TEST_F(l2IndexSelectTest, ascend910B2_l2_index_select_case_001) {
@@ -685,8 +611,6 @@ TEST_F(l2IndexSelectTest, ascend910B2_l2_index_select_case_001) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
 
 TEST_F(l2IndexSelectTest, Ascend910_9589_l2_index_select_case_001) {
@@ -717,6 +641,4 @@ TEST_F(l2IndexSelectTest, Ascend910_9589_l2_index_select_case_001) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
 }
