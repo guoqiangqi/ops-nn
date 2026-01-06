@@ -706,6 +706,19 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
     CHECK_COND(
         isTensorComplex(self) || !isScalarComplex(value), ACLNN_ERR_PARAM_INVALID,
         "When value is COMPLEX, the data type of self must be COMPLEX.");
+
+    if (index->IsEmpty()) {
+        auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+        CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!");
+        
+        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
+        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!");
+
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
     if (self->GetViewShape().GetDimNum() != 0) {
         auto indexShape = GetTensorShape(index, uniqueExecutor.get());
