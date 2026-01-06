@@ -479,8 +479,8 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
             aL1SpaceSize = tiling.get_cinAInCore() * hiAL1Max * wiAL1Max;
         }
     }
-    aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize * tiling.get_innerBatch(), C0_SIZE);
-
+    aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize , C0_SIZE) * tiling.get_innerBatch();
+    
     return static_cast<uint32_t>(aL1SpaceSize);
 }
 

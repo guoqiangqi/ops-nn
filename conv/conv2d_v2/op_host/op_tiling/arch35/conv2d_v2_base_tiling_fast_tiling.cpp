@@ -234,6 +234,24 @@ void Conv2dBaseTiling::Conv2dApiTilingSetShape()
     OP_LOGD(context_->GetNodeName(), "%s AscendC: api got: %s", paramInfo_.nodeType.c_str(), ss.str().c_str());
 }
 
+void Conv2dBaseTiling::Conv2dOpTilingSetAttr()
+{
+    int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1: 0;
+    conv2dApiTiling_.SetOutputOrder(outputOrder);
+    conv2dApiTiling_.SetQuantScale(flagInfo_.quantFlag || fixpipeInfo_.channelWiseCoeff > 0);
+    conv2dApiTiling_.SetFixpipeParams(fixpipeInfo_);
+    conv2dApiTiling_.SetOffsetx(static_cast<int8_t>(attrInfo_.offsetx));
+    conv2dApiTiling_.SetC04Flag(flagInfo_.enableC04Flag);
+    conv2dApiTiling_.SetRoundMode(static_cast<int8_t>(attrInfo_.roundMode));
+    bool isHF32 = (attrInfo_.hf32Mode == 1);
+    if (isHF32) {
+        bool hf32TransMode = false;
+        conv2dApiTiling_.SetHF32(isHF32, hf32TransMode);
+    }
+ 
+    conv2dApiTiling_.SetGroups(static_cast<int32_t>(attrInfo_.groups));
+}
+
 ge::graphStatus Conv2dBaseTiling::GetConv2dApiTiling()
 {
     Conv2dApiTilingSetShape();
@@ -251,24 +269,6 @@ ge::graphStatus Conv2dBaseTiling::GetConv2dApiTiling()
     }
 
     return ge::GRAPH_SUCCESS;
-}
-
-void Conv2dBaseTiling::Conv2dOpTilingSetAttr()
-{
-    int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1: 0;
-    conv2dApiTiling_.SetOutputOrder(outputOrder);
-    conv2dApiTiling_.SetQuantScale(flagInfo_.quantFlag || fixpipeInfo_.channelWiseCoeff > 0);
-    conv2dApiTiling_.SetFixpipeParams(fixpipeInfo_);
-    conv2dApiTiling_.SetOffsetx(static_cast<int8_t>(attrInfo_.offsetx));
-    conv2dApiTiling_.SetC04Flag(flagInfo_.enableC04Flag);
-    conv2dApiTiling_.SetRoundMode(static_cast<int8_t>(attrInfo_.roundMode));
-    bool isHF32 = (attrInfo_.hf32Mode == 1);
-    if (isHF32) {
-        bool hf32TransMode = false;
-        conv2dApiTiling_.SetHF32(isHF32, hf32TransMode);
-    }
- 
-    conv2dApiTiling_.SetGroups(static_cast<int32_t>(attrInfo_.groups));
 }
 
 void Conv2dBaseTiling::Conv2dOpTilingSetShape()
