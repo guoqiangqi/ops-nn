@@ -68,6 +68,7 @@ static const std::vector<ge::Format> format =
             this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
             this->AICore().AddConfig("ascend910b");
             this->AICore().AddConfig("ascend910_93");
+            this->AICore().AddConfig("ascend910_95");
         }
     };
     OP_ADD(AdaLayerNormV2);
