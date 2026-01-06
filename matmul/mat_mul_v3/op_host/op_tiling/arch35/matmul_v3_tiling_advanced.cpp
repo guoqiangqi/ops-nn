@@ -61,40 +61,100 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
 }
 
-ge::graphStatus IsValidDtype(const MatMulV3Args &args)
+inline const std::vector<std::vector<ge::DataType>> GetDtypeSupportList(platform_ascendc::SocVersion socVersion)
 {
-    std::vector<ge::DataType> dtype = { args.aType, args.bType, args.cType };
+    if (socVersion == platform_ascendc::SocVersion::RESERVED_VERSION) {
+        return RESERVED_VERSION_DTYPE_SUPPORT_LIST;
+    }
+    return DEFAULT_DTYPE_SUPPORT_LIST;
+}
+
+inline void ConvertStr(std::unordered_set<ge::DataType> &dtypeSupportList, string &dtypeSupportListStr)
+{
+    for (auto dtype = dtypeSupportList.begin(); dtype != dtypeSupportList.end(); ++dtype) {
+        if (dtype != dtypeSupportList.begin()) {
+            dtypeSupportListStr += ", " + Ops::Base::ToString(*dtype);
+        } else {
+            dtypeSupportListStr += Ops::Base::ToString(*dtype);
+        }
+    }
+}
+
+inline ge::graphStatus IsValidFormat(const MatMulV3Args &args, platform_ascendc::SocVersion socVersion)
+{
+    OP_TILING_CHECK(socVersion == platform_ascendc::SocVersion::RESERVED_VERSION &&
+                        (args.aFormat != ge::FORMAT_ND || args.bFormat != ge::FORMAT_ND),
+                    CUBE_INNER_ERR_REPORT(args.opName, "MDC version currently only supported Format ND"),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+inline void GetDtypeSupportListStr(const MatMulV3Args &args,
+                                   const std::vector<std::vector<ge::DataType>> &dtypeSupportList,
+                                   std::string &yDtypeSupportListStr, std::string &biasDtypeSupportListStr)
+{
+    std::unordered_set<ge::DataType> yDtypeSupportList;
+    std::unordered_set<ge::DataType> biasDtypeSupportList;
+
+    uint8_t x1DtypeIndex = 0;
+    uint8_t yDtypeIndex = 2;    // list的顺序为x1, x2, y, bias
+    uint8_t biasDtypeIndex = 3; // list的顺序为x1, x2, y, bias
+    for (const auto &dtypeList : dtypeSupportList) {
+        if (dtypeList[x1DtypeIndex] != args.aType) {
+            continue;
+        }
+        if (dtypeList.size() > yDtypeIndex) {
+            yDtypeSupportList.insert(dtypeList[yDtypeIndex]);
+        }
+        if (dtypeList.size() > biasDtypeIndex) {
+            biasDtypeSupportList.insert(dtypeList[biasDtypeIndex]);
+        }
+    }
+    ConvertStr(yDtypeSupportList, yDtypeSupportListStr);
+    ConvertStr(biasDtypeSupportList, biasDtypeSupportListStr);
+}
+
+inline ge::graphStatus IsValidDtype(const MatMulV3Args &args,
+                                    const std::vector<std::vector<ge::DataType>> dtypeSupportList)
+{
+    std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-    const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
-        // x1,              x2,             y,              bias
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16 },
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT },
-        { ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT },
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT },
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16 } // david supports bias-bf16
-    };
-    for (auto &supported : dtypeSuportList) {
+
+    for (auto &supported : dtypeSupportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
     }
 
+    std::string yDtypeSupportListStr = "";
+    std::string biasDtypeSupportListStr = "";
+    GetDtypeSupportListStr(args, dtypeSupportList, yDtypeSupportListStr, biasDtypeSupportListStr);
+
+    if (yDtypeSupportListStr.length() == 0 || args.aType != args.bType) {
+        OP_LOGE(args.opName,
+                "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], The input dtype of x1 and x2 currently not supported.",
+                Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str());
+        return ge::GRAPH_FAILED;
+    }
+
     if (args.hasBias) {
         OP_LOGE(args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], input dtype of x1 and x2 and output dtype "
-            "must be same, only support[DT_FLOAT16, DT_FLOAT, DT_BF16], and bias dtype must be same to input type "
-            "or equals DT_FLOAT when input dtype is DT_FLOAT16 | DT_BF16",
-            Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-            Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str());
+                "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], The input dtype of x1 and x2 must be same; "
+                "when input dtype of x1 and x2 is [%s], y dtype support[%s], and bias dtype support [%s].",
+                Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str(),
+                Ops::Base::ToString(args.aType).c_str(), yDtypeSupportListStr.c_str(), biasDtypeSupportListStr.c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE(args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], input dtype of x1 and x2 and output dtype must be same, "
-            "only support[DT_FLOAT16, DT_FLOAT, DT_BF16]",
-            Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-            Ops::Base::ToString(args.cType).c_str());
+                "Unsupported data type: x1[%s], x2[%s], y[%s], The input dtype of x1 and x2 must be same; "
+                "when input dtype of x1 and x2 is [%s], y dtype support[%s].",
+                Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.aType).c_str(),
+                yDtypeSupportListStr.c_str());
         return ge::GRAPH_FAILED;
     }
 }
@@ -294,9 +354,14 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
             return ge::GRAPH_FAILED;
         }
     }
+    platform_ascendc::SocVersion socVersion =
+        static_cast<const MatmulV3CompileInfo *>(context_->GetCompileInfo())->socVersion;
+    // formay check
+    OP_TILING_CHECK(IsValidFormat(args_, socVersion) != ge::GRAPH_SUCCESS,
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid format"), return ge::GRAPH_FAILED);
 
     // dtype check
-    return IsValidDtype(args_);
+    return IsValidDtype(args_, GetDtypeSupportList(socVersion));
 }
 
 void MatMulV3Tiling::GetFormat()
