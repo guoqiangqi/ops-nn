@@ -320,7 +320,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::GetAllNumAndOffset()
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    gmOffset_ = tiling_->needTranspose ? addUbSize.GetValue(8) * shapeDim_ : addUbSize.GetValue(8);
+    gmOffset_ = tiling_->needTranspose ? static_cast<uint64>(addUbSize.GetValue(8)) * static_cast<uint64>(shapeDim_) : static_cast<uint64>(addUbSize.GetValue(8));
     allNum_ = addUbSize.GetValue(0);
 }
 
