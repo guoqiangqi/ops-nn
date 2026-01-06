@@ -685,7 +685,8 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     auto mat2Cast = mat2;
     if (isTransposeMat2Contiguous) {
         // 刷新oriShape
-        mat2Cast = executor->CreateView(mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        mat2Cast = executor->CreateView(
+            mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -698,10 +699,9 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
 
     bool ifKEqual1 = false;
     if (!isTransposeMat2Contiguous) {
-        CHECK_RET(
-            ProcessEqual1Cases(
-                selfCast, mat2Cast, matmulOpInfo, bias, adjX1, adjX2, selfReshape, mat2Reshape, executor, ifKEqual1) !=
-                -1, nullptr);
+        CHECK_RET(ProcessEqual1Cases(
+            selfCast, mat2Cast, matmulOpInfo, bias, adjX1, adjX2, selfReshape, mat2Reshape, executor, ifKEqual1
+        ) != -1, nullptr);
     }
 
     auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
