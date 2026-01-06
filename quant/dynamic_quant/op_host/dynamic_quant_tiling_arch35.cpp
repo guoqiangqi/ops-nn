@@ -758,13 +758,17 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
         workSpaces[0] += isSymmetrical_ ? normalWorkSpace : normalWorkSpace * ASYMMETRICAL;
     }
 
+    if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_PER_TENSOR_LARGE_SHAPE){
+        context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
+    }
+
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetRawTilingData());
     auto rawTilingData = context->GetRawTilingData();
     if (tilingData.GetDataSize() > rawTilingData->GetCapacity()) {
         OP_LOGD(context->GetNodeName(), "Tiling DataSize Greater than capacity, please check.");
         return ge::GRAPH_FAILED;
     }
-   
+
     tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(tilingData.GetDataSize());
     context->SetBlockDim(coreNum);
