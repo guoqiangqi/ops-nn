@@ -9,10 +9,16 @@
 # ============================================================================
 
 set -e
+<<<<<<< HEAD
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin")
 
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "kirinx90")
 TRIGER_UTS=()
+=======
+RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph")
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_55" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "mc62cm12a" "kirinx90" "kirin9030")
+TRIGGER_UTS=()
+>>>>>>> 123e0624b... add kirin9030 ops
 
 # 所有支持的短选项
 SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
