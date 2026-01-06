@@ -70,6 +70,12 @@ const std::tuple<aclTensor *, aclTensor *> FusedLinearCrossEntropyLossGrad(
         OP_ATTR(labelSmoothing)
     );
 
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedLinearCrossEntropyLossGrad ADD_TO_LAUNCHER_LIST_AICORE failed."),
+        return {nullptr, nullptr}
+    );
+
     return out;
 }
 }  // namespace l0op
