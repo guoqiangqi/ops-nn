@@ -9,35 +9,26 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+import os
+import random
+import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
-import torch.nn as F
+from atk.configs.results_config import TaskResult
 
-
-@register("function_leaky_relu_")
-class TorchSquaredRelu(BaseApi):
-
+@register("function_perlu_backward")
+class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        x = input_data.kwargs["x"]
-        negativeSlope = input_data.kwargs["a"]
-        F.LeakyReLU(negativeSlope, inplace=True)(x)
-        return x
+        input_grad = input_data.kwargs['gradOutput']
+        input_x = input_data.kwargs['x'].requires_grad_(True)
+        input_a = input_data.kwargs['a'].requires_grad_(True)
 
-@register("aclnn_inplace_leaky_relu")
-class AclnnFunctionApi(AclnnBaseApi):
-    def __call__(self):
-        super().__call__()
+        output = output = torch.nn.functional.prelu(input_x , input_a)
+        output.backward(input_grad)
 
-    def init_by_input_data(self, input_data):
-        input_args, output_packages = super().init_by_input_data(input_data)
-        # 把最后一个入参去除（默认处理会把标杆的输出拼到入参后，但实际上算子并无此参数）
-        for i in range(len(output_packages)):
-            input_args.pop()
-        # 将前1个输入参数标记为输出
-        output_packages[:] = [input_args[0]]
-        return input_args, output_packages
+        grad_input = input_x.grad
+        grad_weight = input_a.grad
+
+        return (grad_input, grad_weight)
