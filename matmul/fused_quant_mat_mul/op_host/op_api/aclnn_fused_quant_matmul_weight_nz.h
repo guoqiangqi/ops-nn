@@ -7,8 +7,8 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_INC_FUSED_QUANT_MATMUL_NZ_
-#define OP_API_INC_FUSED_QUANT_MATMUL_NZ_
+#ifndef OP_API_INC_FUSED_QUANT_MATMUL_NZ
+#define OP_API_INC_FUSED_QUANT_MATMUL_NZ
 
 #include <string>
 
@@ -67,4 +67,4 @@ ACLNN_API aclnnStatus aclnnFusedQuantMatmulWeightNz(void* workspace, uint64_t wo
 }
 #endif
 
-#endif  // OP_API_INC_FUSED_QUANT_MATMUL_NZ_
+#endif  // OP_API_INC_FUSED_QUANT_MATMUL_NZ

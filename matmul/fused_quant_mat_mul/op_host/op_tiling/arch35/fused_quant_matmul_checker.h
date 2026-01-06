@@ -20,7 +20,7 @@
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
 
-#include "fused_quant_matmul_common.h"
+#include "../fused_quant_matmul_common.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_checker_for_mmads8s4.h"
 
 namespace optiling {

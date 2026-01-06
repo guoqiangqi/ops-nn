@@ -20,7 +20,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "tiling/tiling_api.h"
-#include "./arch35/fused_quant_matmul_common.h"
+#include "fused_quant_matmul_common.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 
 namespace optiling {
