@@ -28,6 +28,7 @@ static constexpr size_t FLATQUANT_M_IDX = 1;
 static constexpr size_t FLATQUANT_N_IDX = 2;
 static constexpr size_t FLATQUANT_ATTRS_NUM = 2;
 static constexpr size_t FLATQUANT_MX_N_OUT_DIM = 2;
+static constexpr size_t FLATQUANT_N_IS_EVEN = 2;
 static constexpr size_t FLATQUANT_DOUBLE_CEIL_SIZE = 64;
 static const size_t ATTR_INDEX_OF_DST_DTYPE = 1;
 
@@ -61,6 +62,10 @@ static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)
         if (attrs->GetAttrNum() >= FLATQUANT_ATTRS_NUM) {
             outxDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_DTYPE);
         }
+        OP_CHECK_IF(
+            xShape->GetDim(FLATQUANT_N_IDX) % FLATQUANT_N_IS_EVEN == 1, OP_LOGE(context, "dim N must be even number"),
+            return ge::GRAPH_FAILED);
+
         if (outxDtype != nullptr) {
             int32_t dstDtype = *outxDtype;
             if (dstDtype == DTYPE_FLOAT4_E2M1) { // dst_dtype 为40

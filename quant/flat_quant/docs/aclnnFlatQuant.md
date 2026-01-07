@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和perblock量化方式，分别对应int4和float4_e2m1量化输出类型。
+- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应int4和float4_e2m1量化输出类型。
 
 - 矩阵乘计算公式：
 
@@ -47,11 +47,11 @@
     out = x'' / quantScale
     $$
 
-  perblock量化方式
+  pergroup量化方式
 
-  1.矩阵乘后x''的shape为[K,M,N],在计算perblock量化方式其中的mx_quantize时，需reshape为[K,M*N],记为x2
+  1.矩阵乘后x''的shape为[K,M,N],在计算pergroup量化方式其中的mx_quantize时，需reshape为[K,M*N],记为x2
 
-  2.在x2第二维上按照blocksize进行分组，包含元素e0,e1...e31。计算出emax
+  2.在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
 
   $$
   emax = max(e0,e1....e31)
@@ -59,7 +59,7 @@
 
   3.计算出reduceMaxValue和sharedExp
   $$
-  reduceMaxValue = log2(reduceMax(x2),blockSize=32)
+  reduceMaxValue = log2(reduceMax(x2),groupSize=32)
   $$
 
   $$
@@ -71,12 +71,11 @@
   quantScale[K,M*N/32] = 2 ^ {sharedExp[K,M*N/32]}
   $$
 
-  5.每blocksize共享一个quantScale，计算out
+  5.每groupsize共享一个quantScale，计算out
   $$
   out = x2 / quantScale
   $$
   
-
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
@@ -100,7 +99,6 @@ aclnnStatus aclnnFlatQuant(
     aclOpExecutor *executor, 
     aclrtStream    stream)
 ```
-
 
 ## aclnnFlatQuantGetWorkspaceSize
 
@@ -171,20 +169,20 @@ aclnnStatus aclnnFlatQuant(
       <td>out</td>
       <td>输出</td>
       <td>输出张量，对应公式中的out。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是入参x最后一维的1/8，其余维度和x一致。</li><li>数据类型为INT4时，shape与入参x一致。</li></ul></td>
-      <td>INT4，INT32</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是入参x最后一维的1/8，其余维度和x一致。</li><li>数据类型为INT4时，shape与入参x一致。</li><li>数据类型为FLOAT4_E2M1时，shape为[K,M*N]。</li></ul></td>
+      <td>INT4、INT32、FLOAT4_E2M1</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3或2</td>
       <td>√</td>
     </tr>
     <tr>
       <td>quantScale</td>
       <td>输出</td>
       <td>输出的量化因子，对应公式中的quantScale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[K]，K与x中K维一致。</li></ul></td>
-      <td>FLOAT32</td>
+      <td><ul><li>不支持空Tensor。</li><li>输出类型为INT4或INT32时，shape为[K]，K与x中K维一致。</li><li>输出类型为FLOAT8_E8M0时，shape为[K,ceilDiv(M*N,64),2]</li></ul></td>
+      <td>FLOAT32、 FLOAT_E8M0</td>
       <td>ND</td>
-      <td>1</td>
+      <td>1或3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -209,7 +207,6 @@ aclnnStatus aclnnFlatQuant(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值**：
 
@@ -265,9 +262,6 @@ aclnnStatus aclnnFlatQuant(
       <td>clipRatio的数值超出范围(0, 1]。</td>
     </tr>
     <tr>
-      <td>out的数据类型为float4_e2m1时，out的shape不是两维，或者out的shape的第二维的值与x第二维和第三维乘积的值不相同。</td>
-    </tr>
-    <tr>
       <td>out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。</td>
     </tr>
     <tr>
@@ -275,6 +269,7 @@ aclnnStatus aclnnFlatQuant(
     </tr>
 
   </tbody>
+
 </table>
 
 ## aclnnFlatQuant
@@ -315,7 +310,6 @@ aclnnStatus aclnnFlatQuant(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值**：
 
