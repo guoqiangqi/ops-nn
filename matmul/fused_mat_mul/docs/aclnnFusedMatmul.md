@@ -4,45 +4,15 @@
 
 ## 产品支持情况
 
-<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-    <col style="width: 600px">
-    <col style="width: 120px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>产品</th>
-        <th>是否支持</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td><term>昇腾910_95 AI处理器</term></td>
-        <td>√</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas 200I/500 A2 推理产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas 训练系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas 200/300/500 推理产品</term></td>
-        <td>×</td>
-      </tr>
-  </tbody></table>
+ | 产品                                                         | 是否支持 |
+ 	 | :----------------------------------------------------------- | :------: |
+ 	 | <term>昇腾910_95 AI处理器</term>                             |    √     |
+ 	 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
+ 	 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    ×     |
+ 	 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+ 	 | <term>Atlas 推理系列产品 </term>                             |    ×     |
+ 	 | <term>Atlas 训练系列产品</term>                              |    ×     |
+ 	 | <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -111,18 +81,19 @@ aclnnStatus aclnnFusedMatmul(
 
 ## aclnnFusedMatmulGetWorkspaceSize
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
-    <col style="width: 170px">
-    <col style="width: 120px">
-    <col style="width: 300px">
-    <col style="width: 330px">
-    <col style="width: 212px">
-    <col style="width: 100px">
-    <col style="width: 190px">
-    <col style="width: 145px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1513px"><colgroup>
+    <col style="width: 155px">
+    <col style="width: 123px">
+    <col style="width: 292px">
+    <col style="width: 318px">
+    <col style="width: 209px">
+    <col style="width: 122px">
+    <col style="width: 147px">
+    <col style="width: 147px">
     </colgroup>
-    <thread>
+    <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
@@ -130,8 +101,8 @@ aclnnStatus aclnnFusedMatmul(
         <th>使用说明</th>
         <th>数据类型</th>
         <th>数据格式</th>
-        <th>维度</th>
-        <th>非连续</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
       </tr></thread>
     <tbody>
       <tr>
@@ -230,99 +201,102 @@ aclnnStatus aclnnFusedMatmul(
       </tr>
   </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景报错：
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-    <col style="width: 250px">
-    <col style="width: 130px">
-    <col style="width: 650px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>返回值</th>
-        <th>错误码</th>
-        <th>描述</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
-        <td rowspan="3">161001</td>
-        <td>传入的x1、x2、和y是空指针。</td>
-      </tr>
-      <tr>
-        <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
-      </tr>
-      <tr>
-        <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
-      </tr>
-      <tr>
-        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="6">161002</td>
-        <td>x1和x2的数据类型不在支持的范围之内。</td>
-      </tr>
-      <tr>
-        <td>表x1、x2或y的数据格式不在支持的范围内。</td>
-      </tr>
-      <tr>
-        <td>x1和x2的维度不是二维。</td>
-      </tr>
-      <tr>
-        <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
-      </tr>
-      <tr>
-        <td>传入的fusedOpType不属于"gelu_tanh","gelu_erf"中的一种。</td>
-      </tr>
-      <tr>
-        <td>传入的cubeMathType只能是0,其他的值不支持。</td>
-      </tr>
-  </tbody></table>
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
+  </colgroup>
+  <thread>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thread>
+  <tbody>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="3">161001</td>
+      <td>传入的x1、x2、和y是空指针。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x1和x2的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>表x1、x2或y的数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>x1和x2的维度不是二维。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
+    </tr>
+    <tr>
+      <td>传入的fusedOpType不属于"gelu_tanh","gelu_erf"中的一种。</td>
+    </tr>
+    <tr>
+      <td>传入的cubeMathType只能是0,其他的值不支持。</td>
+    </tr>
+</tbody></table>
 
 
 ## aclnnFusedMatmul
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-    <col style="width: 250px">
-    <col style="width: 130px">
-    <col style="width: 650px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>参数名</th>
-        <th>输入/输出</th>
-        <th>描述</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td>workspace</td>
-        <td>输入</td>
-        <td>在Device侧申请的workspace内存地址。</td>
-      </tr>
-      <tr>
-        <td>workspaceSize</td>
-        <td>输入</td>
-        <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedMatmulGetWorkspaceSize获取。</td>
-      </tr>
-      <tr>
-        <td>executor</td>
-        <td>输入</td>
-        <td>op执行器，包含了算子计算流程。</td>
-      </tr>
-      <tr>
-        <td>stream</td>
-        <td>输入</td>
-        <td>指定执行任务的Stream。</td>
-      </tr>
-  </tbody></table>
+- **参数说明**
 
-- **返回值：**
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
+  </colgroup>
+  <thread>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thread>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedMatmulGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+</tbody></table>
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
 

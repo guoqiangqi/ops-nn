@@ -48,16 +48,17 @@ aclnnStatus aclnnMatmulCompress(
 
 ## aclnnMatmulCompressGetWorkspaceSize
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
-  <col style="width: 159px">
-  <col style="width: 127px">
-  <col style="width: 230px">
-  <col style="width: 400px">
-  <col style="width: 249px">
-  <col style="width: 117px">
-  <col style="width: 117px">
-  <col style="width: 153px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1494px"><colgroup>
+  <col style="width: 155px">
+  <col style="width: 123px">
+  <col style="width: 425px">
+  <col style="width: 251px">
+  <col style="width: 124px">
+  <col style="width: 122px">
+  <col style="width: 147px">
+  <col style="width: 147px">
   </colgroup>
   <thead>
     <tr>
@@ -74,7 +75,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示矩阵乘的左输入，公式中的矩阵x1，Device侧的2维ND格式aclTensor。</td>
+      <td>表示矩阵乘的左输入，公式中的矩阵x1。</td>
       <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -84,7 +85,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$,Device侧的1维ND格式aclTensor，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
+      <td>表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
       <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -94,7 +95,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>表示偏置的输入，公式中的矩阵bias，Device侧的2维ND格式aclTensor，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n), 其中n为输出shape(m, n)的n。</td>
+      <td>表示偏置的输入，公式中的矩阵bias，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n), 其中n为输出shape(m, n)的n。</td>
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
@@ -104,7 +105,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>compressIndex</td>
       <td>输入</td>
-      <td>表示矩阵乘右输入的压缩索引表，Device侧的1维ND格式aclTensor</td>
+      <td>表示矩阵乘右输入的压缩索引表。</td>
       <td>通过示例中的msModelSlim工具中获取</td>
       <td>INT8</td>
       <td>ND</td>
@@ -114,7 +115,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>Device侧的2维aclTensor</td>
+      <td>输出Tensor。</td>
       <td>通过示例中的msModelSlim工具中获取</td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -142,19 +143,17 @@ aclnnStatus aclnnMatmulCompress(
       <td>-</td>
     </tr>
   </tbody></table>
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的x、weight或out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. x、weight或out的数据类型和数据格式不在支持的范围之内。
-  第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 700px">
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -178,11 +177,12 @@ aclnnStatus aclnnMatmulCompress(
 
 ## aclnnMatmulCompress
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 230px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -214,18 +214,21 @@ aclnnStatus aclnnMatmulCompress(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMatmulCompress默认确定性实现。
 
 ## 调用示例
 
-### 1. 准备压缩前的数据
+1. 准备压缩前的数据
+
 假设通过脚本gen_data.py生成输入数据，示例如下，仅供参考：
+
 ```python
 import numpy as np
 import os
@@ -275,7 +278,8 @@ write2file(bias, "./data/bias.bin")
 python3 gen_data.py 512 1024 1024
 ```
 
-### 2. 对数据进行预处理
+2. 对数据进行预处理
+
 **原始权重通过msModelSlim压缩工具生成压缩后的x2、compressIndex以及compressInfo:**
 使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitee msit仓](https://gitee.com/ascend/msit/tree/master/msmodelslim)中msmodelslim/pytorch/weight_compression目录下的README.md。
 
@@ -291,7 +295,9 @@ compressor.export(compress_weight, './data/weight')
 # 压缩权重的索引，对应aclnnMatmulCompressGetWorkspaceSize接口的compressIndex
 compressor.export(compress_index, './data/index')
 ```
-### 3. 调用aclnn接口运算
+
+3. 调用aclnn接口运算
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp

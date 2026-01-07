@@ -27,6 +27,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmul”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnMatmulGetWorkspaceSize(
   const aclTensor *self,
@@ -44,9 +45,10 @@ aclnnStatus aclnnMatmul(
   aclOpExecutor  *executor,
   aclrtStream    stream)
 ```
+
 ## aclnnMatmulGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
   <col style="width: 151px">
@@ -151,7 +153,7 @@ aclnnStatus aclnnMatmul(
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -190,7 +192,7 @@ aclnnStatus aclnnMatmul(
 
 ## aclnnMatmul
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 168px">
@@ -227,7 +229,7 @@ aclnnStatus aclnnMatmul(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

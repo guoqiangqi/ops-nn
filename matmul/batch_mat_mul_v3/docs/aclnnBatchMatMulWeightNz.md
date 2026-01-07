@@ -46,7 +46,9 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
 ```
 
 ## aclnnBatchMatMulWeightNzGetWorkspaceSize
-- **参数说明：**
+
+- **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
   <col style="width: 151px">
   <col style="width: 121px">
@@ -146,15 +148,16 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
     </tr>
   </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 650px">
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -184,11 +187,12 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
 
 ## aclnnBatchMatMulWeightNZ
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -219,11 +223,13 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
     </tr>
   </tbody>
   </table>
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatMulWeightNz默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>: aclnnBatchMatMulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
@@ -233,6 +239,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
 ## 调用示例
 
 self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
   ```Cpp
   #include <iostream>
   #include <vector>

@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 实现输入Tensor的dtype是float16, 输出的dtype是int8的矩阵乘计算
 
 - 计算公式：
@@ -28,6 +28,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatmulQuantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatmulQuant”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(
   const aclTensor* x1, 
@@ -50,7 +51,8 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 ## aclnnBatchMatmulQuantGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
   <col style="width: 159px">
   <col style="width: 127px">
@@ -165,15 +167,17 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>-</td>
     </tr>
   </tbody></table>
-- **返回值：**
+
+- **返回值**
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 700px">
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -212,11 +216,12 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 ## aclnnBatchMatmulQuant
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 230px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -247,17 +252,21 @@ aclnnStatus aclnnBatchMatmulQuant(
     </tr>
   </tbody>
   </table>
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>：aclnnBatchMatmulQuant默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

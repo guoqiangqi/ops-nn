@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-算子功能：对输入weight数据做预处理，实现低比特数据由稀疏存储到紧密存储的排布转换。输出weightInt4Pack的[数据格式](../../../docs/zh/context/数据格式.md)声明为FRACTAL_NZ时，该算子将[数据格式](../../../docs/zh/context/数据格式.md)从ND转为FRACTAL_NZ。
+对输入weight数据做预处理，实现低比特数据由稀疏存储到紧密存储的排布转换。输出weightInt4Pack的[数据格式](../../../docs/zh/context/数据格式.md)声明为FRACTAL_NZ时，该算子将[数据格式](../../../docs/zh/context/数据格式.md)从ND转为FRACTAL_NZ。
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：将INT32类型的weight输入数据打包为紧密排布的INT4数据。
 - <term>昇腾910_95 AI处理器</term>：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
 
@@ -42,6 +42,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
 
 - **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
   <col style="width: 149px">
   <col style="width: 121px">
@@ -106,14 +107,16 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
     </tr>
   </tbody></table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-  <col style="width: 267px">
-  <col style="width: 124px">
-  <col style="width: 775px">
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
     <thead>
     <tr>
@@ -158,10 +161,11 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 ## aclnnConvertWeightToINT4Pack
 
 - **参数说明**
-  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 133px">
-  <col style="width: 860px">
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -199,12 +203,14 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnConvertWeightToINT4Pack默认确定性实现。
 
 参数间数据类型、数据格式间关系如下：
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
   <table style="undefined;table-layout: fixed; width: 1532px"><colgroup>
   <col style="width: 200px">
   <col style="width: 121px">

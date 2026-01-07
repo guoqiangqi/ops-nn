@@ -27,6 +27,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(
     const aclTensor    *x1,
@@ -49,9 +50,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
     aclOpExecutor      *executor,
     const aclrtStream  stream)
 ```
+
 ## aclnnTransposeBatchMatMulGetWorkSpaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed;width: 1567px"><colgroup>
     <col style="width: 170px">
@@ -231,14 +233,16 @@ aclnnStatus aclnnTransposeBatchMatMul(
       </table>
   
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
   
-  <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -278,15 +282,14 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 ## aclnnTransposeBatchMatMul
 
-- **参数说明：**
+- **参数说明**
 
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -311,11 +314,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
 - **返回值：**
 

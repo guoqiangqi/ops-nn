@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入x进行量化，矩阵乘以及反量化。
+- 接口功能：对输入x进行量化，矩阵乘以及反量化。
 - 计算公式：  
   1.若输入smoothScaleOptional，则
   
@@ -54,6 +54,7 @@
     $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulDequantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnQuantMatmulDequant”接口执行计算。
 
 ```Cpp
@@ -83,7 +84,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 ## aclnnQuantMatmulDequantGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
   <col style="width: 101px">
@@ -110,7 +111,7 @@ aclnnStatus aclnnQuantMatmulDequant(
        <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示输入的左矩阵，必选参数，公式中的x。</td>
+      <td>表示输入的左矩阵，公式中的x。</td>
       <td><ul><li>shape支持2维，各个维度表示：（m，k）。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -120,7 +121,7 @@ aclnnStatus aclnnQuantMatmulDequant(
      <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>表示输入的右矩阵，必选参数。公式中的weight_{quantized}。</td>
+      <td>表示输入的右矩阵。公式中的weight_{quantized}。</td>
       <td>不支持空Tensor。</td>
       <td>INT</td>
       <td>FRACTAL_NZ、ND</td>
@@ -129,7 +130,7 @@ aclnnStatus aclnnQuantMatmulDequant(
     </tr>
       <td>weightScale</td>
       <td>输入</td>
-      <td>表示weight的量化系数，必选参数，公式中的scale_{weight}。</td>
+      <td>表示weight的量化系数，公式中的scale_{weight}。</td>
       <td><ul><li>shape是1维（n，），其中n与weight的n一致。</li><li>支持空Tensor。</li><li>当数据类型为INT64时，必须要求xScaleOptional数据类型为FLOAT16，且xQuantMode值为pertensor。</li></ul></td>
       <td>FLOAT32、INT64</td>
       <td>ND</td>
@@ -138,8 +139,8 @@ aclnnStatus aclnnQuantMatmulDequant(
     </tr>
       <tr>
       <td>biasOptional</td>
-      <td>输入</td>
-      <td>表示计算的偏移量，可选参数，公式中的bias。</td>
+      <td>可选输入</td>
+      <td>表示计算的偏移量，公式中的bias。</td>
       <td>当前仅支持传入空指针。</td>
       <td>-</td>
       <td>-</td>
@@ -148,8 +149,8 @@ aclnnStatus aclnnQuantMatmulDequant(
     </tr>
        <tr>
       <td>xScaleOptional</td>
-      <td>输入</td>
-      <td>表示x的量化系数，可选参数，公式中的scale_{x}。</td>
+      <td>可选输入</td>
+      <td>表示x的量化系数，公式中的scale_{x}。</td>
       <td><ul><li>当xQuantMode为pertensor时，shape是1维（1，）；当xQuantMode为pertoken时，shape是1维（m，），其中m与输入x的m一致。若为空则为动态量化。</li><li>支持空Tensor。</li><li>当数据类型为FLOAT16时，必须要求weightScale数据类型为INT64，且xQuantMode值为pertensor。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
@@ -158,8 +159,8 @@ aclnnStatus aclnnQuantMatmulDequant(
     </tr>
        <tr>
       <td>xOffsetOptional</td>
-      <td>输入</td>
-      <td>表示x的偏移量，可选参数。</td>
+      <td>可选输入</td>
+      <td>表示x的偏移量。</td>
       <td>当前仅支持传入空指针。</td>
       <td>-</td>
       <td>-</td>
@@ -168,8 +169,8 @@ aclnnStatus aclnnQuantMatmulDequant(
     </tr>
       <tr>
       <td>smoothScaleOptional</td>
-      <td>输入</td>
-      <td>表示x的平滑系数，可选参数，x的平滑系数，公式中的scale_{smooth}。</td>
+      <td>可选输入</td>
+      <td>表示x的平滑系数，x的平滑系数，公式中的scale_{smooth}。</td>
       <td><ul><li>shape是1维（k，），其中k与x的k一致。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -238,49 +239,51 @@ aclnnStatus aclnnQuantMatmulDequant(
       - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到FRACTAL_NZ格式的转换。
 
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
-<table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
-<col style="width: 319px">
-<col style="width: 108px">
-<col style="width: 621px">
-</colgroup>
-<thead>
-  <tr>
-    <th>返回码</th>
-    <th>错误码</th>
-    <th>描述</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>ACLNN_ERR_PARAM_NULLPTR</td>
-    <td>161001</td>
-    <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
-  </tr>
-  <tr>
-    <td>ACLNN_ERR_PARAM_INVALID</td>
-    <td>161002</td>
-    <td><ul><li>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</li><li>weight的shape中n或者k不能被16整除。</li></ul></td>
-  </tr>
-  <tr>
-    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td rowspan="3">561002</td>
-    <td>如果传入参数类型为aclTensor且其shape与上述参数说明不符。</td>
-  </tr>
-</tbody>
-</table>
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td><ul><li>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</li><li>weight的shape中n或者k不能被16整除。</li></ul></td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
+      <td>如果传入参数类型为aclTensor且其shape与上述参数说明不符。</td>
+    </tr>
+  </tbody>
+  </table>
 
 
 ## aclnnQuantMatmulDequant
 
-- **参数说明：**
+- **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -313,11 +316,12 @@ aclnnStatus aclnnQuantMatmulDequant(
   </table>
 
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulDequant默认确定性实现。
 
@@ -325,6 +329,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 - 当weightScale数据类型为INT64时，必须要求xScaleOptional数据类型为FLOAT16，且xQuantMode值为pertensor；当xScaleOptional数据类型为FLOAT16时，必须要求weightScale数据类型为INT64，且xQuantMode值为pertensor。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp

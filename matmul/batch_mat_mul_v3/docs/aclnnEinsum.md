@@ -15,6 +15,7 @@
 | <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
+
 - 接口功能：使用爱因斯坦求和约定执行张量计算，形式为“term1, term2 -> output-term”，按照以下等式生成输出张量，其中reduce-sum对出现在输入项(term1, term2)中但未出现在输出项中的所有索引执行求和。
 - 计算公式：
 
@@ -25,6 +26,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnEinsumGetWorkspaceSize(
   const aclTensorList *tensors, 
@@ -44,6 +46,7 @@ aclnnStatus aclnnEinsum(
 ## aclnnEinsumGetWorkspaceSize
 
 - **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
   <col style="width: 151px">
   <col style="width: 121px">
@@ -120,15 +123,16 @@ aclnnStatus aclnnEinsum(
 
   - <term>Atlas 推理系列产品</term>：tensors和output不支持数据类型FLOAT。
 
-- **返回值**:
+- **返回值**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错:
-  <table style="undefined;table-layout: fixed; width: 828px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 650px">
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -173,11 +177,12 @@ aclnnStatus aclnnEinsum(
 
 ## aclnnEinsum
 
-- **参数说明**:
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -209,11 +214,12 @@ aclnnStatus aclnnEinsum(
   </tbody>
   </table>
 
-- **返回值**:
+- **返回值**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnEinsum默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>: aclnnEinsum默认非确定性实现，不支持通过aclrtCtxSetSysParamOpt开启确定性。

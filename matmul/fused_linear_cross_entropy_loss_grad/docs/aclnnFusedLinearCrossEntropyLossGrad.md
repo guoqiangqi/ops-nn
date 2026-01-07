@@ -131,7 +131,8 @@ $$
 
 ## aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
     <col style="width: 169px">
     <col style="width: 121px">
@@ -286,60 +287,62 @@ $$
       </tr>
     </tbody></table>
 
-- **返回值：**
+- **返回值**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-    <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-    <col style="width: 267px">
-    <col style="width: 124px">
-    <col style="width: 775px">
-    </colgroup>
-    <thead>
-      <tr>
-        <th>返回码</th>
-        <th>错误码</th>
-        <th>描述</th>
-      </tr></thead>
-    <tbody>
-      <tr>
-        <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
-        <td rowspan="2">161001</td>
-        <td>传入的非可选输入是空指针。</td>
-      </tr>
-      <tr>
-        <td>传入的softmaxOptional为空指针的场景下，logitsMaxOptional或sumExpLogitsOptional为空指针。</td>
-      </tr>
-      <tr>
-        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="4">161002</td>
-        <td>输入的labelSmoothing取值不支持。</td>
-      </tr>
-      <tr>
-        <td>输入的数据类型不在支持的范围内。</td>
-      </tr>
-      <tr>
-        <td>输入的数据格式不在支持的范围内。</td>
-      </tr>
-      <tr>
-        <td>输入的shape不在支持的范围内，不满足长度要求。</td>
-      </tr>
-      <tr>
-        <td>ACLNN_ERR_RUNTIME_ERROR</td>
-        <td>361001</td>
-        <td>当前平台不在支持的平台范围内。</td>
-      </tr>
-    </tbody>
-    </table>
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
+      <td>传入的非可选输入是空指针。</td>
+    </tr>
+    <tr>
+      <td>传入的softmaxOptional为空指针的场景下，logitsMaxOptional或sumExpLogitsOptional为空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>输入的labelSmoothing取值不支持。</td>
+    </tr>
+    <tr>
+      <td>输入的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>输入的数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>输入的shape不在支持的范围内，不满足长度要求。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>当前平台不在支持的平台范围内。</td>
+    </tr>
+  </tbody>
+  </table>
+
 ## aclnnFusedLinearCrossEntropyLossGrad
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 133px">
-  <col style="width: 860px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -371,11 +374,12 @@ $$
   </tbody>
   </table>
   
-- **返回值：**
+- **返回值**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedLinearCrossEntropyLossGrad默认确定性实现。
 

@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：计算α 乘以A与B的乘积，再与β 和input C的乘积求和。
+- 接口功能：计算α 乘以A与B的乘积，再与β 和input C的乘积求和。
 - 计算公式：
   - 若transA非零，计算前会将A进行转置；同样的，若transB非零，则会将B进行转置。
 
@@ -58,16 +58,17 @@ aclnnStatus aclnnGemm(
 
 ## aclnnGemmGetWorkspaceSize
 
-- **参数说明**：
-  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
-  <col style="width: 159px">
-  <col style="width: 127px">
-  <col style="width: 230px">
-  <col style="width: 400px">
-  <col style="width: 249px">
-  <col style="width: 117px">
-  <col style="width: 117px">
-  <col style="width: 153px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1513px"><colgroup>
+  <col style="width: 155px">
+  <col style="width: 123px">
+  <col style="width: 292px">
+  <col style="width: 318px">
+  <col style="width: 209px">
+  <col style="width: 122px">
+  <col style="width: 147px">
+  <col style="width: 147px">
   </colgroup>
   <thead>
     <tr>
@@ -84,7 +85,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>A</td>
       <td>输入</td>
-      <td>公式中的输入A，Device侧的aclTensor。</td>
+      <td>公式中的输入A。</td>
       <td><ul><li>数据类型需要与C、B构成互相推导关系。</li>
       <li>shape（或者转置后shape）需要满足与B相乘条件。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -95,7 +96,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>B</td>
       <td>输入</td>
-      <td>公式中的输入B，Device侧的aclTensor。</td>
+      <td>公式中的输入B。</td>
       <td><ul><li>数据类型需要与C，A构成互相推导关系。</li>
       <li>shape（或者转置后shape）需要满足与A相乘条件。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -106,7 +107,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>C</td>
       <td>输入</td>
-      <td>公式中的输入C，Device侧的aclTensor。</td>
+      <td>公式中的输入C。</td>
       <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li>
       <li>shape需要与A@B计算后的结果 一致或满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -157,7 +158,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要A@B计算后的结果一致。</td>
+      <td>公式中的out，数据类型需要与C构成互相推导关系，shape需要A@B计算后的结果一致。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -167,7 +168,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>cubeMathType</td>
       <td>输入</td>
-      <td>Host侧的整型，判断Cube单元应使用哪种计算逻辑进行运算。</td>
+      <td>判断Cube单元应使用哪种计算逻辑进行运算。</td>
       <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，允许转换输入数据类型降低精度计算。</li>
@@ -219,16 +220,16 @@ aclnnStatus aclnnGemm(
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  第一段接口完成入参校验，出现以下场景时报错：
 
-第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 700px">
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -267,11 +268,12 @@ aclnnStatus aclnnGemm(
 
 ## aclnnGemm
 
-- **参数说明**：
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 230px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -302,11 +304,13 @@ aclnnStatus aclnnGemm(
     </tr>
   </tbody>
   </table>
-- **返回值**：
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnGemm默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>: aclnnGemm默认确定性实现。

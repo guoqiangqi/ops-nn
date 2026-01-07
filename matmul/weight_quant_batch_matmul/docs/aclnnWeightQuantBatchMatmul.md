@@ -17,7 +17,7 @@
 
 ## 功能说明
 
-- 算子功能：伪量化用于对self * mat2（matmul/batchmatmul）中的mat2进行量化。
+- 接口功能：伪量化用于对self * mat2（matmul/batchmatmul）中的mat2进行量化。
 - 计算公式：
 
   $$
@@ -27,6 +27,7 @@
 ## 函数原型
 
 - [两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnWeightQuantBatchMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnWeightQuantBatchMatmul”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
   const aclTensor *x1, 
@@ -56,15 +57,16 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 ## aclnnWeightQuantBatchMatmulGetWorkspaceSize
 
 - **参数说明**
-  <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
-  <col style="width: 159px">
-  <col style="width: 127px">
-  <col style="width: 230px">
-  <col style="width: 400px">
-  <col style="width: 249px">
-  <col style="width: 117px">
-  <col style="width: 117px">
-  <col style="width: 153px">
+
+  <table style="undefined;table-layout: fixed; width: 1526px"><colgroup>
+  <col style="width: 155px">
+  <col style="width: 123px">
+  <col style="width: 318px">
+  <col style="width: 328px">
+  <col style="width: 124px">
+  <col style="width: 122px">
+  <col style="width: 209px">
+  <col style="width: 147px">
   </colgroup>
   <thead>
     <tr>
@@ -229,15 +231,17 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>-</td>
     </tr>
   </tbody></table>
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 700px">
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -262,10 +266,11 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 ## aclnnWeightQuantBatchMatmul
 
 - **参数说明**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 230px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -297,12 +302,13 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
 

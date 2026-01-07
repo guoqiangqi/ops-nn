@@ -26,6 +26,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMmGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMm”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnMmGetWorkspaceSize(
   const aclTensor   *self,
@@ -44,7 +45,8 @@ aclnnStatus aclnnMm(
 ```
 ## aclnnMmGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
   <col style="width: 151px">
   <col style="width: 121px">
@@ -147,7 +149,7 @@ aclnnStatus aclnnMm(
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -186,7 +188,7 @@ aclnnStatus aclnnMm(
 
 ## aclnnMm
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 168px">
@@ -224,11 +226,12 @@ aclnnStatus aclnnMm(
   </table>
 
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明:
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMm默认确定性实现。
   - <term>昇腾910_95 AI处理器</term>: aclnnMm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
@@ -236,6 +239,7 @@ aclnnStatus aclnnMm(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

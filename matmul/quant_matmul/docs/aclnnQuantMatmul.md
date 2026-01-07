@@ -17,7 +17,7 @@
 
 ## 功能说明
 
-- 算子功能：完成量化的矩阵乘计算，最小支持维度为2维，最大支持输入维度为3维。
+- 接口功能：完成量化的矩阵乘计算，最小支持维度为2维，最大支持输入维度为3维。
 
   相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
@@ -28,7 +28,9 @@ out = (x1@x2 + bias) * deqScale
 $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmul”接口执行计算。
+
 ```cpp
 aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
   const aclTensor *x1, 
@@ -50,6 +52,7 @@ aclnnStatus aclnnQuantMatmul(
 ## aclnnQuantMatmulGetWorkspaceSize
 
 - **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1587px"><colgroup>
   <col style="width: 159px">
   <col style="width: 127px">
@@ -75,7 +78,7 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>Device侧的2维至3维aclTensor，维度与x2一致，不支持broadcast。</td>
+      <td>维度与x2一致，不支持broadcast。</td>
       <td>数据类型需要与x2满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a></td>
       <td>INT8</td>
       <td>ND</td>
@@ -85,7 +88,7 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>Device侧的2维至3维aclTensor，维度与x1一致，不支持broadcast。</td>
+      <td>维度与x1一致，不支持broadcast。</td>
       <td>数据类型需要与x1满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a></td>
       <td>INT8</td>
       <td>ND</td>
@@ -95,7 +98,7 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>Device侧的1维Tensor，shape支持一维(n, )，n与x2的n一致。公式输入bias。</td>
+      <td>shape支持一维(n, )，n与x2的n一致。公式输入bias。</td>
       <td>量化特殊处理过程：biasINT32 = round(round(biasFLOAT16/deqScale) - offsetX * wINT8)</td>
       <td>INT32</td>
       <td>ND</td>
@@ -115,7 +118,7 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>Device侧的aclTensor，数据类型支持FLOAT16，Shape需要是x1与x2经过推导之后的Shape</td>
+      <td>数据类型支持FLOAT16，Shape需要是x1与x2经过推导之后的Shape</td>
       <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
@@ -143,15 +146,17 @@ aclnnStatus aclnnQuantMatmul(
       <td>-</td>
     </tr>
   </tbody></table>
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
-  <col style="width: 300px">
-  <col style="width: 200px">
-  <col style="width: 700px">
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
   </colgroup>
   <thead>
     <tr>
@@ -184,12 +189,15 @@ aclnnStatus aclnnQuantMatmul(
     </tr>
   </tbody>
   </table>
+
 ## aclnnQuantMatmul
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-  <col style="width: 230px">
-  <col style="width: 150px">
-  <col style="width: 750px">
+
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
   <thead>
     <tr>
@@ -220,10 +228,12 @@ aclnnStatus aclnnQuantMatmul(
     </tr>
   </tbody>
   </table>
-- **返回值：**
+
+- **返回值**
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmul默认确定性实现
 
@@ -236,6 +246,7 @@ aclnnStatus aclnnQuantMatmul(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
