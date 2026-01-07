@@ -714,6 +714,16 @@
     <td>AI Core</td>
     <td>实现卷积功能，支持 1D 卷积、2D 卷积、3D 卷积，同时支持转置卷积、空洞卷积、分组卷积。</td>
   </tr>
+   <tr>	 
+     <td>conv</td>	 
+     <td><a href="../../conv/deformable_conv2d/README.md">deformable_conv2d</a></td>	 
+     <td>✓</td>	 
+     <td>✓</td>	 
+     <td>✓</td>	 
+     <td>✗</td>	 
+     <td>AI Core</td>	 
+     <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>	 
+   </tr>
   <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
@@ -832,7 +842,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做反正弦函数运算。</td>
+    <td>按元素进行反正弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -842,7 +852,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做反正切函数运算。</td>
+    <td>按元素进行反正切函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -862,7 +872,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做余弦函数运算。</td>
+    <td>按元素进行余弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -872,7 +882,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做双曲余弦函数运算。</td>
+    <td>按元素进行双曲余弦函数运算。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -912,7 +922,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>按元素做误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。</td>
+    <td>按元素进行误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2132,7 +2142,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对一个批次的数据做正则化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
+    <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2172,7 +2182,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma做了+1操作。</td>
+    <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma执行了+1操作。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2312,7 +2322,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。</td>
+    <td>将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2512,7 +2522,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入x进行量化操作，且scale和offset的size需要是x的最后一维或1。</td>
+    <td>根据输入的sacle和offset对输入x进行量化，且scale和offset的size需要是x的最后一维或1。</td>
   </tr>
   <tr>
     <td>quant</td>
