@@ -22,6 +22,7 @@
 #include "dynamic_quant_large_shape_opt.h"
 #include "dynamic_quant_moe.h"
 #include "dynamic_quant_moe_large_shape.h"
+#include "dynamic_quant_single_row.h"
 
 using namespace AscendC;
 using namespace DynamicQuantNDOpt;
@@ -79,6 +80,10 @@ extern "C" __global__ __aicore__ void dynamic_quant(
     } else if (TILING_KEY_IS(8)) {
         DynamicQuantMoeLargeShape<DTYPE_X, DTYPE_X, int32_t, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, nullptr, workSpace, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(100)) {
+        DynamicQuantSingleRow<DTYPE_X, DTYPE_Y> op(&pipe);
+        op.Init(x, smooth_scales, y, scale, nullptr, workSpace, &tilingData);
         op.Process();
     }
 #endif
