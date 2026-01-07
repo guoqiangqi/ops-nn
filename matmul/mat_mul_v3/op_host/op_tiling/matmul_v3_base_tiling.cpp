@@ -2748,7 +2748,9 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     }
      OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
-        uint64_t singleSize = alignedM * alignedN;
+        uint64_t singleSize = tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE ?
+ 	  	                (static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN) * static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)):
+ 	  	                (alignedM * alignedN);
         workspaceSize_ =
             static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
             RPC_WORKSIZE * MB_SIZE;
@@ -2761,9 +2763,7 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
         workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
-    if (!compileInfo_.supportL0c2out) {
-        return ge::GRAPH_SUCCESS;
-    }
+    if (!compileInfo_.supportL0c2out) { return ge::GRAPH_SUCCESS; }
     uint64_t c0Size = BLOCK_BYTE_SIZE / aDtypeSize_;
     uint64_t kALignForC0 = ops::CeilAlign(args_.kValue, c0Size);
     uint64_t kALignForN = ops::CeilAlign(args_.kValue, N_ALIGNED);
