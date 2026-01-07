@@ -126,6 +126,7 @@ private:
     
     const char *opName_ = "Index";
     IndexNonContinuousTilingData m_tilingData_; 
+    std::vector<gert::Stride> indexstrideList = {};
 };
 
 } // namespace optiling
