@@ -122,6 +122,5 @@ ge::graphStatus MaxPoolGradWithArgmaxV3SimtTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPoolGradWithArgmaxV3", MaxPoolGradWithArgmaxV3SimtTiling, 1);
-
+REGISTER_OPS_TILING_TEMPLATE(MaxPoolGradWithArgmaxV3, MaxPoolGradWithArgmaxV3SimtTiling, 1);
 }  // namespace optiling
