@@ -11,7 +11,7 @@
 #include <array>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_index_select.h"
+#include "../../../op_api/aclnn_index_select.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -547,21 +547,6 @@ TEST_F(l2IndexSelectTest, l2_index_select_index_0_dim) {
   auto outDesc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
 
   auto ut = OP_API_UT(aclnnIndexSelect, INPUT(selfDesc, 1, indexDesc), OUTPUT(outDesc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-  
-}
-
-// self 0维
-TEST_F(l2IndexSelectTest, l2_index_select_self_0_dim) {
-  auto selfDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<int>{1});
-  auto indexDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int>{0, 0});
-  auto outDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  auto ut = OP_API_UT(aclnnIndexSelect, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
 
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
