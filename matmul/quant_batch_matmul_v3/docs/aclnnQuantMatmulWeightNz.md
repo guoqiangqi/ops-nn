@@ -10,45 +10,54 @@
 
 ## 功能说明
 
-- 接口功能：完成量化的矩阵乘计算。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。支持T-C、T-T、K-C、 K-T[量化模式](../../../docs/zh/context/量化介绍.md)。
+- 接口功能：完成量化的矩阵乘计算。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。支持T-C、T-T、K-C、K-T、mx量化[量化模式](../../../docs/zh/context/量化介绍.md)。
 
 - 计算公式：
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
+        - 无x1Scale无bias：
 
-  - 无x1Scale无bias：
+        $$
+        out = x1@x2 * x2Scale + x2Offset
+        $$
 
-  $$
-  out = x1@x2 * x2Scale + x2Offset
-  $$
+        - bias INT32：
 
-  - bias INT32：
+        $$
+        out = (x1@x2 + bias) * x2Scale + x2Offset
+        $$
 
-  $$
-  out = (x1@x2 + bias) * x2Scale + x2Offset
-  $$
+        - bias BFLOAT16/FLOAT32（此场景无x2Offset）：
 
-  - bias BFLOAT16/FLOAT32（此场景无x2Offset）：
+        $$
+        out = x1@x2 * x2Scale + bias
+        $$
 
-  $$
-  out = x1@x2 * x2Scale + bias
-  $$
+        - x1Scale无bias：
 
-  - x1Scale无bias：
+        $$
+        out = x1@x2 * x2Scale * x1Scale
+        $$
 
-  $$
-  out = x1@x2 * x2Scale * x1Scale
-  $$
+        - x1Scale， bias INT32(此场景无x2Offset)：
 
-  - x1Scale， bias INT32(此场景无x2Offset)：
+        $$
+        out = (x1@x2 + bias) * x2Scale * x1Scale
+        $$
 
-  $$
-  out = (x1@x2 + bias) * x2Scale * x1Scale
-  $$
+        - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无x2Offset）：
 
-  - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无x2Offset）：
-
-  $$
-  out = x1@x2 * x2Scale * x1Scale + bias
-  $$
+        $$
+        out = x1@x2 * x2Scale * x1Scale + bias
+        $$
+    - <term>昇腾910_95 AI处理器</term>：
+ 
+       - **mx量化模式**
+ 
+       $$
+       out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
+       $$
+ 
+       其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops], kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。mx量化模式下包含bias。对于mx量化模式，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1，1，32]。
 
 ## 函数原型
 
@@ -132,7 +141,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16， n0 = 32， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1, x2 shape中的n1与out的n满足以下关系: ceil(n / n0) = n1。</li>
           </ul>
         </td>
-        <td>INT8、FLOAT4_E2M1、FLOAT32</td>
+        <td>INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN</td>
         <td>NZ</td>
         <td>4-8</td>
         <td>x</td>
@@ -143,7 +152,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>可选的量化参数，公式中的输入x1Scale。</td>
         <td>
           <ul>     
-              shape是1维（t，），t = m，其中m与x1的m一致。
+              <li>x1Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX1为false时为（m, ceil（k / 64）, 2），transposeX1为true时为（ceil（k / 64）, m, 2）。</li>
+              <li>x1Scale时FLOAT32时，shape是1维（t，），t = m，其中m与x1的m一致。</li>
           </ul>
         </td>
         <td>FLOAT32、FLOAT8_E8M0</td>
@@ -157,7 +167,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>表示量化参数，公式中的输入x2Scale。</td>
         <td>
           <ul>     
-              <li>shape是1维（t，），t = 1或n，其中n与x2的n一致。</li>
+              <li>x2Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX2为false时为（ceil（k / 64）, n, 2），transposeX2为true时为（n, ceil（k / 64）, 2）。</li>
+              <li>x2Scale是其他dtype时。shape是1维（t，），t = 1或n，其中n与x2的n一致。</li>
               <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
           </ul>
         </td>
@@ -274,7 +285,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>用于输入m、n、k方向上的量化分组大小。</td>
         <td>
           <ul>
-            由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方公式一。不支持groupSize的场景，传入0。
+            由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），在mx量化场景下，支持groupSizeM，groupSizeN，groupSizeK分别为（1, 1, 32），计算公式见表格下方公式一。不支持groupSize的场景，传入0。
           </ul>
         </td>
         <td>INT64</td>
@@ -292,7 +303,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n1以及n0满足ceil(n / n0) = n1的关系。</li>
           </ul>
         </td>
-        <td>FLOAT16、INT8、BFLOAT16、INT32</td>
+        <td>FLOAT16、INT8、BFLOAT16、INT32、FLOAT32</td>
         <td>ND</td>
         <td>2-6</td>
         <td>✓</td>
@@ -334,14 +345,14 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 不支持groupSize，groupSize传0。
     - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
   - <term>Ascend 950PR/Ascend 950DT</term>：
-    - x1支持的数据类型INT8、FLOAT8_E4M3FN
-    - x2支持的数据类型INT8、FLOAT4_E2M1、FLOAT32。x2支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
-    - x1Scale数据类型支持FLOAT32、FLOAT8_E8M0，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
+    - x1支持的数据类型INT8、FLOAT8_E4M3FN。
+    - x2支持的数据类型INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN。x2支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
+    - x1Scale数据类型支持FLOAT32、FLOAT8_E8M0，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0。
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
     - yScale数据类型支持INT64、UINT64。
     - 支持groupSize传非0。
-    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
+    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32、FLOAT32。
 
 
 - **返回值：**
@@ -440,9 +451,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
 - <term>Ascend 950PR/Ascend 950DT</term>：
-  1.支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式。
-  2.当原始ND的后两维中存在某一维度为1时，不建议转NZ格式，默认x2为非连续，且仅支持x2为非连续的tensor。
-  3.当前仅在x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1/FLOAT32时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合支持[0, 0, 32]或[1, 1, 32]。
+  1.支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式，在使用时必须使用0来填充以防引入脏数据。
+  2.当原始ND的后两维中存在某一维度为1时，无法使用weightNz特性，本接口不支持此种场景。
+  3.在x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1/FLOAT32时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合支持[0, 0, 32]或[1, 1, 32]；在x1是FLOAT8_E4M3FN，x2是FLOAT8_E4M3FN时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]。
 输入和输出支持以下数据类型组合：
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -457,7 +468,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
 以下数据类型组合在x1Scale为null时，支持T-C && T-T && T-CG[量化模式](../../../docs/zh/context/量化介绍.md)，
-在x1Scale不为null时支持K-C量化 && K-T && G-G量化[量化模式](../../../docs/zh/context/量化介绍.md)。
+在x1Scale不为null时支持K-C、K-T、G-G && mx量化[量化模式](../../../docs/zh/context/量化介绍.md)。
 
   | x1            | x2                  | x1Scale      | x2Scale          | x2Offset     | bias                        | yScale       | groupSize             | out               |
   | ------------- | ------------------- | ------------ | ---------------- | ------------ | --------------------------- |--------------|-----------------------| ----------------- |
@@ -479,6 +490,16 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   - 约束说明：
     - k, n大小要求64对齐。
     - x1是FLOAT8_E4M3FN，x2是FLOAT32时, x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
+
+    全量化场景下dtype要求如下：
+    | x1   | x2   | x1Scale      | x2Scale          | x2Offset      | bias                        | out      |
+    | ---- | ---- | ------------ | ---------------- | ------------- | --------------------------- | -------- |
+    | INT8 | INT8 | null         | UINT64/INT64     | null          | null/INT32                  | FLOAT16/BFLOAT16  |
+    | INT8 | INT8 | null         | UINT64/INT64     | null/FLOAT32  | null/INT32                  | INT8     |
+    | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null          | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
+    | INT8 | INT8 | FLOAT32      | FLOAT32          | null          | null/INT32/FLOAT16/FLOAT32  | FLOAT16  |
+    | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT8_E8M0       | null     | null/FLOAT32    | FLOAT32/FLOAT16/BFLOAT16|
+  
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
