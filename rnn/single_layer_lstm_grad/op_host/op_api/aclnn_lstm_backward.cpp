@@ -27,11 +27,10 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "level0/sub.h"
 #include "level0/greater.h"
 #include "aclnn_kernels/cast.h"
-#include "level0/reduce_sum_op.h"
 #include "level0/concat.h"
+#include "level0/arange.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/slice.h"
@@ -176,45 +175,41 @@ static const aclTensor* GetMask(const aclTensor *input, const aclTensor *batchSi
     auto inputShape = input->GetViewShape();
     auto hShape = h->GetViewShape();
     auto inputDtype = input->GetDataType();
-    std::vector<const aclTensor*> lengthBTListVector{};
-    for (int64_t i = 0; i < inputShape[BATCH_DIM]; i++) {
-        const aclTensor *iTensor = executor->ConvertToTensor(&i, 1, op::DataType::DT_INT64);
-        CHECK_RET(iTensor != nullptr, nullptr);
-        const aclTensor* batchSizesGreater = l0op::Greater(batchSizes, iTensor, executor);
-        CHECK_RET(batchSizesGreater != nullptr, nullptr);
-        const aclTensor* batchSizesGreaterInt = l0op::Cast(batchSizesGreater, op::DataType::DT_INT32, executor);
-        CHECK_RET(batchSizesGreaterInt != nullptr, nullptr);
-        auto batchSizesReshape = l0op::UnsqueezeNd(batchSizesGreaterInt, DIM_ZERO, executor);
-        CHECK_RET(batchSizesReshape != nullptr, nullptr);
-        lengthBTListVector.emplace_back(batchSizesReshape);
-    }
-    const aclTensor* lengthBT = SplitToConcat(lengthBTListVector, DIM_ZERO, executor);
-    const int64_t dim[] = {REDUCE_DIM};
-    aclIntArray *pdim = executor->AllocIntArray(dim, 1);
-    CHECK_RET(pdim != nullptr, nullptr);
-    auto length = l0op::ReduceSumOp(lengthBT, pdim, false, executor);
-    CHECK_RET(length != nullptr, nullptr);
-    std::vector<const aclTensor*> maskListVector{};
-    FVector<int64_t> reshapeVector{1, inputShape[BATCH_DIM], 1};
-    aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), DIM_THREE);
-    CHECK_RET(reshapeArray != nullptr, nullptr);
-    for (int64_t i = 0; i < inputShape[SEQUENCE_DIM]; i++) {
-        const aclTensor *iTensor = executor->ConvertToTensor(&i, 1, op::DataType::DT_INT32);
-        CHECK_RET(iTensor != nullptr, nullptr);
-        const aclTensor* maskTemp1 = l0op::Greater(length, iTensor, executor);
-        CHECK_RET(maskTemp1 != nullptr, nullptr);
-        const aclTensor* maskTemp2 = l0op::Reshape(maskTemp1, reshapeArray, executor);
-        CHECK_RET(maskTemp2 != nullptr, nullptr);
-        maskListVector.emplace_back(maskTemp2);
-    }
-    const aclTensor* seqLengthBoolWithoutHidden = SplitToConcat(maskListVector, DIM_ZERO, executor);
-    CHECK_RET(seqLengthBoolWithoutHidden != nullptr, nullptr);
-    FVector<int64_t> broadVector{inputShape[SEQUENCE_DIM], inputShape[BATCH_DIM], hShape[HIDDEN_DIM]};
+    auto batchSize = inputShape[BATCH_DIM];
+    auto timeStep = inputShape[SEQUENCE_DIM];
+    auto start = executor->AllocScalar(0);
+    auto end = executor->AllocScalar(batchSize);
+    auto step = executor->AllocScalar(1);
+    gert::Shape arrangeShape;
+    arrangeShape.AppendDim(batchSize);
+    auto arrangeSizeTensor = executor->AllocTensor(arrangeShape, op::DataType::DT_INT64, Format::FORMAT_ND);
+    CHECK_RET(arrangeSizeTensor != nullptr, nullptr);
+    auto arrangeTensor = l0op::Arange(start, end, step, arrangeSizeTensor, false, executor);
+    CHECK_RET(arrangeTensor != nullptr, nullptr);
+    FVector<int64_t> broadTVector{timeStep, batchSize};
+    aclIntArray* broadTArray = executor->AllocIntArray(broadTVector.data(), DIM_TWO);
+    CHECK_RET(broadTArray != nullptr, nullptr);
+    auto arrangeReshapeTensor = l0op::UnsqueezeNd(arrangeTensor, DIM_ZERO, executor);
+    CHECK_RET(arrangeReshapeTensor != nullptr, nullptr);
+    auto arrangeBroadTTensor = l0op::BroadcastTo(arrangeReshapeTensor, broadTArray, executor);
+    CHECK_RET(arrangeBroadTTensor != nullptr, nullptr);
+
+    auto batchSizesReshapeTensor = l0op::UnsqueezeNd(batchSizes, DIM_ONE, executor);
+    CHECK_RET(batchSizesReshapeTensor != nullptr, nullptr);
+    auto batchSizesBroadTTensor = l0op::BroadcastTo(batchSizesReshapeTensor, broadTArray, executor);
+    CHECK_RET(batchSizesBroadTTensor != nullptr, nullptr);
+
+    const aclTensor* mask = l0op::Greater(batchSizesBroadTTensor, arrangeBroadTTensor, executor);
+    CHECK_RET(mask != nullptr, nullptr);
+    auto seqLengthWithoutHidden = l0op::Cast(mask, inputDtype, executor);
+    CHECK_RET(seqLengthWithoutHidden != nullptr, nullptr);
+
+    FVector<int64_t> broadVector{timeStep, batchSize, hShape[HIDDEN_DIM]};
     aclIntArray* broadArray = executor->AllocIntArray(broadVector.data(), DIM_THREE);
     CHECK_RET(broadArray != nullptr, nullptr);
-    auto seqlengthBool = l0op::BroadcastTo(seqLengthBoolWithoutHidden, broadArray, executor);
-    CHECK_RET(seqlengthBool != nullptr, nullptr);
-    auto seqlength = l0op::Cast(seqlengthBool, inputDtype, executor);
+    auto seqLengthReshape = l0op::UnsqueezeNd(seqLengthWithoutHidden, DIM_TWO, executor);
+    CHECK_RET(seqLengthReshape != nullptr, nullptr);
+    auto seqlength = l0op::BroadcastTo(seqLengthReshape, broadArray, executor);
     CHECK_RET(seqlength != nullptr, nullptr);
     return seqlength;
 }
