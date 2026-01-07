@@ -196,6 +196,7 @@ ops-nn:
       - quant/flat_quant/op_kernel/flat_quant_cube.h
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_310p.h
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_high_perf.h
+      - index/repeat_interleave_grad/op_host/repeat_interleave_grad_tiling_arch35.cpp
       - index/where/op_host/where_infershape.cpp
       - index/where/op_kernel_aicpu/where_aicpu.cpp
       - loss/smooth_l1_loss_grad_v2/op_host/arch35
