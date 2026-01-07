@@ -4,8 +4,9 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -173,6 +174,7 @@
     </tr>
   </tbody></table>
 
+  - <term>Ascend 950PR/Ascend 950DT</term>：暂不支持入参`beta`和可选属性`output_mask`的配置。
 
 ## 约束说明
 
@@ -187,5 +189,3 @@
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_quant](examples/test_aclnn_add_rms_norm_dynamic_quant.cpp) | 通过[aclnnAddRmsNormDynamicQuant](docs/aclnnAddRmsNormDynamicQuant.md)接口方式调用AddRmsNormDynamicQuant算子。 |
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_quant_v2](examples/test_aclnn_add_rms_norm_dynamic_quant_v2.cpp) | 通过[aclnnAddRmsNormDynamicQuantV2](docs/aclnnAddRmsNormDynamicQuantV2.md)接口方式调用AddRmsNormDynamicQuant算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_dynamic_quant_proto.h)构图方式调用AddRmsNormDynamicQuant算子。         |
-
-<!--[test_geir_add_rms_norm_dynamic_quant](examples/test_geir_add_rms_norm_dynamic_quant.cpp)-->

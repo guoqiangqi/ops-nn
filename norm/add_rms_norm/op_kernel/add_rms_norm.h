@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,15 +27,15 @@ public:
         Ppipe = pipe;
     }
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const AddRMSNormTilingData* __restrict__ tiling)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const AddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        this->numCol = tiling->num_col;
         this->numRow = tiling->num_row;
+        this->numCol = tiling->num_col;
         this->blockFactor = tiling->block_factor;
         this->rowFactor = tiling->row_factor;
-        this->epsilon = tiling->epsilon;
         this->ubFactor = tiling->ub_factor;
+        this->epsilon = tiling->epsilon;
         this->avgFactor = (numCol != 0) ? (float)1.0 / numCol : 0;
 
         blockIdx_ = GetBlockIdx();
@@ -84,9 +84,7 @@ public:
     {
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
-            uint64_t gm_bias =
-                (static_cast<uint64_t>(i_o) * static_cast<uint64_t>(rowFactor) + static_cast<uint64_t>(i_i)) *
-                static_cast<uint64_t>(numCol);
+            uint32_t gm_bias = (i_o * rowFactor + i_i) * numCol;
             CopyIn(gm_bias);
             Compute(i_i, gammaLocal, rstdLocal);
             CopyOutY(gm_bias);
@@ -96,7 +94,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyIn(uint64_t gm_bias)
+    __aicore__ inline void CopyIn(uint32_t gm_bias)
     {
         LocalTensor<T> x1Local_in = inQueueX.AllocTensor<T>();
         LocalTensor<T> x2Local = sqxBuf.Get<T>();
@@ -287,7 +285,7 @@ private:
         outQueueY.EnQue<half>(yLocal);
     }
 
-    __aicore__ inline void CopyOutY(uint64_t progress)
+    __aicore__ inline void CopyOutY(uint32_t progress)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         DataCopyCustom<T>(yGm[progress], yLocal, numCol);
@@ -297,8 +295,8 @@ private:
     __aicore__ inline void CopyOutRstd(uint32_t outer_progress, uint32_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
-#if __CCE_AICORE__ == 220
-        DataCopyCustom<float>(rstdGm[static_cast<uint64_t>(outer_progress) * rowFactor], rstdLocal, num);
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+        DataCopyCustom<float>(rstdGm[outer_progress * rowFactor], rstdLocal, num);
 #endif
         outQueueRstd.FreeTensor(rstdLocal);
     }

@@ -7,21 +7,20 @@
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 
-
 ## 功能说明
 
-- **算子功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
+- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
 
 - **计算公式**：
   
-  1.输入x右乘kroneckerP2: 
+  1.输入x右乘kroneckerP2：
   
     $$
     x' = x @ kroneckerP2
     $$
 
   2.kroneckerP1左乘x':
-    
+
     $$
     x'' = kroneckerP1@x'
     $$
@@ -40,7 +39,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
 
 ```cpp
 aclnnStatus aclnnFlatQuantGetWorkspaceSize(
@@ -62,18 +61,17 @@ aclnnStatus aclnnFlatQuant(
     aclrtStream    stream)
 ```
 
-
 ## aclnnFlatQuantGetWorkspaceSize
 
 - **参数说明**：
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -102,7 +100,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP1</td>
       <td>输入</td>
       <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, M]，M与x中M维一致</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, M]，M与x中M维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -112,7 +110,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP2</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, M]，M与x中M维一致</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N, N]，N与x中N维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -147,7 +145,7 @@ aclnnStatus aclnnFlatQuant(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -171,14 +169,13 @@ aclnnStatus aclnnFlatQuant(
   </tbody>
   </table>
 
-
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -193,7 +190,7 @@ aclnnStatus aclnnFlatQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
       <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
@@ -207,7 +204,7 @@ aclnnStatus aclnnFlatQuant(
       <td>x的维度不为3。</td>
     </tr>
     <tr>
-      <td>x的第一维度超过262144，或者第二维度超过256，或者第三维度超过256。</td>
+      <td>x的第一维度超出范围[1, 262144]，或者第二维度超出[1, 256]，或者第三维度超出[1, 256]。</td>
     </tr>
     <tr>
       <td>kroneckerP1的维度不为2，或者第一维度和第二维度与x的第二维度不一致。</td>
@@ -226,9 +223,9 @@ aclnnStatus aclnnFlatQuant(
     </tr>
     <tr>
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
-    </tr>                               
+    </tr>
   </tbody></table>
- 
+
 ## aclnnFlatQuant
 
 - **参数说明**：
@@ -268,18 +265,18 @@ aclnnStatus aclnnFlatQuant(
   </tbody>
   </table>
 
-
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnFlatQuant默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -288,18 +285,19 @@ aclnnStatus aclnnFlatQuant(
 #include "aclnnop/aclnn_flat_quant.h"
 
 #define CHECK_RET(cond, return_expr) \
-  do {                               \
-    if (!(cond)) {                   \
-      return_expr;                   \
-    }                                \
-  } while (0)
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)     \
-  do {                              \
-    printf(message, ##__VA_ARGS__); \
-  } while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
     int64_t shape_size = 1;
     for (auto i : shape) {
         shape_size *= i;
@@ -307,7 +305,8 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     return shape_size;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream) {
+int Init(int32_t deviceId, aclrtStream* stream)
+{
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
@@ -319,8 +318,10 @@ int Init(int32_t deviceId, aclrtStream* stream) {
 }
 
 template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor) {
+int CreateAclTensor(
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
+    aclTensor** tensor)
+{
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -337,13 +338,15 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
+        *deviceAddr);
     return 0;
 }
 
-int main() {
-    // 1. （固定写法）device/stream初始化, 参考acl API手册
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -367,33 +370,37 @@ int main() {
     aclTensor* out = nullptr;
     aclTensor* quantScale = nullptr;
     double clipRatio = 1.0;
-    std::vector<aclFloat16> xHostData(16*16*16,aclFloatToFloat16(1));
-    std::vector<aclFloat16> kroneckerP1HostData(16*16,aclFloatToFloat16(1));
-    std::vector<aclFloat16> kroneckerP2HostData(16*16,aclFloatToFloat16(1));
-    std::vector<int32_t> outHostData(16*16*2,1);
-    std::vector<float> quantScaleHostData(16,0);
+    std::vector<aclFloat16> xHostData(16 * 16 * 16, aclFloatToFloat16(1));
+    std::vector<aclFloat16> kroneckerP1HostData(16 * 16, aclFloatToFloat16(1));
+    std::vector<aclFloat16> kroneckerP2HostData(16 * 16, aclFloatToFloat16(1));
+    std::vector<int32_t> outHostData(16 * 16 * 2, 1);
+    std::vector<float> quantScaleHostData(16, 0);
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
+
     // 创建kroneckerP1 aclTensor
-    ret = CreateAclTensor(kroneckerP1HostData, kroneckerP1Shape, &kroneckerP1DeviceAddr, aclDataType::ACL_FLOAT16, &kroneckerP1);
+    ret = CreateAclTensor(
+        kroneckerP1HostData, kroneckerP1Shape, &kroneckerP1DeviceAddr, aclDataType::ACL_FLOAT16, &kroneckerP1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建kroneckerP2 aclTensor
-    ret = CreateAclTensor(kroneckerP2HostData, kroneckerP2Shape, &kroneckerP2DeviceAddr, aclDataType::ACL_FLOAT16, &kroneckerP2);
+    ret = CreateAclTensor(
+        kroneckerP2HostData, kroneckerP2Shape, &kroneckerP2DeviceAddr, aclDataType::ACL_FLOAT16, &kroneckerP2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_INT32, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建quantScale aclTensor
-    ret = CreateAclTensor(quantScaleHostData, quantScaleShape, &quantScaleDeviceAddr, aclDataType::ACL_FLOAT, &quantScale);
+    ret = CreateAclTensor(
+        quantScaleHostData, quantScaleShape, &quantScaleDeviceAddr, aclDataType::ACL_FLOAT, &quantScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 3. 调用CANN算子库API，需要修改为具体的API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnFlatQuant第一段接口
-    ret = aclnnFlatQuantGetWorkspaceSize(x, kroneckerP1, kroneckerP2, clipRatio, out, quantScale, &workspaceSize, &executor);
+    ret = aclnnFlatQuantGetWorkspaceSize(
+        x, kroneckerP1, kroneckerP2, clipRatio, out, quantScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFlatQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -410,8 +417,9 @@ int main() {
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<int32_t> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(int32_t),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(int32_t),
+        ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
@@ -419,8 +427,9 @@ int main() {
 
     auto quantScaleSize = GetShapeSize(quantScaleShape);
     std::vector<float> quantScaleResultData(quantScaleSize, 0);
-    ret = aclrtMemcpy(quantScaleResultData.data(), quantScaleResultData.size() * sizeof(quantScaleResultData[0]), quantScaleDeviceAddr, quantScaleSize * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        quantScaleResultData.data(), quantScaleResultData.size() * sizeof(quantScaleResultData[0]),
+        quantScaleDeviceAddr, quantScaleSize * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < quantScaleSize; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, quantScaleResultData[i]);

@@ -7,10 +7,9 @@
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 
-
 ## 功能说明
 
-- 算子功能: erfinv是高斯误差函数erf的反函数。返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
+- 接口功能: erfinv是高斯误差函数erf的反函数。返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
 - 计算公式：
 
   $$
@@ -23,7 +22,7 @@
 - aclnnErfinv和aclnnInplaceErfinv实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnErfinv：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceErfinv：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnErfinvGetWorkspaceSize”或者“aclnnInplaceErfinvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnErfinv”或者“aclnnInplaceErfinv”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnErfinvGetWorkspaceSize”或者“aclnnInplaceErfinvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnErfinv”或者“aclnnInplaceErfinv”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnErfinvGetWorkspaceSize(
@@ -56,13 +55,12 @@ aclnnStatus aclnnInplaceErfinv(
   aclrtStream       stream)
 ```
 
-
 ## aclnnErfinvGetWorkspaceSize
 
 - **参数说明：**
   
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -126,11 +124,9 @@ aclnnStatus aclnnInplaceErfinv(
   </tbody>
   </table>
   
-
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -162,7 +158,6 @@ aclnnStatus aclnnInplaceErfinv(
       <td>self维度大于8维。</td>
     </tr>
    </tbody></table>
-
 
 ## aclnnErfinv
 
@@ -203,18 +198,16 @@ aclnnStatus aclnnInplaceErfinv(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceErfinvGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -268,11 +261,9 @@ aclnnStatus aclnnInplaceErfinv(
   </tbody>
   </table>
   
-
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -301,7 +292,6 @@ aclnnStatus aclnnInplaceErfinv(
       <td>selfRef的维度大于8维。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceErfinv
 
@@ -342,17 +332,18 @@ aclnnStatus aclnnInplaceErfinv(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-无。
+
+- 确定性计算：
+  - aclnnErfinv&aclnnInplaceErfinv默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

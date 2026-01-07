@@ -7,10 +7,9 @@
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 
-
 ## 功能说明
 
-- 算子功能：[aclnnHardshrink](../../hard_shrink/docs/aclnnHardshrink.md)的反向接口，计算反向传播的梯度gradInput。
+- 接口功能：[aclnnHardshrink](../../hard_shrink/docs/aclnnHardshrink.md)的反向接口，计算反向传播的梯度gradInput。
 - 计算公式：
 
   $$
@@ -24,7 +23,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnHardshrinkBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrinkBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnHardshrinkBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrinkBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(
@@ -44,16 +43,15 @@ aclnnStatus aclnnHardshrinkBackward(
   const aclrtStream stream)
 ```
 
-
 ## aclnnHardshrinkBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 131px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -75,7 +73,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，作为本反向算子的输入，公式中的grad。</td>
-      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -85,7 +83,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>self</td>
       <td>输入</td>
       <td>表示输入的Tensor、公式中的x。</td>
-      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -134,11 +132,9 @@ aclnnStatus aclnnHardshrinkBackward(
   </tbody>
   </table>
   
-
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -170,7 +166,6 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradInput、shape与self和gradOutput的broadcast结果不一致。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnHardshrinkBackward
 - **参数说明：**
@@ -210,17 +205,17 @@ aclnnStatus aclnnHardshrinkBackward(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnHardshrinkBackward默认确定性实现。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -270,7 +265,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-  // 计算连续Tensor的strides
+  // 计算连续tensor的strides
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
     strides[i] = shape[i + 1] * strides[i + 1];

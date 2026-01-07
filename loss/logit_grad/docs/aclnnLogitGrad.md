@@ -9,7 +9,7 @@
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 
   完成[aclnnLogit](../../logit/docs/aclnnLogit.md)的反向传播。
 
@@ -26,7 +26,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnLogitGradGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnLogitGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLogitGradGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnLogitGrad”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLogitGradGetWorkspaceSize(
@@ -46,19 +46,18 @@ aclnnStatus aclnnLogitGrad(
   aclrtStream      stream)
 ```
 
-
 ## aclnnLogitGradGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1464px"><colgroup>
-  <col style="width: 159px">
-  <col style="width: 120px">
-  <col style="width: 292px">
-  <col style="width: 275px">
-  <col style="width: 230px">
-  <col style="width: 107px">
-  <col style="width: 136px">
+  <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
+  <col style="width: 171px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 250px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -107,7 +106,7 @@ aclnnStatus aclnnLogitGrad(
       <td>out</td>
       <td>输出</td>
       <td>输出张量，公式中的输出dx。</td>
-      <td>输出的数据类型、数据格式和shape与输入x保持一致。</li></ul></td>
+      <td>输出的数据类型、数据格式和shape与输入x保持一致。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -136,10 +135,9 @@ aclnnStatus aclnnLogitGrad(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -165,7 +163,6 @@ aclnnStatus aclnnLogitGrad(
       <td>x、dy或out的数据类型不在支持的范围之内。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnLogitGrad
 
@@ -206,12 +203,14 @@ aclnnStatus aclnnLogitGrad(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnLogitGrad默认确定性实现。
 
 - eps的取值对x和输出的影响：
   - eps小于0时，x取值范围不在[0, 1]，输出NaN。
@@ -226,7 +225,7 @@ aclnnStatus aclnnLogitGrad(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -266,7 +265,7 @@ void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，AscendCL初始化
+  // 固定写法，资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -300,7 +299,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+  // 1. （固定写法）device/stream初始化，参考acl API
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

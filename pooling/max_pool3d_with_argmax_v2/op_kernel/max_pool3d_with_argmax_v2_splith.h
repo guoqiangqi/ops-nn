@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -34,7 +34,7 @@ private:
     uint32_t hOutStart = 0;
 
 public:
-    __aicore__ KernelMaxPool3DWithArgmaxV2SplitH(const MaxPool3DWithArgmaxV2SplitHTilingData* __restrict__ tilingData_)
+    __aicore__ KernelMaxPool3DWithArgmaxV2SplitH(const MaxPool3DWithArgmaxV2SplitHTilingData* __restrict tilingData_)
         : KernelMaxPool3DWithArgmaxV2Base<T, S>(
               tilingData_->inputShapes[D_DIM], tilingData_->inputShapes[H_DIM], tilingData_->inputShapes[W_DIM],
               tilingData_->outShapes[D_DIM], tilingData_->outShapes[H_DIM], tilingData_->outShapes[W_DIM],
@@ -350,7 +350,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2SplitH<T, S>::Img2ColC0(
         Compare<T>(maskIndex, reduceMaxResult, reduceMaxResult, CMPMODE::EQ, alignedRowlen);
         PipeBarrier<PIPE_V>();
 
-        Select<T>(idxsT, maskIndex, idxsT, (T)-1.f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
+        Select<T>(idxsT, maskIndex, idxsT, static_cast<T>(-1.f), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
         PipeBarrier<PIPE_V>();
 
         if (useRepeat) {
@@ -399,7 +399,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2SplitH<T, S>::Img2ColC0(
             Compare<T>(maskIndex, reduceMaxResult[dhVal], reduceMaxResult[dhVal], CMPMODE::EQ, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
-            Select<T>(idxsT, maskIndex, idxsT, (T)-1.f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
+            Select<T>(idxsT, maskIndex, idxsT, static_cast<T>(-1.f), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
             if (useRepeat) {

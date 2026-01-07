@@ -7,11 +7,11 @@
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 
-
 ## 功能说明
 
-- 算子功能：一个自正则化的非单调神经网络激活函数。
+- 接口功能：一个自正则化的非单调神经网络激活函数。
 - 计算公式：
+
   $$
   out_i = self_i \times tanh(Softplus(self_i))
   $$
@@ -23,7 +23,7 @@
   - aclnnMish：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceMish：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMishGetWorkspaceSize”或者“aclnnInplaceMishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMish”或者“aclnnInplaceMish”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMishGetWorkspaceSize”或者“aclnnInplaceMishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMish”或者“aclnnInplaceMish”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMishGetWorkspaceSize(
@@ -56,16 +56,15 @@ aclnnStatus aclnnInplaceMish(
   aclrtStream    stream)
 ```
 
-
 ## aclnnMishGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1360px"><colgroup>
   <col style="width: 111px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -126,11 +125,9 @@ aclnnStatus aclnnInplaceMish(
   </tbody>
   </table>
   
-
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -165,7 +162,6 @@ aclnnStatus aclnnInplaceMish(
       <td>dim超出输入self的维度范围时。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnMish
 
@@ -206,16 +202,15 @@ aclnnStatus aclnnInplaceMish(
   </tbody>
   </table>
 
-
 - **返回值：**
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceMishGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -269,11 +264,9 @@ aclnnStatus aclnnInplaceMish(
   </tbody>
   </table>
   
-
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -302,7 +295,6 @@ aclnnStatus aclnnInplaceMish(
       <td>dim超出输入selfRef的维度范围时。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceMish
 
@@ -343,17 +335,17 @@ aclnnStatus aclnnInplaceMish(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnMish&aclnnInplaceMish默认确定性实现。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 **aclnnMish接口调用示例：**
 
@@ -615,6 +607,4 @@ int main() {
   return 0;
 }
 ```
-
-
 

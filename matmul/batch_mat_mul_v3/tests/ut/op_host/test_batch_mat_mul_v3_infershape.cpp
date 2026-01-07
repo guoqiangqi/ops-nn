@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -532,7 +532,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case01) {
     gert::Shape target_shape_min = {4, 1, 7};
     gert::Shape target_shape_max = {5, -1, 7};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case02) {
@@ -562,7 +562,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case02) {
     gert::Shape target_shape_min = {1, 1, 7};
     gert::Shape target_shape_max = {8, -1, 7};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case03) {
@@ -592,7 +592,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case03) {
     gert::Shape target_shape_min = {2, 1, 7};
     gert::Shape target_shape_max = {5, -1, 7};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case04) {
@@ -622,7 +622,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case04) {
     gert::Shape target_shape_min = {2, 1, 7};
     gert::Shape target_shape_max = {5, -1, 7};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case05) {
@@ -652,7 +652,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case05) {
     gert::Shape target_shape_min = {8, 16, 16};
     gert::Shape target_shape_max = {-1, 16, 16};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case06) {
@@ -708,7 +708,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case07) {
     gert::Shape target_shape_min = {2048, 0, 64};
     gert::Shape target_shape_max = {2048, -1, 64};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case08) {
@@ -738,7 +738,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case08) {
     gert::Shape target_shape_min = {1, 2, 1, 3};
     gert::Shape target_shape_max = {-1, 3, 2, 4};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Case09) {
@@ -768,7 +768,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case09) {
     gert::Shape target_shape_min = {1024, 8, 1, 64};
     gert::Shape target_shape_max = {1024, 8, 536870912, 64};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, ChatGLM2) {
@@ -798,7 +798,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, ChatGLM2) {
     gert::Shape target_shape_min = {0, 4096};
     gert::Shape target_shape_max = {-1, 4096};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase01) {
@@ -831,7 +831,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase01) {
     gert::Shape target_shape_min = {4, 7, 8};
     gert::Shape target_shape_max = {9, 7, 8};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase02) {
@@ -864,7 +864,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase02) {
     gert::Shape target_shape_min = {2, 3, 1, 5};
     gert::Shape target_shape_max = {80, 3, 5, 5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BiasWithBatch) {
@@ -897,7 +897,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasWithBatch) {
     gert::Shape target_shape_min = {2, 3, 3, 5};
     gert::Shape target_shape_max = {2, 3, 3, 5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, X1OneDim) {
@@ -930,7 +930,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, X1OneDim) {
     gert::Shape target_shape_min = {5};
     gert::Shape target_shape_max = {5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, X2OneDim) {
@@ -960,7 +960,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, X2OneDim) {
     gert::Shape target_shape_min = {3};
     gert::Shape target_shape_max = {3};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BatchOneWithDynamic) {
@@ -990,7 +990,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BatchOneWithDynamic) {
     gert::Shape target_shape_min = {0, 3, 5};
     gert::Shape target_shape_max = {-1, 3, 5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic) {
@@ -1023,7 +1023,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic) {
     gert::Shape target_shape_min = {0, 3, 5};
     gert::Shape target_shape_max = {-1, 3, 5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic2) {
@@ -1056,7 +1056,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic2) {
     gert::Shape target_shape_min = {1, 0, 3, 5};
     gert::Shape target_shape_max = {1, -1, 3, 5};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasDyn) {
@@ -1091,7 +1091,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasDyn) {
     gert::Shape target_shape_min = {0, 1664};
     gert::Shape target_shape_max = {-1, 1664};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasLen0) {
@@ -1126,7 +1126,7 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasLen0) {
     gert::Shape target_shape_min = {0, 1664};
     gert::Shape target_shape_max = {-1, 1664};
     gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
-    EXPECT_EQ(out_shape_range, target_out_shape_range);
+    EXPECT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), target_out_shape_range);
 }
 
 } // namespace

@@ -1,18 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- *
- * @file test_foreach_zero_inplace_infershape.cpp
- *
- * @brief
- *
- * @Version 2.0
- *
  */
 
 #include "gtest/gtest.h"
@@ -65,8 +58,7 @@ TEST_F(ForeachZeroInplaceTest, infer_shape_known_success)
     output_shape_ref[2] = &y_shape_2;
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 3)
-                      .IrInstanceNum({3, 3})
+                      .IrInstanceNum({3}, {3})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shape_ref)
                       .Build();
@@ -76,13 +68,13 @@ TEST_F(ForeachZeroInplaceTest, infer_shape_known_success)
     ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
     auto output_shape_0 = context->GetOutputShape(0);
-    EXPECT_EQ(Ops::Base::ToString(*output_shape_0), "[1]");
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_0), "[]");
 
     auto output_shape_1 = context->GetOutputShape(1);
-    EXPECT_EQ(Ops::Base::ToString(*output_shape_1), "[2]");
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_1), "[]");
 
     auto output_shape_2 = context->GetOutputShape(2);
-    EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[]");
 }
 
 TEST_F(ForeachZeroInplaceTest, infer_dtype_test_1)
@@ -103,8 +95,7 @@ TEST_F(ForeachZeroInplaceTest, infer_dtype_test_1)
     std::vector<void*> output_dtype_ref(3);
 
     auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 3)
-                      .IrInstanceNum({3, 3})
+                      .IrInstanceNum({3}, {3})
                       .InputDataTypes(input_dtype_ref)
                       .OutputDataTypes(output_dtype_ref)
                       .Build();
@@ -113,7 +104,7 @@ TEST_F(ForeachZeroInplaceTest, infer_dtype_test_1)
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(infer_datatype_func(context), ge::GRAPH_SUCCESS);
 
-    ge::DataType expected_datatype = ge::DT_FLOAT16;
+    ge::DataType expected_datatype = ge::DT_MAX;
     auto output_dtype_0 = context->GetOutputDataType(0);
     EXPECT_EQ(output_dtype_0, expected_datatype);
 

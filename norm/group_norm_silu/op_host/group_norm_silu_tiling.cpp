@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -24,6 +24,7 @@ static const uint64_t INDEX_ACTIVATE_SILU = 2;
 static const uint64_t DIM_0 = 0;
 static const uint64_t DIM_1 = 1;
 static const uint64_t DEFAULT_PROCESSSIZE = 8192;
+static const uint64_t DEFAULT_PROCESSSIZE_KIRINX90 = 5120;
 static const uint64_t DEFAULT_NUMGROUPS = 32;
 static const uint64_t RESERVED_WORKSPACE_SIZE_910B = static_cast<uint64_t>(16 * 1024 * 1024);
 static const uint64_t RESERVED_WORKSPACE_SIZE_310P = static_cast<uint64_t>(2 * 1024 * 1024);
@@ -230,7 +231,13 @@ static void SetTilingParams(const gert::TilingContext* context, GroupNormSiluTil
     tilingData.set_shapeD(tilingData.get_shapeC() / tilingData.get_numGroups());
     tilingData.set_hwNum(hwNum);
     tilingData.set_elemNum(tilingData.get_shapeD() * hwNum);
-    tilingData.set_processSize(DEFAULT_PROCESSSIZE);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::KIRINX90) {
+        tilingData.set_processSize(DEFAULT_PROCESSSIZE_KIRINX90);
+    } else {
+        tilingData.set_processSize(DEFAULT_PROCESSSIZE);
+    }
 }
 
 static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
@@ -244,15 +251,16 @@ static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluTili
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     auto xShape = context->GetInputShape(INPUT_IDX_X)->GetStorageShape();
     uint64_t shapeN = xShape.GetDim(DIM_0);
-    tilingData.set_numPerCore(CeilDiv(shapeN * tilingData.get_numGroups(), compileInfo->totalCoreNum));
-    tilingData.set_realCoreNum(CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore()));
+    uint64_t totalGroups = static_cast<uint64_t>(shapeN) * static_cast<uint64_t>(tilingData.get_numGroups());
+    tilingData.set_numPerCore(CeilDiv(totalGroups, compileInfo->totalCoreNum));
+    tilingData.set_realCoreNum(CeilDiv(totalGroups, tilingData.get_numPerCore()));
     if (tilingData.get_hwNum() < static_cast<int64_t>(BLOCK_SIZE / xDtypeSize) &&
         (tilingData.get_hwNum() != 1 || tilingData.get_shapeD() < static_cast<int64_t>(BLOCK_SIZE / xDtypeSize))) {
         tilingData.set_realCoreNum(1);
     }
 
     tilingData.set_numLastCore(
-        shapeN * tilingData.get_numGroups() - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
+        totalGroups - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
     // split coreNum according to N
     if (tilingData.get_hwNum() == 1 && tilingData.get_numGroups() == tilingData.get_shapeC()) {
         if (tilingData.get_shapeC() % (BLOCK_SIZE / xDtypeSize) != 0) {
@@ -350,35 +358,37 @@ static void SetTiling(const gert::TilingContext* context, GroupNormSiluTilingDat
     }
 }
 
-static void SetProcessSize(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
+static ge::graphStatus SetProcessSize(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
 {
     auto gammaDtype = context->GetInputDesc(INPUT_IDX_GAMMA)->GetDataType();
     uint64_t gammaDtypeSize = ge::GetSizeByDataType(gammaDtype);
     uint64_t gammaPerCore = (tilingData.get_numPerCore() + 1) * tilingData.get_shapeD();
-    if (gammaDtypeSize == 0){
-        OP_LOGE(context, "Division by zero!");
-        return;
-    }
+    OP_CHECK_IF(
+        (gammaDtypeSize == 0),
+        OP_LOGE(context->GetNodeType(), "Division by zero, gammaDtypeSize is 0!"), return ge::GRAPH_FAILED);
     uint64_t gammaPerCoreRoundUp = CeilDiv(gammaPerCore, (BLOCK_SIZE / gammaDtypeSize)) * (BLOCK_SIZE / gammaDtypeSize);
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     uint64_t remainUbSize = compileInfo->ubSizePlatForm - gammaPerCoreRoundUp * gammaDtypeSize * GAMMA_BETA_UB_NUM -
                             BLOCK_SIZE * RESERVED_BLOCK_NUM;
+    OP_CHECK_IF(
+        (remainUbSize == 0),
+        OP_LOGE(context->GetNodeType(), "RemainUbSize is 0!"), return ge::GRAPH_FAILED);
     int64_t maxProcessSize = remainUbSize / INPUT_OUTPUT_UB_NUM;
     if (maxProcessSize < tilingData.get_hwNum()) {
         maxProcessSize = maxProcessSize / BLOCK_SIZE * BLOCK_SIZE;
     } else {
         int64_t lcmNum = Lcm(tilingData.get_hwNum(), (BLOCK_SIZE / gammaDtypeSize));
-        if (lcmNum == 0){
-            OP_LOGE(context, "Division by zero!");
-            return;
-        }
+        OP_CHECK_IF(
+            (lcmNum == 0),
+            OP_LOGE(context->GetNodeType(), "Division by zero, lcmNum is 0!"), return ge::GRAPH_FAILED);
         maxProcessSize = maxProcessSize / lcmNum * lcmNum;
     }
     tilingData.set_processSize(maxProcessSize);
     tilingData.set_numGroups(gammaPerCoreRoundUp);
+    return ge::GRAPH_SUCCESS;  
 }
 
-static void SetTilingSD(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
+static ge::graphStatus SetTilingSD(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
 {
     auto xShape = context->GetInputShape(INPUT_IDX_X)->GetStorageShape();
     auto xDtypeSize = ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType());
@@ -392,7 +402,9 @@ static void SetTilingSD(const gert::TilingContext* context, GroupNormSiluTilingD
         tilingData.set_realCoreNum(compileInfo->totalCoreNum);
         tilingData.set_numLastCore(
             tilingData.get_numGroups() - tilingData.get_numPerCore() * tilingData.get_realCoreNum());
-        SetProcessSize(context, tilingData);
+        OP_CHECK_IF(
+            (SetProcessSize(context, tilingData) != ge::GRAPH_SUCCESS),
+            OP_LOGE(context->GetNodeType(), "SetProcessSize failed."), return ge::GRAPH_FAILED);
         tilingData.set_loopNum(tilingData.get_elemNum() / tilingData.get_processSize());
         tilingData.set_loopTail(tilingData.get_elemNum() - tilingData.get_processSize() * tilingData.get_loopNum());
         if (tilingData.get_processSize() > tilingData.get_hwNum()) {
@@ -406,6 +418,7 @@ static void SetTilingSD(const gert::TilingContext* context, GroupNormSiluTilingD
         }
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluTilingKey::TILINGKEY_SPECIAL_SHAPE_SD));
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
@@ -435,7 +448,9 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
     if (compileInfo->is310P == 1) {
         OP_LOGD(context, "Current chip type is 310P.");
         sysWorkspaceSize = RESERVED_WORKSPACE_SIZE_310P;
-        SetTilingSD(context, tilingData);
+        OP_CHECK_IF(
+            (SetTilingSD(context, tilingData) != ge::GRAPH_SUCCESS),
+            OP_LOGE(context->GetNodeType(), "SetTilingSD failed."), return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(
         GroupNormSiluSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,

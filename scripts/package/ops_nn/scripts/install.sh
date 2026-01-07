@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -27,7 +27,7 @@ _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _INSTALL_SHELL_FILE="${_CURR_PATH}""/opp_install.sh"
 _UPGRADE_SHELL_FILE="${_CURR_PATH}""/opp_upgrade.sh"
 _RUN_PKG_INFO_FILE="${_CURR_PATH}""/../scene.info"
-_VERSION_INFO_FILE="${_CURR_PATH}""/../../version.info"
+_VERSION_INFO_FILE="${_CURR_PATH}""/../version.info"
 _COMMON_INC_FILE="${_CURR_PATH}""/common_func.inc"
 _VERCHECK_FILE="${_CURR_PATH}""/ver_check.sh"
 _PRE_CHECK_FILE="${_CURR_PATH}""/../bin/prereq_check.bash"
@@ -267,7 +267,7 @@ KEY_RUNPKG_VERSION="Version"
 getrunpkginfo() {
     _key_param="$1"
     if [ -f "${_VERSION_INFO_FILE}" ]; then
-        . "${_VERSION_INFO_FILE}"
+        . "${_VERSION_INFO_FILE}" 2> /dev/null
         case "${_key_param}" in
         Version)
             echo ${Version}
@@ -283,7 +283,7 @@ precleanbeforeinstall() {
         return 1
     fi
     if [ "$pkg_is_multi_version" = "true" ]; then
-        _opp_sub_dir="${_path}/$pkg_version_dir""/${opp_platform_dir}"
+        _opp_sub_dir="${_path}/$pkg_version_dir""/share/info/${opp_platform_dir}"
     else
         _opp_sub_dir="${_path}""/${opp_platform_dir}"
     fi
@@ -382,7 +382,7 @@ path or clean the previous version ops_nn install info (/etc/ascend_install.info
             return 1
         fi
 #        aicpuinfofile "remove"
-        uninstall_file_path="${target_dir}/${opp_platform_dir}/script"
+        uninstall_file_path="${target_dir}/share/info/${opp_platform_dir}/script"
 	keyword=$(cat "${uninstall_file_path}/uninstall.sh" | grep function)
         if [ "${keyword}" != "" ];then
             #uninstall the file before compatible
@@ -392,7 +392,7 @@ path or clean the previous version ops_nn install info (/etc/ascend_install.info
                 return 1
             fi
         else
-            sh "${_UNINSTALL_SHELL_FILE}" "${target_dir}" "uninstall" "${is_quiet}" $in_feature "${is_docker_install}" "${docker_root}"
+            sh "${_UNINSTALL_SHELL_FILE}" "${target_dir}" "uninstall" "${is_quiet}" $in_feature "${is_docker_install}" "${docker_root}" "$pkg_version_dir"
             if [ "$?" != 0 ]; then
                 logandprint "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Clean the installed directory failed."
                 return 1
@@ -666,9 +666,9 @@ check_version_file () {
 
 
 check_opp_version_file () {
-    if [ -f "${_CURR_PATH}/../../version.info" ];then
-        opp_ver_info="${_CURR_PATH}/../../version.info"
-    elif [ -f "${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info" ];then
+    if [ -f "${_CURR_PATH}/../version.info" ];then
+        opp_ver_info="${_CURR_PATH}/../version.info"
+    elif [ -f "${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info" ];then #TODO:
         opp_ver_info="${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info"
     else
         logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${opp_platform_dir}] version.info not exists."
@@ -953,59 +953,6 @@ versioninfoadd(){
     chmod 440 ${aicpuversioninfo}
 }
 
-repairaicpu(){
-    num_value_param=550
-    if [ "$in_feature" = "All" ];then
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod 755 $1/${opp_platform_dir}/Ascend310P/aicpu/Ascend310P-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend310/aicpu/Ascend310-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend910/aicpu/Ascend910-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend310RC/aicpu/Ascend310*-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod 755 $1/${opp_platform_dir}/Ascend/aicpu/Ascend-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            fi
-        fi
-        if [ $(id -u) -ne 0 ];then
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend910 > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod $num_value_param $1/${opp_platform_dir}/Ascend > /dev/null 2>&1
-            fi
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310 > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310RC > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310P/aicpu > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend910/aicpu > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod $num_value_param $1/${opp_platform_dir}/Ascend/aicpu > /dev/null 2>&1
-            fi
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310/aicpu > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310RC/aicpu > /dev/null 2>&1
-        fi
-    elif [ "$in_feature" = "exec_mode" ];then
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
-        fi
-        if [ $(id -u) -ne 0 ];then
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
-        fi
-    else
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod 755 $1/${opp_platform_dir}/$in_feature/aicpu/*.tar.gz  > /dev/null 2>&1
-            chmod 444 $1/${opp_platform_dir}/$in_feature/aicpu/*.info  > /dev/null 2>&1
-        fi
-#        if [ $(id -u) -ne 0 ];then
-#            chmod $num_value_param $1/${opp_platform_dir}/$in_feature
-#            chmod $num_value_param $1/${opp_platform_dir}/$in_feature/aicpu
-#        fi
-    fi
-
-}
-
 check_dir_permission_for_common_user() {
     current_dir_val="$1"
     parent_dir_val=$(dirname "${current_dir_val}")
@@ -1107,7 +1054,6 @@ iter_i=0
 startlog
 
 is_multi_version_pkg "pkg_is_multi_version" "$_VERSION_INFO_FILE"
-get_version_dir "pkg_version_dir" "$_VERSION_INFO_FILE"
 while true
 do
     # skip 2 parameters avoid run pkg and directory as input parameter
@@ -1216,6 +1162,13 @@ else
     _TARGET_INSTALL_PATH="${in_install_path_param}"
 fi
 
+if is_version_dirpath "$_TARGET_INSTALL_PATH"; then
+    pkg_version_dir="$(basename "$_TARGET_INSTALL_PATH")"
+    _TARGET_INSTALL_PATH="$(dirname "$_TARGET_INSTALL_PATH")"
+else
+    pkg_version_dir="cann"
+fi
+
 if [ "$pkg_is_multi_version" = "true" ]; then
     target_dir="${_TARGET_INSTALL_PATH}/$pkg_version_dir"
 else
@@ -1247,10 +1200,10 @@ if [ "${is_input_path}" = y ]; then
     RET_THE_NUM_LAST_NOT_EXISTDIR=$THE_NUM_LAST_NOT_EXISTDIR
 fi
 
-_UNINSTALL_SHELL_FILE="${target_dir}""/${opp_platform_dir}/script/opp_uninstall.sh"
+_UNINSTALL_SHELL_FILE="${target_dir}""/share/info/${opp_platform_dir}/script/opp_uninstall.sh"
 # adpter for old version's path
 if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
-    _UNINSTALL_SHELL_FILE="${target_dir}""/${opp_platform_dir}/scripts/opp_uninstall.sh"
+    _UNINSTALL_SHELL_FILE="${target_dir}""/share/info/${opp_platform_dir}/scripts/opp_uninstall.sh"
 fi
 
 # init log file path before installation
@@ -1427,13 +1380,11 @@ matchfullpath "${target_dir}"
 #target_dir=${absolute_path}
 
 if [ "${is_check}" = "y" ]; then
-    if [ -z "$pkg_version_dir" ]; then
-        preinstall_check --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
-        if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
-            exit 1
+    preinstall_check --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
+    if [ $? -ne 0 ]; then
+        logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
+        exit 1
 	fi
-    fi
 fi
 
 
@@ -1556,7 +1507,7 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
             else
                 chip_type_new=${chip_type_new}
             fi
-            sh "${_UPGRADE_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" ${in_feature} "${is_quiet}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "" "n" "${in_feature_new}" "${chip_type_new}"
+            sh "${_UPGRADE_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" ${in_feature} "${is_quiet}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "" "n" "${in_feature_new}" "${chip_type_new}" "$$pkg_version_dir"
             chmod -R 555 "${target_dir}/${opp_platform_dir}/script"> /dev/null 2>&1
             chmod -R 555 "${target_dir}/${opp_platform_dir}/bin"> /dev/null 2>&1
             if [ $(id -u) -eq 0 ]; then
@@ -1565,55 +1516,29 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
             else
                 chmod 750 "${target_dir}"> /dev/null 2>&1
             fi
-#            aicpuinfofile "add"
-            repairaicpu "${target_dir}"
             # uprate precheck info to ${target_dir}/bin/prereq_check.bash
             logandprint "[INFO]: Set precheck info."
             logoperationretstatus "upgrade" "${install_type}" "$?" "${in_cmd_list}"
         fi
     fi
     # check the compatibility of ops_nn
-    if [ -z "$pkg_version_dir" ]; then
-        preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
-        if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
-            exit 1
-        fi
+    preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
+    if [ $? -ne 0 ]; then
+        logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
+        exit 1
     fi
     # call opp_install.sh
     if [ -d "${target_dir}/ops_nn" ] && [ ! -L "${target_dir}/ops_nn" ] && [ -f "${target_dir}/ops_nn/script/uninstall.sh" ]; then
         bash "${target_dir}/ops_nn/script/uninstall.sh"
     fi
-    sh "${_INSTALL_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" "${in_feature}" "${in_install_type}" "${is_quiet}" "${_FIRST_NOT_EXIST_DIR}" "${is_the_last_dir_opp}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${in_feature_new}" "${chip_type_new}"
+    sh "${_INSTALL_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" "${in_feature}" "${in_install_type}" "${is_quiet}" "${_FIRST_NOT_EXIST_DIR}" "${is_the_last_dir_opp}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${in_feature_new}" "${chip_type_new}" "$pkg_version_dir"
     if [ "$?" != 0 ]; then
         logoperationretstatus "install" "${in_install_type}" "1" "${in_cmd_list}"
     fi
-#    aicpuinfofile "add"
-    repairaicpu "${target_dir}"
-    if [ $(id -u) -eq 0 ]; then
-        chown -R "root":"root" "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chown "root":"root" "${target_dir}/${opp_platform_dir}" 2> /dev/null
-    else
-        chmod -R 550 "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chmod 440 "${target_dir}/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
-    fi
-    logoperationretstatus "install" "${in_install_type}" "$?" "${in_cmd_list}"
 fi
 
 if [ "${is_upgrade}" = "y" ];then
     # if latest dir has no ops_nn module exit first!
-    if [ "$pkg_is_multi_version" = "true" ]; then
-        get_package_upgrade_version_dir "upgrade_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_platform_dir}"
-        get_package_upgrade_version_dir "upgrade_old_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_old_platform_dir}"
-        if [ -z "${upgrade_version_dir}" ] && [ -z "${upgrade_old_version_dir}" ]; then
-            logandprint "[ERROR]: latest path has no ops_nn module"
-            upgrade_path=$(ls "${_TARGET_INSTALL_PATH}" 2> /dev/null)
-            if [ "${upgrade_path}" = "" ]; then
-                rm -rf "${_TARGET_INSTALL_PATH}"
-            fi
-            exit 1
-        fi
-    fi
     if [ "${is_for_all}" = y ] && [ $(id -u) -ne 0 ]; then
         check_dir_permission_for_common_user "${target_dir}"
     fi
@@ -1623,26 +1548,23 @@ if [ "${is_upgrade}" = "y" ];then
         interact_pre_check
     fi
     # check the compatibility of ops_nn
-    if [ -z "$pkg_version_dir" ]; then
-        preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
-        if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
-            exit 1
-        fi
+    preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
+    if [ $? -ne 0 ]; then
+        logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
+        exit 1
     fi
-    sh "${_UPGRADE_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" ${in_feature} "${is_quiet}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${is_upgrade}" "${in_feature_new}" "${chip_type_new}"
+    sh "${_UPGRADE_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" ${in_feature} "${is_quiet}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${is_upgrade}" "${in_feature_new}" "${chip_type_new}" "$pkg_version_dir"
     if [ $(id -u) -eq 0 ]; then
-        chown -R "root":"root" "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chown "root":"root" "${target_dir}/${opp_platform_dir}" 2> /dev/null
+        chown -R "root":"root" "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chown "root":"root" "${target_dir}/share/info/${opp_platform_dir}" 2> /dev/null
     fi
-#    aicpuinfofile "add"
-    repairaicpu "${target_dir}"
+
     if [ $(id -u) -eq 0 ]; then
-        chmod -R 555 "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chmod 444 "${target_dir}/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
+        chmod -R 555 "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chmod 444 "${target_dir}/share/info/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
     else
-        chmod -R 550 "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chmod 440 "${target_dir}/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
+        chmod -R 550 "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chmod 440 "${target_dir}/share/info/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
     fi
     # uprate precheck info to ${target_dir}/bin/prereq_check.bash
     logandprint "[INFO]: Set precheck info."
@@ -1670,7 +1592,7 @@ if [ "${is_uninstall}" = "y" ];then
     fi
     # call opp_uninstall.sh
 #    aicpuinfofile "remove"
-    sh "${_UNINSTALL_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "uninstall" "${is_quiet}" $in_feature "${is_docker_install}" "${docker_root}"
+    sh "${_UNINSTALL_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "uninstall" "${is_quiet}" $in_feature "${is_docker_install}" "${docker_root}" "$pkg_version_dir"
     # remove precheck info in ${target_dir}/bin/prereq_check.bash
     logandprint "[INFO]: Remove precheck info."
 
