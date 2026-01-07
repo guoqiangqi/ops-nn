@@ -112,8 +112,9 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
     tiling->versionNum = (uint32_t)versionNum;
 
     context->SetBlockDim(coreNum);
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
