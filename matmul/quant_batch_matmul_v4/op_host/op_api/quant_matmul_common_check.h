@@ -26,9 +26,6 @@
 #include "aclnn_kernels/reshape.h"
 #include "opdev/op_executor.h"
 
-using Ops::NN::SwapLastTwoDimValue;
-using Ops::NN::IsTransposeLastTwoDims;
-using Ops::Base::CeilDiv;
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &,

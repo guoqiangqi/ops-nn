@@ -16,6 +16,9 @@
 
 using namespace op;
 using namespace ge;
+using Ops::NN::SwapLastTwoDimValue;
+using Ops::NN::IsTransposeLastTwoDims;
+using Ops::Base::CeilDiv;
 
 bool CheckSpecialCase(const aclTensor *tensor, int64_t firstLastDim, int64_t secondLastDim) {
     if (tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim)) {

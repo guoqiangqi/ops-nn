@@ -30,6 +30,9 @@
 #include "aclnn_fused_quant_matmul_weight_nz.h"
 #include "util/math_util.h"
 
+using Ops::NN::SwapLastTwoDimValue;
+using Ops::NN::IsTransposeLastTwoDims;
+
 namespace {
 // 校验x1、x2、x1scale、x2scale、out必须存在，校验yscale、x1offset、x2offset、yoffset、x3、groupsize不支持
 static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &quantTensors, TupleFused &fusedTensors,

@@ -28,6 +28,8 @@
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
 
+using Ops::NN::SwapLastTwoDimValue;
+using Ops::NN::IsTransposeLastTwoDims;
 namespace {
 static const size_t MAX_SCALE_DIM = 2;
 static const size_t MX_SCALE_MAX_DIM = 3;
