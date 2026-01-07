@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -21,6 +21,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "aclnn_kernels/common/op_error_check.h"
 using namespace op;
 
 namespace l0op {
@@ -36,6 +37,8 @@ const aclTensor *IndexPutWithSortV2(const aclTensor *self, const aclTensor *line
                                          OP_INPUT(self, linearIndex, posIdx, values),
                                          OP_OUTPUT(out),
                                          OP_ATTR(indexed_sizes, accumulate));
+  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
+                                       "IndexPutWithSortV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return out;
 }
 }  // namespace l0op
