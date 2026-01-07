@@ -46,7 +46,6 @@ private:
     TQue<QuePosition::VECIN, 1> indicesQueue_;
     TQue<QuePosition::VECOUT, 1> outQueueRes_;
     TBuf<QuePosition::VECCALC> castIndicesQue_;
-    TBuf<QuePosition::VECCALC> castTmpIndicesQue_;
     TBuf<QuePosition::VECCALC> sortIndicesQue_;
     TBuf<QuePosition::VECCALC> updatesOriginIdexQue_;
     TBuf<QuePosition::VECCALC> uniqueIdCountQue_;
@@ -72,10 +71,6 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
     pipe_.InitBuffer(uniqueIdCountQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(int32_t), UB_AGLIN_VALUE) + SORT_PADDING);
     if constexpr (castType == CAST_0) {
         pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(U), UB_AGLIN_VALUE) + SORT_PADDING);
-    } else if constexpr (castType == CAST_3) {
-        pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(CAST_T), UB_AGLIN_VALUE) + SORT_PADDING);
-        pipe_.InitBuffer(castIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(CAST_T), UB_AGLIN_VALUE));
-        pipe_.InitBuffer(castTmpIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(int32_t), UB_AGLIN_VALUE));
     } else {
         pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(CAST_T), UB_AGLIN_VALUE) + SORT_PADDING);
         pipe_.InitBuffer(castIndicesQue_, ops::CeilAlign(tilingData_.ubFactorRow * sizeof(CAST_T), UB_AGLIN_VALUE));
@@ -98,16 +93,11 @@ __aicore__ inline uint32_t ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, upda
     uint32_t uniqueIdNum = 0;
     if constexpr (castType == CAST_0) {
         uniqueIdNum = SortAndComputeUniqueIdx<U>(rows, indicesLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
-    } else if constexpr (castType == CAST_3) {
-        LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
-        LocalTensor<int32_t> indicesCastTmpLocal = castTmpIndicesQue_.Get<int32_t>();
-        Cast<int32_t, U>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, rows);
-        Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, rows);
-        uniqueIdNum = SortAndComputeUniqueIdx<CAST_T>(rows, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
     } else {
         LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
-        Cast<CAST_T, U>(indicesCastLocal, indicesLocal, RoundMode::CAST_NONE, rows);
-        uniqueIdNum = SortAndComputeUniqueIdx<CAST_T>(rows, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
+        IndicesSortCast<U, CAST_T, castType>(indicesLocal, indicesCastLocal, uniqueIdCountLocal, rows);
+        uniqueIdNum = SortAndComputeUniqueIdx<CAST_T>(
+            rows, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
     }
     
     ComputeUniqueIdTimes(uniqueIdCountLocal, uniqueIdNum); // 计算每个indices的重复度存放于uniqueIdCountLocal
