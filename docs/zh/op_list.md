@@ -2416,6 +2416,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_adagrad_d/README.md">advance_step</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_adam_w_v2/README.md">apply_adam_w_v2</a></td>
     <td>✓</td>
     <td>✓</td>
