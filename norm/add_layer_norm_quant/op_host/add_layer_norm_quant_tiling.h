@@ -181,9 +181,9 @@ private:
     uint32_t isDyn_{0};
     uint32_t isDualQuant_{0};
     uint32_t aivCoreNum_{0};
-    int64_t rows_{0};
-    int64_t cols_{0};
-    int64_t usedCoreNum_{0};
+    uint64_t rows_{0};
+    uint64_t cols_{0};
+    uint64_t usedCoreNum_{0};
 
     uint32_t ubSize_{0};
     uint64_t blockSize_{0};
@@ -191,8 +191,8 @@ private:
     uint64_t lastBlockSize_{0};
     uint64_t numBlocksLastCore_{0};
     uint64_t sizeLastCore_{0};
-    int64_t rowsPerCore_{0};
-    int64_t rowsLastCore_{0};
+    uint64_t rowsPerCore_{0};
+    uint64_t rowsLastCore_{0};
 
     uint64_t workspaceSize_{0};
     uint32_t tilingKey_{0};
@@ -201,7 +201,7 @@ private:
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
     void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
-    void CalcUsedCoreNums();
+    ge::graphStatus CalcUsedCoreNums();
     ge::graphStatus CalcuTilingData();
     uint64_t NearestLowerPowerOfTwo(int32_t tmp);
     void LogTilingResult();
