@@ -20,6 +20,8 @@
 #include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
 
+#include "../../op_kernel/arch35/nll_loss_grad_tiling_key.h"
+
 namespace optiling
 {
 using namespace Ops::NN::Optiling;
@@ -29,18 +31,18 @@ constexpr uint64_t MAX_THREAD = 1024;
 // tilingdata define
 // ///////////////////////////////////
 BEGIN_TILING_DATA_DEF(NLLLossGradSimtTilingData)
+TILING_DATA_FIELD_DEF(int32_t, ignoreIdx); // 32位的变量放在前面使结构体的内存排布最优
+TILING_DATA_FIELD_DEF(uint32_t, veryImportantProcessCoreNums); // 核数不会超过uint32_t的大小
+TILING_DATA_FIELD_DEF(uint32_t, notVeryImportantProcessCoreNums); // 核数不会超过uint32_t的大小
 TILING_DATA_FIELD_DEF(uint64_t, batchNum);
 TILING_DATA_FIELD_DEF(uint64_t, classNum);
-TILING_DATA_FIELD_DEF(uint64_t, usedThread);
 TILING_DATA_FIELD_DEF(uint64_t, height);
 TILING_DATA_FIELD_DEF(uint64_t, width);
-TILING_DATA_FIELD_DEF(uint64_t, veryImportantProcessCoreNums);
-TILING_DATA_FIELD_DEF(uint64_t, notVeryImportantProcessCoreNums);
 TILING_DATA_FIELD_DEF(uint64_t, blockPerCore);
 TILING_DATA_FIELD_DEF(uint64_t, blockTailCore);
-TILING_DATA_FIELD_DEF(uint32_t, reductionMode);
-TILING_DATA_FIELD_DEF(int32_t, ignoreIdx);
-TILING_DATA_FIELD_DEF(uint32_t, xDims);
+TILING_DATA_FIELD_DEF(uint64_t, computeBlockPerCore);
+TILING_DATA_FIELD_DEF(uint64_t, computeBlockTailCore);
+
 END_TILING_DATA_DEF;
 
 // simt template ascendc tools
@@ -49,9 +51,7 @@ REGISTER_TILING_DATA_CLASS(NLLLossGrad, NLLLossGradSimtTilingData)
 class NLLLossGradSimtTiling : public TilingBaseClass
 {
 public:
-    explicit NLLLossGradSimtTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-    }
+    explicit NLLLossGradSimtTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
     uint64_t maxThread_{MAX_THREAD};
     uint64_t coreNum_{1};
 
@@ -84,6 +84,12 @@ private:
     int64_t notVeryImportantProcessCoreNums_{1};
     int64_t blockPerCore_{0};
     int64_t blockTailCore_{0};
+    int64_t computeBlockPerCore_{0};
+    int64_t computeBlockTailCore_{0};
+
+    uint64_t schId_{0};
+    uint64_t reduction_{0};
+    uint64_t idxInt32_{0};
 
     ge::graphStatus ProcessShapeInfo();
     ge::graphStatus ProcessAttributesInfo();
