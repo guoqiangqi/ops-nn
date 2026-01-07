@@ -68,7 +68,7 @@ public:
 
     __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape)
     {
-        int64_t l1NAlign = AlignBlock<half>(l1N);
+        int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
         // 基于剩余UB可用大小确定stageSize_
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
@@ -84,7 +84,7 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
-        int64_t blockShapeNAlign = AlignBlock<half>(blockShapeN); // 对齐16
+        int64_t blockShapeNAlign = AlignBlock<DataTypeOut>(blockShapeN); // 对齐16
         int64_t inputSize = blockShapeM * blockShapeNAlign;
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
