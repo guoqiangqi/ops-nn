@@ -4,10 +4,10 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file apply_gradient_descent_tiling_key.h
  * \brief apply_gradient_descent tiling key
@@ -16,7 +16,7 @@
 #define APPLY_GRADIENT_DESCENT_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
- 
+
 #define ELEMENTWISE_TPL_SCH_MODE_0 0
 #define ELEMENTWISE_TPL_SCH_MODE_1 1
 

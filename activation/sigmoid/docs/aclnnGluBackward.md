@@ -4,19 +4,15 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
-- 接口功能：完成[aclnnGlu](../../sigmoid/docs/aclnnGlu.md)的反向。
+- 算子功能：完成[aclnnGlu](../../sigmoid/docs/aclnnGlu.md)的反向。
 - 计算公式：
 
   $$
@@ -142,9 +138,6 @@ aclnnStatus aclnnGluBackward(
   </tbody>
   </table>
   
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16。
-
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -195,7 +188,6 @@ aclnnStatus aclnnGluBackward(
     </tr>
   </tbody></table>
 
-
 ## aclnnGluBackward
 
 - **参数说明：**
@@ -234,7 +226,6 @@ aclnnStatus aclnnGluBackward(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 

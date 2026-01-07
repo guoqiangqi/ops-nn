@@ -2,19 +2,15 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
-- 接口功能：高斯误差线性单元激活函数。
+- 算子功能：高斯误差线性单元激活函数。
 
 - 计算公式：
 
@@ -49,7 +45,7 @@
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>x</td>
       <td>输入</td>
       <td>表示GELU激活函数的输入，公式中的self。</td>
       <td><ul><li>数据类型必须和out一样。</li><li>shape必须和out一样。</li><li>支持空Tensor。</li></ul></td>
@@ -59,7 +55,7 @@
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>y</td>
       <td>输出</td>
       <td>表示GELU激活函数的输出。</td>
       <td><ul><li>数据类型必须和self一致。</li><li>shape必须和self一致。</li></ul></td>
@@ -67,32 +63,11 @@
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
-    </tr>
-     <tr>
-      <td>workspaceSize</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-      <td>executor</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
+
   </tbody>
   </table>
-  
-   - <term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-  
+
+
 ## 约束说明
 
 - 无

@@ -2,21 +2,15 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×   |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
-- 算子功能：
-
-  用于在梯度下降训练过程中更新模型参数。
+- 算子功能：用于在梯度下降训练过程中更新模型参数。
 
 - 计算公式：
 
@@ -47,29 +41,29 @@
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>待更新的模型参数。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>待更新的模型参数，公式中的var。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>alpha</td>
       <td>输入</td>
-      <td>学习率，控制参数更新的步长。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>学习率，控制参数更新的步长，公式中的alpha。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>delta</td>
       <td>输入</td>
-      <td>对应参数var的梯度值。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>对应参数var的梯度值，公式中的delta。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输出</td>
-      <td>更新后的模型参数。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>更新后的模型参数，公式中的var。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
