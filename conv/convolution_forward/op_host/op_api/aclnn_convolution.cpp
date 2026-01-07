@@ -1480,7 +1480,7 @@ private:
                     OP_LOGE(
                         ACLNN_ERR_PARAM_INVALID,
                         "after pad and dilation, expect input shape[%zu] should be greater than kernerl shape[%zu], "
-                        "(input + pad - dilation * (weight - 1) - 1) should >= 0, actual get: %ld", 
+                        "(input + pad - dilation * (weight - 1) - 1) should >= 0, actual get: %ld",
                         i, i, inputShapeValueAfterPad);
                     return ACLNN_ERR_PARAM_INVALID;
                 }
@@ -2711,7 +2711,7 @@ static aclIntArray* ViewConv2dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
 }
 
 aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
-{   
+{
     //将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
@@ -2726,7 +2726,7 @@ aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpE
 }
 
 aclIntArray* View1dAs2dw(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
-{   
+{
     //将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
@@ -3607,6 +3607,91 @@ private:
     bool specialConv1d = false;
 };
 
+class Conv3dTo2dImpl : public ConvolutionImpl {
+public:
+    CONV_CONSTRUCTOR(3dTo2d)
+
+    aclnnStatus PreProcess() override
+    {
+        OP_LOGD("Conv3d on 310P entering Conv2d branch (D==1, Kd==1, padD==0).");
+
+        RegisterConv2dL0Functions(l0Functions);
+
+        constexpr uint64_t conv3dAttrDim = 3;
+        constexpr uint64_t conv2dAttrDim = 2;
+        constexpr uint64_t conv2dPadDim = 4;
+
+        CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(stride->Size() == conv3dAttrDim, ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(dilation->Size() == conv3dAttrDim, ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(padding->Size() == conv3dAttrDim, ACLNN_ERR_PARAM_INVALID);
+
+        int64_t stride2d[conv2dAttrDim] = {(*stride)[1], (*stride)[2]};
+        stride = executor->AllocIntArray(stride2d, conv2dAttrDim);
+        CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        int64_t dilation2d[conv2dAttrDim] = {(*dilation)[1], (*dilation)[2]};
+        dilation = executor->AllocIntArray(dilation2d, conv2dAttrDim);
+        CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // conv3d padding: [padD, padH, padW] (symmetric); conv2d padding expects [padTop, padBottom, padLeft, padRight]
+        int64_t padding4d[conv2dPadDim] = {(*padding)[1], (*padding)[1], (*padding)[2], (*padding)[2]};
+        padding = executor->AllocIntArray(padding4d, conv2dPadDim);
+        CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // NCDHW (D==1) -> NCHW for both input and weight.
+        input = View5dAs4dForOutput(input, executor);
+        CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weight = View5dAs4dForOutput(weight, executor);
+        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        output2d = executor->AllocTensor(output->GetDataType(), op::Format::FORMAT_NCHW, op::Format::FORMAT_NCHW);
+        CHECK_RET(output2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        GetConvOpInfo(
+            input, weight, bias, output2d, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
+        OP_LOGD(
+            "convolution aclnn op (conv3d->conv2d) inputDtype: %s, outputDtype: %s, biasDtype: %s, useHf32: %d.",
+            op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
+            op::ToString(opInfo.biasDtype).GetString(), useHf32);
+
+        bool needChangeFormat = !op::IsSupportND();
+        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+    };
+
+    aclnnStatus Impl() override
+    {
+        return CommonConvImpl(
+            l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups,
+            useHf32, executor, convOut, "conv3d->conv2d raise an unknown error");
+    };
+
+    aclnnStatus PostProcess() override
+    {
+        bool needChangeOutFormat = !op::IsSupportND();
+        auto res = CommonPostProcess(groups, needChangeOutFormat, output2d, convOut, executor);
+        CHECK_RET(res == ACLNN_SUCCESS, res);
+
+        // NCHW -> NCDHW (D==1).
+        convOut = View4dAs5dForInput(convOut, executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+        return ACLNN_SUCCESS;
+    };
+
+    ~Conv3dTo2dImpl() override = default;
+
+private:
+    aclTensor* output2d = nullptr;
+    std::map<std::string, L0FUNCTION> l0Functions;
+};
+
 class Conv3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(3d)
@@ -3692,7 +3777,7 @@ public:
     {
         op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
-        
+
         ConvTranspose1dSwapHW = isConvTransposed1dSwitchHW();
         if (ConvTranspose1dSwapHW) {
             stride = View1dAs2dw(stride, 1, executor);
@@ -3731,7 +3816,7 @@ public:
             weight = View3dAs4d(weight, executor);
             CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        
+
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         // 调用静态函数PreProcess
         if (bias != nullptr &&
@@ -3792,11 +3877,11 @@ public:
 private:
     bool ConvTranspose1dSwapHW = false;
     bool isConvTransposed1dSwitchHW()
-    {   
+    {
         //针对特定场景进行优化 outW>4096 N=1 inC<=768
         if(!op::IsSupportND()
         && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
-        && input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 
+        && input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1
         && input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
             return true;
         }
@@ -3821,7 +3906,7 @@ public:
             op::Format::FORMAT_NHWC);
         ConvTransposed2dSwitchHW = isConvTransposed2dSwitchHW();
         if (ConvTransposed2dSwitchHW)
-        {   
+        {
             input = View4DSwapHWForTensor(input, executor);
             weight = View4DSwapHWForTensor(weight, executor);
             stride = View2DSwapHWForAttr(stride, executor);
@@ -3829,7 +3914,7 @@ public:
             dilation = View2DSwapHWForAttr(dilation, executor);
             outputPadding = View2DSwapHWForAttr(outputPadding, executor);
         }
-        
+
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         // 调用静态函数PreProcess
         if (bias != nullptr &&
@@ -3888,13 +3973,13 @@ public:
 private:
     bool ConvTransposed2dSwitchHW = false;
     bool isConvTransposed2dSwitchHW()
-    {   
+    {
         //针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
         if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
         && output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
-        && input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1 
-        && input->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 
-        && weight->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 
+        && input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1
+        && input->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1
+        && weight->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1
         && input->GetViewShape().GetDim(C_DIM_NCHW_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D)
         {
             return true;
@@ -4106,6 +4191,53 @@ public:
     ~ConvTransposed1dTo3dImpl() override = default;
 };
 
+static bool CheckTensorFormatNCDHW(const aclTensor* tensor)
+{
+    return tensor != nullptr &&
+           tensor->GetViewFormat() == op::Format::FORMAT_NCDHW &&
+           tensor->GetStorageFormat() == op::Format::FORMAT_NCDHW;
+}
+
+static bool CheckConv3dTensorShape(const aclTensor* tensor)
+{
+    return tensor != nullptr &&
+           tensor->GetViewShape().GetDimNum() == CONV_3D_DIM_SIZE &&
+           tensor->GetViewShape().GetDim(D_DIM_NCDHW_INDEX) == 1;
+}
+
+static bool CanConv3dToConv2dOn310P(
+    const aclTensor* input, const aclTensor* weight, const aclIntArray* padding, const bool transposed,
+    const aclTensor* output)
+{
+    if (transposed || GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P) {
+        return false;
+    }
+
+    if (input == nullptr || weight == nullptr || padding == nullptr || output == nullptr) {
+        return false;
+    }
+
+    // The conversion relies on "squeeze/unsqueeze D==1" being layout-preserving for NCDHW<->NCHW,
+    // so require storage format to be NCDHW as well.
+    if (!CheckTensorFormatNCDHW(input) || !CheckTensorFormatNCDHW(weight) || !CheckTensorFormatNCDHW(output)) {
+        return false;
+    }
+
+    // Strong constraints for correctness:
+    // - input D == 1
+    // - weight Kd == 1 (NCDHW index 2)
+    // - paddingD == 0 (conv3d padding is symmetric [padD, padH, padW])
+    if (!CheckConv3dTensorShape(input) || !CheckConv3dTensorShape(weight) || !CheckConv3dTensorShape(output)) {
+        return false;
+    }
+
+    if (padding->Size() != DIM_DHW_NUM || (*padding)[0] != 0) {
+        return false;
+    }
+
+    return true;
+}
+
 std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(
     const aclTensor* input, const aclTensor* weight, const aclTensor* bias, const aclIntArray* stride,
     const aclIntArray* padding, const aclIntArray* dilation, const bool transposed, const bool tbc,
@@ -4139,6 +4271,11 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(
                     cubeMathType, executor);
             }
             case CONV_3D_DIM_SIZE: {
+                if (CanConv3dToConv2dOn310P(input, weight, padding, transposed, output)) {
+                    return std::make_shared<Conv3dTo2dImpl>(
+                        input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups, output,
+                        useHf32, cubeMathType, executor);
+                }
                 return std::make_shared<Conv3dImpl>(
                     input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups, output, useHf32,
                     cubeMathType, executor);
