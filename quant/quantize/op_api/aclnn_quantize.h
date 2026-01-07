@@ -22,9 +22,9 @@ extern "C" {
 /**
  * @brief aclnnQuantize的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
- * 
+ *
  * 算子功能：对输入向量进行量化
- * 
+ *
  * @param [in] x: 输入Tensor，npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、BFLOAT16，数据格式支持ND。
  * @param [in] scales: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、BFLOAT16，数据格式支持ND。
  * @param [in] zeroPoints: npu device侧的aclTensor，数据类型支持INT32、INT8、UINT8、BFLOAT16，数据格式支持ND。
