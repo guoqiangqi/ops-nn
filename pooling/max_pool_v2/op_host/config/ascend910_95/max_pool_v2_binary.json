@@ -17,23 +17,23 @@
                 },
                 {
                     "name": "ksize",
-                    "index": 0,
+                    "index": 1,
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
-                        1, 4
+                        -2
                     ],
                     "format_match_mode": "FormatAgnostic"
                 },
                 {
                     "name": "strides",
-                    "index": 0,
+                    "index": 2,
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
-                        1, 4
+                        -2
                     ],
                     "format_match_mode": "FormatAgnostic"
                 }
@@ -55,7 +55,7 @@
                 {
                     "name": "padding",
                     "dtype": "string",
-                    "value": []
+                    "value": "SAME"
                 },
                 {
                     "name": "data_format",
