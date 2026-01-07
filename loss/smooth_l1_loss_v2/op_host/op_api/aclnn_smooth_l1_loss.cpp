@@ -83,7 +83,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *target) {
 }
 
 static bool CheckReduction(int64_t reduction) {
-  // 检查self和other能否做数据类型推导
+  // 检查reduction不能超过范围
   if (reduction > REDUCTION_SUM_NUM || reduction < REDUCTION_NONE_NUM) {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction should be between 0 and 2, but current is %ld.", reduction);
       return false;
@@ -149,7 +149,6 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target,
   
   // 6. 检查tensor的format是否合理，nz添加warning打印
   CheckFormat(self);
-  
 
   return ACLNN_SUCCESS;
 }
