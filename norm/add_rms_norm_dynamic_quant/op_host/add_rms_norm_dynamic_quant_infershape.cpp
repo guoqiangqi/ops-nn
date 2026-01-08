@@ -13,6 +13,7 @@
  * \brief
  */
 #include "log/log.h"
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 
 static constexpr int X1_IDX = 0;
@@ -29,6 +30,7 @@ static constexpr int OUT_SCALE2_IDX = 4;
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 2;
 
 using namespace ge;
+using namespace Ops::Base;
 
 namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {
@@ -53,8 +55,6 @@ static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gamma
 static bool CheckOptionalShapeExisting(const gert::Shape* smoothShape)
 {
     OP_CHECK_IF(nullptr == smoothShape, OP_LOGD("CheckOptionalShapeExisting", "Get nullptr smoothShape"), return false);
-    int64_t smoothShapeSize = smoothShape->GetShapeSize();
-    OP_CHECK_IF((smoothShapeSize < 0), OP_LOGD("CheckOptionalShapeExisting", "Get empty smoothShape"), return false);
     return true;
 }
 
@@ -87,14 +87,26 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     const gert::Shape* smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
     bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
     bool isOnlyExistSmooth2 = (!smooth1Exist) && smooth2Exist;
-    OP_CHECK_IF(
-        isOnlyExistSmooth2, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support only have scale2."),
-        return GRAPH_FAILED);
+    OP_CHECK_IF(isOnlyExistSmooth2, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support only have scale2."),
+                return GRAPH_FAILED);
+
+    // unknown rank
+    if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
+        SetUnknownRank(*outScale1Shape);
+        if (smooth2Exist) {
+            *outScale2Shape = *outScale1Shape;
+            *y2Shape = *x1Shape;
+        } else {
+            *y2Shape = gert::Shape({1});
+            *outScale2Shape = gert::Shape({1});
+        }
+        OP_LOGI(context, "End to do InferShape4AddRmsNormDynamicQuant with unknown rank.");
+        return GRAPH_SUCCESS;
+    }
 
     auto ret = InferReduceShape(x1Shape, gammaShape, outScale1Shape);
-    OP_CHECK_IF(
-        !ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
-        return GRAPH_FAILED);
+    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
+                return GRAPH_FAILED);
     if (smooth2Exist) {
         *outScale2Shape = *outScale1Shape;
         *y2Shape = *x1Shape;
