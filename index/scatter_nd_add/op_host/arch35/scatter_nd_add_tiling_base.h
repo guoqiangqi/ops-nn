@@ -168,8 +168,7 @@ private:
     int64_t isSimdNonDeterminstic_ = 0;
     int64_t isSort_ = 0;
     int64_t isOpti_ = 0;
-
-    ge::DataType indicesType_ = ge::DT_UNDEFINED;
+    
     const char* opName = "ScatterNdAdd";
     ScatterNdAddTilingData tilingData;
 };
