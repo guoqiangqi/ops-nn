@@ -27,19 +27,26 @@ namespace optiling {
 struct GeluGradCompileInfo {
 };
 
-const uint64_t BLOCK_SIZE = 32;
 const uint64_t BUFFER_NUM = 2;
 
 static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
 {
+    uint64_t blockSize = 0;
+    uint64_t ubSize = 0;
+
+    blockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+
     GeluGradTilingData* tiling = context->GetTilingData<GeluGradTilingData>();
-    uint64_t ubSize;
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     auto coreNum = ascendcPlatform.GetCoreNum();
     auto socVersion = ascendcPlatform.GetSocVersion();
     if (socVersion != platform_ascendc::SocVersion::ASCEND910B && socVersion != platform_ascendc::SocVersion::ASCEND310B && context->GetInputDesc(0)->GetDataType() == ge::DT_BF16)
     {
+        OP_LOGE(context, "socVersion error.");
         return ge::GRAPH_FAILED;
     }
     uint64_t versionNum = 0; // 型号标识，决定计算方式
@@ -49,10 +56,18 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
         versionNum = 1;
         context->SetTilingKey(1);
     }
-    uint64_t inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+
+    auto inputShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    uint64_t inputNum = inputShape->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "inputNum is 0"), return ge::GRAPH_FAILED);
+
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
     uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+    ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+
     uint64_t inputLength = inputNum * typeLength;
     uint64_t inputBytes = inputLength / inputNum;
 
@@ -61,10 +76,10 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
     {
         ubDataNumber = 8 + versionNum;
     }
-    uint64_t tileBlockNum = (ubSize / BLOCK_SIZE ) / ubDataNumber;
-    uint64_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
+    uint64_t tileBlockNum = (ubSize / blockSize ) / ubDataNumber;
+    uint64_t tileDataNum = (tileBlockNum * blockSize) / inputBytes;
 
-    uint64_t inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    uint64_t inputLengthAlgin32 = (((inputLength + blockSize - 1) / blockSize) * blockSize);
     if(tileDataNum >= inputNum)
     {
         coreNum=1;
@@ -72,22 +87,22 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
     else
     {
         // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of cores is the actual number of cores
-        coreNum = (coreNum <  inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
+        coreNum = (coreNum <  inputLengthAlgin32 / blockSize) ? coreNum : inputLengthAlgin32 / blockSize;
     }
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputBytes == 0, OP_LOGE(context, "inputBytes is 0"), return ge::GRAPH_FAILED);
 
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / BLOCK_SIZE / coreNum;
-    uint64_t tailBlockNum = (inputLengthAlgin32 / BLOCK_SIZE) % coreNum;
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / blockSize / coreNum;
+    uint64_t tailBlockNum = (inputLengthAlgin32 / blockSize) % coreNum;
 
-    uint64_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    uint64_t smallCoreDataNum = everyCoreInputBlockNum * blockSize / inputBytes;
     uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
     uint64_t finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
     uint64_t smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
     smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
 
     everyCoreInputBlockNum += 1;
-    uint64_t bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    uint64_t bigCoreDataNum = everyCoreInputBlockNum * blockSize / inputBytes;
     uint64_t bigTileNum = everyCoreInputBlockNum / tileBlockNum;
     uint64_t finalBigTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
     uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
