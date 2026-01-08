@@ -264,8 +264,14 @@ struct IterateAll {
     {
         ConvPreProcess<Intf, ImplType>::call(self);
 
-        if ASCEND_IS_AIC_CONV {
-            while (Iterate<Intf, ImplType>::call(self, enPartialSum)) {
+        if ASCEND_IS_AIV_CONV {
+            if constexpr (Intf::isDeQuantFlag) {
+                self->ctx.dequantUB2GmTools.SetOutputGm(output0);
+            }
+        }
+
+        while (Iterate<Intf, ImplType>::call(self, enPartialSum)) {
+            if ASCEND_IS_AIC_CONV {
                 if constexpr (Intf::isDeQuantFlag) {
                     self->ctx.dequantL0C2UBTools.CopyOut();
                     self->ctx.queueCL0.FreeTensor(self->ctx.cl0);
@@ -289,13 +295,6 @@ struct IterateAll {
                     }
                 }
             }
-        }
-
-        if ASCEND_IS_AIV_CONV {
-            if constexpr (Intf::isDeQuantFlag) {
-                self->ctx.dequantUB2GmTools.SetOutputGm(output0);
-            }
-            Iterate<Intf, ImplType>::call(self, enPartialSum);
         }
 
         ConvPostProcess<Intf, ImplType>::call(self);
