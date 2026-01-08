@@ -188,7 +188,7 @@ public:
                         .DynamicShapeSupportFlag(true)
                         .NeedCheckSupportFlag(false)
                         .PrecisionReduceFlag(true)
-                        .ExtendCfgInfo("opFile.value", "conv3d_v2_apt")
+                        .ExtendCfgInfo("opFile.value", "conv3d_v2")
                         .ExtendCfgInfo("opInterface.value", "conv3dv2")
                         .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
                         .ExtendCfgInfo("jitCompile.flag", "false");

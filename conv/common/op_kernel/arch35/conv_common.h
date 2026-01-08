@@ -25,7 +25,7 @@
 #include "../../conv2d_v2/arch35/conv2d_v2_api.h"
 using namespace conv2d;
 #elif FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC
-#include "../../conv3d_v2_apt/arch35/conv3d_v2_api.h"
+#include "../../conv3d_v2/arch35/conv3d_v2_api.h"
 using namespace conv3d;
 #endif
 #endif
