@@ -1502,7 +1502,7 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
 
   bool isFmEqKernel = true;
   const vector<int64_t> dimIdxVec { kHDimNCHWIdx, kWDimNCHWIdx};
-  const int64_t resolutionDimSize = (int64_t)(dimIdxVec.size());
+  const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
     bool isDimFmEqKernel = (weightShape[dimIdx] == inputShape[dimIdx]) && (gradOutputShape[dimIdx] == 1);
@@ -1540,7 +1540,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   bool isStrideEqKernel = true;
   const vector<int64_t> dimIdxVec {dDimNCDHWIdx, hDimNCDHWIdx, wDimNCDHWIdx};
   const vector<int64_t> strideIdxVec {0, 1, 2}; // 0 : depth 1 : height 2 : width
-  const int64_t resolutionDimSize = (int64_t)(dimIdxVec.size());
+  const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
     int64_t strideIdx = strideIdxVec[idx];
