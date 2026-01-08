@@ -25,7 +25,7 @@
   $$
 
   $$
-  y_i = {x1}_{i}+{x2}_{i}*{alpha} (i=0,1,...n-1)
+  y_i = x1_i + x2_i * alpha (i=0,1,...n-1)
   $$
 
 ## 函数原型
@@ -41,6 +41,7 @@ aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnForeachAddListV2(
   void          *workspace,

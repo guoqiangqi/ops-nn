@@ -44,7 +44,7 @@ aclnnStatus aclnnForeachAddListGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnForeachAddcmulScalarV2(
+aclnnStatus aclnnForeachAddList(
   void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
