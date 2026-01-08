@@ -686,8 +686,9 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalAL1BoundSplitWo(const BasicBlockTi
     } else {
         hoCal = NUM_HALF;
     }
-
-    uint64_t aL1Size = static_cast<uint64_t>(hoCal * currentSplitWo) * blockTiling.blockBaseM * blockTiling.stepM;
+    uint64_t hw = Ops::Base::CeilAlign(static_cast<uint64_t>(hoCal * currentSplitWo),
+                                       static_cast<uint64_t>(BLOCK_CUBE));
+    uint64_t aL1Size = hw * blockTiling.blockBaseM * blockTiling.stepM;
 
     return aL1Size;
 }
