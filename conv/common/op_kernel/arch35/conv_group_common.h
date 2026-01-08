@@ -47,6 +47,7 @@ private:
     using ConvCommon<CONV, RUN_INFO>::weightStartAddr;
     using ConvCommon<CONV, RUN_INFO>::biasStartAddr;
     using ConvCommon<CONV, RUN_INFO>::scaleStartAddr;
+    using ConvCommon<CONV, RUN_INFO>::reluWeightStartAddr;
     using ConvCommon<CONV, RUN_INFO>::outputStartAddr;
 
     uint64_t fmapOneGroupSize = 0;
@@ -197,16 +198,20 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
                     fixpipeParamsCopy.scale0 = convOps->fixpipeParams.scale0[groupIter * coPerGroup];
                 }
                 if constexpr (CONV::IS_EXTEND_CONV2D) {
+                    if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                        fixpipeParamsCopy.reluWeight0 = convOps->fixpipeParams.reluWeight0[groupIter * coPerGroup];
+                    }
                     if (convOps->dualOutput) {
                         if (convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             fixpipeParamsCopy.scale1 = convOps->fixpipeParams.scale1[groupIter * coPerGroup];
                         }
-                    }
-                }
-                if constexpr (CONV::IS_EXTEND_CONV2D) {
-                    if (convOps->dualOutput) {
+                        if (convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                            fixpipeParamsCopy.reluWeight1 = convOps->fixpipeParams.reluWeight1[groupIter * coPerGroup];
+                        }
                         if (convOps->conv2dApiTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
-                            convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                            convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+                            convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
+                            convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                             convOps->conv.SetFixpipeParams(fixpipeParamsCopy);
                         }
                     } else if (convOps->conv2dApiTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
@@ -381,6 +386,10 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
         if (convOps->conv2dApiTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
             convOps->conv2dApiTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             scaleStartAddr = convOps->groupIdxStart * convRunInfo->coutOpt + convOps->nIdxStart;
+        }
+        if (convOps->conv2dApiTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
+            convOps->conv2dApiTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            reluWeightStartAddr = convOps->groupIdxStart * convRunInfo->coutOpt + convOps->nIdxStart;
         }
     }
 }

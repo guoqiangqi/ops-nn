@@ -87,6 +87,7 @@ public:
         LoadBL1Tools loadBL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::BiasT> loadBiasL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ScaleT> loadScaleL1Ins;
+        ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ReluWeightT> loadReluWeightL1Ins;
         LoadAL0Tools loadAL0Ins;
         ConvFunc::LoadBL0Tools<Intf> loadBL0Ins;
         ConvFunc::LoadBiasBtTools<Intf, typename Config::BiasT, typename Config::L0cT> loadBiasBTIns;

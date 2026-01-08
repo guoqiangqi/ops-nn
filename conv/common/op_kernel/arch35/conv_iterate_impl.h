@@ -381,26 +381,44 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         self->ctx.queueBiasBT.EnQue(self->ctx.biasBT);
         self->ctx.biasBT = self->ctx.queueBiasBT.template DeQue<typename Intf::L0cT>();
     }
-    if (self->ctx.enableVectorQuant && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
-        if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
-            event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
-            SetFlag<HardEvent::FIX_MTE2>(eventId);
-            WaitFlag<HardEvent::FIX_MTE2>(eventId);
+    if (!self->ctx.convTiling->fixpParamsFullLoadFlag) {
+        if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
+            if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
+                event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
+                SetFlag<HardEvent::FIX_MTE2>(eventId);
+                WaitFlag<HardEvent::FIX_MTE2>(eventId);
+            }
         }
-        self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
-        if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        if (self->ctx.enableVectorQuant) {
+            self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
+            if constexpr (Intf::isExtendConv2d) {
+                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                    self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
+                }
+                if (self->ctx.convTiling->dualOutput &&
+                    self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                    self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1[self->ctx.scale1L1offset],
+                        self->ctx.scale1gm);
+                }
+            } else {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
             }
-            if (self->ctx.convTiling->dualOutput && self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
-                self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1[self->ctx.scale1L1offset],
-                    self->ctx.scale1gm);
-            }
-        } else {
-            self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
+            self->ctx.queueScaleL1.EnQue(self->ctx.scaleL1);
+            self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
         }
-        self->ctx.queueScaleL1.EnQue(self->ctx.scaleL1);
-        self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
+        if (self->ctx.enableVectorRelu) {
+            self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1.template AllocTensor<typename Intf::ReluWeightT>();
+            if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1(self->ctx.reluWeightL1, self->ctx.reluWeightGM);
+            }
+            if (self->ctx.convTiling->dualOutput &&
+                self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1(self->ctx.reluWeightL1[self->ctx.reluWeight1L1offset],
+                    self->ctx.reluWeight1GM);
+            }
+            self->ctx.queueReluWeightL1.EnQue(self->ctx.reluWeightL1);
+            self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1.template DeQue<typename Intf::ReluWeightT>();
+        }
     }
 }
 
