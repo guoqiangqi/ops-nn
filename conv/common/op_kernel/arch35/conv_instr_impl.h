@@ -123,17 +123,6 @@ public:
     {
         uint64_t kStep = (self_->ctx.kIter != self_->ctx.maxKL0Iter) ?
                           self_->ctx.convTiling->kStep : (self_->ctx.kL0Tail / Intf::k0);
-        #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        if (unlikely(isFirst)) {
-            uint64_t mStartPosition = self_->ctx.nL0Iter * nStep_;
-            xt_ = (((self_->ctx.convTiling->nL1DivBlockSize & MASK_16) << 0) | ((ratioOfNToN0 & MASK_16) << DST_STRIDE_OFFSET));
-            xmtmp_ = (((mStartPosition & MASK_16) << 0) | ((ratioOfNToN0 & MASK_8) << M_STEP_OFFSET));
-        }
-        xm_ = (((self_->ctx.kBL0Iter * self_->ctx.convTiling->kStep) & MASK_16) << K_START_OFFSET) |
-                ((kStep & MASK_8) << K_STEP_OFFSET) | xmtmp_;
-        load_cbuf_to_cb((__cb__ typename Intf::WeightT *)self_->ctx.bl0.GetPhyAddr(),
-                        (__cbuf__ typename Intf::WeightT *)self_->ctx.bl1.GetPhyAddr(), xm_, xt_, false);
-        #else
         if (unlikely(isFirst)) {
             uint64_t mStartPosition = self_->ctx.nL0Iter * nStep_;
             param_.SetMStartPosition(static_cast<uint32_t>(mStartPosition));
@@ -148,7 +137,6 @@ public:
             param_.SetKStep(static_cast<uint16_t>(kStep));
         }
         LoadData<TPosition::B2, TPosition::B1, typename Intf::WeightT>(self_->ctx.bl0, self_->ctx.bl1, param_);
-        #endif
     }
 
 private:
@@ -158,10 +146,7 @@ private:
     uint64_t xt_ = 0;
     uint64_t xmtmp_ = 0;
     uint64_t nStep_ = 0;
-    #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    #else
     Load2DBitModeParam param_;
-    #endif
 };
 
 template <class Intf>
