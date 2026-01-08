@@ -143,7 +143,7 @@ ops-nn:
       - index/repeat_interleave_grad/op_kernel/v35/repeat_interleave_grad_dag.h
       - index/index_put_v2/op_kernel
       - index/index_put_v2/op_host
-      - pooling/pool_3d
+      - pooling/pool_3d_common
       - pooling/max_pool_grad_with_argmax_common/op_kernel/max_pool_grad_with_argmax_struct_common.h
       - pooling/max_pool_grad_with_argmax_common/op_kernel/max_pool_grad_with_argmax_nhwc_kernel_common.h
       - pooling/max_pool_grad_with_argmax_common/op_kernel/max_pool_grad_with_argmax_base_common.h
