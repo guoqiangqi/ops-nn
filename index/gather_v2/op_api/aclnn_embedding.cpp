@@ -44,6 +44,11 @@ static const int64_t SIMT_THRES = 2048;
 static const int64_t RATIO_THRES = 32;
 static const int64_t WEIGHT_DIM_NUM = 2;
 static const size_t NO_CONTIGUOUS_SUPPORT_DIM = 2;
+static const int64_t THREAD_NUM = 2048;
+static const int64_t DAVID_USE_UB_SIZE = 248 * 1024;
+static const int64_t SIMT_CACHE_SIZE = 128 * 1024;
+static const int64_t HANDLE_THERSHOLD = 128;
+static const int64_t HANDLE_SIZE = 8 * 1024;
 
 static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
@@ -186,10 +191,44 @@ static bool IsUseNoContiguous(const aclTensor* weight, const aclTensor* indices,
     if (!checkResult) {
         return false;
     }
-    auto selfDimNum = weight->GetViewShape().GetDimNum();
-    auto indexDimNum = indices->GetViewShape().GetDimNum();
+    auto weightShape = weight->GetViewShape();
+    auto selfDimNum = weightShape.GetDimNum();
+    auto indicesShape = indices->GetViewShape();
+    auto indexDimNum = indicesShape.GetDimNum();
+    int64_t totalCoreNum = GetCurrentPlatformInfo().GetVectorCoreNum();
     if (selfDimNum != indexDimNum || indexDimNum != NO_CONTIGUOUS_SUPPORT_DIM) {
         return false;
+    }
+    auto weightStrides = weight->GetViewStrides();
+    auto indicesStrides = indices->GetViewStrides();
+    int64_t innerSize = weightShape.GetDim(1);
+    int64_t ySize = indicesShape.GetShapeSize() * innerSize;
+    int64_t weightTypeSize = op::TypeSize(weight->GetDataType());
+    /* last轴最大连续长度 */
+    int64_t lastDimSize = 1 * weightTypeSize;
+    if (weightStrides[1] == 1) {
+        lastDimSize = weightShape.GetDim(1) * weightTypeSize;
+    }
+
+    if (indicesStrides[0] == 0 || indicesStrides[1] == 0) {
+        return false;
+    }
+    if (!(lastDimSize >= HANDLE_THERSHOLD || (ySize * weightTypeSize) < totalCoreNum * HANDLE_SIZE)) {
+        return false;
+    }
+
+    if (!IsContiguous(indices)) {
+        if (totalCoreNum == 0 || innerSize == 0) {
+            return false;
+        }
+        int64_t perCoreElements = (ySize + totalCoreNum - 1) / totalCoreNum;
+        perCoreElements = (perCoreElements + THREAD_NUM - 1) / THREAD_NUM * THREAD_NUM;
+        int64_t perCoreIndices = (perCoreElements + innerSize - 1) / innerSize + 1;
+        int64_t ubSizeAvaliable = DAVID_USE_UB_SIZE - SIMT_CACHE_SIZE;
+        int64_t indicesNeedSize = perCoreIndices * op::TypeSize(indices->GetDataType());
+        if (ubSizeAvaliable < indicesNeedSize) {
+            return false;
+        }
     }
     if ((!IsContiguous(weight) || !IsContiguous(indices)) && IsContiguous(out)) {
         return true;
