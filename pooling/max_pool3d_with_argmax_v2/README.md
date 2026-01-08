@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|昇腾910_95 AI处理器|×|
+|昇腾910_95 AI处理器|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
 |Atlas 200I/500 A2推理产品|×|
@@ -56,7 +56,7 @@
       <td>输入</td>
       <td>待进行MaxPool3DWithArgmaxV2计算的入参。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>ksize</td>
@@ -96,7 +96,7 @@
     <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>输入数据格式，支持"NCDHW"。</td>
+      <td>输入数据格式，支持"NCDHW"和"NDHWC"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -105,16 +105,18 @@
       <td>输出</td>
       <td>表示池化后的结果。数据类型、数据格式需要与`x`一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>NCDHW</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
     <tr>
       <td>argmax</td>
       <td>输出</td>
       <td>最大值的索引位置组成的Tensor。shape需要与`y`一致。</td>
-      <td>INT32</td>
-      <td>NCDHW</td>
+      <td>INT32、INT64</td>
+      <td>NCDHW、NDHWC</td>
     </tr>
   </tbody></table>
+
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：`argmax` 数据类型不支持INT64。输入数据排布不支持NDHWC。
 
 ## 约束说明
 

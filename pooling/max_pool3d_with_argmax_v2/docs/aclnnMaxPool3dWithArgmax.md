@@ -95,7 +95,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>待计算张量。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>NCDHW、NDHWC、ND</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
@@ -133,7 +133,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>dilation</td>
       <td>输入</td>
       <td>控制窗口中元素的步幅。</td>
-      <td>数组长度必须为1或3，值仅支持1。</td>
+      <td>数组长度必须为1或3，且数组元素必须都大于0。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>输出的tensor，池化后的结果。</td>
       <td>数据类型与self保持一致。shape由上述公式推导出。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>NCDHW、NDHWC、ND</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
@@ -164,8 +164,8 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>输出</td>
       <td>最大值的索引位置组成的Tensor。</td>
       <td>shape和out保持一致。</td>
-      <td>INT32</td>
-      <td>ND</td>
+      <td>INT32、INT64</td>
+      <td>NCDHW、NDHWC、ND</td>
       <td>4-5</td>
       <td>√</td>
     </tr>
@@ -190,6 +190,8 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>-</td>
     </tr>
   </tbody></table>
+
+   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：`dilation` 元素值仅支持为1；`indices` 数据类型不支持INT64。输入数据排布不支持NDHWC。depth * height * width 不支持大于 max int32。
 
 * **返回值**：
   
@@ -222,38 +224,19 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>self的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self的shape不是4维, 5维。</td>
+      <td>self的shape不符合要求。</td>
     </tr>
     <tr>
       <td>通过公式推导出的out的shape的某个轴为0。</td>
     </tr>
     <tr>
-      <td>kernelSize中存在小于等于0的数值。</td>
+      <td>kernelSize、stride、padding、dilation的元素值不符合要求。</td>
     </tr>
     <tr>
-      <td>kernelSize的长度不等于1或3</td>
-    </tr>
-    <tr>
-      <td>stride的数值中存在小于等于0的值。</td>
-    </tr>
-    <tr>
-      <td>stride的长度不等于0, 1或3(stride长度为0时，stride的数值等于kernelSize的值)。</td>
-    </tr>
-    <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize/2的值。</td>
-    </tr>
-    <tr>
-      <td>padding的长度不等于1或3。</td>
-    </tr>
-    <tr>
-      <td>dilation中存在不等于1的数值。</td>
+      <td>kernelSize、stride、padding、dilation的长度不符合要求。</td>
     </tr>
     <tr>
       <td>平台不支持。</td>
-    </tr>
-    <tr>
-      <td>depth * height * width > max int32, 超出了Indices的表示范围。
-    </td>
     </tr>
   </tbody>
   </table>
@@ -300,12 +283,7 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性计算：
-  - aclnnMaxPool3dWithArgmax默认确定性实现。
-
-- 输入tensor的数据类型仅支持FLOAT32、FLOAT16、BFLOAT16。
-
-- 输入数据排布不支持NDHWC。
+- 确定性计算：aclnnMaxPool3dWithArgmax默认确定性实现。
 
 - kernelSize、stride、padding、dilation、ceilMode参数需要保证输出out shape中不存在小于1的轴。
 
