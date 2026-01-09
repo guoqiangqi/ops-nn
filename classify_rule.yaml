@@ -321,6 +321,7 @@ ops-nn:
       - norm/gemma_rms_norm/op_graph/gemma_rms_norm_graph_infer.cpp
       - index/unsorted_segment_sum
       - loss/nll_loss_grad/op_host/arch35/nll_loss_grad_tiling_arch35.cpp
+      - activation/softmax_cross_entropy_with_logits/op_host/arch35
   llt:
     ut_check: true
     st_check: false
