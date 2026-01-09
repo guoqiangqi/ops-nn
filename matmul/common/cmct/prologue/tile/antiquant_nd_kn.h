@@ -29,8 +29,8 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
-         AscendC::Std::is_same_v<
-             AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>)&&AscendC::Std::is_same_v<TensorScale, half>>> {
+         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+        AscendC::Std::is_same_v<TensorScale, half>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -53,8 +53,6 @@ struct AntiquantImpl<
 
         __VEC_SCOPE__
         {
-            RegTensor<half> weightFp16Vreg0;
-            RegTensor<half> weightFp16Vreg1;
             RegTensor<DtypeIn> weightVreg0;
             RegTensor<DtypeIn> weightVreg1;
             RegTensor<DtypeOut> weightF16Vreg0;
@@ -68,14 +66,8 @@ struct AntiquantImpl<
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 MicroAPI::DataCopy<DtypeIn, LD_DIST>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                if constexpr (AscendC::Std::is_same_v<DtypeIn, AscendC::int4b_t>) {
-                    CastS4ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS4ToF16<DtypeOut, DtypeIn>(
-                        weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll); // castS4toF16需要实现
-                } else {
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll);
-                }
+                CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
+                CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
                     MicroAPI::Adds(weightF16Vreg0, weightF16Vreg0, tensorOffset, maskAll);
                     MicroAPI::Adds(weightF16Vreg1, weightF16Vreg1, tensorOffset, maskAll);
@@ -101,8 +93,8 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
-         AscendC::Std::is_same_v<
-             AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>)&&AscendC::Std::is_same_v<TensorScale, bfloat16_t>>> {
+         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+        AscendC::Std::is_same_v<TensorScale, bfloat16_t>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -125,8 +117,6 @@ struct AntiquantImpl<
 
         __VEC_SCOPE__
         {
-            RegTensor<half> weightFp16Vreg0;
-            RegTensor<half> weightFp16Vreg1;
             RegTensor<DtypeIn> weightVreg0;
             RegTensor<DtypeIn> weightVreg1;
             RegTensor<DtypeOut> weightF16Vreg0;
@@ -142,14 +132,8 @@ struct AntiquantImpl<
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 MicroAPI::DataCopy<DtypeIn, LD_DIST>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                if constexpr (AscendC::Std::is_same_v<DtypeIn, AscendC::int4b_t>) {
-                    CastS4ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS4ToF16<DtypeOut, DtypeIn>(
-                        weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll); // castS4toF16需要实现
-                } else {
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll);
-                }
+                CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
+                CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
                     MicroAPI::Adds(weightF16Vreg0, weightF16Vreg0, tensorOffset, maskAll);
                     MicroAPI::Adds(weightF16Vreg1, weightF16Vreg1, tensorOffset, maskAll);
@@ -177,9 +161,8 @@ struct AntiquantImpl<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
          AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t> ||
-         AscendC::Std::is_same_v<
-             AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>)&&QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> ==
-            QuantType::PER_CHANNEL>> {
+         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+        QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -213,8 +196,6 @@ struct AntiquantImpl<
             RegTensor<DtypeOut> antiQuantOffsetVreg;
             RegTensor<DtypeOut> antiQuantScaleVreg1;
             RegTensor<DtypeOut> antiQuantOffsetVreg1;
-            RegTensor<half> weightFp16Vreg0;
-            RegTensor<half> weightFp16Vreg1;
             RegTensor<DtypeIn> weightVreg0;
             RegTensor<DtypeIn> weightVreg1;
             RegTensor<DtypeOut> weightF16Vreg0;
@@ -237,13 +218,8 @@ struct AntiquantImpl<
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                if constexpr (AscendC::Std::is_same_v<DtypeIn, AscendC::int4b_t>) {
-                    CastS4ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS4ToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll);
-                } else {
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightVreg0, weightFp16Vreg0, maskAll);
-                    CastS8ToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightVreg1, weightFp16Vreg1, maskAll);
-                }
+                CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
+                CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
                     MicroAPI::Add(weightF16Vreg0, weightF16Vreg0, antiQuantOffsetVreg, maskAll);
                     MicroAPI::Add(weightF16Vreg1, weightF16Vreg1, antiQuantOffsetVreg1, maskAll);
@@ -269,9 +245,8 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e5m2_t> ||
-         AscendC::Std::is_same_v<
-             AscendC::PrimT<TensorTraitIn>, fp8_e4m3fn_t>)&&QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> ==
-            QuantType::PER_CHANNEL>> {
+         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e4m3fn_t>) &&
+        QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::PrimT<TensorTraitIn>;
     using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix k to 64
@@ -390,8 +365,8 @@ struct AntiquantImpl<
                         weightFp4Vreg1,
                         (__ubuf__ DtypeIn*)(weightLowBitPhyAddr1 + ubLoopKIdx * (Policy::N >> 1) * groupSize +
                                             groupIdx * (Policy::N >> 1)));
-                    CastFp4ToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightFp4Vreg0, maskAll);
-                    CastFp4ToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightFp4Vreg1, maskAll);
+                    CastLowBitToF16(weightF16Vreg0, weightFp4Vreg0, maskAll);
+                    CastLowBitToF16(weightF16Vreg1, weightFp4Vreg1, maskAll);
                     MicroAPI::Mul(weightF16Vreg0, weightF16Vreg0, antiQuantScaleF16Vreg0, maskAll);
                     MicroAPI::Mul(weightF16Vreg1, weightF16Vreg1, antiQuantScaleF16Vreg1, maskAll);
                     MicroAPI::StoreAlign<

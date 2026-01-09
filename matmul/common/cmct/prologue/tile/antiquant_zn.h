@@ -400,7 +400,7 @@ struct AntiquantImpl<
                             loopGroupInnerIdx, VECTOR_REG_SIZE<DtypeOut, DtypeIn> >> 1);
                         MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
                             weightFp4Vreg, (__ubuf__ DtypeIn*)weightLowBitPhyAddr, weightFp4AddrReg);
-                        CastFp4ToF16<DtypeOut, DtypeIn>(weightF16Vreg, weightFp4Vreg, maskAll);
+                        CastLowBitToF16(weightF16Vreg, weightFp4Vreg, maskAll);
                         MicroAPI::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
                         MicroAPI::AddrReg weightHighBitPhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(

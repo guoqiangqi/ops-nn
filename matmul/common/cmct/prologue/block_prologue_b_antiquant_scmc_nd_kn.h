@@ -312,6 +312,16 @@ private:
                     ubBInB8_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE]),
                 gB, AscendC::MakeShape(ubMte2NSize, ubMte2KSize));
         }
+        CopyAntiquantParamsGmToUb(gScale, gOffset, ubMte2NSize, ubMte2KSize);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
+        ubMte2LoopIdx_++;
+    }
+
+    template <class TensorScaleOffset>
+    __aicore__ inline void CopyAntiquantParamsGmToUb(
+        const TensorScaleOffset& gScale, const TensorScaleOffset& gOffset, uint64_t ubMte2NSize, uint64_t ubMte2KSize)
+    {
         if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
             CopyIf<ArchTag>(
                 ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALE_UB_SINGLE_BUFFER_SIZE], gScale,
@@ -348,9 +358,6 @@ private:
                     AscendC::MakeShape(ubMte2NSize, CeilDiv(ubMte2KSize, antiQuantGroupSize_), antiQuantGroupSize_));
             }
         }
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
-        ubMte2LoopIdx_++;
     }
 
     template <class TensorL1, class TensorInB, class TensorScale, class TensorOffset>

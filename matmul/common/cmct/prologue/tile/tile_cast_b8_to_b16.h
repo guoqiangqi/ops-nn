@@ -23,6 +23,7 @@ using Cmct::Gemm::Get;
 using Gemm::Arch::Ascend910_95;
 namespace MicroAPI = AscendC::MicroAPI;
 namespace detail {
+
 // ND NK
 template <class TensorTraitOut, class TensorTraitIn, class Shape>
 struct TileCastImpl<
@@ -63,34 +64,8 @@ struct TileCastImpl<
                 // Vd s128 0 s129 0 s130 0 s131 0 s132 0 s133 0....... s255 0 s256 0
                 MicroAPI::Interleave(
                     antiQuantScaleE8m0Vreg0, antiQuantScaleE8m0Vreg1, zeroVreg, antiQuantScaleE8m0Vreg0);
-                if constexpr (!AscendC::IsSameType<typename MicroAPI::TypeGet<DtypeOut>::T, vector_f16>::value) {
-                    // 逻辑右移一位,得到BF16{S1E8M7}的排列,比如s1 0 =[8bit, 8bit]= [10101011 00000000]
-                    // 变为 S1 = [16bit] = [0101010110000000]
-                    // antiQuantScaleF16Vreg0：
-                    // S1 S2 S3 S4 S5 S6 S7 S8 ..... S127 S128
-                    // antiQuantScaleF16Vreg1:
-                    // S128 S129 S130 S131 S132 S133 S134 S135 ..... S255 S256
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleF16Vreg0,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg0, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleF16Vreg1,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg1, SHIFT_FOR_BF16, maskAll);
-                } else {
-                    // 需要转换为FP16格式时，先转换为BF16再转换为FP16
-                    MicroAPI::RegTensor<uint16_t> antiQuantScaleBF16Vreg0;
-                    MicroAPI::RegTensor<uint16_t> antiQuantScaleBF16Vreg1;
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleBF16Vreg0,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg0, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleBF16Vreg1,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg1, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::Cast<DtypeOut, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(
-                        antiQuantScaleF16Vreg0, (MicroAPI::RegTensor<bfloat16_t>&)antiQuantScaleBF16Vreg0, maskAll);
-                    MicroAPI::Cast<DtypeOut, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(
-                        antiQuantScaleF16Vreg1, (MicroAPI::RegTensor<bfloat16_t>&)antiQuantScaleBF16Vreg1, maskAll);
-                }
+                CastLowBitToF16(antiQuantScaleF16Vreg0, antiQuantScaleE8m0Vreg0, maskAll);
+                CastLowBitToF16(antiQuantScaleF16Vreg1, antiQuantScaleE8m0Vreg1, maskAll);
                 MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
                     antiQuantScaleF16PhyAddr0 + ubLoopNIdx * AscendC::VECTOR_REG_WIDTH, antiQuantScaleF16Vreg0,
                     maskAll);
@@ -136,36 +111,15 @@ struct TileCastImpl<
                     antiQuantScaleE8m0Vreg0, antiQuantScaleBasePhyAddr + ubLoopKIdx * VECTOR_REG_WIDTH);
                 MicroAPI::RegTensor<uint8_t> zeroVreg;
                 MicroAPI::Duplicate(zeroVreg, 0);
+                // 通过数据重排指令， 交织 antiQuantScaleE8m0Vreg0 和 zeroVreg , Interleave后变为
+                // antiQuantScaleE8m0Vreg0
+                // Vn s1 0 s2 0 s3 0 s4 0 s5 0 s6 0 s7 0 s8 0....... s127 0 s128 0
+                // antiQuantScaleE8m0Vreg1
+                // Vd s128 0 s129 0 s130 0 s131 0 s132 0 s133 0....... s255 0 s256 0
                 MicroAPI::Interleave(
                     antiQuantScaleE8m0Vreg0, antiQuantScaleE8m0Vreg1, zeroVreg, antiQuantScaleE8m0Vreg0);
-                if constexpr (!AscendC::IsSameType<typename MicroAPI::TypeGet<DtypeOut>::T, vector_f16>::value) {
-                    // 逻辑右移一位,得到BF16{S1E8M7}的排列,比如s1 0 =[8bit, 8bit]= [10101011 00000000]
-                    // 变为 S1 = [16bit] = [0101010110000000]
-                    // antiQuantScaleF16Vreg0：
-                    // S1 S2 S3 S4 S5 S6 S7 S8 ..... S127 S128
-                    // antiQuantScaleF16Vreg1:
-                    // S128 S129 S130 S131 S132 S133 S134 S135 ..... S255 S256
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleF16Vreg0,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg0, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleF16Vreg1,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg1, SHIFT_FOR_BF16, maskAll);
-                } else {
-                    // 需要转换为FP16格式时，先转换为BF16再转换为FP16
-                    MicroAPI::RegTensor<uint16_t> antiQuantScaleBF16Vreg0;
-                    MicroAPI::RegTensor<uint16_t> antiQuantScaleBF16Vreg1;
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleBF16Vreg0,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg0, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::ShiftRights(
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleBF16Vreg1,
-                        (MicroAPI::RegTensor<uint16_t>&)antiQuantScaleE8m0Vreg1, SHIFT_FOR_BF16, maskAll);
-                    MicroAPI::Cast<DtypeOut, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(
-                        antiQuantScaleF16Vreg0, (MicroAPI::RegTensor<bfloat16_t>&)antiQuantScaleBF16Vreg0, maskAll);
-                    MicroAPI::Cast<DtypeOut, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(
-                        antiQuantScaleF16Vreg1, (MicroAPI::RegTensor<bfloat16_t>&)antiQuantScaleBF16Vreg1, maskAll);
-                }
+                CastLowBitToF16(antiQuantScaleF16Vreg0, antiQuantScaleE8m0Vreg0, maskAll);
+                CastLowBitToF16(antiQuantScaleF16Vreg1, antiQuantScaleE8m0Vreg1, maskAll);
                 MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
                     antiQuantScaleF16PhyAddr0 + ubLoopKIdx * VECTOR_REG_WIDTH, antiQuantScaleF16Vreg0, maskAll);
                 MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
