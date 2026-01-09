@@ -21,6 +21,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "aclnn_kernels/transpose.h"
 
 using namespace op;
 
@@ -60,6 +61,7 @@ const int64_t C0_DIM_NDC1HWC0_INDEX = 5;
 const int64_t C0_BF16 = 16;
 const size_t CONV3D_TRANSPOSE_V2_WHITE_LIST_CASE_SIZE = 29;
 const size_t CONV3D_V2_WHITE_LIST_CASE_SIZE = 22;
+const int64_t C_DIM_NCDHW_INDEX = 1;
 const int64_t D_DIM_NCDHW_INDEX = 2;
 const int64_t H_DIM_NCDHW_INDEX = 3;
 const int64_t W_DIM_NCDHW_INDEX = 4;
@@ -1014,6 +1016,42 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor *input, const aclTens
     return ACLNN_SUCCESS;
 }
 
+static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
+    OP_LOGD("enter CheckPreTransposeEnable.");
+    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    // 当前仅支持ASCEND910_95
+    if (socVersion != SocVersion::ASCEND910_95) {
+        return false;
+    }
+    if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+        return false;
+    }
+
+    auto dataType = weight->GetDataType();
+    if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16) {
+        return false;
+    }
+
+    auto weightShape = weight->GetOriginalShape();
+    for (size_t i = 0; i < weightShape.GetDimNum(); i++) {
+        if (weightShape[i] <= 0) {
+            return false;
+        }
+    }
+    uint64_t weightC = weightShape[C_DIM_NCDHW_INDEX];
+    uint64_t weightD = weightShape[D_DIM_NCDHW_INDEX];
+    uint64_t weightH = weightShape[H_DIM_NCDHW_INDEX];
+    uint64_t weightW = weightShape[W_DIM_NCDHW_INDEX];
+
+    if (weightD * weightH * weightW <= 1) {
+        return false;
+    }
+    if ((weightC != 16 && weightC < 32) || weightC <= weightH * weightW) {
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                            const aclIntArray *stride, const aclIntArray *padding,
                                            const aclIntArray *dilation, int groups, const aclIntArray *outputPadding,
@@ -1062,6 +1100,20 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
 
+    if (CheckPreTransposeEnable(weight, groups)) {
+        OP_LOGD("Conv3d transpose v2 support preTranspose.");
+        // transpose weight NCDHW -> NDHWC
+        FVector<int64_t> newShapeDims = {0, 2, 3, 4, 1};
+        auto permAfter = executor->AllocIntArray(newShapeDims.data(), newShapeDims.size());
+        CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weight = l0op::Transpose(weight, permAfter, executor);
+
+        // change weight format
+        const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+        const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+        const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
+    }
+
     // 将inputSize刷新成预期的out的shape
     auto outputShapeVector = op::ToShapeVector(output->GetViewShape());
     inputSize = InitializeTensor(outputShapeVector, executor, input);
@@ -1069,6 +1121,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
     ConstructCaseInfo(params, caseInfo);
     uint32_t execMode = useHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+
     if (groups > 1 || params.input->GetDataType() == DataType::DT_FLOAT ||
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) ||
         IsConv3DTransposeUseV2(params)) {
