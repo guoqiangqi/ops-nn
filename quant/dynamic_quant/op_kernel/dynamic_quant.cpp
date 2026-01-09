@@ -17,12 +17,13 @@
 #include "dynamic_quant_align_310p.h"
 #include "dynamic_quant_unalign_310p.h"
 #include "dynamic_quant_unalign_large_310p.h"
+#else
+#include "dynamic_quant_single_row.h"
 #endif
 #include "dynamic_quant_db.h"
 #include "dynamic_quant_large_shape_opt.h"
 #include "dynamic_quant_moe.h"
 #include "dynamic_quant_moe_large_shape.h"
-#include "dynamic_quant_single_row.h"
 
 using namespace AscendC;
 using namespace DynamicQuantNDOpt;
