@@ -231,7 +231,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
       <td>padding中存在小于0或者大于kernelSize/2的数值。</td>
     </tr>
     <tr>
-      <td>dilation的数值不等于1。</td>
+      <td>dilation的长度不等于1或者3。</td>
     </tr>
     <tr>
       <td>平台不支持。</td>
