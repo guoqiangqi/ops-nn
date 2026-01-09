@@ -460,8 +460,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   1.支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式。
   2.当原始ND的后两维中存在某一维度为1时，不建议转NZ格式，默认x2为非连续，且仅支持x2为非连续的tensor。
   3.当前仅在x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1/FLOAT32时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合支持[0, 0, 32]或[1, 1, 32]。
-输入和输出支持以下数据类型组合：
 
+输入和输出支持以下数据类型和shape组合：
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
   | x1   | x2   | x1Scale      | x2Scale          | x2Offset      | bias                        | out      |
@@ -493,16 +493,16 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   | FLOAT8_E4M3FN | FLOAT4_E2M1/FLOAT32 | null         | BFLOAT16         | null         | null                        | INT64/UINT64 | [0, 0, 32]/[1, 1, 32] | BFLOAT16          |
   | INT8          | INT8                | null         | FLOAT32/BFLOAT16 | null         | null/INT32                  | null         | 0                     | INT32             |
 
-伪量化场景下dtype和shape要求如下：
-  |x1 dtype       |x2 dtype     | x1Scale dtype  |x2Scale dtype |bias dtype   |x1 shape  | x2 shape| x1Scale shape | x2Scale shape     |bias shape | yScale shape| [groupSizeM，groupSizeN，groupSizeK]取值|量化类型|
-  |---------------| ------------| -------------- |--------------|-------------|--------- | --------| --------------| ------------      |---------- | ------------| ---------------------------------------|-------|
-  |FLOAT8_E4M3FN  |FLOAT4_E2M1  |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16|（m, k）  |（n, k）  |（m, k/32）    |（n, k/32）        |（1, n）    | null        | [0, 0, 32] / [1, 1, 32]                | G-G量化 |
-  |FLOAT8_E4M3FN  |FLOAT32      |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16|（m, k）  |（n, k/8）|（m, k/32）    |（n, k/32）        |（1, n）    | null        | [0, 0, 32] / [1, 1, 32]                | G-G量化 |
-  |FLOAT8_E4M3FN  |FLOAT4_E2M1  |null            |BFLOAT16      |null         |（m, k）  |（k, n）  |null           |（k/32, n）        |null       |（1, n）      | [0, 0, 32] / [1, 1, 32]                | T-CG量化 |
-  |FLOAT8_E4M3FN  |FLOAT32      |null            |BFLOAT16      |null         |（m, k）  |（k, n/8）|null           |（k/32, n）        |null       |（1, n）      | [0, 0, 32] / [1, 1, 32]                | T-CG量化 |
-- 约束说明：
-  - k, n大小要求64对齐。
-  - x1是FLOAT8_E4M3FN，x2是FLOAT32时, x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
+    伪量化场景下dtype和shape要求如下：
+    |x1 dtype       |x2 dtype     | x1Scale dtype  |x2Scale dtype |bias dtype   |x1 shape  | x2 shape| x1Scale shape | x2Scale shape     |bias shape | yScale shape| [groupSizeM，groupSizeN，groupSizeK]取值|量化类型|
+    |---------------| ------------| -------------- |--------------|-------------|--------- | --------| --------------| ------------      |---------- | ------------| ---------------------------------------|-------|
+    |FLOAT8_E4M3FN  |FLOAT4_E2M1  |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16|（m, k）  |（n, k）  |（m, k/32）    |（n, k/32）        |（1, n）    | null        | [0, 0, 32] / [1, 1, 32]                | G-G量化 |
+    |FLOAT8_E4M3FN  |FLOAT32      |FLOAT8_E8M0     |FLOAT8_E8M0   |null/BFLOAT16|（m, k）  |（n, k/8）|（m, k/32）    |（n, k/32）        |（1, n）    | null        | [0, 0, 32] / [1, 1, 32]                | G-G量化 |
+    |FLOAT8_E4M3FN  |FLOAT4_E2M1  |null            |BFLOAT16      |null         |（m, k）  |（k, n）  |null           |（k/32, n）        |null       |（1, n）      | [0, 0, 32] / [1, 1, 32]                | T-CG量化 |
+    |FLOAT8_E4M3FN  |FLOAT32      |null            |BFLOAT16      |null         |（m, k）  |（k, n/8）|null           |（k/32, n）        |null       |（1, n）      | [0, 0, 32] / [1, 1, 32]                | T-CG量化 |
+    - 约束说明：
+    - k, n大小要求64对齐。
+    - x1是FLOAT8_E4M3FN，x2是FLOAT32时, x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
@@ -1102,7 +1102,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 - <term>昇腾910_95 AI处理器</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
-
+  ```Cpp
   #include <iostream>
   #include <memory>
   #include <vector>
