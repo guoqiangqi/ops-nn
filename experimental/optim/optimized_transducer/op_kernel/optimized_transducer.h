@@ -526,6 +526,9 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 Qout_grad.EnQue(grad);
                 grad = Qout_grad.DeQue<T>();
                 DataCopyPad(gradGm[idx_logits], grad, copyParams);
+                int32_t eventIDMTE3ToMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+                SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+                WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             }
     }
     else
@@ -562,6 +565,9 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 Qout_grad.EnQue(grad);
                 grad = Qout_grad.DeQue<T>();
                 DataCopyPad(gradGm[idx_logits], grad, copyParams);
+                int32_t eventIDMTE3ToMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+                SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+                WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             }
     }
     Qin_logits.FreeTensor(logits);
@@ -574,7 +580,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t
     int len_T = logitLengthsGm.GetValue(idx), len_U = targetLengthsGm.GetValue(idx) + 1;
     uint64_t offset = idx * maxT * maxU;
     float loss = -1 * betaGm.GetValue(offset);
-    if constexpr (std::is_same_v<T, float>)
+    if (clamp >= 0)
     {
         for (int32_t t = 0; t != len_T; t ++)
             for (int32_t u = 0; u != len_U; u ++)
@@ -582,16 +588,28 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t
                 float c = alphaGm.GetValue(offset + t * len_U + u) + loss;
                 int32_t target_u = (u < len_U - 1) ? targetsGm.GetValue(idx * (maxU - 1) + u) : -1;
                 uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
-                float g_blank = logitsGm.GetValue(idx_logits + blank) + c;
-                float g_target;
+                float g_blank = (float)logitsGm.GetValue(idx_logits + blank) + c;
+                float g_target, res;
                 if (target_u != -1)
-                    g_target = logitsGm.GetValue(idx_logits + target_u) + c;
+                    g_target = (float)logitsGm.GetValue(idx_logits + target_u) + c;
                 if (t == len_T - 1 && u == len_U - 1)
-                    gradGm.SetValue(idx_logits + blank, -exp(g_blank));
+                {
+                    res = -exp(g_blank);
+                    if (res < -clamp) res = -clamp;
+                    gradGm.SetValue(idx_logits + blank, res);
+                }
                 if (t < len_T - 1)
-                    gradGm.SetValue(idx_logits + blank, -exp(g_blank + betaGm.GetValue(offset + (t + 1) * len_U + u)));
+                {
+                    res = -exp(g_blank + betaGm.GetValue(offset + (t + 1) * len_U + u));
+                    if (res < -clamp) res = -clamp;
+                    gradGm.SetValue(idx_logits + blank, res);
+                }
                 if (u < len_U - 1)
-                    gradGm.SetValue(idx_logits + target_u, -exp(g_target + betaGm.GetValue(offset + t * len_U + u + 1)));
+                {
+                    res = -exp(g_target + betaGm.GetValue(offset + t * len_U + u + 1));
+                    if (res < -clamp) res = -clamp;
+                    gradGm.SetValue(idx_logits + target_u, res);
+                }
             }
     }
     else
