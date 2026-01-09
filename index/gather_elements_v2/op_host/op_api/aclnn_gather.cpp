@@ -69,7 +69,9 @@ static const int64_t POST_DIM_LIMIT = 32;
 static const int64_t TRANS_LEN = 16;
 static const int64_t UB_LIMIT = 120000;
 static const int64_t CAHELINE = 512;
-static const size_t NO_CONTIGUOUS_MAX_SUPPORT_DIM = 8;
+static const size_t NO_CONTIGUOUS_MAX_SUPPORT_DIM = 5;
+static const int64_t NO_CONTIGUOUS_SUPPORT_MIN_PACKET = 128;
+static const int64_t NO_CONTIGUOUS_SUPPORT_INPUT_THRESHOLD = 64 * 8 * 1024;
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* index, const aclTensor* out)
 {
@@ -370,6 +372,56 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
     return dimCheckFlag && strideCheckFlag && (inferOutputDim == realOutputDim);
 }
 
+static inline std::tuple<int64_t, int64_t> GetMaxContiguousPacket(const aclTensor* x)
+{
+    auto xShape = x->GetViewShape();
+    auto xStride = x->GetViewStrides();
+    int64_t validStride = 1;
+    int64_t packet = 1;
+    int64_t contiguousAxis = static_cast<int64_t>(xShape.GetDimNum());
+    for (int64_t i = static_cast<int64_t>(xShape.GetDimNum()) - 1; i >= 0; i--){
+      if (xShape[i] == 1) {
+        continue;
+      }
+      if (xStride[i] == 0) {
+        packet *= xShape[i];
+        contiguousAxis = i;
+        continue;
+      }
+      if (validStride != xStride[i]) {
+        break;
+      }
+      validStride *= xShape[i];
+      packet *= xShape[i];
+      contiguousAxis = i;
+    }
+    return std::make_tuple(packet, contiguousAxis);
+}
+
+static bool IsLastLargePackerOrPureSmallPacket(const aclTensor* x)
+{
+    auto xShape = x->GetViewShape();
+    auto xStrides = x->GetViewStrides();
+    int64_t  shapeDim = static_cast<int64_t>(xShape.GetDimNum());
+    int64_t  strideDim = static_cast<int64_t>(xStrides.size());
+    if (shapeDim != strideDim) {
+        return false;
+    }
+    int64_t lastPacket = 1;
+    int64_t contiguousAxis = static_cast<int64_t>(xShape.GetDimNum());
+    std::tie(lastPacket, contiguousAxis) = GetMaxContiguousPacket(x);
+    int64_t xDtypeSize = GetSizeByDataType(x->GetDataType());
+    if (contiguousAxis <= 0 || lastPacket * xDtypeSize >= NO_CONTIGUOUS_SUPPORT_MIN_PACKET) {
+        return true;
+    }
+    bool isPureSmallPacket = contiguousAxis < shapeDim && xStrides[contiguousAxis - 1] * xDtypeSize >= NO_CONTIGUOUS_SUPPORT_MIN_PACKET
+        && lastPacket < NO_CONTIGUOUS_SUPPORT_MIN_PACKET;
+    if (isPureSmallPacket) {
+        return true;
+    }
+    return false;
+}
+
 static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
 {
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 || self->GetDataType() == DataType::DT_DOUBLE) {
@@ -380,7 +432,14 @@ static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
     if (selfDimNum != indexDimNum || indexDimNum > NO_CONTIGUOUS_MAX_SUPPORT_DIM) {
         return false;
     }
-    if (!IsContiguous(self) || !IsContiguous(index)) {
+    if (IsContiguous(self) && IsContiguous(index)) {
+        return false;
+    }
+    int64_t selfDtypeSize = GetSizeByDataType(self->GetDataType());
+    int64_t indexDtypeSize = GetSizeByDataType(index->GetDataType());
+    int64_t totalRealInputSize = index->Numel() * selfDtypeSize + index->Numel() * indexDtypeSize;
+    bool isSupportPacket = IsLastLargePackerOrPureSmallPacket(self) && IsLastLargePackerOrPureSmallPacket(index);
+    if (totalRealInputSize < NO_CONTIGUOUS_SUPPORT_INPUT_THRESHOLD || isSupportPacket) {
         return true;
     }
     return false;
