@@ -112,7 +112,7 @@ private:
         LocalTensor<T> xOutLocal = outQueueX.AllocTensor<T>();
         LocalTensor<float> xFp32Local = xFp32Buff.Get<float>();
 
-        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, numColAlign, numCol);
+        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, numColAlign);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
         outQueueX.EnQue<T>(xOutLocal);
@@ -143,59 +143,30 @@ private:
 
     __aicore__ inline void CalculateXAdd(
         LocalTensor<T>& xLocal1, LocalTensor<T>& xLocal2, LocalTensor<T>& xOutLocal, LocalTensor<float>& xFp32Local,
-        uint32_t curRows, uint32_t numColAlign, uint32_t reduceNum)
+        uint32_t curRows, uint32_t numColAlign)
     {
         __local_mem__ T* x1InUb = (__local_mem__ T*)xLocal1.GetPhyAddr();
         __local_mem__ T* x2InUb = (__local_mem__ T*)xLocal2.GetPhyAddr();
         __local_mem__ T* xOutInUb = (__local_mem__ T*)xOutLocal.GetPhyAddr();
         __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
 
-        uint16_t loopRows = static_cast<uint16_t>(curRows);
-        uint16_t loopCols = static_cast<uint16_t>((reduceNum + VL_FP32 - 1) / VL_FP32);
+        uint32_t sreg = curRows * numColAlign;
+        uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
 
-        uint16_t loopColsFold = loopCols / NUM_TWO;
-        uint16_t loopColsLast = (loopCols + NUM_ONE) / NUM_TWO;     // 如果loopCols为奇数，则折叠后多一块
-
-        uint32_t reduceNumFold = loopColsFold * VL_FP32;
-        uint32_t reduceNumFoldLast = loopColsFold * VL_FP32 * NUM_TWO;
-        uint32_t lastCount = reduceNum - reduceNumFoldLast;
         __VEC_SCOPE__
         {
-            RegTensor<float> x1Reg;
-            RegTensor<float> x2Reg;
-            RegTensor<float> x1FoldReg;
-            RegTensor<float> x2FoldReg;
-            RegTensor<float> xSum1Reg;
-            RegTensor<float> xSum2Reg;
-
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg regTail;
-            for (uint16_t i = 0; i < loopRows; ++i) {
-                uint32_t loopCount = reduceNum - reduceNumFold;
-                for (uint16_t r = 0; r < loopColsFold; ++r) {
-                    uint32_t offset = r * VL_FP32 + i * numColAlign;
-                    regTail = UpdateMask<float>(loopCount);
-                    LoadTensorForDtypeTIn<T>(x1InUb, x1Reg, pregFull, offset);
-                    LoadTensorForDtypeTIn<T>(x2InUb, x2Reg, pregFull, offset);
-                    LoadTensorForDtypeTIn<T>(x1InUb + reduceNumFold, x1FoldReg, regTail, offset);
-                    LoadTensorForDtypeTIn<T>(x2InUb + reduceNumFold, x2FoldReg, regTail, offset);
-                    Add(xSum1Reg, x1Reg, x2Reg, pregFull);
-                    Add(xSum2Reg, x1FoldReg, x2FoldReg, regTail);
-                    StoreTensorForDtypeTOut<T>(xOutInUb, xSum1Reg, pregFull, offset);
-                    StoreTensorForDtypeTOut<T>(xOutInUb + reduceNumFold, xSum2Reg, regTail, offset);
-                    DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum1Reg, pregFull);
-                    DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset + reduceNumFold, xSum2Reg, regTail);
-                }
-                uint32_t tail_count = lastCount;
-                for (uint16_t r = 0; r < static_cast<uint16_t>(loopColsLast - loopColsFold); ++r) {
-                    uint32_t offset = r * VL_FP32 + i * numColAlign;
-                    regTail = UpdateMask<float>(tail_count);
-                    LoadTensorForDtypeTIn<T>(x1InUb + reduceNumFoldLast, x1Reg, regTail, offset);
-                    LoadTensorForDtypeTIn<T>(x2InUb + reduceNumFoldLast, x2Reg, regTail, offset);
-                    Add(xSum1Reg, x1Reg, x2Reg, regTail);
-                    StoreTensorForDtypeTOut<T>(xOutInUb + reduceNumFoldLast, xSum1Reg, regTail, offset);
-                    DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset + reduceNumFoldLast, xSum1Reg, regTail);
-                }
+            RegTensor<float> x1;
+            RegTensor<float> x2;
+            RegTensor<float> xSum;
+            MaskReg pregLoop;
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                uint32_t offset = i * VL_FP32;
+                pregLoop = UpdateMask<float>(sreg);
+                LoadTensorForDtypeTIn<T>(x1InUb, x1, pregLoop, offset);
+                LoadTensorForDtypeTIn<T>(x2InUb, x2, pregLoop, offset);
+                Add(xSum, x1, x2, pregLoop);
+                StoreTensorForDtypeTOut<T>(xOutInUb, xSum, pregLoop, offset);
+                DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
             }
         }
     }
@@ -211,51 +182,52 @@ private:
 
         uint16_t loopRows = static_cast<uint16_t>(curRows);
         uint16_t loopCols = static_cast<uint16_t>((reduceNum + VL_FP32 - 1) / VL_FP32);
+        uint16_t loopRowsFold = loopRows / 2;
+        uint16_t loopRowsHasLast = loopRows % 2;
 
-        uint16_t loopColsFold = loopCols / NUM_TWO;
-        uint16_t loopColsLast = (loopCols + NUM_ONE) / NUM_TWO;
-
-        uint32_t reduceNumFold = loopColsFold * VL_FP32;
-        uint32_t reduceNumFoldLast = loopColsFold * VL_FP32 * NUM_TWO;
-        uint32_t lastCount = reduceNum - reduceNumFoldLast;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> xFoldReg;
+        __VEC_SCOPE__ {
+            RegTensor<float> x1Reg;
+            RegTensor<float> x2Reg;
             RegTensor<float> gammaReg;
-            RegTensor<float> gammaFoldReg;
-            RegTensor<float> rstdReg;
+            RegTensor<float> rstd1Reg;
+            RegTensor<float> rstd2Reg;
             RegTensor<float> mul1Reg;
+            RegTensor<float> mul1UnrollReg;
             RegTensor<float> mul2Reg;
+            RegTensor<float> mul2UnrollReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg regTail;
-            for (uint16_t i = 0; i < loopRows; ++i) {
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + i);
-                uint32_t loopCount = reduceNum - reduceNumFold;
-                for (uint16_t r = 0; r < loopColsFold; ++r) {
-                    uint32_t offset = r * VL_FP32 + i * numColAlign;
-                    regTail = UpdateMask<float>(loopCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, xReg, pregFull, offset);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp + reduceNumFold, xFoldReg, regTail, offset);
-                    LoadTensorForDtypeTIn<T>(gammaInUb, gammaReg, pregFull, r * VL_FP32);
-                    LoadTensorForDtypeTIn<T>(gammaInUb + reduceNumFold, gammaFoldReg, regTail, r * VL_FP32);
-                    Mul(mul1Reg, xReg, rstdReg, pregFull);
-                    Mul(mul2Reg, xFoldReg, rstdReg, regTail);
-                    Mul(mul1Reg, mul1Reg, gammaReg, pregFull);
-                    Mul(mul2Reg, mul2Reg, gammaFoldReg, regTail);
-                    StoreTensorForDtypeTOut<T>(yInUb, mul1Reg, pregFull, offset);
-                    StoreTensorForDtypeTOut<T>(yInUb + reduceNumFold, mul2Reg, regTail, offset);
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            for (uint16_t i = 0; i < loopRowsFold; ++i) {
+                uint32_t sregCount = reduceNum;
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * i);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (2 * i + 1));
+                for (uint16_t r = 0; r < loopCols; ++r) {
+                    uint32_t offset1 = (2 * i) * numColAlign + r * VL_FP32;
+                    uint32_t offset2 = (2 * i + 1) * numColAlign + r * VL_FP32;
+                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
+                    Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+                    Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
+                    LoadTensorForDtypeTIn<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
+                    Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+                    Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
+                    StoreTensorForDtypeTOut<T>(yInUb, mul2Reg, regCurLoop, offset1);
+                    StoreTensorForDtypeTOut<T>(yInUb, mul2UnrollReg, regCurLoop, offset2);
                 }
-                uint32_t tail_count = lastCount;
-                for (uint16_t r = 0; r < static_cast<uint16_t>(loopColsLast - loopColsFold); ++r) {
-                    uint32_t offset = r * VL_FP32 + i * numColAlign;
-                    regTail = UpdateMask<float>(tail_count);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp + reduceNumFoldLast, xReg, regTail, offset);
-                    LoadTensorForDtypeTIn<T>(gammaInUb + reduceNumFoldLast, gammaReg, regTail, r * VL_FP32);
-                    Mul(mul1Reg, xReg, rstdReg, regTail);
-                    Mul(mul2Reg, mul1Reg, gammaReg, regTail);
-                    StoreTensorForDtypeTOut<T>(yInUb + reduceNumFoldLast, mul2Reg, regTail, offset);
+            }
+            for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
+                uint32_t sregCount = reduceNum;
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * loopRowsFold);
+                for (uint16_t r = 0; r < loopCols; ++r) {
+                    uint32_t offset = (2 * loopRowsFold) * numColAlign + r * VL_FP32;
+                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
+                    Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+                    LoadTensorForDtypeTIn<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
+                    Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+                    StoreTensorForDtypeTOut<T>(yInUb, mul2Reg, regCurLoop, offset);
                 }
             }
         }
