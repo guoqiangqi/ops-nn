@@ -217,7 +217,7 @@ protected:
 
 private:
     int64_t baseN{64};  // 确保 baseN_  是 2次幂
-    int64_t baseM{64};  // 确保 baseM 32B对齐，rstd一个vf
+    int64_t baseM{128};  // 确保 baseM 32B对齐，rstd一个vf
     RmsNormQuantV2RegbaseRecomputeTilingData tilingData;
 };
 
