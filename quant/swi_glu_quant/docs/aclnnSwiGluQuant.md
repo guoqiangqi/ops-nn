@@ -24,7 +24,7 @@
     Act = SwiGLU(x) = Swish(A)*B \\
     Y_{tmp}[0\colon g[0],\colon] = Act[0\colon g[0],\colon] * smooth\_scales[0,\colon], i=0 \\
     Y_{tmp}[g[i]\colon g[i+1], \colon] = Act[g[i]\colon g[i+1], \colon] *  smooth\_scales[i+1, \colon], i \in (0, G) \cap \mathbb{Z}\\
-    scale=row\_max(abs(Y_{tmp}))/127
+    scale=127/row\_max(abs(Y_{tmp}))
   $$
 
   $$
