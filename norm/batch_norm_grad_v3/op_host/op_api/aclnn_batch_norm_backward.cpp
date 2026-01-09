@@ -816,6 +816,14 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
         saveInvstd, training);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    bool canEarlyReturn = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
+      !(*outputMask)[0] && !(*outputMask)[GRAD_WEIGHT_INDEX] && !(*outputMask)[GRAD_BIAS_INDEX];
+    if (canEarlyReturn) {
+        *workspaceSize = 0UL;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradOutContigous = l0op::Contiguous(gradOut, uniqueExecutor.get());
