@@ -12,12 +12,17 @@
 #include "dynamic_rnn.h"
 #include "level0/zero_op.h"
 #include "level0/add.h"
+#include "level0/arange.h"
+#include "level0/broadcast_to.h"
 #include "level0/concat.h"
+#include "level0/greater.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
+#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -29,6 +34,68 @@
 #include "opdev/framework_op.h"
 
 using namespace op;
+namespace {
+
+struct LstmDataParamsIn {
+    const aclTensor *input;
+    const aclTensorList *params;
+    const aclTensorList *hx;
+    const aclTensor *batchSizes;
+    int64_t numLayers;
+    bool has_biases;
+    bool train;
+    bool bidirectional;
+};
+
+struct LstmDataParamsOut {
+    aclTensor *output;
+    aclTensorList *iOut;
+    aclTensorList *jOut;
+    aclTensorList *fOut;
+    aclTensorList *oOut;
+    aclTensorList *hOut;
+    aclTensorList *cOut;
+    aclTensorList *tanhCOut;
+};
+
+struct BaseOpInputs {
+    const aclTensor *input;
+    const aclTensor *weight;
+    const aclTensor *bias;
+    const aclTensor *initHOptional;
+    const aclTensor *initCOptional;
+    const aclTensor *seqLengthOptional;
+    const char *direction;
+    bool isTraining;
+};
+
+struct BaseOpOutputs {
+    aclTensor *l0_yOut;
+    aclTensor *l0_iOut;
+    aclTensor *l0_jOut;
+    aclTensor *l0_fOut;
+    aclTensor *l0_oOut;
+    aclTensor *l0_hOut;
+    aclTensor *l0_cOut;
+    aclTensor *l0_tanhcOut;
+};
+
+struct LstmDataInfo {
+    int64_t T;  // 时间步数
+    int64_t B;  // 总Batch数
+    int64_t I;  // input size，特征数量
+    int64_t H;  // hidden size
+    int64_t L;  // numLayers
+    int64_t D;  // direction数量
+    int64_t groupLen;  // 一层一向的param数量
+    int64_t LD;  // L * D
+    ge::DataType dtype;  // 输入输出数据类型
+    const aclTensor *mask;  // data的mask，即seqLength
+    const aclTensor *lastResult;  // 上一层的推理结果
+};
+
+}  // namespace
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,9 +106,15 @@ static const int64_t BIAS_DIMS = 1;
 static const int64_t INIT_DIMS = 3;
 static const int64_t OUTPUT_DIMS = 3;
 static const int64_t OUTPUT_DIMS_INFER = 2;
+static const int64_t INDEX_0 = 0;
+static const int64_t INDEX_1 = 1;
+static const int64_t INDEX_2 = 2;
+static const int64_t INDEX_3 = 3;
+static const int64_t INDEX_4 = 4;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> INT_DTYPE_SUPPORT_LIST = {DataType::DT_INT64};
 
 auto nullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
@@ -452,6 +525,634 @@ aclTensorList *ProcessInputContiguous(const aclTensorList *inputParam, aclOpExec
     return inputContiguous;
 }
 
+static aclnnStatus CheckTensorListNullptr(const aclTensorList *tensorList)
+{
+    OP_CHECK_NULL(tensorList, return ACLNN_ERR_PARAM_NULLPTR);
+    for (int64_t idx = INDEX_0; idx < tensorList->Size(); idx++) {
+        OP_CHECK_NULL((*tensorList)[idx], return ACLNN_ERR_PARAM_NULLPTR);
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckParamsNullptr(const LstmDataParamsIn& inputs, const LstmDataParamsOut& outputs)
+{
+    aclnnStatus ret;
+    // 输入校验
+    OP_CHECK_NULL(inputs.input, return ACLNN_ERR_PARAM_NULLPTR);
+    ret = CheckTensorListNullptr(inputs.params);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    // 如果hx非空指针，则认为意图传入有效hx。顺便校验hx长度
+    if (inputs.hx) {
+        OP_CHECK(
+            inputs.hx->Size() == INDEX_2,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "length of hx should be 2 when it is a non-null pointer."),
+            return ACLNN_ERR_PARAM_INVALID
+        );
+        OP_CHECK_NULL((*inputs.hx)[INDEX_0], return ACLNN_ERR_PARAM_NULLPTR);
+        OP_CHECK_NULL((*inputs.hx)[INDEX_1], return ACLNN_ERR_PARAM_NULLPTR);
+    }
+    
+    // 输出校验
+    OP_CHECK_NULL(outputs.output, return ACLNN_ERR_PARAM_NULLPTR);
+    ret = CheckTensorListNullptr(outputs.hOut);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListNullptr(outputs.cOut);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (inputs.train) {
+        ret = CheckTensorListNullptr(outputs.iOut);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListNullptr(outputs.jOut);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListNullptr(outputs.fOut);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListNullptr(outputs.oOut);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListNullptr(outputs.tanhCOut);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckTensorListLength(const aclTensorList *tensorList, int64_t length, const char* name)
+{
+    OP_CHECK(
+        tensorList->Size() == length,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "length of %s should be %lld, but %lld was obtained",
+            name,
+            length,
+            tensorList->Size()
+        ),
+        return ACLNN_ERR_PARAM_INVALID
+    );
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckTensorListShape(const aclTensorList *tensorList, op::Shape shape, const char* name)
+{
+    for (int64_t idx = INDEX_0; idx < tensorList->Size(); idx++) {
+        auto tensor = (*tensorList)[idx];
+        if (tensor->GetViewShape() != shape) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected tensor in %s to have same size as %s, but got %s.",
+                name,
+                op::ToString(shape).GetString(),
+                op::ToString(tensor->GetViewShape()).GetString()
+            );
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckTensorListDtype(const aclTensorList *tensorList, op::DataType dtype, const char* name)
+{
+    for (int64_t idx = INDEX_0; idx < tensorList->Size(); idx++) {
+        auto tensor = (*tensorList)[idx];
+        if (tensor->GetDataType() != dtype) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected tensor in %s to have dtype of %s, but got %s.",
+                name,
+                op::ToString(dtype).GetString(),
+                op::ToString(tensor->GetDataType()).GetString()
+            );
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckDimsAndListLength(const LstmDataParamsIn& inputs, const LstmDataParamsOut& outputs, LstmDataInfo &info)
+{
+    aclnnStatus ret;
+
+    OP_CHECK_WRONG_DIMENSION(inputs.input, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+    ret = CheckTensorListLength(inputs.params, info.groupLen * info.LD, "params");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    for (int64_t group = INDEX_0; group < info.LD; group++) {
+        // weight为2维，bias为1维
+        int64_t currOffset = group * info.groupLen;
+        OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_0], INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_1], INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+        if (inputs.has_biases) {
+            OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_2], INDEX_1, return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_3], INDEX_1, return ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+    OP_CHECK_WRONG_DIMENSION(inputs.batchSizes, INDEX_1, return ACLNN_ERR_PARAM_INVALID);
+
+    OP_CHECK_WRONG_DIMENSION(outputs.output, INDEX_3, return ACLNN_ERR_PARAM_INVALID);
+    ret = CheckTensorListLength(outputs.hOut, info.LD, "hOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListLength(outputs.cOut, info.LD, "cOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (inputs.train) {
+        ret = CheckTensorListLength(outputs.iOut, info.LD, "iOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListLength(outputs.jOut, info.LD, "jOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListLength(outputs.fOut, info.LD, "fOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListLength(outputs.oOut, info.LD, "oOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListLength(outputs.tanhCOut, info.LD, "tanhCOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckShapes(const LstmDataParamsIn& inputs, const LstmDataParamsOut& outputs, LstmDataInfo &info)
+{
+    aclnnStatus ret;
+
+    auto data2dShape = inputs.input->GetViewShape();
+    info.T = inputs.batchSizes->Numel();
+    OP_CHECK(
+        info.T != INDEX_0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes should not be empty when it is a non-null pointer."),
+        return ACLNN_ERR_PARAM_INVALID
+    );
+    info.B = data2dShape.GetDim(INDEX_0) / info.T;
+    OP_CHECK(
+        info.T * info.B == data2dShape.GetDim(INDEX_0),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input.shape[0] should be a multiple of the time step (i.e., the length of batchSizes)."),
+        return ACLNN_ERR_PARAM_INVALID
+    );
+    info.I = data2dShape.GetDim(INDEX_1);
+    info.H = outputs.output->GetViewShape().GetDim(INDEX_2);
+    if (inputs.bidirectional) {
+        OP_CHECK(
+            info.H % 2 == INDEX_0,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output.shape[2] (i.e., hidden size * 2) should be even in bidirectional scenarios."),
+            return ACLNN_ERR_PARAM_INVALID
+        );
+        info.H = info.H / INDEX_2;
+    }
+
+    // shape关系校验
+    op::Shape weightIhFirstLayerShape = {INDEX_4 * info.H, info.I};
+    op::Shape weightIhShape = {INDEX_4 * info.H, info.H * info.D};
+    op::Shape weightHhShape = {INDEX_4 * info.H, info.H};
+    op::Shape biasShape = {INDEX_4 * info.H};
+    op::Shape hxShape = {info.D * info.L, info.B, info.H};
+    op::Shape outShape = {info.T, info.B, info.H};
+    op::Shape outInferenceShape = {info.B, info.H};
+    op::Shape outputConcatShape = {info.T, info.B, info.H * info.D};
+
+    for (int64_t group = INDEX_0; group < info.LD; group++) {
+        int64_t currOffset = group * info.groupLen;
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(
+            (*inputs.params)[currOffset + INDEX_0],
+            ((group < info.D) ? weightIhFirstLayerShape : weightIhShape),
+            return ACLNN_ERR_PARAM_INVALID
+        );
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_1], weightHhShape, return ACLNN_ERR_PARAM_INVALID);
+        if (inputs.has_biases) {
+            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_2], biasShape, return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_3], biasShape, return ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+    if (inputs.hx) {
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.hx)[INDEX_0], hxShape, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.hx)[INDEX_1], hxShape, return ACLNN_ERR_PARAM_INVALID);
+    }
+
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputs.output, outputConcatShape, return ACLNN_ERR_PARAM_INVALID);
+    if (inputs.train) {
+        ret = CheckTensorListShape(outputs.iOut, outShape, "iOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.jOut, outShape, "jOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.fOut, outShape, "fOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.oOut, outShape, "oOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.hOut, outShape, "hOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.cOut, outShape, "cOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.tanhCOut, outShape, "tanhCOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    } else {
+        ret = CheckTensorListShape(outputs.hOut, outInferenceShape, "hOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        ret = CheckTensorListShape(outputs.cOut, outInferenceShape, "cOut");
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckDtypes(const LstmDataParamsIn& inputs, const LstmDataParamsOut& outputs, LstmDataInfo &info)
+{
+    aclnnStatus ret;
+
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputs.input, DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    info.dtype = inputs.input->GetDataType();
+    ret = CheckTensorListDtype(inputs.params, info.dtype, "params");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(inputs.hx, info.dtype, "hx");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputs.batchSizes, INT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+
+    OP_CHECK_DTYPE_NOT_MATCH(outputs.output, info.dtype, return ACLNN_ERR_PARAM_INVALID);
+    ret = CheckTensorListDtype(outputs.iOut, info.dtype, "iOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.jOut, info.dtype, "jOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.fOut, info.dtype, "fOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.oOut, info.dtype, "oOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.hOut, info.dtype, "hOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.cOut, info.dtype, "cOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = CheckTensorListDtype(outputs.tanhCOut, info.dtype, "tanhCOut");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckParamsValid(const LstmDataParamsIn& inputs, const LstmDataParamsOut& outputs, LstmDataInfo &info)
+{
+    aclnnStatus ret;
+
+    // 空指针校验
+    ret = CheckParamsNullptr(inputs, outputs);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE(ret, "CheckParamsNullptr failed, certain incoming nullptrs may be invalid."),
+        return ret
+    );
+
+    // 属性值校验
+    OP_CHECK(
+        inputs.numLayers >= INDEX_1,
+        OP_LOGE(ret, "numLayers should be a positive integer, but %lld was obtained.", inputs.numLayers),
+        return ACLNN_ERR_PARAM_INVALID
+    );
+
+    if (inputs.input->IsEmpty()) return ACLNN_SUCCESS;  // 跳至空Tensor处理流程
+
+    info.L = inputs.numLayers;
+    info.D = (inputs.bidirectional) ? INDEX_2 : INDEX_1;
+    info.groupLen = (inputs.has_biases) ? INDEX_4 : INDEX_2;
+    info.LD = info.L * info.D;
+
+    // list长度与tensor dim校验
+    ret = CheckDimsAndListLength(inputs, outputs, info);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // shape关系校验
+    ret = CheckShapes(inputs, outputs, info);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    
+    // dtype校验
+    CheckDtypes(inputs, outputs, info);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    return ACLNN_SUCCESS;
+}
+
+static const aclTensor* GetMask(
+    const LstmDataParamsIn& inputs,
+    const LstmDataInfo& info,
+    aclOpExecutor *executor)
+{
+    // arange [B]
+    auto start = executor->AllocScalar(INDEX_0);
+    auto end = executor->AllocScalar(info.B);
+    auto step = executor->AllocScalar(INDEX_1);
+    op::Shape expectShape = {info.B};
+    auto expect = executor->AllocTensor(expectShape, inputs.batchSizes->GetDataType());
+    CHECK_RET(expect != nullptr, nullptr);
+    auto arangedB = l0op::Arange(start, end, step, expect, false, executor);
+    CHECK_RET(arangedB != nullptr, nullptr);
+
+    // [B] --unsqueeze--> [1, B, 1] --broad--> [T, B, H]
+    // prepare data
+    const int64_t shapeData[] = {info.T, info.B, info.H};
+    aclIntArray* shape = executor->AllocIntArray(shapeData, INDEX_3);
+    CHECK_RET(shape != nullptr, nullptr);
+    const int64_t indexUnsqueezeData[] = {INDEX_0, INDEX_2};
+    aclIntArray* indexUnsqueezeDim = executor->AllocIntArray(indexUnsqueezeData, INDEX_2);
+    CHECK_RET(indexUnsqueezeDim != nullptr, nullptr);
+    // broadcast
+    const aclTensor *broadedIndex = nullptr;
+    broadedIndex = l0op::UnsqueezeNd(arangedB, indexUnsqueezeDim, executor);
+    CHECK_RET(broadedIndex != nullptr, nullptr);
+    broadedIndex = l0op::BroadcastTo(broadedIndex, shape, executor);
+    CHECK_RET(broadedIndex != nullptr, nullptr);
+
+    // batchSizes [T] --unsqueeze--> [T, 1, 1] --broad--> [T, B, H]
+    // prepare data
+    const int64_t sizeUnsqueezeData[] = {INDEX_1, INDEX_2};
+    aclIntArray* sizeUnsqueezeDim = executor->AllocIntArray(sizeUnsqueezeData, INDEX_2);
+    CHECK_RET(sizeUnsqueezeDim != nullptr, nullptr);
+    // broadcast
+    const aclTensor *broadedSize = nullptr;
+    broadedSize = l0op::UnsqueezeNd(inputs.batchSizes, sizeUnsqueezeDim, executor);
+    CHECK_RET(broadedSize != nullptr, nullptr);
+    broadedSize = l0op::BroadcastTo(broadedSize, shape, executor);
+    CHECK_RET(broadedSize != nullptr, nullptr);
+
+    // broadedSize > broadedIndex --> Bool Mask --cast--> seqLength
+    auto boolMask = l0op::Greater(broadedSize, broadedIndex, executor);
+    CHECK_RET(boolMask != nullptr, nullptr);
+    auto mask = l0op::Cast(boolMask, info.dtype, executor);
+    return mask;
+}
+
+static aclnnStatus CallBaseOp(
+    const BaseOpInputs& baseIn,
+    const LstmDataInfo& info,
+    BaseOpOutputs& baseOut,
+    aclOpExecutor *executor)
+{
+    op::Shape outShape = {info.T, info.B, info.H};
+    baseOut.l0_yOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_iOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_jOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_fOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_oOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_hOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_cOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_tanhcOut = executor->AllocTensor(outShape, info.dtype, op::Format::FORMAT_ND);
+    auto ret = l0op::DynamicRNN(
+        baseIn.input, baseIn.weight, baseIn.bias, baseIn.initHOptional, baseIn.initCOptional,
+        baseIn.seqLengthOptional, baseIn.direction, baseIn.isTraining,
+        baseOut.l0_yOut, baseOut.l0_iOut, baseOut.l0_jOut, baseOut.l0_fOut, baseOut.l0_oOut,
+        baseOut.l0_hOut, baseOut.l0_cOut, baseOut.l0_tanhcOut,
+        executor
+    );
+    CHECK_RET(ret != nullptrInner, ACLNN_ERR_INNER_NULLPTR);  // 对齐l0
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus LstmDataProcessParams(
+    const LstmDataParamsIn& inputs,
+    const LstmDataInfo& info,
+    int64_t layerIdx,
+    int64_t directIdx,
+    BaseOpInputs& baseIn,
+    aclOpExecutor *executor)
+{
+    // h0、c0。slice
+    if (inputs.hx) {
+        // 假设l0op::Slice元素共享内存
+        const int64_t offsetData[] = {
+            layerIdx * info.D + directIdx,
+            INDEX_0,
+            INDEX_0
+        };
+        aclIntArray* offsets = executor->AllocIntArray(offsetData, INDEX_3);
+        CHECK_RET(offsets != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const int64_t sizeData[] = {INDEX_1, info.B, info.H};
+        aclIntArray* size = executor->AllocIntArray(sizeData, INDEX_3);
+        CHECK_RET(size != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        baseIn.initHOptional = l0op::Slice((*inputs.hx)[0], offsets, size, executor);
+        CHECK_RET(baseIn.initHOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        baseIn.initCOptional = l0op::Slice((*inputs.hx)[1], offsets, size, executor);
+        CHECK_RET(baseIn.initCOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    // weight。concat、T
+    int64_t currOffset = (layerIdx * info.D + directIdx) * info.groupLen;  // 当前组所在偏移
+    std::vector<const aclTensor *> weightVec;
+    weightVec.push_back((*inputs.params)[currOffset + INDEX_0]);
+    weightVec.push_back((*inputs.params)[currOffset + INDEX_1]);
+    aclTensorList *weightTensorList = executor->AllocTensorList(weightVec.data(), weightVec.size());
+    CHECK_RET(weightTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    baseIn.weight = l0op::ConcatD(weightTensorList, INDEX_1, executor);
+    CHECK_RET(baseIn.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    std::vector<int64_t> permData = {INDEX_1, INDEX_0};
+    auto perm = executor->AllocIntArray(permData.data(), INDEX_2);
+    CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    baseIn.weight = l0op::Transpose(baseIn.weight, perm, executor);
+    CHECK_RET(baseIn.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // bias。add
+    if (inputs.has_biases) {
+        baseIn.bias = l0op::Add(
+            (*inputs.params)[currOffset + INDEX_2],
+            (*inputs.params)[currOffset + INDEX_3],
+            executor
+        );
+    } else {
+        op::Shape biasShape = {info.H * INDEX_4};
+        auto biasTmp = executor->AllocTensor(biasShape, info.dtype, op::Format::FORMAT_ND);
+        CHECK_RET(biasTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        baseIn.bias = l0op::ZerosLike(biasTmp, executor);
+    }
+    CHECK_RET(baseIn.bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus LstmDataGetBaseOpOut(
+    const LstmDataParamsIn& inputs,
+    const LstmDataInfo& info,
+    int64_t layerIdx,
+    int64_t directIdx,
+    std::vector<BaseOpOutputs>& baseOutVec,
+    aclOpExecutor *executor)
+{
+    aclnnStatus ret;
+
+    // 构建输入
+    BaseOpInputs baseIn = {
+        info.lastResult, nullptr, nullptr, nullptr, nullptr, info.mask,
+        (directIdx == INDEX_0) ? "UNIDIRECTIONAL" : "REDIRECTIONAL", inputs.train
+    };
+    ret = LstmDataProcessParams(inputs, info, layerIdx, directIdx, baseIn, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 调用底层算子
+    BaseOpOutputs baseOut = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    ret = CallBaseOp(baseIn, info, baseOut, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    baseOutVec.push_back(baseOut);
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus LstmDataGetParamsOut(
+    const LstmDataParamsIn& inputs,
+    const LstmDataInfo& info,
+    const std::vector<BaseOpOutputs>& baseOutVec,
+    LstmDataParamsOut& outputs,
+    aclOpExecutor *executor)
+{
+    const aclTensor *res = nullptr;
+
+    // 处理outputs.output
+    res = l0op::ViewCopy(info.lastResult, outputs.output, executor);
+    CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 处理其他tensorList
+    /* 由于输出也是先层后方向排布，因此可以直接按baseOutVec顺序拷贝
+     */
+    if (inputs.train) {
+        for (int64_t idx = INDEX_0; idx < info.LD; idx++) {
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_iOut, (*outputs.iOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_jOut, (*outputs.jOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_fOut, (*outputs.fOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_oOut, (*outputs.oOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_hOut, (*outputs.hOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_cOut, (*outputs.cOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(baseOutVec.at(idx).l0_tanhcOut, (*outputs.tanhCOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    } else {
+        // 准备取最后1个step，正序为T-1，反序为0
+        const int64_t offsetUniDirectData[] = {info.T - INDEX_1, INDEX_0, INDEX_0};
+        aclIntArray* offsetUniDirect = executor->AllocIntArray(offsetUniDirectData, INDEX_3);
+        CHECK_RET(offsetUniDirect != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const int64_t offsetReDirectData[] = {INDEX_0, INDEX_0, INDEX_0};
+        aclIntArray* offsetReDirect = executor->AllocIntArray(offsetReDirectData, INDEX_3);
+        CHECK_RET(offsetReDirect != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const int64_t sizeData[] = {INDEX_1, info.B, info.H};
+        aclIntArray* size = executor->AllocIntArray(sizeData, INDEX_3);
+        CHECK_RET(size != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        for (int64_t idx = INDEX_0; idx < info.LD; idx++) {
+            res = l0op::Slice(
+                baseOutVec.at(idx).l0_hOut,
+                ((info.D == INDEX_2 and idx % INDEX_2 != INDEX_0) ? offsetReDirect : offsetUniDirect),
+                size,
+                executor
+            );
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::SqueezeNd(res, INDEX_0, executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(res, (*outputs.hOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            res = l0op::Slice(
+                baseOutVec.at(idx).l0_cOut,
+                ((info.D == INDEX_2 and idx % INDEX_2 != INDEX_0) ? offsetReDirect : offsetUniDirect),
+                size,
+                executor
+            );
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::SqueezeNd(res, INDEX_0, executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            res = l0op::ViewCopy(res, (*outputs.cOut)[idx], executor);
+            CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
+    
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus LstmDataRun(
+    const LstmDataParamsIn& inputs,
+    LstmDataInfo& info,
+    LstmDataParamsOut& outputs,
+    aclOpExecutor *executor)
+{
+    aclnnStatus ret;
+
+    // 依层数和方向数构建底层算子输入并获取其输出
+    std::vector<BaseOpOutputs> baseOutVec;
+    info.lastResult = inputs.input;
+    for (int64_t layerIdx = INDEX_0; layerIdx < info.L; layerIdx++) {
+        for (int64_t directIdx = INDEX_0; directIdx < info.D; directIdx++) {
+            ret = LstmDataGetBaseOpOut(inputs, info, layerIdx, directIdx, baseOutVec, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        /* baseIn.input首层为外部输入(T, B, I)，后续为前一层所有方向的的输出(T, B, D*H)
+         * 同时，aclnn输出也需要(T, B, D*H)
+         * 因此在本层双向结果产生后，立即进行拼接备用
+         */
+        int64_t offset = info.D * layerIdx;
+        if (info.D == INDEX_1) {
+            info.lastResult = baseOutVec.at(offset).l0_yOut;
+        } else {
+            std::vector<aclTensor *> resVec;
+            resVec.push_back(baseOutVec.at(offset).l0_yOut);
+            resVec.push_back(baseOutVec.at(offset + INDEX_1).l0_yOut);
+            aclTensorList *resTensorList = executor->AllocTensorList(resVec.data(), resVec.size());
+            info.lastResult = l0op::ConcatD(resTensorList, INDEX_2, executor);
+            CHECK_RET(info.lastResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
+
+    // 构建目标输出并拷贝到目标地址
+    ret = LstmDataGetParamsOut(inputs, info, baseOutVec, outputs, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus LstmDataGetWorkspaceSize(
+    LstmDataParamsIn& inputs,
+    LstmDataParamsOut& outputs,
+    uint64_t *workspaceSize,
+    aclOpExecutor **executor)
+{
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    aclnnStatus ret;
+    LstmDataInfo info;
+
+    // 参数校验，顺便填充info
+    ret = CheckParamsValid(inputs, outputs, info);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 预处理
+    // 空tensor处理
+    if (inputs.input->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+    // 转连续
+    auto inputCtg = l0op::Contiguous(inputs.input, uniqueExecutor.get());
+    auto paramsCtg = ProcessInputContiguous(inputs.params, uniqueExecutor.get());
+    auto hxCtg = ProcessInputContiguous(inputs.hx, uniqueExecutor.get());
+    auto batchSizesCtg = l0op::Contiguous(inputs.batchSizes, uniqueExecutor.get());
+    inputs.input = inputCtg;
+    inputs.params = paramsCtg;
+    inputs.hx = hxCtg;
+    inputs.batchSizes = batchSizesCtg;
+
+    // 共性处理
+    op::Shape data3dShape = {info.T, info.B, info.I};
+    auto data = l0op::Reshape(inputs.input, data3dShape, uniqueExecutor.get());
+    OP_CHECK(data != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reshape input to 3D failed."), return ACLNN_ERR_INNER_NULLPTR);
+    inputs.input = data;
+    info.mask = GetMask(inputs, info, uniqueExecutor.get());
+    OP_CHECK(info.mask != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GetMask failed."), return ACLNN_ERR_INNER_NULLPTR);
+
+    // 运行并完成输出
+    ret = LstmDataRun(inputs, info, outputs, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 获取workspace大小
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnLSTMGetWorkspaceSize(
     const aclTensor *input,
     const aclTensorList *params,
@@ -461,11 +1162,11 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     int64_t numLayers,
     double droupout,
     bool train,
-    bool bidirectional,        
+    bool bidirectional,
     bool batch_first,
     aclTensor *output,
-    aclTensorList *iOut,  
-    aclTensorList *jOut, 
+    aclTensorList *iOut,
+    aclTensorList *jOut,
     aclTensorList *fOut,
     aclTensorList *oOut,
     aclTensorList *hOut,
@@ -476,6 +1177,13 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnLSTM, DFX_IN(input, params, hx, batchSizes, has_biases, numLayers, droupout, train, bidirectional, batch_first), 
     DFX_OUT(output, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut));
+
+    // 判断是否进入data模式
+    if (batchSizes) {
+        LstmDataParamsIn inputs = {input, params, hx, batchSizes, numLayers, has_biases, train, bidirectional};
+        LstmDataParamsOut outputs = {output, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut};
+        return LstmDataGetWorkspaceSize(inputs, outputs, workspaceSize, executor);
+    }
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();

@@ -18,7 +18,7 @@ const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const acl
     const aclTensor *initHOptional,
     const aclTensor *initCOptional,
     const aclTensor *seqLengthOptional,
-    char *direction,
+    const char *direction,
     bool train,
     aclTensor *yOutDirec,
     aclTensor *iOutDirec,

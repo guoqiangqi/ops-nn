@@ -103,7 +103,7 @@ aclnnStatus aclnnLSTM(
       <td>input</td>
       <td>输入</td>
       <td>LSTM单元的输入向量, Device侧的aclTensor。</td>
-      <td><ul><li>当batch_first=False时shape支持三维（time_step, batch_size, input_size）, 否则支持三维（batch_size, time_step, input_size）。其中，`batch_first`表示batch是否在第一维；`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。</li></ul></td>
+      <td><ul><li>若batchSizes传入空指针：<br>当batch_first=False时shape应为（time_step, batch_size, input_size）, 否则为（batch_size, time_step, input_size）。其中，batch_first表示batch是否在第一维；time_step表示时间维度；batch_size表示每个时刻需要处理的batch数量；input_size表示输入的特征数量。</li><li>若传入有效batchSizes：<br>shape应为(time_step * batch_size, input_size)，其内存排列与(time_step, batch_size, input_size)相同。</li></ul></td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnLSTM(
       <td> params</td>
       <td>输入</td>
       <td>表示LSTM运算中的权重和偏置张量列表,Device侧的aclTensorList。</td>
-      <td><ul><li>列表长度为 2 * D * B * num_layers, 其中，`num_layers`对应参数`numLayers`，表示LSTM层数，bidirection为True时 `D = 2`， 否则 `D = 1`, has_biases为True时 `B = 2`, 否则 `B = 1`；其中bidirection为True， 且has_biases为True时，参数排布如下：`[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]`, 其中 `weight_ih_0` 表示第0层输入的权重参数，其shape为（4 * hidden_size, cur_input_size），其中`cur_intput_size` 表示LSTM每层计算时的输入的特征数量（首层为input_size, 后续层为hidden_size, 如果bidirection为True，则为2 * hidden_size）； `weight_hh_0` 表示第0层隐藏层的权重参数，其shape为（4 * hidden_size, hidden_size）,`bias_ih_0` 表示第0层输入权重参数的偏置，其shape为（4 * hidden_size）,`bias_hh_0` 表示第0层隐藏层权重参数的偏置，其shape为（4 * hidden_size）。</li></ul></td>
+      <td><ul><li>列表长度为 2 * D * B * num_layers, 其中，num_layers对应参数numLayers，表示LSTM层数，bidirection为True时 D = 2， 否则 D = 1, has_biases为True时 B = 2, 否则 B = 1；其中bidirection为True， 且has_biases为True时，参数排布如下：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0], 其中 weight_ih_0 表示第0层输入的权重参数，其shape为（4 * hidden_size, cur_input_size），其中cur_intput_size 表示LSTM每层计算时的输入的特征数量（首层为input_size, 后续层为hidden_size, 如果bidirection为True，则为2 * hidden_size）； weight_hh_0 表示第0层隐藏层的权重参数，其shape为（4 * hidden_size, hidden_size）,bias_ih_0 表示第0层输入权重参数的偏置，其shape为（4 * hidden_size）,bias_hh_0 表示第0层隐藏层权重参数的偏置，其shape为（4 * hidden_size）。</li></ul></td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>/</td>
@@ -132,9 +132,9 @@ aclnnStatus aclnnLSTM(
       <tr>
       <td>batchSizes</td>
       <td>输入</td>
-      <td>Device侧的aclTensor, 其shape为（time_step）, 表示每个时间步时参与计算的Batch数目。</td>
-      <td><ul><li>当前不支持该功能。</li></ul></td>
-      <td>INT32</td>
+      <td>可选入参，Device侧的aclTensor。表示每个时间步实际参与计算的有效Batch数。传入nullptr时，代表输入input为定长模式数据，否则为不定长模式。</td>
+      <td><ul><li>shape为(time_step,)。其中元素应按降序排列，元素值为正整数且最大不超过总Batch数量，且第一位元素值应与总Batch数量相等。</li></ul></td>
+      <td>INT64</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnLSTM(
       <td>output</td>
       <td>输出</td>
       <td>表示LSTM运算中最后一层每个时间步的输出结果,Device侧的aclTensor。</td>
-      <td><ul><li>当batch_first=False时shape支持三维（time_step, batch_size, D * hidden_size），否则支持三维（batch_size,time_step, D * hidden_size）。</li></ul></td>
+      <td><ul><li>若batchSizes传入空指针：<br>当batch_first=False时shape支持三维（time_step, batch_size, D * hidden_size），否则支持三维（batch_size,time_step, D * hidden_size）。</li><li>若传入有效batchSizes：<br>shape应为(time_step, batch_size, D * hidden_size)。</li></ul></td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>

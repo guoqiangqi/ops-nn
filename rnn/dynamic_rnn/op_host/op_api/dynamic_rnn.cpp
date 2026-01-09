@@ -28,7 +28,7 @@ const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const acl
     const aclTensor *initHOptional,
     const aclTensor *initCOptional,
     const aclTensor *seqLengthOptional,
-    char *direction,
+    const char *direction,
     bool train,
     aclTensor *yOutDirec,
     aclTensor *iOutDirec,
@@ -39,6 +39,11 @@ const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const acl
     aclTensor *cOutDirec,
     aclTensor *tanhCOutDirec,
     aclOpExecutor* executor) {
+    L0_DFX(
+        DynamicRNN,
+        input, weight, bias, seqLengthOptional, initHOptional, initCOptional, direction, train,
+        yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec, oOutDirec, tanhCOutDirec
+    );
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
         return nullptrInner;
