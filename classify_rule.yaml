@@ -44,6 +44,7 @@ ops-nn:
       - "hash/*"
       - "activation/fast_gelu/*"
       - "activation/fast_gelu_grad/*"
+      - "activation/swish_grad/*"
       - "index/unique_consecutive/*"
       - "index/index_put_with_sort_v2/*"
       - "loss/ctc_loss_v2/*"
