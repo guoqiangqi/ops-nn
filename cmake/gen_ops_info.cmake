@@ -81,14 +81,14 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       set(${cache_key} "" CACHE INTERNAL "")
       return()
     endif()
-  endif()
-
-  set(check_op_supported_result)
-  check_op_supported("${op_name}" "${compute_unit}" check_op_supported_result)
-  if(NOT check_op_supported_result)
-    message(STATUS "[INFO] On [${compute_unit}], [${op_name}] not supported.")
-    set(${cache_key} "" CACHE INTERNAL "")
-    return()
+    
+    set(check_op_supported_result)
+    check_op_supported("${op_name}" "${compute_unit}" check_op_supported_result)
+    if(NOT check_op_supported_result)
+      message(STATUS "[INFO] On [${compute_unit}], [${op_name}] not supported.")
+      set(${cache_key} "" CACHE INTERNAL "")
+      return()
+    endif()
   endif()
   
   set(is_valid TRUE)
