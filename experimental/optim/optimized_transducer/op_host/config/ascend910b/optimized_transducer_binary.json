@@ -85,11 +85,6 @@
             "value": -1.0
           },
           {
-            "name": "reduction",
-            "dtype": "string",
-            "value": "mean"
-          },
-          {
             "name": "fused_log_softmax",
             "dtype": "bool",
             "value": true
@@ -183,11 +178,6 @@
             "name": "clamp",
             "dtype": "float",
             "value": -1.0
-          },
-          {
-            "name": "reduction",
-            "dtype": "string",
-            "value": "mean"
           },
           {
             "name": "fused_log_softmax",

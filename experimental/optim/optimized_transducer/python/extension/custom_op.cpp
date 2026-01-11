@@ -26,10 +26,9 @@ std::tuple<at::Tensor, at::Tensor> my_op_impl_npu(
         bool fused_log_softmax,
         bool requires_grad) {
     std::string reduction_str = std::string(reduction);
-    char *reduction_ptr = const_cast<char *>(reduction_str.c_str());
     at::Tensor loss = at::empty_like(logit_lengths, torch::TensorOptions().dtype(logits.dtype()));
     at::Tensor grad = at::empty_like(logits);
-    EXEC_NPU_CMD(aclnnOptimizedTransducer, logits, targets, logit_lengths, target_lengths, blank, clamp, reduction_ptr, fused_log_softmax, requires_grad, loss, grad);
+    EXEC_NPU_CMD(aclnnOptimizedTransducer, logits, targets, logit_lengths, target_lengths, blank, clamp, fused_log_softmax, requires_grad, loss, grad);
     if (reduction == "sum")
         return {loss.sum(), grad};
     else if (reduction == "mean")

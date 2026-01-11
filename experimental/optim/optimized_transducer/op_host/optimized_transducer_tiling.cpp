@@ -66,8 +66,8 @@ static ge::graphStatus OptimizedTransducerTilingFunc(gert::TilingContext* contex
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     const int64_t *blank = context->GetAttrs()->GetInt(0);
     const float *clamp = context->GetAttrs()->GetFloat(1);
-    const bool *fused_log_softmax = context->GetAttrs()->GetBool(3);
-    const bool *requires_grad = context->GetAttrs()->GetBool(4);
+    const bool *fused_log_softmax = context->GetAttrs()->GetBool(2);
+    const bool *requires_grad = context->GetAttrs()->GetBool(3);
     const gert::StorageShape* logitsShape = context->GetInputShape(0);
     uint64_t batch_size = logitsShape->GetStorageShape().GetDim(0);
     uint64_t maxT = logitsShape->GetStorageShape().GetDim(1);

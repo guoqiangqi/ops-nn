@@ -85,13 +85,6 @@
       <td>-</td> 
     </tr>
     <tr> 
-      <td>reduction</td> 
-      <td>属性</td> 
-      <td>归约模式：none（无归约），sum（求和），mean（平均）。</td> 
-      <td>STRING</td> 
-      <td>-</td> 
-    </tr>
-    <tr> 
       <td>fused_log_softmax</td> 
       <td>属性</td> 
       <td>输入是否经过log_softmax，默认为true</td> 

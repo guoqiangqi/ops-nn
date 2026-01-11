@@ -161,7 +161,6 @@ int main(int argc, char* argv[]) {
 
     int64_t blank = 0;
     double clamp = -1;
-    char *reduction = "mean";
     bool fused_log_softmax = true;
     bool requires_grad = true;
 
@@ -176,7 +175,6 @@ int main(int argc, char* argv[]) {
         targetLensTensor,   // targetLengths
         blank,              // blank id
         clamp,              // clamp值
-        reduction,          // reduction
         fused_log_softmax,  // fused_log_softmax标志
         requires_grad,      // requires_grad
         lossTensor,         // loss输出

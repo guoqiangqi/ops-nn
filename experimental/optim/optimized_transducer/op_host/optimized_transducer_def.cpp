@@ -65,8 +65,6 @@ public:
 
          this->Attr("clamp").AttrType(OPTIONAL).Float(-1.0);
 
-         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
-
          this->Attr("fused_log_softmax").AttrType(OPTIONAL).Bool(true);
 
          this->Attr("requires_grad").AttrType(OPTIONAL).Bool(true);
