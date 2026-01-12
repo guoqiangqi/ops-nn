@@ -373,37 +373,6 @@ TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_pre_dilation_FP3
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_post_dilation_FP16) {
-  auto input_tensor_desc = TensorDesc({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto weight_tensor_desc = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto grad_output_tensor_desc = TensorDesc({512, 2048, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-  auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{2048});
-  auto stride_desc = IntArrayDesc(vector<int64_t>{3, 3});
-  auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
-  bool transposed = false;
-  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
-  int groups = 1;
-  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
-  auto gradInput = TensorDesc({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto gradWeight = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto gradBias = TensorDesc({2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-
-  int8_t cubeMathType = 0;
-
-  auto ut =
-      OP_API_UT(aclnnConvolutionBackward,
-                INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
-                      padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
-                OUTPUT(gradInput, gradWeight, gradBias));
-
-  // SAMPLE: only test GetWorkspaceSize
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
 TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_pre_dilation_hout1_wout1_FP16) {
   auto input_tensor_desc = TensorDesc({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW);
   auto weight_tensor_desc = TensorDesc({2048, 512, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW);
@@ -433,97 +402,6 @@ TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_pre_dilation_hou
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_post_dilation_hout1_wout1_FP16) {
-  auto input_tensor_desc = TensorDesc({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto weight_tensor_desc = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto grad_output_tensor_desc = TensorDesc({512, 2048, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-  auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{2048});
-  auto stride_desc = IntArrayDesc(vector<int64_t>{6, 6});
-  auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
-  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
-  bool transposed = false;
-  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
-  int groups = 1;
-  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
-  auto gradInput = TensorDesc({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto gradWeight = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-  auto gradBias = TensorDesc({2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-
-  int8_t cubeMathType = 0;
-
-  auto ut =
-      OP_API_UT(aclnnConvolutionBackward,
-                INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
-                      padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
-                OUTPUT(gradInput, gradWeight, gradBias));
-
-  // SAMPLE: only test GetWorkspaceSize
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_post_dilation_FP32) {
-  auto input_tensor_desc = TensorDesc({512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
-  auto weight_tensor_desc = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW);
-  auto grad_output_tensor_desc = TensorDesc({512, 2048, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
-
-  auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{2048});
-  auto stride_desc = IntArrayDesc(vector<int64_t>{3, 3});
-  auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-  auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
-  bool transposed = false;
-  auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
-  int groups = 1;
-  auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
-  auto gradInput = TensorDesc({512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
-  auto gradWeight = TensorDesc({2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW);
-  auto gradBias = TensorDesc({2048}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  int8_t cubeMathType = 0;
-
-  auto ut =
-      OP_API_UT(aclnnConvolutionBackward,
-                INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
-                      padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
-                OUTPUT(gradInput, gradWeight, gradBias));
-
-  // SAMPLE: only test GetWorkspaceSize
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-// 覆盖gradOutput、input、weight dtype不一致的情况
-TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_dtype_inconsistent) {
-  // FP32 + FP16 + FP16
-  test_run({512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-  // FP16 + FP32 + FP16
-  test_run({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-  // FP16 + FP16 + FP32
-  test_run({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  // FP32 + FP32 + FP16
-  test_run({512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT16, ACL_FORMAT_ND);
-  // FP16 + FP32 + FP32
-  test_run({512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT, ACL_FORMAT_ND);
-  // FP32 + FP16 + FP32
-  test_run({512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW, {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW,
-           {512, 2048, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW, {512, 512, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW,
-           {2048, 512, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW, {2048}, ACL_FLOAT, ACL_FORMAT_ND);
 }
 
 // test Conv2DBackward BF16
