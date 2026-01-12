@@ -10,7 +10,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_threshold_backward.h"
+#include "aclnn_threshold_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
