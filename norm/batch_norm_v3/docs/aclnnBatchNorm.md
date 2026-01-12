@@ -1,22 +1,16 @@
 # aclnnBatchNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/batch_norm_v3)
-
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 接口功能：对一个批次的数据做正则化处理，正则化之后生成的数据的统计结果为0均值、1标准差。
+- 接口功能：对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。
 
 - 计算公式：
 
@@ -165,7 +159,7 @@ aclnnStatus aclnnBatchNorm(
       <td>output</td>
       <td>输出</td>
       <td>表示BatchNorm的输出结果，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型需要与`input`的数据类型一致。</li><li>shape和格式与`input`入参的shape和格式相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、数据格式、shape与入参`input`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NC、NCL、NCHW、NHWC、NCDHW、NDHWC、ND</td>
       <td>2-8</td>
@@ -214,14 +208,10 @@ aclnnStatus aclnnBatchNorm(
   </tbody>
   </table>
 
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
-    - 参数`input`、`weight`、`bias`、`runningMean`、`runningVar`、`output`、`saveMean`、`saveInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 参数`input`、`output`的数据格式不支持NHWC、NDHWC。
     - 参数`saveInvstd`表示input的方差。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - 参数`input`、`output`的数据格式不支持NHWC、NDHWC。
-    - 参数`saveInvstd`表示input的方差。
-  - <term>昇腾Ascend 950PR/Ascend 950DT AI处理器</term>：参数`saveInvstd`表示input标准差的倒数。
+  - <term>Ascend 950PR/Ascend 950DT</term>：参数`saveInvstd`表示input标准差的倒数。
   
 - **返回值：**
 
