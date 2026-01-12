@@ -80,33 +80,55 @@ private:
         }
     }
 
-    __aicore__ static inline void F32ToBF16(LocalTensor<bfloat16_t> dst, LocalTensor<float> src, int32_t count)
-    {
-        auto dstU16 = dst.template ReinterpretCast<uint16_t>();
-        auto srcU32 = src.template ReinterpretCast<uint32_t>(); // 直接读 float 位型
-
-        for (int32_t i = 0; i < count; ++i) {
-            uint32_t x = srcU32.GetValue(i);
-
-            // Inf/NaN：直接截断高16位，避免 rounding 把 NaN 变 Inf
-            if ((x & 0x7F800000u) == 0x7F800000u) {
-                uint16_t hi = static_cast<uint16_t>(x >> 16);
-                // 如果是 NaN，确保 mantissa 非0（避免变成 Inf）
-                if ((x & 0x007FFFFFu) != 0 && (hi & 0x007Fu) == 0) {
-                    hi |= 0x0001;
-                }
-                dstU16.SetValue(i, hi);
-                continue;
-            }
-
-            // round-to-nearest-even（bf16 常用）
-            uint32_t lsb = (x >> 16) & 1u;
-            uint32_t bias = 0x7FFFu + lsb;
-            x += bias;
-
-            dstU16.SetValue(i, static_cast<uint16_t>(x >> 16));
+   __aicore__ static inline void F32ToBF16(LocalTensor<bfloat16_t> dst, LocalTensor<float> src, int32_t count)
+{
+    auto dstU16 = dst.template ReinterpretCast<uint16_t>();
+    
+    for (int32_t i = 0; i < count; ++i) {
+        float f = src.GetValue(i);
+        
+        // 处理0
+        if (f == 0.0f) {
+            dstU16.SetValue(i, static_cast<uint16_t>(0));
+            continue;
         }
+        
+        // 处理NaN和Inf
+        uint32_t* p = reinterpret_cast<uint32_t*>(&f);
+        uint32_t x = *p;
+        
+        // 检查是否是NaN或Inf
+        if ((x & 0x7F800000) == 0x7F800000) {
+            // NaN或Inf
+            if ((x & 0x007FFFFF) != 0) {
+                // NaN - 保留NaN特性
+                dstU16.SetValue(i, 0x7FC0u);
+            } else {
+                // Inf - 根据符号
+                dstU16.SetValue(i, (x & 0x80000000) ? 0xFF80u : 0x7F80u);
+            }
+            continue;
+        }
+        
+        // 正常值转换
+        // 提取符号、指数和尾数
+        uint32_t sign = x & 0x80000000;
+        uint32_t exp = x & 0x7F800000;
+        uint32_t mant = x & 0x007FFFFF;
+        
+        // 如果值太小，转换为0
+        if (exp <= 0x3F800000) { // 小于约1.0的非常小的数
+            dstU16.SetValue(i, static_cast<uint16_t>(0));
+            continue;
+        }
+        
+        // 标准转换：截断并舍入
+        uint32_t shifted = x + 0x00007FFF; // 添加舍入偏移
+        uint32_t truncated = shifted >> 16;
+        
+        dstU16.SetValue(i, static_cast<uint16_t>(truncated));
     }
+}
 
 private:
     TBuf<QuePosition::VECCALC> ubTBuf;
