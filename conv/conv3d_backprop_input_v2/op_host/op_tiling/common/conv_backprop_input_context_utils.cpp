@@ -781,7 +781,7 @@ static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Co
     OP_CHECK_IF(
         runInfoV2.groups != 1 && invalidFormat,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-        "When groups(%d) > 1, out_backprop_format[%s] is limited to NCDHW, y_format[%s] is limited to NCDHW, "
+        "When groups(%d) > 1, out_backprop_format[%s] is limited to NCDHW/NDHWC, y_format[%s] is limited to NCDHW/NDHWC, "
             "filter_format[%s] are limited to NCDHW/NDHWC/DHWCN.",
         runInfoV2.groups,
         ge::TypeUtils::FormatToSerialString(runInfoV2.outBackpropFormat).c_str(),
@@ -859,7 +859,7 @@ static bool HandleConv3DTranspose(gert::TilingContext *context, const Conv3dBpIn
   return true;
 }
 
-bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams) {
+static bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, optiling::OpTypeV2 op_type, const OtherParams& otherParams) {
   int64_t do_expect = (otherParams.c_shape.d + runInfoV2.pad_h +
                       runInfoV2.pad_t - otherParams.filter_d_dilation) /
                       runInfoV2.stride_d + 1;
@@ -869,17 +869,13 @@ bool CheckCalPads(const gert::TilingContext *context, const Conv3dBpInputV2RunIn
   int64_t wo_expect = (otherParams.c_shape.w + runInfoV2.pad_l +
                       runInfoV2.pad_r - otherParams.filter_w_dilation) /
                       runInfoV2.stride_w + 1;
-  OP_CHECK_IF(do_expect != otherParams.a_shape.d || ho_expect != otherParams.a_shape.h || wo_expect != otherParams.a_shape.w,
-              OP_LOGE(context->GetNodeName(), "out_backprop's shape[%ld,%ld,%ld,%ld,%ld] is not equal with inferred shape[%ld,%ld,%ld,%ld,%ld]",
-                      otherParams.a_shape.batch,
-                      otherParams.a_shape.c,
-                      otherParams.a_shape.d,
-                      otherParams.a_shape.h,
-                      otherParams.a_shape.w,
-                      otherParams.a_shape.batch,
-                      otherParams.a_shape.c,
-                      do_expect, ho_expect, wo_expect),
-              return false);
+  std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2) ? "x" : "out_backprop";
+  OP_CHECK_IF(do_expect != otherParams.a_shape.d, OP_LOGE(context->GetNodeName(), "%s's D = %ld is not equal with inferred D = %ld",
+              check_input_name.c_str(), otherParams.a_shape.d, do_expect), return false);
+  OP_CHECK_IF(ho_expect != otherParams.a_shape.h, OP_LOGE(context->GetNodeName(), "%s's H = %ld is not equal with inferred H = %ld",
+              check_input_name.c_str(), otherParams.a_shape.h, ho_expect), return false);
+  OP_CHECK_IF(wo_expect != otherParams.a_shape.w, OP_LOGE(context->GetNodeName(), "%s's W = %ld is not equal with inferred W = %ld",
+              check_input_name.c_str(), otherParams.a_shape.w, wo_expect), return false);
   return true;
 }
 
@@ -933,7 +929,7 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
     OP_CHECK_IF(!HandleConv3DTranspose(context, runInfoV2, otherParams), OP_LOGE(context, "Failed to process Conv3DTranspose."), return false);
   }
 
-  return CheckCalPads(context, runInfoV2, otherParams);
+  return CheckCalPads(context, runInfoV2, op_type, otherParams);
 }
 
 static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, OtherParams& otherParams) {
@@ -1866,7 +1862,7 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
             OP_LOGE(context, "failed to get impl mode"), return false);
     }
 
-    if (!CheckCalPads(context, runInfoV2, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
+    if (!CheckCalPads(context, runInfoV2, opType, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
         !CheckAttrs(runInfoV2, context->GetNodeName(), otherParams) || !CheckPadRange(runInfoV2, context->GetNodeName(), otherParams)) {
         OP_LOGE(context, "params is invalid");
         return false;
