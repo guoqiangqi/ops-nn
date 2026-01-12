@@ -6,11 +6,11 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
@@ -189,12 +189,12 @@ aclnnStatus aclnnDynamicBlockQuant(
   </tbody>
   </table>
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 参数`roundModeOptional`只支持rint。
     - 参数`dstType`仅支持取值2，代表ACL_INT8。
     - 参数`rowBlockSize`仅支持取值1。
     - 参数`yOut`的数据类型仅支持INT8。
-  - <term>昇腾910_95 AI处理器</term>：
+  - <term>Ascend 950PR/Ascend 950DT</term>：
     - 参数`x`、`yOut`、`scaleOut`的shape仅支持2维。
     - 参数`roundModeOptional`的取值与参数`yOut`的数据类型存在对应关系：
       - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。
@@ -288,7 +288,7 @@ aclnnStatus aclnnDynamicBlockQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
   ```Cpp
   #include <iostream>
@@ -440,7 +440,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     return 0;
   }
   ```
-- <term>昇腾910_95 AI处理器</term>：
+- <term>Ascend 950PR/Ascend 950DT</term>：
 
   ```Cpp
   #include <iostream>
