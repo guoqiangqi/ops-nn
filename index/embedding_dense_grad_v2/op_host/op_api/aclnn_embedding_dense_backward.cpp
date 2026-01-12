@@ -45,6 +45,8 @@ static const int64_t GRAD_ROW_LIMIT = 512;
 static const int64_t SCALE_LIMIT_RATIO = 2;
 static const int64_t MEMORY_THRESHOLD = 100 * 1024 * 1024; // 100MB
 static const int64_t SIZE_OF_HALF = 2;
+static const int64_t FIR_DIM_POS = 0;
+static const int64_t SEC_DIM_POS = 1;
 
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
@@ -356,7 +358,6 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         } else if (castDtype != op::DataType::DT_INT32 && castDtype != op::DataType::DT_INT64) {
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
-
         CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -371,16 +372,30 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto gradShape = gradCasted->GetViewShape();
         auto embeddingDim = gradShape.GetDim(gradShape.GetDimNum() - 1);
+
+        // shape推导
+        int64_t outShapeLen = OUT_SHAPE;
+        op::Shape outShape;
+        outShape.SetDimNum(outShapeLen);
+        outShape.SetDim(FIR_DIM_POS, numWeights);
+        outShape.SetDim(SEC_DIM_POS, embeddingDim);
+
+        // 创建输出Tensor
+        auto outs = uniqueExecutor->AllocTensor(outShape, gradCasted->GetDataType());
+        CHECK_RET(outs != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
         if (is910D || !CheckIsSmallDimMode(grad, embeddingDim, numWeights)) {
             auto result = PorcessIndices(indicesContiguous, gradCasted, uniqueExecutor.get());
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
+            CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
-                gradCasted, sortIndice, posIdx, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
+                gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
         } else {
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
-                gradCasted, indicesContiguous, indicesContiguous, numWeights, paddingIdx, scaleGradByFreq,
+                gradCasted, indicesContiguous, indicesContiguous, outs, numWeights, paddingIdx, scaleGradByFreq,
                 uniqueExecutor.get());
         }
     } else {
