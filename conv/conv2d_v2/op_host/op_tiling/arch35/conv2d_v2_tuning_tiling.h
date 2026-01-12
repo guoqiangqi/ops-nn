@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -211,13 +211,13 @@ DECLARE_SCHEMA(Conv2DV2TunnerTiling,
   FIELD(Conv2DV2TunnerTiling, innerBatch),
   FIELD(Conv2DV2TunnerTiling, isWeightUbTransFlag));
 
-void GetAttrsInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2d_args);
-void GetBiasInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2d_args,
-                 size_t bias_input_index);
-void GetFilterInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2d_args,
-                  size_t filter_input_index);
-std::string DisplayInfoDict(std::shared_ptr<void> &input_args, size_t size, std::string op_type);
-bool TilingForConv2DV2Input(const gert::TilingContext *context, std::shared_ptr<void> &input_args, size_t &size);
+void GetAttrsInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2dArgs);
+void GetBiasInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2dArgs,
+                 size_t biasInputIndex);
+void GetFilterInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2InputArgs> &conv2dArgs,
+                  size_t filterInputIndex);
+std::string DisplayInfoDict(std::shared_ptr<void> &input_args, size_t size, std::string opType);
+bool TilingForConv2DV2Input(const gert::TilingContext *context, std::shared_ptr<void> &inputArgs, size_t &size);
 }  // namespace tuningtiling
 
 #endif

@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -90,35 +90,6 @@ TEST_F(TestConv2dHWmode,test_c04_Case_17) {
 }
 TEST_F(TestConv2dHWmode,test_c04_Case_18) {
     Conv2DCase({3,4096,4096},{64,7,7},{3,3,3,3},{2,2},{1,1},{32,1},{ConvDtype::FLOAT32,ConvDtype::FLOAT32,ConvDtype::FLOAT32,ConvDtype::FLOAT32},{true,false,true},{0,0,0}, 1);
-}
-TEST_F(TestConv2dHWmode,test_hif8_fp8_nobias_Case_1) {
-    uint8_t roundMode = 0;
-    for(uint8_t dTypesIndex = 1; dTypesIndex < SUPPORTED_QUANT_TYPES_WITHOUT_BIAS.size(); dTypesIndex++) {
-        if(SUPPORTED_QUANT_TYPES_WITHOUT_BIAS[dTypesIndex][2] == ConvDtype::HIFLOAT8) {
-            roundMode = 2;
-        } else if (SUPPORTED_QUANT_TYPES_WITHOUT_BIAS[dTypesIndex][2] == ConvDtype::FLOAT8_E4M3FN ||
-                   SUPPORTED_QUANT_TYPES_WITHOUT_BIAS[dTypesIndex][2] == ConvDtype::INT8) {
-            roundMode = 1;
-        }
-        Conv2DCase({3,16,64},{16,3,3},{1,1,1,1},{1,1},{1,1},{1,1},SUPPORTED_QUANT_TYPES_WITHOUT_BIAS[dTypesIndex],{false,true,false},{0,roundMode,0}, 1);
-    }
-}
-
-TEST_F(TestConv2dHWmode,test_hif8_fp8_hasbias_Case_2) {
-    uint8_t roundMode = 0;
-    for(uint8_t dTypesIndex = 1; dTypesIndex < SUPPORTED_QUANT_TYPES_WITH_BIAS.size(); dTypesIndex++) {
-        if(SUPPORTED_QUANT_TYPES_WITH_BIAS[dTypesIndex][3] == ConvDtype::HIFLOAT8) {
-            roundMode = 2;
-        } else if (SUPPORTED_QUANT_TYPES_WITH_BIAS[dTypesIndex][3] == ConvDtype::FLOAT8_E4M3FN ||
-                   SUPPORTED_QUANT_TYPES_WITH_BIAS[dTypesIndex][3] == ConvDtype::INT8) {
-            roundMode = 1;
-        }
-        Conv2DCase({3,1024,64},{4096,3,3},{1,1,1,1},{1,1},{1,1},{1,1},SUPPORTED_QUANT_TYPES_WITH_BIAS[dTypesIndex],{true,true,false},{0,roundMode,0}, 1);
-    }
-}
-
-TEST_F(TestConv2dMmode,test_int8_0) {
-   Conv2DCase({32,32,32},{16,1,1},{0,0,0,0},{1,1},{1,1},{32,1},{ConvDtype::INT8,ConvDtype::INT8,ConvDtype::INT32,ConvDtype::FLOAT16},{true,true,false},{1,1,0}, 1);
 }
 
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_0) {

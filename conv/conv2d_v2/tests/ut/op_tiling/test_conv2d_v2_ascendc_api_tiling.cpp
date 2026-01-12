@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -60,24 +60,24 @@ void SetDtype(ConvTilingBase &testTiling,
               ConvDtype fmapDtype,
               ConvDtype weightDtype,
               ConvDtype biasDtype = ConvDtype::FLOAT16,
-              ConvDtype quantScaleType = ConvDtype::INT64)
+              ConvDtype scaleType = ConvDtype::INT64)
 {
     testTiling.descInfo.fMapType.dtype = fmapDtype;
     testTiling.descInfo.weightType.dtype = weightDtype;
     testTiling.descInfo.biasType.dtype = biasDtype;
-    testTiling.descInfo.quantScaleType.dtype = quantScaleType;
+    testTiling.descInfo.scaleType.dtype = scaleType;
 }
 
 void SetFormat(ConvTilingBase &testTiling,
               ConvFormat fmapFormat,
               ConvFormat weightFormat,
               ConvFormat biasFormat = ConvFormat::ND,
-              ConvFormat quantScaleFormat = ConvFormat::ND)
+              ConvFormat scaleFormat = ConvFormat::ND)
 {
     testTiling.descInfo.fMapType.format = fmapFormat;
     testTiling.descInfo.weightType.format = weightFormat;
     testTiling.descInfo.biasType.format = biasFormat;
-    testTiling.descInfo.quantScaleType.format = quantScaleFormat;
+    testTiling.descInfo.scaleType.format = scaleFormat;
 }
 
 TEST_F(TestConv2dTiling, test_algo_HW_InitPingPong)
@@ -2262,7 +2262,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
     testTiling.shapeInfo.singleCo = 8;
     ConvTilingAlgorithmBBmode algo(&testTiling, conv2DBasicBlockInfo);
     testTiling.hasBias = false;
-    testTiling.hasQuantScale = false;
+    testTiling.hasScale = false;
     conv2DBasicBlockInfo.biasFullLoad = false;
     conv2DBasicBlockInfo.fixpFullLoad = false;
     conv2DBasicBlockInfo.nTile = 16;
@@ -2272,23 +2272,23 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
     EXPECT_EQ(algo.availableL1Size, 512*1024);
 
     testTiling.hasBias = true;
-    testTiling.hasQuantScale = false;
+    testTiling.hasScale = false;
     algo.CalcAvalibleL1Size();
     EXPECT_EQ(algo.fmapL1FullLoadSize, 1024);
     EXPECT_EQ(algo.weightL1FullLoadSize, 1152);
     EXPECT_EQ(algo.availableL1Size, 512*1024-64);
 
     testTiling.hasBias = false;
-    testTiling.hasQuantScale = true;
+    testTiling.hasScale = true;
     testTiling.shapeInfo.channelWiseCoeff = 4;
-    algo.quantScaleDtypeSize = 8;
+    algo.scaleDtypeSize = 8;
     algo.CalcAvalibleL1Size();
     EXPECT_EQ(algo.fmapL1FullLoadSize, 1024);
     EXPECT_EQ(algo.weightL1FullLoadSize, 1152);
     EXPECT_EQ(algo.availableL1Size, 512*1024-128);
 
     testTiling.hasBias = true;
-    testTiling.hasQuantScale = true;
+    testTiling.hasScale = true;
     testTiling.shapeInfo.channelWiseCoeff = 4;
     algo.CalcAvalibleL1Size();
     EXPECT_EQ(algo.fmapL1FullLoadSize, 1024);

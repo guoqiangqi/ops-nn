@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -95,7 +95,7 @@ uint64_t CalcUsdL1Size(optiling::TConv2DTiling &tilingData,
     uint32_t weightDtyeSize = DTYPE_SIZE_TAB.at(tiling.descInfo.weightType.dtype);
     uint32_t featuremapDtyeSize = DTYPE_SIZE_TAB.at(tiling.descInfo.fMapType.dtype);
     uint32_t biasDtyeSize = tiling.hasBias ? DTYPE_SIZE_TAB.at(tiling.descInfo.biasType.dtype) : 0;
-    uint32_t scaleDtyeSize = tiling.hasQuantScale ? DTYPE_SIZE_TAB.at(tiling.descInfo.quantScaleType.dtype) : 0;
+    uint32_t scaleDtyeSize = tiling.hasScale ? DTYPE_SIZE_TAB.at(tiling.descInfo.scaleType.dtype) : 0;
     uint64_t curl1Size = 0;
     uint64_t al1Size = 0;
     uint64_t bl1Size = 0;
@@ -134,7 +134,7 @@ uint64_t CalcUsdL1Size(optiling::TConv2DTiling &tilingData,
             }
         }
 
-        if (tiling.hasQuantScale) {
+        if (tiling.hasScale) {
             if (tilingData.get_fixpParamsFullLoadFlag()) {
                 scaleL1Size = ConvCeilDiv(tilingData.get_singleCoreCo(), n0) * n0 * scaleDtyeSize;
             } else {

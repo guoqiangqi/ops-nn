@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -122,6 +122,7 @@ struct Conv2dIntf {
     constexpr static bool groupOptNZFlag = ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV) &&
                                            formatWeight == ConvFormat::FRACTAL_Z;
     constexpr static bool isConv3D = false;
+    constexpr static bool isDeQuantFlag = false;
 
     constexpr static uint8_t sizeOfFmap = sizeof(FmapT);
     constexpr static uint8_t sizeOfWeight = sizeof(WeightT);
@@ -271,6 +272,22 @@ public:
         using local = typename Ext::SetIterIndex;
         if constexpr (CONV_CHECK_FUN(local, Conv2dFunc, this, groupOptIter)) {
             local::call(this, groupOptIter);
+        }
+    }
+
+    __aicore__ inline void ConvPreProcess()
+    {
+        using local = typename Ext::ConvPreProcess;
+        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this)) {
+            local::call(this);
+        }
+    }
+    
+    __aicore__ inline void ConvPostProcess()
+    {
+        using local = typename Ext::ConvPostProcess;
+        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this)) {
+            local::call(this);
         }
     }
 
