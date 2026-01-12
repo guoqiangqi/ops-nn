@@ -262,7 +262,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_BOOL_SEL(HAS_BIAS, 0),
         ASCENDC_TPL_BOOL_SEL(IS_BIAS_FP32, 0),
         ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
-        ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)
+        ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams)
     ),
     #endif
     #if !defined(__CCE_AICORE__) || ((defined(S4) || defined(F4)) && !defined(WEIGHT_ND))
@@ -492,7 +492,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_BOOL_SEL(HAS_BIAS, 0),
         ASCENDC_TPL_BOOL_SEL(IS_BIAS_FP32, 1),
         ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
-        ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)
+        ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams)
     ),
         #endif
         #if !defined(__CCE_AICORE__) || ((defined(S4) || defined(F4)) && !defined(WEIGHT_ND))
