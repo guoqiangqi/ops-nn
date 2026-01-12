@@ -57,7 +57,7 @@ static ge::graphStatus CheckOutPutShapeForValid(gert::TilingContext* context, co
     if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
         static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "MaxPoolWithArgmax: when padmode is VALID, the outputshape in \
+                                        "MaxPoolWithArgmax: when padding is VALID, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
                                         expectedH, expectedW,
                                         static_cast<int64_t>(inputData.outShape[H_DIM]),
@@ -74,7 +74,7 @@ static ge::graphStatus CheckOutPutShapeForSame(gert::TilingContext* context, con
     if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
         static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "MaxPoolWithArgmax: when padmode is SAME, the outputshape in \
+                                        "MaxPoolWithArgmax: when padding is SAME, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
                                         expectedH, expectedW,
                                         static_cast<int64_t>(inputData.outShape[H_DIM]),

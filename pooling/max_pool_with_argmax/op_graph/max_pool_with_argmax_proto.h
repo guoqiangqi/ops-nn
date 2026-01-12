@@ -26,7 +26,7 @@ namespace ge {
 
 * @par Inputs:
 * One input:
-* x: An 4D Tensor. Supported type: TensorType::RealNumberType()
+* x: An 4D Tensor. Supported type:float16, bfloat16, float32
 * Must set the format, supported format list ["NCHW, NHWC"]. \n
 
 * @par Attributes:
@@ -37,21 +37,24 @@ namespace ge {
 * specifying the stride of the sliding window for each dimension of
 * the input tensor. No default value.
 * @li padding: A required string. Must be ["SAME", "VALID"].
-* @li Targmax: An optional int attr. Default value: 9.
-* @li include_batch_in_index: An optional bool attr. Default value: false.
-* @li data_format: An optional string attr. Default value: "NHWC".
-* @li nan_prop: An optional bool attr. Default value: false.
-* Specify the dtype for argmax output, currently not used(only int64). \n
+* @li Targmax: A required int32 or int64. Default value: 9(int64).
+* Specify the dtype for argmax output, currently not used(only int32 or int64).
+* @li include_batch_in_index: A required bool. Must be false.
+* @li data_format: A required string. Default value: [NHWC]. 
+* @li nan_prop: A required bool. Default value: false. \n
 
 * @par Outputs:
 * @li y: A Tensor. Has the same type and format as input "x".
-* @li argmax: A Tensor. Has the same format as input "x", Supported format list ["NC1HWC0"].
+* @li argmax: A Tensor. Has the same format as input "x", Supported format list ["NCHW, NHWC"].
+
 * @attention Constraints:
-* @li "ksize" is a list that has length 4: ksize[0] = 1 or ksize[3] = 1,
-* ksize[1] * ksize[2] <= 255.(No this limit for Ascend 910_95 AI Processor.)
-* @li "stride" is a list that has length 4: strides[0] = 1 or strides[3] = 1,
-* strides[1] <= 63, strides[0] >= 1, strides[2] <= 63, strides[2] >= 1.(No this limit for Ascend 910_95 AI Processor.)
+* @li "ksize" is a list that has length 4: [NHWC] required ksize[0] = 1 and ksize[3] = 1,
+* [NCHW] required ksize[0] = 1 and ksize[1] = 1.
+* @li "stride" is a list that has length 4: [NHWC] required strides[0] = 1 and strides[3] = 1,
+* [NCHW] required strides[0] = 1 and strides[1] = 1.
 * @li "padding" is either "SAME" or "VALID" .
+* @li Targmax: only is 7 and 9, int32 corresponds to 7, int64 corresponds to 9.
+* @li include_batch_in_index: only support include_batch_in_index is false.
 
 * @par Third-party framework compatibility
 * Compatible with the TensorFlow operator MaxPoolWithArgmax.
