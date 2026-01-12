@@ -302,13 +302,18 @@ private:
 
         // bias仅与n有关，与k无关，所以只需要拷贝一次
         if (isBias_ && kaGmOffset == 0) {
+            AscendC::DataCopyPadExtParams<ElementBias> extParams;
+            AscendC::DataCopyExtParams param;
+            param.blockCount = 1;
+            param.blockLen = biasRealN * sizeof(ElementBias);
+            param.srcStride = 0;
+            param.dstStride = 0;
             LocalTensor<ElementBias> tmpBiasL1;
             tmpBiasL1.address_ = biasL1_[(cvLoopIdx_ & 1) * biasL1DbOffset_].address_;
             GlobalTensor<ElementBias> tmpTensorBias;
             tmpTensorBias.address_ = tensorBias.address_;
-            DataCopy(tmpBiasL1, tmpTensorBias, CeilAlign(biasRealN, static_cast<int64_t>(BLOCK_CUBE)));
+            DataCopyPad(tmpBiasL1, tmpTensorBias, param, extParams);
         }
-
         SetFlag<HardEvent::MTE2_MTE1>(0);
         WaitFlag<HardEvent::MTE2_MTE1>(0);
     }
