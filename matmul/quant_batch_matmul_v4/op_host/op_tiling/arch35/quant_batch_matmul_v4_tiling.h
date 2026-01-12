@@ -197,6 +197,8 @@ protected:
     bool AnalyzeAttrs();
     bool AnalyzeX2InputDim(const gert::StorageShape *x2Shape);
     bool AnalyzeInputs();
+    bool AnalyzeX2ScalePerBlockDtype();
+    bool AnalyzeX2ScalePerBlockShape(const gert::StorageShape *x2ScaleShape);
     bool AnalyzeX2ScalePerGroupShape(const gert::StorageShape *x2ScaleShape);
     bool AnalyzeShapeSize(const gert::StorageShape *x1Shape, const gert::StorageShape *x2Shape);
     bool AnalyzeBiasShape(const gert::StorageShape *biasShape);

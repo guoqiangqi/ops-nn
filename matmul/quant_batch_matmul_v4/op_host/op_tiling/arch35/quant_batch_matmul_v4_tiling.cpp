@@ -558,6 +558,60 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
     return true;
 }
 
+bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerBlockDtype()
+{
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            "Expected dtype of X1 and X2 to be DT_INT8, but actual X1 dtype is %s and X1 dtype is %s.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
+        return false);
+    OP_TILING_CHECK(inputParams_.x1ScaleDtype != ge::DT_FLOAT || inputParams_.x2ScaleDtype != ge::DT_FLOAT,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            "Expected dtype of X1 and X2 to be DT_FLOAT, but actual X1Scale dtype is %s and X2Scale dtype is %s.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.x1ScaleDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),
+        return false);
+    OP_TILING_CHECK(inputParams_.biasDtype != ge::DT_FLOAT,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            "Expected dtype of bias to be DT_FLOAT, but actual is %s.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str()),
+        return false);
+    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_BF16,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            "Expected dtype of bias to be DT_BF16, but actual is %s.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+        return false);
+}
+
+bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerBlockShape(const gert::StorageShape* x2ScaleShape)
+{
+    OP_TILING_CHECK(
+        (inputParams_.kSize % inputParams_.groupSizeK != 0) || (inputParams_.nSize % inputParams_.groupSizeN != 0),
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The value of groupNum is not an integer multiple."),
+        return false);
+    uint64_t groupNumN = ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN);
+    uint64_t groupNumK = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    gert::Shape expectShape;
+    if (inputParams_.transB) {
+        expectShape.AppendDim(static_cast<int64_t>(groupNumN));
+        expectShape.AppendDim(static_cast<int64_t>(groupNumK));
+    } else {
+        expectShape.AppendDim(static_cast<int64_t>(groupNumK));
+        expectShape.AppendDim(static_cast<int64_t>(groupNumN));
+    }
+    OP_TILING_CHECK(expectShape != x2ScaleShape->GetStorageShape(),
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            "X2 scale shape %s is invalid, it should be %s, "
+            "N, groupSizeN[%lu], groupSizeK[%lu], K[%lu], N[%lu], transpose_weight[%s].",
+            Ops::Base::ToString(x2ScaleShape->GetStorageShape()).c_str(),
+            Ops::Base::ToString(expectShape).c_str(),
+            inputParams_.groupSizeN, inputParams_.groupSizeK, inputParams_.kSize, inputParams_.nSize,
+            inputParams_.transB ? "true" : "false"), return false);
+    
+    return AnalyzeX2ScalePerBlockDtype();
+}
+
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerGroupShape(const gert::StorageShape* x2ScaleShape)
 {
     OP_TILING_CHECK(
@@ -604,7 +658,14 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
                 inputParams_.nSize, inputParams_.kSize / GROUP_ALIGN_SIZE,
                 Ops::Base::ToString(x2ScaleStorageShape).c_str()), return false);
     } else if (inputParams_.groupSize > 0) {
-        return AnalyzeX2ScalePerGroupShape(x2ScaleShape);
+        printf("!!!!!!  groupSize > 0 now !!!!!!!!\n");
+        if (inputParams_.groupSizeN > 1) {
+            printf("!!!!!!  groupSizeN > 1 now !!!!!!!!\n");
+            return AnalyzeX2ScalePerBlockShape(x2ScaleShape);
+        } else {
+            printf("!!!!!!  groupSizeN = 0 now !!!!!!!!\n");
+            return AnalyzeX2ScalePerGroupShape(x2ScaleShape);
+        }
     } else if (x2ScaleShapeSize == 1) {
         inputParams_.antiQuantType = QuantType::PER_TENSOR;
     } else {
