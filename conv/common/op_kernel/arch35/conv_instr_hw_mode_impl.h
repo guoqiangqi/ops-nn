@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -304,10 +304,22 @@ public:
         }
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                intriParams.reluEn = self_->ctx.convTiling->reluMode0;
+                intriParams.reluEn = self_->ctx.convTiling->reluMode0 != 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode0);
+                if (self_->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    intriParams.reluScalar = self_->ctx.preReluScalar0;
+                }
+#endif
                 intriParams.deqScalar = self_->ctx.deqScalar0;
             } else {
-                intriParams.reluEn = self_->ctx.convTiling->reluMode1;
+                intriParams.reluEn = self_->ctx.convTiling->reluMode1 != 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode1);
+                if (self_->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    intriParams.reluScalar = self_->ctx.preReluScalar1;
+                }
+#endif
                 intriParams.deqScalar = self_->ctx.deqScalar1;
             }
         }
