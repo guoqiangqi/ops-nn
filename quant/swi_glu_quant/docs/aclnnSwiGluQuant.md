@@ -104,7 +104,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>smoothScalesOptional</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
      <tr>
       <td>offsetsOptional</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>groupIndexOptional</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>INT32</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
       <tr>
       <td>activateLeft</td>
@@ -164,7 +164,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>INT8</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
       <tr>
       <td>scaleOut</td>
@@ -174,7 +174,7 @@ aclnnStatus aclnnSwiGluQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
       <tr>
       <td>workspaceSize</td>
