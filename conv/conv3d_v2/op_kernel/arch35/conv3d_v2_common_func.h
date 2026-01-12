@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -20,8 +20,10 @@
 #include "../../common/arch35/conv_framework_util.h"
 #include "../../common/arch35/conv_instr.h"
 #include "conv3d_v2_config.h"
+#include "conv3d_v2_dequant_impl.h"
 #include "conv3d_v2_util.h"
 #include "conv3d_v2_instr.h"
+#include "../conv3d_v2_tiling_data.h"
 
 namespace Conv3dFunc {
 using namespace ConvFunc;
@@ -74,7 +76,7 @@ template <class Intf, uint32_t ImplType>
 struct Init {
     static __aicore__ inline void call(Intf *self, const void *__restrict tiling)
     {
-        self->ctx.convTiling = (TConv3DTiling *)tiling;
+        self->ctx.convTiling = (Ops::NN::Conv3dV2::TConv3DTiling *)tiling;
         self->ctx.ddr2l1LoopBatch = self->ctx.convTiling->singleCoreBatch;
         if ASCEND_IS_AIC_CONV {
             InitTilingData(self, tiling);
@@ -106,6 +108,8 @@ struct Init {
         if ASCEND_IS_AIV_CONV {
             if constexpr (Intf::groupOptFlag) {
                 OptGroupVecInit<Intf>(self);
+            } else if constexpr (Intf::isDeQuantFlag) {
+                DeQuantVecInit<Intf>(self);
             }
         }
     }
@@ -229,6 +233,10 @@ struct SetSingleOutputShape {
                 if constexpr (Intf::groupOptFlag) {
                     OptGroupInitNValue<Intf>(self);
                     OptGroupInitIterValue<Intf>(self);
+                } else if constexpr (Intf::isDeQuantFlag) {
+                    InitCoDirectionValue<Intf>(self);
+                    InitHoDirectionValue<Intf>(self);
+                    InitDoDirectionValue<Intf>(self);
                 }
             }
         }
@@ -253,6 +261,10 @@ struct SetSingleOutputShape {
                 if constexpr (Intf::groupOptFlag) {
                     OptGroupInitNValue<Intf>(self);
                     OptGroupInitIterValue<Intf>(self);
+                } else if constexpr (Intf::isDeQuantFlag) {
+                    InitCoDirectionValue<Intf>(self);
+                    InitDoDirectionValue<Intf>(self);
+                    InitMDirectionValue<Intf>(self);
                 }
             }
         }

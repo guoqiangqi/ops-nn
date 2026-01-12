@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
  
@@ -107,36 +107,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInstructionLimits()
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
-}
-
-bool Conv3dBaseTilingV2::CheckInstrLimitsMmode()
-{
-    if (descInfo_.fMapFormat == ge::Format::FORMAT_NDHWC) {
-        uint64_t loadAL1SrcNdMatixStride = shapeInfo_.ci * shapeInfo_.hi * shapeInfo_.wi * attrInfo_.dilationD;
-        if (loadAL1SrcNdMatixStride > MAX_40_BIT_NUM) {
-            stringstream ss;
-            ss << paramInfo_.nodeType.c_str() << " AscendC: Fmap can't enable m split mode due to DN2NZ's limits: ci("
-               << shapeInfo_.ci << ") * hi(" << shapeInfo_.hi << ") * wi(" << shapeInfo_.wi << ") * di("
-               << attrInfo_.dilationD << ") > " << MAX_40_BIT_NUM << ".";
-            OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
-            return false;
-        }
-    }
-    return true;
-}
- 
-bool Conv3dBaseTilingV2::CheckInstrLimitsHWmode()
-{
-    if (descInfo_.fMapFormat == ge::Format::FORMAT_NDHWC) {
-        uint64_t fixpipeDstNdStride = shapeInfo_.wo * shapeInfo_.co;
-        if (fixpipeDstNdStride > MAX_32_BIT_NUM) {
-            OP_LOGE(context_->GetNodeName(),
-                    "%s AscendC: Output shape not satisfy Fixpipe's limits: wout(%lu) * cout(%lu) > %lu.",
-                    paramInfo_.nodeType.c_str(), shapeInfo_.wo, shapeInfo_.co, MAX_32_BIT_NUM);
-            return false;
-        }
-    }
-    return true;
 }
 
 }

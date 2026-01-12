@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -39,6 +39,23 @@ constexpr uint32_t FORMAT_FRACTAL_3D_N1_INDEX = 1;
 constexpr uint32_t FORMAT_FRACTAL_3D_N0_INDEX = 2;
 constexpr uint32_t FORMAT_FRACTAL_3D_C0_INDEX = 3;
 constexpr uint32_t FORMAT_FRACTAL_3D_DIM = 4;
+ 
+constexpr uint32_t ATTR_STRIDE_INDEX = 0;
+constexpr uint32_t ATTR_PAD_INDEX = 1;
+constexpr uint32_t ATTR_DILATION_INDEX = 2;
+constexpr uint32_t ATTR_GROUP_INDEX = 3;
+constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
+constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
+ 
+constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
+constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
+constexpr uint32_t ATTR_QUANT_PAD_INDEX = 2;
+constexpr uint32_t ATTR_QUANT_DILATION_INDEX = 3;
+constexpr uint32_t ATTR_QUANT_GROUP_INDEX = 4;
+constexpr uint32_t ATTR_QUANT_DATAFORMAT_INDEX = 5;
+constexpr uint32_t ATTR_QUANT_OFFSETX_INDEX = 6;
+constexpr uint32_t ATTR_QUANT_ROUNDMODE_INDEX = 7;
+constexpr uint32_t ATTR_QUANT_PADMODE_INDEX = 8;
  
 constexpr uint32_t PAD_HEAD_INDEX = 0;
 constexpr uint32_t PAD_TAIL_INDEX = 1;
@@ -92,6 +109,9 @@ constexpr uint32_t PB_BL1_OFFSET = 4;
 
 constexpr int COUNT_PARAMS_WITH_BIAS = 4; // [fmap, weight, bias, output]
 constexpr int COUNT_PARAMS_WITHOUT_BIAS = 3; // [fmap, weight, output]
+
+constexpr int QUANT_CONV_SCALE_IDX = 2;
+constexpr int CONV_SCALE_IDX = 3;
 
 struct Conv3dOriginFormatAixsPosInfo {
     uint32_t nIndex = 0;

@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -36,7 +36,7 @@ public:
 
     __aicore__ inline void Al1PadHeadSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1) {
         uint32_t padHeadSize = cin1LoadL1PadHead * hiLoadL1 * wiLoadL1;
-        if constexpr (Intf::isQuantScene) {
+        if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
             uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTiling->offsetx)) << BIT_OFFSET_8 |
                                     (static_cast<uint16_t>(self_->ctx.convTiling->offsetx));
             uint16_t b16PadHeadblockNum = padHeadSize / Intf::k0;
@@ -57,7 +57,7 @@ public:
 
     __aicore__ inline void Al1PadTailSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1) {
         uint32_t padTailSize = cin1LoadL1PadTail * hiLoadL1 * wiLoadL1;
-        if constexpr (Intf::isQuantScene) {
+        if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
             uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTiling->offsetx)) << BIT_OFFSET_8 |
                                     (static_cast<uint16_t>(self_->ctx.convTiling->offsetx));
             uint16_t b16PadTailblockNum = padTailSize / Intf::k0;
@@ -76,7 +76,7 @@ public:
 
     __aicore__ inline void SetPadData()
     {
-        if constexpr (Intf::isQuantScene) {
+        if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
             uint16_t padValue = (static_cast<uint16_t>(self_->ctx.convTiling->offsetx)) << BIT_OFFSET_8 |
                                 (static_cast<uint16_t>(self_->ctx.convTiling->offsetx));
             InitConstValueParams<uint16_t> params(1, static_cast<uint16_t>(
@@ -210,7 +210,7 @@ public:
 
         uint64_t bL1GmPos = 0;
         uint64_t bL1GmOffset = 0;
-        if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+        if constexpr (Intf::formatWeight == ConvFormat::NCDHW) {
             bL1GmPos = dkIdx * self_->ctx.convTiling->kernelHxkernelW + cinIdx *
                        self_->ctx.convTiling->kernelHxkernelWxkernelD + coutIdx * self_->ctx.singleCoreCi *
                        self_->ctx.convTiling->kernelHxkernelWxkernelD;
@@ -237,7 +237,7 @@ private:
     {
         intriParams.dValue = currentBL1Cin1;
         intriParams.dstNzC0Stride = self_->ctx.convTiling->nBL1 * self_->ctx.convTiling->kernelHxkernelW;
-        if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
+        if constexpr (Intf::formatWeight == ConvFormat::NCDHW) {
             intriParams.srcDValue = self_->ctx.convTiling->kernelHxkernelWxkernelD;
             intriParams.dnNum = currentNBL1;
             intriParams.nValue = self_->ctx.convTiling->kernelHxkernelW;
