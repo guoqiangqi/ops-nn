@@ -206,10 +206,9 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
   #include <iostream>
   #include <memory>
   #include <vector>
-  
   #include "acl/acl.h"
   #include "aclnnop/aclnn_dynamic_mx_quant_with_dual_axis.h"
-  
+
   #define CHECK_RET(cond, return_expr) \
       do {                             \
           if (!(cond)) {               \
@@ -224,12 +223,12 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
               return_expr;                  \
           }                                 \
       } while (0)
-  
+
   #define LOG_PRINT(message, ...)         \
       do {                                \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-  
+
       int64_t
       GetShapeSize(const std::vector<int64_t>& shape)
   {
@@ -239,7 +238,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       }
       return shapeSize;
   }
-  
+
   int Init(int32_t deviceId, aclrtStream* stream)
   {
       // 固定写法，资源初始化
@@ -251,7 +250,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-  
+
   template <typename T>
   int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                       aclDataType dataType, aclTensor** tensor)
@@ -263,37 +262,37 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-  
+
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
       return 0;
   }
-  
+
   void Finalize(int32_t deviceId, aclrtStream stream)
   {
       aclrtDestroyStream(stream);
       aclrtResetDevice(deviceId);
       aclFinalize();
   }
-  
+
   int aclnnDynamicMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> xShape = {1, 4};
       std::vector<int64_t> y1OutShape = {1, 4};
       std::vector<int64_t> y2OutShape = {1, 4};
       std::vector<int64_t> mxscale1OutShape = {1, 1, 2};
-      std::vector<int64_t> mxscale2OutShape = {1, 1, 2};
+      std::vector<int64_t> mxscale2OutShape = {1, 4, 2};
       void* xDeviceAddr = nullptr;
       void* y1OutDeviceAddr = nullptr;
       void* mxscale1OutDeviceAddr = nullptr;
@@ -304,14 +303,11 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       aclTensor* mxscale1Out = nullptr;
       aclTensor* y2Out = nullptr;
       aclTensor* mxscale2Out = nullptr;
-      //对应BF16的值(0, 8, 64, 512)
       std::vector<uint16_t> xHostData = {0, 16640, 17024, 17408};
-      //对应float8_e4m3的值(0, 4, 32, 256)
       std::vector<uint8_t> y1OutHostData = {0, 72, 96, 120};
-      std::vector<uint8_t> y2OutHostData = {0, 72, 96, 120};
-      //对应float8_e8m0的值(2)
-      std::vector<uint8_t> mxscale1OutHostData = {{128, 0}};
-      std::vector<uint8_t> mxscale2OutHostData = {{128, 0}};
+      std::vector<uint8_t> y2OutHostData = {0, 0, 0, 0};
+      std::vector<uint8_t> mxscale1OutHostData = {128, 0};
+      std::vector<uint8_t> mxscale2OutHostData = {0, 0, 122, 0, 125, 0, 128, 0};
       char* roundModeOptional = const_cast<char*>("rint");
       int64_t dstType = 36;
       int64_t scaleAlg = 0;
@@ -340,11 +336,11 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscale2OutTensorPtr(mxscale2Out, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> mxscale2OutDeviceAddrPtr(mxscale2OutDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-     
+
       // 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
-   
+
       // 调用aclnnDynamicMxQuantWithDualAxis第一段接口
       ret = aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize(x, roundModeOptional, dstType, scaleAlg, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -360,11 +356,11 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       // 调用aclnnDynamicMxQuantWithDualAxis第二段接口
       ret = aclnnDynamicMxQuantWithDualAxis(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicMxQuantWithDualAxis failed. ERROR: %d\n", ret); return ret);
-  
+
       //（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
       // 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size1 = GetShapeSize(y1OutShape);
       auto size2 = GetShapeSize(y2OutShape);
@@ -406,7 +402,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       }
       return ACL_SUCCESS;
   }
-  
+
   int main()
   {
       // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -415,7 +411,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       aclrtStream stream;
       auto ret = aclnnDynamicMxQuantWithDualAxisTest(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicMxQuantWithDualAxisTest failed. ERROR: %d\n", ret); return ret);
-  
+
       Finalize(deviceId, stream);
       return 0;
   }

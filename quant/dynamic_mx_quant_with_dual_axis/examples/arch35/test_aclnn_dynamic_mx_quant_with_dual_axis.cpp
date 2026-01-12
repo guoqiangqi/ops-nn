@@ -93,11 +93,11 @@ int aclnnDynamicMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> xShape = {2, 70, 60};
-    std::vector<int64_t> y1OutShape = {2, 70, 60};
-    std::vector<int64_t> y2OutShape = {2, 70, 60};
-    std::vector<int64_t> mxscale1OutShape = {2, 70, 1, 2};
-    std::vector<int64_t> mxscale2OutShape = {2, 2, 60, 2};
+    std::vector<int64_t> xShape = {1, 4};
+    std::vector<int64_t> y1OutShape = {1, 4};
+    std::vector<int64_t> y2OutShape = {1, 4};
+    std::vector<int64_t> mxscale1OutShape = {1, 1, 2};
+    std::vector<int64_t> mxscale2OutShape = {1, 4, 2};
     void* xDeviceAddr = nullptr;
     void* y1OutDeviceAddr = nullptr;
     void* mxscale1OutDeviceAddr = nullptr;
@@ -110,9 +110,9 @@ int aclnnDynamicMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* mxscale2Out = nullptr;
     std::vector<uint16_t> xHostData = {0, 16640, 17024, 17408};
     std::vector<uint8_t> y1OutHostData = {0, 72, 96, 120};
-    std::vector<uint8_t> y2OutHostData = {0, 72, 96, 120};
-    std::vector<uint8_t> mxscale1OutHostData = {{128, 0}};
-    std::vector<uint8_t> mxscale2OutHostData = {{128, 0}};
+    std::vector<uint8_t> y2OutHostData = {0, 0, 0, 0};
+    std::vector<uint8_t> mxscale1OutHostData = {128, 0};
+    std::vector<uint8_t> mxscale2OutHostData = {0, 0, 122, 0, 125, 0, 128, 0};
     char* roundModeOptional = const_cast<char*>("rint");
     int64_t dstType = 36;
     int64_t scaleAlg = 0;
