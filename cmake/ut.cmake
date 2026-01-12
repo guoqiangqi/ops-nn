@@ -328,15 +328,14 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(KERNEL_COMMON_COPY_TARGET "ascendc_kernel_ut_common_src_copy_${opName}")
     if(NOT TARGET ${KERNEL_COPY_TARGET})
         add_custom_target(${KERNEL_COMMON_COPY_TARGET}
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
-            COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
-            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/matmul_act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/pooling/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
         )
-        ## kernel src copy
+
         kernel_src_copy(
             TARGET ${KERNEL_COPY_TARGET}
             OP_LIST ${COMPILED_OPS_UT}
@@ -441,6 +440,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 )
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
+            # 只要尝试跑ophost ut，legacy_common_manager.cpp就不会编译到tiling obj里，此时需要把打桩代码编译进去
+            $<$<OR:$<BOOL:${UT_TEST_ALL}>,$<BOOL:${OP_HOST_UT}>>:${OPS_NN_DIR}/tests/ut/common/legacy_common_manager_stub.cpp>
         )
 
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
@@ -512,7 +513,12 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         set_source_files_properties(${kernelFile} PROPERTIES GENERATED TRUE)
 
         ## add object: ${opName}_${socVersion}_cases_obj
-        file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/test_${opName}*.cpp)
+        get_target_dir(${lowerSocVersion} target_dir)
+        if(target_dir STREQUAL "")
+            file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/test_${opName}*.cpp)
+        else()
+            file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/test_${opName}*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/test_${opName}*.cpp)
+        endif()
         add_library(${opName}_${socVersion}_cases_obj OBJECT)
         target_sources(${opName}_${socVersion}_cases_obj PRIVATE
             ${kernelFile}
@@ -627,6 +633,8 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
                 )
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
+            # 只要尝试跑ophost ut，legacy_common_manager.cpp就不会编译到tiling obj里，此时需要把打桩代码编译进去
+            $<$<OR:$<BOOL:${UT_TEST_ALL}>,$<BOOL:${OP_HOST_UT}>>:${OPS_NN_DIR}/tests/ut/common/legacy_common_manager_stub.cpp>
         )
 
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
