@@ -1253,3 +1253,4 @@ TEST_F(LayerNormGradV3Tiling, layer_norm_grad_v3_tiling_012)
     // ASSERT_EQ(block_dim, 50);
     // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
+
