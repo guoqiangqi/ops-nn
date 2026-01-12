@@ -75,7 +75,11 @@ protected:
     void CalcTailBasicBlock() override;
     bool IsCalL1TilingDepth4MmadS8S4() const override;
     void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size) override;
-    uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype, bool isLut = false) const;
+    bool Is4BitInput(ge::DataType dtype, bool isLut = false) const;
+    bool Is8BitInput(ge::DataType dtype, bool isLut = false) const;
+    uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype, bool isLut = false) const;
+    uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype, bool isLut = false) const;
+
     bool SetPlatformInfoForTiling() override;
 
     std::unique_ptr<QuantBatchMatmulV4CompileInfo> compileInfoPtr_;
