@@ -587,6 +587,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerBlockDtype()
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerBlockShape(const gert::StorageShape* x2ScaleShape)
 {
     OP_TILING_CHECK(
+        !inputParams_.hasBias,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Bias can't be null."),
+        return false);
+    OP_TILING_CHECK(
         (inputParams_.kSize % inputParams_.groupSizeK != 0) || (inputParams_.nSize % inputParams_.groupSizeN != 0),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The value of groupNum is not an integer multiple."),
         return false);
