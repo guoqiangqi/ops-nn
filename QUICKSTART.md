@@ -218,17 +218,17 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
     ```
 
 4. **成功标志**：输出结果变成乘法结果。
-```
-add_example first input[0] is: 1.000000, second input[0] is: 1.000000, result[0] is: 1.000000
-add_example first input[1] is: 1.000000, second input[1] is: 1.000000, result[1] is: 1.000000
-add_example first input[2] is: 1.000000, second input[2] is: 1.000000, result[2] is: 1.000000
-add_example first input[3] is: 1.000000, second input[3] is: 1.000000, result[3] is: 1.000000
-add_example first input[4] is: 1.000000, second input[4] is: 1.000000, result[4] is: 1.000000
-add_example first input[5] is: 1.000000, second input[5] is: 1.000000, result[5] is: 1.000000
-add_example first input[6] is: 1.000000, second input[6] is: 1.000000, result[6] is: 1.000000
-add_example first input[7] is: 1.000000, second input[7] is: 1.000000, result[7] is: 1.000000
-...
-``
+    ```
+    add_example first input[0] is: 1.000000, second input[0] is: 1.000000, result[0] is: 1.000000
+    add_example first input[1] is: 1.000000, second input[1] is: 1.000000, result[1] is: 1.000000
+    add_example first input[2] is: 1.000000, second input[2] is: 1.000000, result[2] is: 1.000000
+    add_example first input[3] is: 1.000000, second input[3] is: 1.000000, result[3] is: 1.000000
+    add_example first input[4] is: 1.000000, second input[4] is: 1.000000, result[4] is: 1.000000
+    add_example first input[5] is: 1.000000, second input[5] is: 1.000000, result[5] is: 1.000000
+    add_example first input[6] is: 1.000000, second input[6] is: 1.000000, result[6] is: 1.000000
+    add_example first input[7] is: 1.000000, second input[7] is: 1.000000, result[7] is: 1.000000
+    ...
+    ```
 
 ## 四、算子调试
 本阶段以AddExample为例，在算子中添加打印并采集算子性能数据，以便后续问题分析定位。
