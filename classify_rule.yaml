@@ -630,7 +630,7 @@ activation-c@ops-nn:
       non_delivery: null
       open_source: null
 
-vfusion-c@ops_nn:
+vfusion-c@ops-nn:
   src:
     release:
       huawei_style:
