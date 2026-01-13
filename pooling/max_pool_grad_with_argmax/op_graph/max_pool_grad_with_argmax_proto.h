@@ -38,25 +38,29 @@ namespace ge {
 * @li strides: A required list of int64 values,
 * specifying the stride of the sliding window for each dimension of the input tensor. No default value.
 * @li padding: A string specifying the padding algorithm for the input feature map. No default value.
+* @li include_batch_in_index: A boolean attribute indicating whether the batch dimension is included when computing argmax indices.
+*     If false (default), the argmax index is computed within each batch independently, and the index only reflects the spatial and channel position.
+*     If true, the batch dimension is included in the flattened index computation, so the argmax index spans across the batch dimension.
+*     Default value: false. 
+* @li data_format: A string specifying the data layout of the input and output tensors. 
+*     - "NHWC": Data is stored in the order [batch, height, width, channels].
+*     - "NCHW": Data is stored in the order [batch, channels, height, width].
 
 * @par Outputs:
-* y: A Tensor. Has the same dtype , shape and format as input "x".
+* y: A Tensor. Has the same dtype, shape and format as input "x".
 
 * @attention Constraints:
-* @li ksize: a list that has length 4.
-* @li strides: a list that has length 4.
-* @li padding: a string must be either "valid" or "same":
-*     valid: no padding
-*     same: to keep the output shape unchanged,the pad value is dynamically calculated based on the input shape,ksize,strides,and other parameters.
-  @li include_batch_in_index: A boolean attribute indicating whether the batch dimension is included when computing argmax indices.
-      If false (default), the argmax index is computed within each batch indenpendently, and the index pnly reflects the spatial and channel position.
-      if true, the batch dimension is included in the flattened index computation, so the argmax index spans across the batch dimension.
-  @li data_format: A string specofying the data layout of the input and output tensors. 
-      - "NHWC": Data is stored in the order [batch, height, width, channels].
-      - "NCHW": Data is stored in the order [batch, height, width, channels].
+* @li "ksize" is a list that has length 4: 
+* If data_format is "NCHW", the ksize[0] = 1 or ksize[1] = 1,
+* If data_format is "NHWC", the ksize[0] = 1 or ksize[3] = 1.
+* @li "strides" is a list that has length 4: 
+* If data_format is "NCHW", the strides[0] = 1 or strides[1] = 1,
+* If data_format is "NHWC", the strides[0] = 1 or strides[3] = 1.
+* @li padding: a string must be either "SAME" or "VALID".
+* @li "include_batch_in_index": This operator currently only supports include_batch_in_index = false.
 
 * @par Third-party framework compatibility
-* Compatible with the Pytorch backward operator of max_pool2d_with_indices.
+* Compatible with the TensorFlow operator MaxPoolGradWithArgmax.
 */
 REG_OP(MaxPoolGradWithArgmax)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))
