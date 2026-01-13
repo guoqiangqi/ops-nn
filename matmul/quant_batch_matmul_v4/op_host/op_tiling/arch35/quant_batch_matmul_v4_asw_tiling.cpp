@@ -311,7 +311,7 @@ void AdaptiveSlidingWindowTilingV4::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Siz
 
     if (isAFullLoad_) {
         basicTiling_.depthB1 =
-            std::min(ops::CeilDiv(leftL1Size - singleCoreASizeWithFullLoad_, oneBaseBDataSize), maxDepth);
+            std::min(ops::FloorDiv(leftL1Size - singleCoreASizeWithFullLoad_, oneBaseBDataSize), maxDepth);
     } else {
         basicTiling_.depthA1 = std::min(ops::FloorDiv(leftL1Size, oneBaseADataSize + oneBaseBDataSize), maxDepth);
         basicTiling_.depthB1 = basicTiling_.depthA1;
