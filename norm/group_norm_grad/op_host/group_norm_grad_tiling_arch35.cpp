@@ -327,10 +327,10 @@ ge::graphStatus GroupNormGradRegBaseTiling::UbTiling()
     auto canUseUbSize = (ubSize_ - reserveSpace_) / DOUBLE_BUFFER;
     // mode0 x, dy 全部load成float32数据类型，放在UB中计算完dx 和 dgamma, dbeta
     int64_t tAlignFactor = this->blockSize_ / this->tTypeBytes_;
-    int64_t mode0xDyDxSize = Ops::Base::CeilAlign(CPerG_ * HxW_, tAlignFactor) * this->tTypeBytes_ * UB_COPIES_3;
+    int64_t mode0xDyDxSize = static_cast<int64_t>(Ops::Base::CeilAlign(CPerG_ * HxW_, tAlignFactor)) * this->tTypeBytes_ * UB_COPIES_3;
     // mode0 mean, rstd需要额外的空间
     mode0UbCapGNum_ = canUseUbSize / (mode0xDyDxSize + this->blockSize_ * UB_COPIES_2);
-    mode1UbCapCNum_ = canUseUbSize / ((int64_t)Ops::Base::CeilAlign(HxW_, tAlignFactor) * this->tTypeBytes_ * UB_COPIES_3);
+    mode1UbCapCNum_ = canUseUbSize / (static_cast<int64_t>(Ops::Base::CeilAlign(HxW_, tAlignFactor)) * this->tTypeBytes_ * UB_COPIES_3);
     // the conditions for branch small_ng
     if (mode0UbCapGNum_ > 0) {
         modeKey_ = MODE_0;
