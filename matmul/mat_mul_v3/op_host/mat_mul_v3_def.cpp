@@ -152,7 +152,7 @@ public:
         this->AICore().AddConfig("ascend910_95", aicConfig);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirinx90", config_kirin); 
     }
 
 private:
