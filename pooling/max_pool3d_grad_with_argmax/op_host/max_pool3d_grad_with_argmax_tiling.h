@@ -21,7 +21,7 @@
 #include "tiling_base/tiling_base.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "util/math_util.h"
-#include "../../common/op_host/op_tiling/max_pool3d_grad_tiling_constants.h"
+#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_constants.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;

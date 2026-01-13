@@ -18,7 +18,7 @@
 
 #include "adaptive_max_pool3d_grad_scatter_base.h"
 #include "adaptive_max_pool3d_grad_common.h"
-#include "../common/max_pool3d_grad_scatter_unified.h"
+#include "../pool_3d_common/arch32/max_pool3d_grad_scatter_unified.h"
 
 namespace AdaptiveMaxPool3DGrad {
 using namespace AscendC;
