@@ -241,6 +241,9 @@ ops-nn:
       - activation/hardtanh_grad/op_host/**/arch35
       - activation/hardtanh_grad/op_host/*.cpp
       - activation/hardtanh_grad/op_kernel
+      - activation/softplus/op_host/**/arch35
+      - activation/softplus/op_host/*.cpp
+      - activation/softplus/op_kernel
       - index/non_zero/op_host/**/arch35
       - index/non_zero/op_host/*.cpp
       - index/non_zero/op_kernel
