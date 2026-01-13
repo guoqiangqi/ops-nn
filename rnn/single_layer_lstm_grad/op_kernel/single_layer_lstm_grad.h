@@ -33,7 +33,6 @@ constexpr int64_t VECTOR_ALIGN_SIZE = 16;
 constexpr int64_t BYTES_PER_KILOBYTE = 1024;
 constexpr int64_t ALIGN_8_BYTES = 8;
 constexpr int64_t ALIGN_16_BYTES = 16;
-constexpr int64_t ALIGN_32_BYTES = 32;
 constexpr int64_t DOUBLE_BLOCK_BYTES = 64;
 constexpr int64_t BINARY_REDUCE_BASE = 2;
 constexpr int64_t DEFAULT_BLOCK_COUNT = 1;
@@ -53,6 +52,7 @@ constexpr int64_t OFFSET_O = 3;
 constexpr int64_t SEQ_FP32_OFFSET = 10;
 constexpr int64_t DH_FP32_OFFSET = 14;
 constexpr int64_t DOUBLE = 2;
+constexpr int64_t MAX_COPY_LINES = 4095;
 
 struct TRnnOffsets {
   int64_t AOffset{0};
@@ -617,7 +617,7 @@ class RNNGrad {
     DataCopyExtParams dataCopyParams;
     dataCopyParams.blockCount = block_.mShape;
     dataCopyParams.blockLen = block_.nShape * sizeof(copyType);
-    dataCopyParams.srcStride = (nShapeAligned - block_.nShape) / (ALIGN_32_BYTES / sizeof(copyType));
+    dataCopyParams.srcStride = (nShapeAligned - block_.nShape) / (BLOCK_BYTES / sizeof(copyType));
     dataCopyParams.dstStride = (tiling.hiddenSize - block_.nShape) * sizeof(copyType);
     int64_t offset = block_.offset;
     DataCopyPad(gm[offset], ub, dataCopyParams);
@@ -647,7 +647,7 @@ class RNNGrad {
     dataCopyParams.blockLen = block_.nShape * sizeof(copyType);
     dataCopyParams.srcStride = (tiling.hiddenSize - block_.nShape) * sizeof(copyType);
     dataCopyParams.dstStride = (CeilDiv(block_.nShape, ALIGN_16_BYTES) * ALIGN_16_BYTES - block_.nShape) /
-                               (ALIGN_32_BYTES / sizeof(copyType));
+                               (BLOCK_BYTES / sizeof(copyType));
     int64_t offset = tIdx * tiling.hiddenSize * tiling.batch + block_.offset;
     DataCopyPadExtParams<copyType> padParams;
     padParams.isPad = false;
@@ -1021,26 +1021,24 @@ class RNNGrad {
       int64_t start = mRepeatIdx * reduceBlockSize;
       int64_t mLines = mRepeatIdx == (reduceSubRepeatTimes - 1) ? reduceBlockSizeTail : reduceBlockSize;
       int64_t end = start + mLines;
-      DataCopyExtParams dataCopyParams;
-      dataCopyParams.blockCount = mLines;
-      dataCopyParams.blockLen = reduceBlock_.nReduceShape * FLOAT_BYTES;
-      dataCopyParams.srcStride = (tiling.hiddenSize * LSTM_GATE_SIZE - reduceBlock_.nReduceShape) * FLOAT_BYTES;
-      dataCopyParams.dstStride = 0;
+      int64_t copyInLoop = CeilDiv(mLines, MAX_COPY_LINES);
       int64_t offset = start * tiling.hiddenSize * LSTM_GATE_SIZE + reduceBlock_.offset;
-
-      DataCopyPad(subDataTensor, mixGm[offset], dataCopyParams, padInFloatParams);
+      for (int64_t copyLoopIdx = 0; copyLoopIdx < copyInLoop; copyLoopIdx++) {
+        int64_t curLines = copyLoopIdx == copyInLoop - 1 ? mLines % MAX_COPY_LINES : MAX_COPY_LINES;
+        DataCopyExtParams dataCopyParams{static_cast<uint16_t>(curLines), 
+          static_cast<uint32_t>(reduceBlock_.nReduceShape * FLOAT_BYTES),
+          static_cast<uint32_t>((tiling.hiddenSize * LSTM_GATE_SIZE - reduceBlock_.nReduceShape) * FLOAT_BYTES),
+          0u, 0u};
+        int64_t currentOffset = offset + copyLoopIdx * LSTM_GATE_SIZE * tiling.hiddenSize * MAX_COPY_LINES;
+        DataCopyPad(subDataTensor, mixGm[currentOffset], dataCopyParams, padInFloatParams);
+      }
       MTE2ToVSync();
       BinarySum(subDataTensor, start - mRepeatIdx * reduceBlockSize, end - mRepeatIdx * reduceBlockSize);
-      DataCopyExtParams outDataCopyParams;
-      outDataCopyParams.blockCount = 1;
-      outDataCopyParams.blockLen = reduceBlock_.nReduceShape * paraBytes;
-      outDataCopyParams.srcStride = 0;
-      outDataCopyParams.dstStride = 0;
-      DataCopyExtParams outFp32DataCopyParams;
-      outFp32DataCopyParams.blockCount = 1;
-      outFp32DataCopyParams.blockLen = reduceBlock_.nReduceShape * FLOAT_BYTES;
-      outFp32DataCopyParams.srcStride = 0;
-      outFp32DataCopyParams.dstStride = 0;
+      DataCopyExtParams outDataCopyParams{static_cast<uint16_t>(1),
+        static_cast<uint32_t>(reduceBlock_.nReduceShape * paraBytes), 0u, 0u, 0u};
+
+      DataCopyExtParams outFp32DataCopyParams{static_cast<uint16_t>(1),
+        static_cast<uint32_t>(reduceBlock_.nReduceShape * FLOAT_BYTES), 0u, 0u, 0u};
       if (reduceNumLeft <= 1) {
         // Get reduce out
         if constexpr (std::is_same<T, half>::value) {
