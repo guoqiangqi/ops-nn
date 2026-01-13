@@ -15,7 +15,6 @@
 #ifndef __OP_BATCH_MATMUL_ND2NZ_H__
 #define __OP_BATCH_MATMUL_ND2NZ_H__
 
-
 #include "mat_mul_nd2nz_util.h"
 
 using namespace AscendC;
