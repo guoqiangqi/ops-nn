@@ -128,22 +128,22 @@ int main()
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
+    std::unique_ptr<void, aclError (*)(void*)> outdeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
     // 调用aclnnAddbmm第一段接口
     ret = aclnnAddbmmGetWorkspaceSize(self, batch1, batch2, beta, alpha, out, cubeMathType, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddbmmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     if (workspaceSize > 0UL) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceAddrPtr.reset(workspaceAddr);
+        executorAddrPtr.reset(workspaceAddr);
     }
     // 调用aclnnAddbmm第二段接口
     ret = aclnnAddbmm(workspaceAddr, workspaceSize, executor, stream);
@@ -168,18 +168,20 @@ int main()
     // step3 调用CANN算子库API
     LOG_PRINT("\ntest aclnnInplaceAddbmm\n");
     // 调用aclnnInplaceAddbmm第一段接口
+    uint64_t workspaceSizeForInplace = 0;
     ret =
-        aclnnInplaceAddbmmGetWorkspaceSize(self, batch1, batch2, beta, alpha, cubeMathType, &workspaceSize, &executor);
+        aclnnInplaceAddbmmGetWorkspaceSize(self, batch1, batch2, beta, alpha, cubeMathType, &workspaceSizeForInplace, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceAddbmmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
-    if (workspaceSize > 0UL) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    void* workspaceAddrForInplace = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrForInplacePtr(nullptr, aclrtFree);
+    if (workspaceSizeForInplace > 0UL) {
+        ret = aclrtMalloc(&workspaceAddrForInplace, workspaceSizeForInplace, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceAddrPtr.reset(workspaceAddr);
+        workspaceAddrForInplacePtr.reset(workspaceAddrForInplace);
     }
     // 调用aclnnInplaceAddbmm第二段接口
-    ret = aclnnInplaceAddbmm(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnInplaceAddbmm(workspaceAddrForInplace, workspaceSizeForInplace, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceAddbmm failed. ERROR: %d\n", ret); return ret);
 
     // step4（固定写法）同步等待任务执行结束
@@ -195,22 +197,11 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(self);
-    aclDestroyTensor(batch1);
-    aclDestroyTensor(batch2);
+    // 6. 释放aclScalar，需要根据具体API的接口定义修改
     aclDestroyScalar(alpha);
     aclDestroyScalar(beta);
-    aclDestroyTensor(out);
 
     // 7.释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(batch1DeviceAddr);
-    aclrtFree(batch2DeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0UL) {
-        aclrtFree(workspaceAddr);
-    }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
