@@ -19,8 +19,13 @@
 - 接口功能：对于输入数据self，使用scale和zero_point对输入self在指定轴axis上进行伪量化处理，并根据quant_min和quant_max对伪量化输出进行值域更新，最终返回结果out及对应位置掩码mask。
 - 计算公式：根据算子功能先计算临时变量qval，再计算得出out和mask。
 
+  - zero\_point的数据类型为int32
   $$
   qval = Round(std::nearby\_int(self / scale) + zero\_point)
+  $$
+  - zero\_point的数据类型为float16或float32
+  $$
+  qval = std::lrintf(self / scale + zero\_point)       
   $$
 
   $$
