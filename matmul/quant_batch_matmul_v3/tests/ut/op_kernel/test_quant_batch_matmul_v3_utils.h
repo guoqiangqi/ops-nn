@@ -50,6 +50,8 @@ static std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, Qu
      {{2UL, 2UL, 0UL, 0UL}, &::quant_batch_matmul_v3<2, 2, 0, 0>},
      {{1UL, 1UL, 0UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 0, 0>},
      {{1UL, 1UL, 1UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 1, 0>},
+     {{0UL, 0UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 1, 0>},
+     {{0UL, 0UL, 0UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 0, 0>},
      {{0UL, 2UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 2, 1, 0>}};
 
 struct QuantBatchMatmulV3TestParam {
