@@ -72,14 +72,14 @@ detect_os() {
 }
 
 install_gawk() {
-    echo -e "\n==== 检查gawk ===="
+    echo -e "\n==== 检查Gawk ===="
 
     if command -v gawk &> /dev/null; then
-        echo "gawk已安装"
+        echo "Gawk已安装"
         return
     fi
 
-    echo "安装gawk..."
+    echo "安装Gawk..."
     case "$OS" in
         debian)
             run_command sudo $PKG_MANAGER update
@@ -94,9 +94,9 @@ install_gawk() {
     esac
 
     if command -v gawk &> /dev/null; then
-        echo "gawk安装成功"
+        echo "Gawk安装成功"
     else
-        echo "gawk安装失败"
+        echo "Gawk安装失败"
         exit 1
     fi
 }
