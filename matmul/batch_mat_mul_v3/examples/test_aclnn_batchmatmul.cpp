@@ -148,6 +148,7 @@ int main()
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(selfDeviceAddr);
+    aclrtFree(mat2deviceaddr);
     aclrtFree(outDeviceAddr);
     if (workspaceSize > 0UL) {
         aclrtFree(workspaceAddr);
