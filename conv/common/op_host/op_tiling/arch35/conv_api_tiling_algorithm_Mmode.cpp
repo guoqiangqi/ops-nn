@@ -620,12 +620,9 @@ void ConvTilingAlgorithmMmode::BiasL1TilingDecision()
     }
 
     // decide if bias can fullload in L1, than decide if fixpipe Params can full load in L1
-    bool isSupportSoc = tilingIns_->platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
-                        tilingIns_->platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_55 ||
-                        tilingIns_->platformInfo.socVersion == platform_ascendc::SocVersion::MC62CM12A;
     if (!this->l1TilingFlag.isBiasFullLoad) {
         this->l1TilingFlag.isBiasFullLoad = true;
-        bool exceedDataCopyLimits = isSupportSoc && tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
+        bool exceedDataCopyLimits = tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
             this->biasDTypeSize > DATACOPYPARAMS_BURSTLEN_MAX;
         if (!CheckL1Buffer() || exceedDataCopyLimits) {
             this->l1TilingFlag.isBiasFullLoad = false;
@@ -633,7 +630,7 @@ void ConvTilingAlgorithmMmode::BiasL1TilingDecision()
     }
     if (!this->l1TilingFlag.isFixpFullLoad) {
         this->l1TilingFlag.isFixpFullLoad = true;
-        bool exceedDataCopyLimits = isSupportSoc && tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
+        bool exceedDataCopyLimits = tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 *
             this->scaleDtypeSize > DATACOPYPARAMS_BURSTLEN_MAX;
         if (!CheckL1Buffer() || exceedDataCopyLimits) {
             this->l1TilingFlag.isFixpFullLoad = false;

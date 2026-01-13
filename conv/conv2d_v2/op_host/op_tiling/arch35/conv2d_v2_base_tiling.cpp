@@ -103,9 +103,9 @@ void Conv2dBaseTiling::SetApiInputPlatformInfo(const platform_ascendc::SocVersio
     apiInputPlatformInfo.fbSize = socFBsizeMap.at(curShortSoc);
     OP_LOGD(context_->GetNodeName(),
             "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld," \
-            "btSize: %ld, fbSize: %ld, socName: %s.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
-            opInfo_->l0aSize, opInfo_->l0bSize, opInfo_->ubSize, apiInputPlatformInfo.btSize, apiInputPlatformInfo.fbSize,
-            socNameTab.at(curShortSoc).c_str());
+            "btSize: %ld, fbSize: %ld.",
+            paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize, opInfo_->l0aSize, opInfo_->l0bSize,
+            opInfo_->ubSize, apiInputPlatformInfo.btSize, apiInputPlatformInfo.fbSize);
 }
 
 bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue) const

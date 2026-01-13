@@ -295,10 +295,10 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag, const platform
         }
     } else if (socVersion == platform_ascendc::SocVersion::MC62CM12A) {
         if (extendConvFlag) {
-            supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_MC62CM12A;
+            supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_MDC;
             ss << "(extendConvFlag is enable) is ";
         } else {
-            supportFormats = SUPPORT_CONV2D_FORMAT_LIST_MC62CM12A;
+            supportFormats = SUPPORT_CONV2D_FORMAT_LIST_MDC;
             ss << "(extendConvFlag is disable) is ";
         }
     } else {

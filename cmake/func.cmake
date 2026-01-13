@@ -463,7 +463,7 @@ function(add_modules_sources)
          OR ${AclnnType} STREQUAL "aclnn_inner"
          OR ${AclnnType} STREQUAL "aclnn_exclude"
         )
-        file(GLOB OPDEF_SRCS ${SOURCE_DIR}/${OpType}_def*.cpp)
+        file(GLOB OPDEF_SRCS ${SOURCE_DIR}/${OpType}_def*.cpp ${SOURCE_DIR}/${OpType}_mdc_def*.cpp)
         if(OPDEF_SRCS)
           target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
         endif()

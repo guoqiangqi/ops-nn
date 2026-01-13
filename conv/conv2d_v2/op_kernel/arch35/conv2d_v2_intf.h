@@ -92,7 +92,7 @@ struct Conv2dIntf {
     constexpr static bool WEIGHT_NZ_FLAG = Config::WEIGHT_NZ_FLAG;
     constexpr static uint64_t k0 = C0_SIZE / sizeof(WeightT);
     constexpr static uint64_t k0FmapTail = C0_SIZE / sizeof(FmapT);
-    constexpr static bool isFixedPoint = (AscendC::IsSameType<FmapT, half>::value &&
+    constexpr static bool isFixedPoint = (AscendC::IsSameType<WeightT, half>::value &&
                                           AscendC::IsSameType<L0cT, int32_t>::value);
     constexpr static bool isQuantScene = 
         !isFixedPoint &&

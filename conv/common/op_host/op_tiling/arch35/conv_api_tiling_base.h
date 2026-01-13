@@ -53,8 +53,8 @@ const std::vector<std::vector<ConvDtype>> EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_W
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT32, ConvDtype::FLOAT16},
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT32, ConvDtype::BFLOAT16},
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT32, ConvDtype::FLOAT8_E4M3FN},
-    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::FLOAT16},
-    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::INT8}
+    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT32, ConvDtype::FLOAT16},
+    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT32, ConvDtype::INT8}
 };
 
 // [fmap, weight, output]
