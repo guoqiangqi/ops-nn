@@ -375,6 +375,7 @@ static aclnnStatus OutputPostProcess(const aclTensor *&outputTensor, const aclTe
   int64_t storageShapeDimSize = (int64_t) l0ResultTensor->GetStorageShape().GetDimNum();
   bool needSpecialCast = (l0ResultTensor->GetDataType() == op::DataType::DT_FLOAT) &&
     (l0ResultTensor->GetStorageShape().GetDim(storageShapeDimSize - 1) == 16) && (groups > 1);
+  
   // 特殊场景，先cast 再transdata规避
   if (needSpecialCast) {
     l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, op::DataType::DT_FLOAT16, executor);
