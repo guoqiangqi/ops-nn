@@ -262,11 +262,12 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
     constexpr int32_t ALIGN_ELEMS_T = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(T));
     constexpr int32_t ALIGN_ELEMS_F = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(float));
 
-    // 向量计算对齐：float=8，fp16/bf16=16（你 Init 里也是这个逻辑）
+    // 向量计算对齐：float=8，fp16/bf16=16
     constexpr int32_t VEC_ALIGN = (sizeof(T) == 4) ? 8 : 16;
 
     auto AlignUpI32 = [](int32_t x, int32_t a) -> int32_t {
-        return (x + a - 1) / a * a;
+        if (a == 0) return x;
+        return ((x + a - 1) / a) * a;
     };
 
     // -------- pass1: s = sum(dy*y) --------
@@ -275,10 +276,19 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 
     while (remaining > 0) {
         int32_t valid = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
-        int32_t proc  = AlignUpI32(valid, VEC_ALIGN);
-        if (proc > tileSize) proc = tileSize; // tileSize 本身是 VEC_ALIGN 的倍数，正常不会超
+        
+        // 简化的对齐逻辑
+        int32_t proc = valid;
+        // 如果 valid 很小，确保至少处理 VEC_ALIGN 个元素（已补零）
+        if (valid < VEC_ALIGN && VEC_ALIGN <= tileSize) {
+            proc = VEC_ALIGN;
+        } else {
+            // 正常情况，对齐到 VEC_ALIGN
+            proc = AlignUpI32(valid, VEC_ALIGN);
+            if (proc > tileSize) proc = tileSize;
+        }
 
-        // 1) 读 valid
+        // 1) 读 valid 个元素
         if (inner == 1) {
             const int64_t gmOff = base + aoff;
             const bool canDma =
@@ -303,20 +313,20 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             }
         }
 
-        // 2) tail 补 0：保证后面 vector op 跑 proc 是安全且不污染
+        // 2) tail 补 0：补到 proc 个元素
         for (int32_t i = valid; i < proc; ++i) {
             yTmp.SetValue(i, static_cast<T>(0));
             dyTmp.SetValue(i, static_cast<T>(0));
         }
         pipe_barrier(PIPE_ALL);
 
-        // 3) 向量算子统一跑 proc
+        // 3) 向量算子统一跑 proc 个元素
         if constexpr (std::is_same_v<T, float>) {
             Mul(tmpFp32, dyTmp, yTmp, proc);
             pipe_barrier(PIPE_ALL);
             for (int32_t i = 0; i < proc; ++i) s += tmpFp32.GetValue(i);
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            // 用 proc 做转换（因为 yTmp/dyTmp 已经补零）
+            // 用 proc 做转换
             BF16ToF32(yFp32,  yTmp,  proc);
             BF16ToF32(dyFp32, dyTmp, proc);
             pipe_barrier(PIPE_ALL);
@@ -345,10 +355,17 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 
     while (remaining > 0) {
         int32_t valid = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
-        int32_t proc  = AlignUpI32(valid, VEC_ALIGN);
-        if (proc > tileSize) proc = tileSize;
+        
+        // 与 pass1 相同的对齐逻辑
+        int32_t proc = valid;
+        if (valid < VEC_ALIGN && VEC_ALIGN <= tileSize) {
+            proc = VEC_ALIGN;
+        } else {
+            proc = AlignUpI32(valid, VEC_ALIGN);
+            if (proc > tileSize) proc = tileSize;
+        }
 
-        // 1) 读 valid
+        // 1) 读 valid 个元素
         if (inner == 1) {
             const int64_t gmOff = base + aoff;
             const bool canDma =
@@ -380,16 +397,22 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         }
         pipe_barrier(PIPE_ALL);
 
-        // 3) dx = y * (dy - s)；tmpFp32 也要补零（否则 Mul 跑 proc 会读到旧值）
+        // 3) dx = y * (dy - s)
         if constexpr (std::is_same_v<T, float>) {
-            for (int32_t i = 0; i < valid; ++i) tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
-            for (int32_t i = valid; i < proc; ++i) tmpFp32.SetValue(i, 0.0f);
+            // 计算 dy - s
+            for (int32_t i = 0; i < valid; ++i) {
+                tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
+            }
+            // 补零
+            for (int32_t i = valid; i < proc; ++i) {
+                tmpFp32.SetValue(i, 0.0f);
+            }
             pipe_barrier(PIPE_ALL);
 
             Mul(dyFp32, yTmp, tmpFp32, proc);
             pipe_barrier(PIPE_ALL);
 
-            // 写回只写 valid
+            // 写回只写 valid 个元素
             if (inner == 1) {
                 const int64_t gmOff = base + aoff;
                 const bool canDma =
@@ -397,9 +420,12 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
                     ((gmOff % ALIGN_ELEMS_F) == 0) &&
                     ((valid % ALIGN_ELEMS_F) == 0);
 
-                if (canDma) DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(valid));
-                else {
-                    for (int32_t i = 0; i < valid; ++i) dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
+                if (canDma) {
+                    DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(valid));
+                } else {
+                    for (int32_t i = 0; i < valid; ++i) {
+                        dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
+                    }
                 }
             } else {
                 for (int32_t i = 0; i < valid; ++i) {
@@ -408,23 +434,29 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
                 }
             }
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            // 用 proc 做转换（因为 yTmp/dyTmp 已经补零）
+            // 用 proc 做转换
             BF16ToF32(yFp32,  yTmp,  proc);
             BF16ToF32(dyFp32, dyTmp, proc);
             pipe_barrier(PIPE_ALL);
 
-            for (int32_t i = 0; i < valid; ++i) tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
-            for (int32_t i = valid; i < proc; ++i) tmpFp32.SetValue(i, 0.0f);
+            // 计算 dy - s
+            for (int32_t i = 0; i < valid; ++i) {
+                tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+            }
+            // 补零
+            for (int32_t i = valid; i < proc; ++i) {
+                tmpFp32.SetValue(i, 0.0f);
+            }
             pipe_barrier(PIPE_ALL);
 
             Mul(dyFp32, yFp32, tmpFp32, proc);
             pipe_barrier(PIPE_ALL);
 
-            // fp32 -> bf16（手写）也跑 proc
+            // fp32 -> bf16
             F32ToBF16(dyTmp, dyFp32, proc);
             pipe_barrier(PIPE_ALL);
 
-            // 写回只写 valid
+            // 写回只写 valid 个元素
             if (inner == 1) {
                 const int64_t gmOff = base + aoff;
                 const bool canDma =
@@ -432,9 +464,12 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
                     ((gmOff % ALIGN_ELEMS_T) == 0) &&
                     ((valid % ALIGN_ELEMS_T) == 0);
 
-                if (canDma) DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
-                else {
-                    for (int32_t i = 0; i < valid; ++i) dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                if (canDma) {
+                    DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
+                } else {
+                    for (int32_t i = 0; i < valid; ++i) {
+                        dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                    }
                 }
             } else {
                 for (int32_t i = 0; i < valid; ++i) {
@@ -448,8 +483,14 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, proc);
             pipe_barrier(PIPE_ALL);
 
-            for (int32_t i = 0; i < valid; ++i) tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
-            for (int32_t i = valid; i < proc; ++i) tmpFp32.SetValue(i, 0.0f);
+            // 计算 dy - s
+            for (int32_t i = 0; i < valid; ++i) {
+                tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+            }
+            // 补零
+            for (int32_t i = valid; i < proc; ++i) {
+                tmpFp32.SetValue(i, 0.0f);
+            }
             pipe_barrier(PIPE_ALL);
 
             Mul(dyFp32, yFp32, tmpFp32, proc);
@@ -458,7 +499,7 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
             Cast(dyTmp, dyFp32, RoundMode::CAST_NONE, proc);
             pipe_barrier(PIPE_ALL);
 
-            // 写回只写 valid
+            // 写回只写 valid 个元素
             if (inner == 1) {
                 const int64_t gmOff = base + aoff;
                 const bool canDma =
@@ -466,9 +507,12 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
                     ((gmOff % ALIGN_ELEMS_T) == 0) &&
                     ((valid % ALIGN_ELEMS_T) == 0);
 
-                if (canDma) DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
-                else {
-                    for (int32_t i = 0; i < valid; ++i) dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                if (canDma) {
+                    DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
+                } else {
+                    for (int32_t i = 0; i < valid; ++i) {
+                        dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
+                    }
                 }
             } else {
                 for (int32_t i = 0; i < valid; ++i) {
@@ -482,7 +526,6 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         remaining -= valid;
     }
 }
-
 
 } // namespace SoftmaxGrad
 #endif
