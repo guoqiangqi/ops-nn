@@ -101,10 +101,13 @@ static const std::string& GetReduceStr(int64_t reduce)
     } else if (reduce == REDUCE_MUL) {
         return REDUCTION_MUL;
     } else if (reduce == REDUCE_MAX) {
+        OP_LOGW("Maximum mode is experimental!");
         return REDUCTION_MAX;
     } else if (reduce == REDUCE_MIN) {
+        OP_LOGW("Minimum mode is experimental!");
         return REDUCTION_MIN;
     }
+    OP_LOGW("reduce not in [0, 4], will use reduce=0.");
     return REDUCTION_NONE;
 }
 
