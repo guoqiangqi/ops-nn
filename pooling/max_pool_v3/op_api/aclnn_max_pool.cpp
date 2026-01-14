@@ -152,7 +152,7 @@ static inline int64_t divRtn(const int64_t x, const int64_t y) {
 }
 
 // 计算经过MaxPool后的shape的h和w（n,c与input一致，不用计算）
-static inline const int64_t PoolingOutShape(const int64_t inputSize, const int64_t kernelSize, const int64_t padL,
+static inline int64_t PoolingOutShape(const int64_t inputSize, const int64_t kernelSize, const int64_t padL,
                                             const int64_t padR, const int64_t stride, const int64_t dilation,
                                             const bool ceilMode) {
   int64_t outputSize =
@@ -275,7 +275,7 @@ static aclnnStatus CheckParamsLogic(const aclIntArray* kernelShape, const aclInt
   return ACLNN_SUCCESS;
 }
 
-static const bool CheckOutputShape(const aclTensor* self, const int64_t kH, const int64_t kW, const int64_t padHL,
+static bool CheckOutputShape(const aclTensor* self, const int64_t kH, const int64_t kW, const int64_t padHL,
                                    const int64_t padHR, const int64_t padWL, const int64_t padWR, const int64_t dH,
                                    const int64_t dW, const int64_t dilationHW, const int64_t ceilMode, aclTensor* out) {
   const bool is3d = self->GetViewShape().GetDimNum() == DIMENTION_3;
@@ -507,7 +507,7 @@ static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Form
 {
     // NC1HW(NCDHW, D=1) -> squeeze -> reformat -> NCHW
     // squeeze out into 4D
-    const int64_t dim = 2; // Squeeze out dimension 0
+    const int64_t dim = 2; // Squeeze out dimension 2
     auto squeezedInput = l0op::SqueezeNd(input, dim, executor);
     CHECK_RET(squeezedInput != nullptr, nullptr);
     // reformat to NCHW
@@ -521,7 +521,7 @@ static inline const aclTensor* View5Das3D(const aclTensor* input, const op::Form
 {
     // 1C1HW(NCDHW, N=1, D=1) -> squeeze -> reformat -> CHW
     // squeeze out into 3D
-    FVector<int64_t> dimData{0, 2}; // Unsqueeze at dimension 0, 2
+    FVector<int64_t> dimData{0, 2}; // Squeeze out dimensions 0 and 2
     const aclIntArray* dim2 = executor->AllocIntArray(dimData.data(), 2);
     auto squeezedInput = l0op::SqueezeNd(input, dim2, executor);
     CHECK_RET(squeezedInput != nullptr, nullptr);
