@@ -361,6 +361,7 @@
     {"name":"InstanceNormV3", "compute_units": ["ascend310p"], "auto_sync" : false},
     {"name":"BatchNormV3", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95", "kirinx90"], "auto_sync" : false},
     {"name":"KvRmsNormRopeCache", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync": false},
+    {"name":"QkvRmsNormRopeCache", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"DiagPart", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"BiasAddGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ReduceVar", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
