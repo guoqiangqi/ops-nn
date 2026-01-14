@@ -152,6 +152,16 @@ const aclTensor* MatMulV3NdFp162Fp32(
         opImplMode, executor);
 };
 
+const aclTensor* MatMulV3NzNzNdBf16(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
+    const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor)
+{
+    L0_DFX(MatMulV3NzNzNdBf16);
+    return MatMulV3Common(
+        x1, x2, bias, DataType::DT_BF16, Format::FORMAT_ND, Format::FORMAT_ND, transposeX1, transposeX2, offsetX,
+        opImplMode, executor);
+};
+
 const aclTensor* GemmV3Nd(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* c, bool transposeX1, bool transposeX2, bool enableHf32,
     aclOpExecutor* executor)

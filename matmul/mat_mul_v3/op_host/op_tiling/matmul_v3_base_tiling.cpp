@@ -371,6 +371,12 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     int64_t kDimsIndex = args.isATrans ? 0 : 1;
     int64_t k = mkDims[kDimsIndex];
     int64_t kRight = 0;
+    // a format is NZ
+    if (args.aFormat == ge::FORMAT_FRACTAL_NZ) {
+        auto aOriginShape = context.GetInputShape(0)->GetOriginShape();
+        int64_t aDimNum = aOriginShape.GetDimNum();
+        k = aOriginShape.GetDim(args.isATrans ? aDimNum - TWO_BATCH_DIM : aDimNum - ONE_BATCH_DIM);
+    }
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ) {
         auto bOriginShape = context.GetInputShape(1)->GetOriginShape();
         int64_t bDimNum = bOriginShape.GetDimNum();

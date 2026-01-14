@@ -109,6 +109,30 @@ static inline bool CheckSocVersionIsSupportBf16(void)
            GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
 }
 
+static inline bool CheckKInnerAxisExceedMaxLimitAndDtypeBf16(const aclTensor* self, const aclTensor* mat2)
+{
+    bool selfBf16 = self->GetDataType() == DataType::DT_BF16;
+    bool mat2Bf16 = mat2->GetDataType() == DataType::DT_BF16;
+
+    if (!selfBf16 || !mat2Bf16) {
+        return false;
+    }
+
+    int64_t kInnerAxisMaxLimit = 65535U;
+
+    bool isTransposeSelf = IsTransposeLastTwoDims(self);
+    bool isTransposeMat2 = IsTransposeLastTwoDims(mat2);
+    int64_t selfInnerAxis = isTransposeSelf ? (self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 2)) :
+                                              (self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 1));
+    int64_t mat2InnerAxis = isTransposeMat2 ? (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 2)) :
+                                              (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1));
+    int64_t mat2OuterAxis = isTransposeMat2 ? (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1)) :
+                                              (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 2));
+    bool is910b = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B;
+    return (selfInnerAxis > kInnerAxisMaxLimit) &&
+           (mat2InnerAxis <= kInnerAxisMaxLimit && mat2OuterAxis <= kInnerAxisMaxLimit) && is910b;
+}
+
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
@@ -466,6 +490,18 @@ static const aclTensor* GetMatMulOp(
                     x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
                 return mmOut;
             }
+
+            // MMV2 NZNZNZ 场景切 MMV3 NZNZND
+            if (CheckKInnerAxisExceedMaxLimitAndDtypeBf16(x1, x2)) {
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+
+                const aclTensor* mmOut =
+                    l0op::MatMulV3NzNzNdBf16(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+                return mmOut;
+            }
+
             const aclTensor* mmOut =
                 l0op::MatMulNz(x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
