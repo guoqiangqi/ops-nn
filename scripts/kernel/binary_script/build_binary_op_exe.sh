@@ -23,7 +23,10 @@ main() {
   local gen_res=$?
   if [ $gen_res -ne 0 ]; then
     echo -e "[ERROR] build binary single op failed with ErrorCode[$gen_res]."
-    echo -e "Error output: \n $result"
+    echo -e "For more detail: please set env:"
+    echo -e "export ASCEND_GLOBAL_LOG_LEVEL=0"
+    echo -e "export ASCEND_SLOG_PRINT_TO_STDOUT=1"
+    echo -e "and run again, then check kernel log in $output_path/build_logs"
     return
   fi
   echo "$result"
