@@ -216,6 +216,36 @@ static bool IsAiCPUSupportCheckIndices(const FVector<const aclTensor*, 8>& indic
     return false;
 }
 
+static bool IndexPutV2IndicesNumsLimit(const FVector<const aclTensor*, 8> &indices) {
+  // 以下情况会在indexPutV2的tiling里被拦截，需要路由到aicpu
+  auto indicesNums = indices[0]->GetViewShape().GetShapeSize();
+  auto dims = indices.size();
+  OP_LOGD("indices size is %ld, indices nums is %ld", dims, indicesNums);
+  // aclnn中原本的拦截量
+  if (indicesNums > 60000000) { // 60000000 is indices limits
+    OP_LOGD("IndexPutV2 not support indices num greater than 60000000.");
+    return false;
+  }
+  // 高维需要进一步细化拦截量
+  if (dims == 5 && indicesNums > 54247424) { // 5 is dims, 54247424 is indices limits
+    OP_LOGD("IndexPutV2 not support indices num greater than 54247424 when indices size is 5.");
+    return false;
+  }
+  if (dims == 6 && indicesNums > 48611328) { // 6 is dims, 48611328 is indices limits
+    OP_LOGD("IndexPutV2 not support indices num greater than 48611328 when indices size is 6.");
+    return false;
+  }
+  if (dims == 7 && indicesNums > 44384256) { // 7 is dims, 44384256 is indices limits
+    OP_LOGD("IndexPutV2 not support indices num greater than 44384256 when indices size is 7.");
+    return false;
+  }
+  if (dims == 8 && indicesNums > 40861696) { // 8 is dims, 40861696 is indices limits
+    OP_LOGD("IndexPutV2 not support indices num greater than 40861696 when indices size is 8.");
+    return false;
+  }
+  return true;
+}
+
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static bool IsAiCPUSupport(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
                            const aclTensor *value, const bool accumulate,
@@ -256,8 +286,7 @@ static bool IsAiCPUSupport(const aclTensor *selfRef, const FVector<const aclTens
   }
 
   // tiling失败走aicpu逻辑
-  if (indices[0]->GetViewShape().GetShapeSize() > MAX_SUPPORTTYPE_INDICES_NUM) {
-    OP_LOGD("IndexPutV2 not support indices num greater than 60000000.");
+  if (!IndexPutV2IndicesNumsLimit(indices)) {
     return true;
   }
   int64_t tailSize = 1;
