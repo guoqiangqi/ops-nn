@@ -6,7 +6,7 @@
 |:-------------------------|:----------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -14,7 +14,7 @@
 - 计算公式：
 
   $$
-  grad\_self_{i} = 
+  grad\_self_{i} =
   \begin{cases}
     0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
     0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
@@ -100,4 +100,4 @@ gradOutput、self和out的shape和数据类型需要一致。
 
 | 调用方式 | 调用样例 | 说明 |
 | ---- |---- | ---- |
-| aclnn调用 | [test_aclnn_hardtanh_grad](examples/arch35/test_aclnn_hardtanh_grad.cpp) | 通过[aclnnHardtanhBackWard](docs/aclnnHardtanhBackward.md)方式调用hardtanh_grad算子。|
+| aclnn调用 | [test_aclnn_hardtanh_grad](examples/test_aclnn_hardtanh_grad.cpp) | 通过[aclnnHardtanhBackWard](docs/aclnnHardtanhBackward.md)方式调用hardtanh_grad算子。|
