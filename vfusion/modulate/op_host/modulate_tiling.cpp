@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -15,6 +14,7 @@
  */
 
 #include "modulate_tiling.h"
+#include "modulate_regbase_tiling.h"
 #include "log/log.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
@@ -213,8 +213,35 @@ void ModulateTilingOp::CalcTilingParam(int64_t TilingDim, int64_t totalElements,
     }
 }
 
+static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
+{
+    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
+        platform_ascendc::SocVersion::ASCEND910_95};
+
+    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
+}
+
+static bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    return IsRegbaseSocVersion(socVersion);
+}
+
 static ge::graphStatus ModulateTilingFunc(gert::TilingContext* context)
 {
+    const ModulateCompileInfo* compileInfo =
+        static_cast<const ModulateCompileInfo*>(context->GetCompileInfo());
+    if (compileInfo->isRegBase) {
+        OP_LOGD(context, "ModulateTilingForRegbase start.");
+        ModulateTilingForRegbase tilingOp(context);
+        auto ret = tilingOp.DoTiling();
+        OP_CHECK_IF(
+            (ret == ge::GRAPH_FAILED), OP_LOGD(context, "ModulateTilingForRegbase tiling failed!"), return ge::GRAPH_FAILED);
+        OP_LOGD(context, "ModulateTilingForRegbase end.");
+        return ge::GRAPH_SUCCESS;
+    }
+    
     OP_LOGD(context, "Tiling for Modulate start.");
     ModulateTilingOp tilingOp(context);
     tilingOp.Init();
@@ -235,6 +262,7 @@ ge::graphStatus TilingPrepareForModulate(gert::TilingParseContext* context)
         OP_LOGE(context, "coreNum %lu", compileInfo->totalCoreNum);
         return ge::GRAPH_FAILED;
     }
+    compileInfo->isRegBase = IsRegbaseSocVersion(context);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
