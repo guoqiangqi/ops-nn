@@ -52,8 +52,8 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 }
 
 void DoTilingTest(
-    gert::StorageShape shape, ge::DataType input_dataType, ge::DataType output_dataType, int expect_tilingKey,
-    string expect_tiling_data)
+    gert::StorageShape input_shape, gert::StorageShape output_shape, ge::DataType input_dataType,
+    ge::DataType output_dataType, ge::graphStatus expect_status, int expect_tilingKey, string expect_tiling_data)
 {
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
@@ -111,8 +111,8 @@ void DoTilingTest(
                       .SetOpType(op_type)
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
-                      .InputShapes({&shape})
-                      .OutputShapes({&shape})
+                      .InputShapes({&input_shape})
+                      .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, input_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -130,7 +130,10 @@ void DoTilingTest(
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), expect_status);
+    if(expect_status != ge::GRAPH_SUCCESS){
+        return;
+    }
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, expect_tilingKey);
@@ -143,7 +146,7 @@ TEST_F(SoftplusTilingTest, test_tiling_fp16_01)
     gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
     int expect_tilingKey = 101;
     string expect_tiling_data = "8192 32985348833284 2048 4 1 1 2048 2048 7680 1 ";
-    DoTilingTest(Shape, ge::DT_FLOAT16, ge::DT_FLOAT16, 101, expect_tiling_data);
+    DoTilingTest(Shape, Shape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
 }
 
 TEST_F(SoftplusTilingTest, test_tiling_bf16_02)
@@ -151,7 +154,7 @@ TEST_F(SoftplusTilingTest, test_tiling_bf16_02)
     gert::StorageShape Shape = {{4, 5, 6}, {4, 5, 6}};
     int expect_tilingKey = 101;
     string expect_tiling_data = "120 32985348833281 512 1 1 1 512 120 7680 1 ";
-    DoTilingTest(Shape, ge::DT_BF16, ge::DT_BF16, 101, expect_tiling_data);
+    DoTilingTest(Shape, Shape, ge::DT_BF16, ge::DT_BF16, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
 }
 
 TEST_F(SoftplusTilingTest, test_tiling_fp32_03)
@@ -159,37 +162,20 @@ TEST_F(SoftplusTilingTest, test_tiling_fp32_03)
     gert::StorageShape Shape = {{1, 1024}, {1, 1024}};
     int expect_tilingKey = 101;
     string expect_tiling_data = "1024 37658273251329 1024 1 1 1 1024 1024 8768 1 ";
-    DoTilingTest(Shape, ge::DT_FLOAT, ge::DT_FLOAT, 101, expect_tiling_data);
+    DoTilingTest(Shape, Shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
 }
 
-TEST_F(SoftplusTilingTest, test_tiling_failed_bf16_fp32_04) {
-    std::string op_type("Softplus");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+TEST_F(SoftplusTilingTest, test_tiling_failed_diff_shape_04) {
+    gert::StorageShape input_shape = {{1, 1024}, {1, 1024}};
+    gert::StorageShape output_shape = {{2, 1024}, {2, 1024}};
+    int expect_tilingKey = 0;
+    string expect_tiling_data = "";
+    DoTilingTest(input_shape, output_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
+}
 
-    // tilingFunc simulate
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
-    Ops::Base::ElewiseCompileInfo compile_info;
-    compile_info.coreNum = 64;
-    compile_info.ubSize = 262144;
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1})
-                      .InputShapes({&Shape})
-                      .OutputShapes({&Shape})
-                      .CompileInfo(&compile_info)
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+TEST_F(SoftplusTilingTest, test_tiling_failed_diff_dtype_05) {
+    gert::StorageShape Shape = {{1, 1024}, {1, 1024}};
+    int expect_tilingKey = 0;
+    string expect_tiling_data = "";
+    DoTilingTest(Shape, Shape, ge::DT_FLOAT, ge::DT_FLOAT16, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
 }

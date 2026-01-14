@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file softplus_tiling.h
+ * \file softplus_tiling_arch35.h
  * \brief
  */
-#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_TILING_H
-#define OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_TILING_H
+#ifndef _ACTIVATION_HOST_SOFTPLUS_TILING_H_
+#define _ACTIVATION_HOST_SOFTPLUS_TILING_H_
 
 #include "register/tilingdata_base.h"
 #include "atvoss/elewise/elewise_tiling.h"
@@ -23,9 +23,8 @@ namespace optiling {
 
 class SoftplusTiling {
 public:
-    explicit SoftplusTiling(gert::TilingContext *context) : tilingContext(context){};
+    explicit SoftplusTiling(gert::TilingContext* context) : tilingContext_(context) {};
     ge::graphStatus RunTiling();
-    SoftplusTilingData *tiling = nullptr;
 
 protected:
     ge::graphStatus CalcOutputDtype();
@@ -34,9 +33,10 @@ protected:
 private:
     ge::graphStatus CheckShape();
 
-    gert::TilingContext *tilingContext;
+    SoftplusTilingData* tiling = nullptr;
+    gert::TilingContext* tilingContext_;
     ge::DataType outputDtype;
 };
 
-}  // namespace optiling
-#endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_TILING_H
+} // namespace optiling
+#endif // _ACTIVATION_HOST_SOFTPLUS_TILING_H_
