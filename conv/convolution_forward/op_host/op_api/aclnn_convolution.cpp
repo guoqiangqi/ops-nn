@@ -2240,15 +2240,19 @@ static aclnnStatus CommonPreProcess(
     }
     // weight
     // cast
+    auto weightStorageShape = weight->GetStorageShape();
     auto castedWeight = l0op::Cast(contiguousWeight, opInfo.weightDtype, executor);
     CHECK_RET(castedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (changeFormat) {
+    if (changeFormat && op::GetPrimaryFormat(weight->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_Z_3D) {
         // weight format transdata
         weight = l0op::TransData(castedWeight, opInfo.weightFormat, groups, executor);
         CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         weight = castedWeight;
+        if (op::GetPrimaryFormat(weight->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_Z_3D) {
+            weight->SetStorageShape(weightStorageShape);
+        }
     }
 
     // bias
@@ -4316,6 +4320,26 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(
     }
 }
 
+void SetWeightPropertyWhenSevenDim(const aclTensor* input, const aclTensor *weight, const aclTensor* output)
+{
+    if (weight == nullptr || weight->GetViewShape().GetDimNum() != 7) {
+        return;
+    }
+    aclTensor *weightTmp = const_cast<aclTensor *>(weight);
+    op::Shape weightViewShape =
+        op::Shape({output->GetViewShape()[1], input->GetViewShape()[1], weight->GetViewShape()[0],
+                   weight->GetViewShape()[2], weight->GetViewShape()[3]});
+    op::Shape weightStorageShape = op::Shape(
+        {weight->GetViewShape()[0] * weight->GetViewShape()[1] * weight->GetViewShape()[2] * weight->GetViewShape()[3],
+         weight->GetViewShape()[4], weight->GetViewShape()[5], weight->GetViewShape()[6]});
+    weightTmp->SetViewShape(weightViewShape);
+    weightTmp->SetOriginalShape(weightViewShape);
+    weightTmp->SetStorageShape(weightStorageShape);
+    weightTmp->SetViewFormat(op::Format::FORMAT_NCDHW);
+    weightTmp->SetOriginalFormat(op::Format::FORMAT_NCDHW);
+    weightTmp->SetStorageFormat(static_cast<op::Format>(83886369));
+}
+
 } // namespace AclnnConvolution
 
 #ifdef __cplusplus
@@ -4327,6 +4351,7 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
     const aclIntArray* padding, const aclIntArray* dilation, bool transposed, const aclIntArray* outputPadding,
     const int64_t groups, aclTensor* output, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    AclnnConvolution::SetWeightPropertyWhenSevenDim(input, weight, output);
     L2_DFX_PHASE_1(
         aclnnConvolution,
         DFX_IN(input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups, cubeMathType),
