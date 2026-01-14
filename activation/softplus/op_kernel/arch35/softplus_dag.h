@@ -13,8 +13,8 @@
  * \brief softplus implement
  */
 
-#ifndef CANN_CUSTOM_OPS_SOFTPLUS_DAG_H
-#define CANN_CUSTOM_OPS_SOFTPLUS_DAG_H
+#ifndef _ACTIVATION_KERNEL_SOFTPLUS_DAG_H_
+#define _ACTIVATION_KERNEL_SOFTPLUS_DAG_H_
 
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
@@ -58,4 +58,4 @@ struct SoftplusDag {
 
 }
 
-#endif  // CANN_CUSTOM_OPS_SOFTPLUS_DAG_H
+#endif  // _ACTIVATION_KERNEL_SOFTPLUS_DAG_H_
