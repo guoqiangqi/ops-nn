@@ -58,7 +58,7 @@ public:
 private:
     bool GetLegacyCommonSoPath(std::string& soPath) const;
 
-    bool GetParentPath(std::string& parentPath, std::string& currSoName) const;
+    static bool GetParentPath(std::string& parentPath, std::string& currSoName);
 
     bool GetSoPathForBuiltin(const std::string& parentPath, const std::string& currSoName, std::string& soPath) const;
 
