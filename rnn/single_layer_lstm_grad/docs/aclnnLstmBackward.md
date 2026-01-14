@@ -616,7 +616,7 @@ aclnnStatus aclnnLstmBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnLstmBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnLstmBackward默认确定性实现。
 
 - 边界值场景说明：
   - 当输入是Inf时，输出为NAN。
