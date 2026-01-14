@@ -313,6 +313,11 @@ void ConvTilingAlgorithmHWmode::SetL1TilingRes()
         }
     }
     tilingIns_->l1TilingInfo.kBL1 = l1Params.kBL1;
+    if (tilingIns_->isDmaFlag) {
+        uint64_t minKL1 = std::min(tilingIns_->l1TilingInfo.kAL1, tilingIns_->l1TilingInfo.kBL1);
+        tilingIns_->l1TilingInfo.kAL1 = minKL1;
+        tilingIns_->l1TilingInfo.kBL1 = minKL1;
+    }
     tilingIns_->l1TilingInfo.hoAL1 = l1Params.hoAL1;
     tilingIns_->l1TilingInfo.woAL1 = l1Params.woAL1;
     tilingIns_->l1TilingInfo.nBL1 = l1Params.nBL1;
