@@ -103,22 +103,30 @@ public:
     }
 
     __aicore__ inline void SetSingleShape(uint64_t singleShapeM, uint64_t singleShapeK, uint32_t singleShapeN,
-                                          uint32_t singleShapeD, uint64_t singleShapeBatch)
+                                          uint32_t singleShapeD)
     {
         using Local = typename Ext::SetSingleShape;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, singleShapeM, singleShapeK, singleShapeN,
-                                singleShapeD, singleShapeBatch)) {
-            Local::call(this, singleShapeM, singleShapeK, singleShapeN, singleShapeD, singleShapeBatch);
+                                singleShapeD)) {
+            Local::call(this, singleShapeM, singleShapeK, singleShapeN, singleShapeD);
         }
     }
 
     __aicore__ inline void SetStartIdx(uint32_t curDinStartIdx, int64_t curMStartIdx,
-        int32_t curCinStartIdx, int32_t curCoutStartIdx, uint32_t curBatchStartIdx)
+        int32_t curCinStartIdx, int32_t curCoutStartIdx)
     {
         using Local = typename Ext::SetStartIdx;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, curDinStartIdx, curMStartIdx,
-            curCinStartIdx, curCoutStartIdx, curBatchStartIdx)) {
-            Local::call(this, curDinStartIdx, curMStartIdx, curCinStartIdx, curCoutStartIdx, curBatchStartIdx);
+            curCinStartIdx, curCoutStartIdx)) {
+            Local::call(this, curDinStartIdx, curMStartIdx, curCinStartIdx, curCoutStartIdx);
+        }
+    }
+
+    __aicore__ inline void SetFullLoadFlag(bool enableFullLoad)
+    {
+        using Local = typename Ext::SetFullLoadFlag;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enableFullLoad)) {
+            Local::call(this, enableFullLoad);
         }
     }
 

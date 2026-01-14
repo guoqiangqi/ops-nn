@@ -202,7 +202,6 @@ protected:
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
-        this->singleShapeBatch_ = this->tiling_->singleCoreBatch;
         CalBasicBlockCnt();
         InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -245,13 +244,12 @@ protected:
         uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
         uint32_t curSplitHk = this->kSCoreIdx_ < baseHkIter ? splitBaseHk : splitTailHk;
         int32_t curBackpropPadUp = CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH, this->tiling_->backpropPadUp, this->kSCoreIdx_);
-        uint64_t curBatchStartIdx = this->batchCoreIdx_ * this->singleShapeBatch_;
 
         this->dedx_.SetSingleShapeParams(curSplitHk, curBackpropPadUp);
-        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse, this->singleShapeBatch_);
+        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
         this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
-            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0, curBatchStartIdx);
-        this->CalBasicBlockOffset(curBatchStartIdx);
+            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+        this->CalBasicBlockOffset();
         CalcBlockKSOffset(kernelIdx);
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
@@ -287,7 +285,7 @@ protected:
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
-
+            this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
         }
     }

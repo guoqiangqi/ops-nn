@@ -354,7 +354,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     // singleCore
-    dxt.singleCoreBatch = coreParams.singleCoreBatch;
+    dxt.singleCoreBatch = 1;
     dxt.singleCoreGroup = 1;
     dxt.singleCoreDin = coreParams.singleCoreDin;
 
@@ -385,6 +385,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.bl1Pbuffer = l1Params.bl1Pbuffer;
     dxt.iterateOrder = l1Params.iterateOrder;
     dxt.enableVecTrans = tilingRunInfo_.enableVecTransFlag;
+    dxt.enableFullLoad = tilingRunInfo_.enableFullLoadTiling;
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }

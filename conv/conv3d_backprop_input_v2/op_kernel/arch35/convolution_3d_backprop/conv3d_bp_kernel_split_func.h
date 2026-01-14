@@ -321,6 +321,13 @@ struct FreeB1Tensor {
                 self->ctx.isFreeB1_ = false;
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
             }
+        } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
+            !Intf::conv3dConfig.enableC04Flag && self->ctx.enableFullLoad_) {
+                self->ctx.isLoadB1_ = true;
+                self->ctx.isFreeB1_ = false;
+                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+            }
         }
     }
 };

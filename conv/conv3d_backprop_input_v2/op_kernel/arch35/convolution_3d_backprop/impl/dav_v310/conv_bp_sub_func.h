@@ -405,8 +405,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
     } else {
         // loop2_dst_stride, element, c
         fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
-        uint64_t batchOffset = (self->ctx.curBatchIdx_ - self->ctx.curBatchStartIdx_) * self->ctx.ciDiHiWi_;
-        dstOffset = batchOffset + static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
+        dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
             static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ + // di offset, remove useless data
             static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM; // hi&wi offset
     }
@@ -434,8 +433,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    uint64_t batchOffset = (self->ctx.curBatchIdx_ - self->ctx.curBatchStartIdx_) * self->ctx.ciDiHiWi_;
-    uint64_t dstOffset = batchOffset + static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN + // cin offset
+    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN + // cin offset
                     static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin + // di offset, remove useless data
                     static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
 

@@ -67,6 +67,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
         runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_256;
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
     if (tilingRunInfo_.kValue * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
+        tilingRunInfo_.enableFullLoadTiling = true;
         return true;
     }
     return false;
@@ -157,7 +158,6 @@ void Conv3DDXV2FullLoadTiling::CalStepK(L1TilingParams& l1Params, const L0Tiling
 }
 
 void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthCnt, uint64_t& nCnt) {
-    coreParams.singleCoreBatch = ONE_U32;
     coreParams.singleCoreDin = ONE_U32;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
@@ -197,28 +197,15 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
     l0Params.baseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue / nCnt, static_cast<uint64_t>(tilingRunInfo_.n0));
     coreParams.singleCoreCin = l0Params.baseN;
 
-    uint64_t batchCnt = static_cast<uint64_t>(runInfo_.batch_n);
     uint64_t batchDepthCnt = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     coreParams.singleCoreM = l0Params.baseM;
 
     if (batchDepthCnt * nCnt * runInfo_.dedx_h % coreNum_ == 0U) {
-        uint32_t targetFactor = coreNum_ / MathUtil::GetGcd(nCnt, coreNum_);
-        uint32_t batchFactor = MathUtil::GetGcd(targetFactor, batchCnt);
-        if (batchFactor == 0) {
-            batchFactor = 1;
-        }
-        uint32_t remainFactor = targetFactor / batchFactor;
-        if (remainFactor == 0) {
-            remainFactor = 1;
-        }
+        uint32_t remainFactor = coreNum_ / MathUtil::GetGcd(nCnt * runInfo_.batch_n, coreNum_);
         uint32_t depthFactor = MathUtil::GetGcd(runInfo_.dedx_d, remainFactor);
-        if (depthFactor == 0) {
-            depthFactor = 1;
-        }
-
-        coreParams.singleCoreBatch = batchCnt / batchFactor;
         coreParams.singleCoreDin = runInfo_.dedx_d / depthFactor;
         coreParams.singleCoreM = static_cast<uint64_t>(runInfo_.dedx_h) * depthFactor / remainFactor * runInfo_.dedx_w;
+        batchDepthCnt = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d / coreParams.singleCoreDin;
     } else {
         // 无法均匀分核时仍然采取batch为1的策略
         AdjustSingleCoreInfo(coreParams, batchDepthCnt, nCnt);

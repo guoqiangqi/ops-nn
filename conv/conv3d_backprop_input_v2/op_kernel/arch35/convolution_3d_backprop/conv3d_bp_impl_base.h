@@ -54,6 +54,7 @@ public:
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShapeParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShape, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetStartIdx, Intf);
+    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetFullLoadFlag, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeB1Tensor, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, Iterate, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, IterateAll, Intf);
@@ -86,7 +87,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, curNL1Idx_);
         DEFINE_STUCT_FIELD(uint64_t, curML0Idx_);
         DEFINE_STUCT_FIELD(uint64_t, curML1Idx_);
-        DEFINE_STUCT_FIELD(uint32_t, curBatchIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDinIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDkIdx_);
         DEFINE_STUCT_FIELD(uint32_t, channelSize_);
@@ -113,8 +113,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, curEnlargeCin1_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlargeCout1_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeDin_);
-        DEFINE_STUCT_FIELD(uint64_t, singleShapeBatch_);
-        DEFINE_STUCT_FIELD(uint64_t, curBatchStartIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curHoStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curCinStartIdx_);
@@ -148,6 +146,7 @@ public:
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, isLastDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
+        DEFINE_STUCT_FIELD(bool, enableFullLoad_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
@@ -191,10 +190,8 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, dkHkWk_);
         DEFINE_STUCT_FIELD(uint64_t, hiWi_);
         DEFINE_STUCT_FIELD(uint64_t, diHiWi_);
-        DEFINE_STUCT_FIELD(uint64_t, ciDiHiWi_);
         DEFINE_STUCT_FIELD(uint64_t, hoWo_);
         DEFINE_STUCT_FIELD(uint64_t, doHoWo_);
-        DEFINE_STUCT_FIELD(uint64_t, coDoHoWo_);
         DEFINE_STUCT_FIELD(uint32_t, dstB2Stride_);
         DEFINE_STUCT_FIELD(uint64_t, startAddrOffset_);
         DEFINE_STUCT_FIELD(uint32_t, headWi_);

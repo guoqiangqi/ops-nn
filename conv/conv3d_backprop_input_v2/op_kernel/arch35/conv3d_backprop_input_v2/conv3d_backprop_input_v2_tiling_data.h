@@ -31,6 +31,7 @@ struct TConv3DInputV2Tiling {
     uint8_t initOutputFlag = 1;
     uint8_t isBiasFullLoad = 1;
     uint8_t enableVecTrans = 1;
+    uint8_t enableFullLoad = 0;
     uint32_t batch = 1;
     uint32_t cin = 1;
     uint32_t cout = 1;

@@ -82,8 +82,6 @@ protected:
     uint64_t nCoreTail_ = 0;
     uint64_t dinCnt_ = 0;
     uint64_t dinCoreTail_ = 0;
-    uint64_t batchCnt_ = 0;
-    uint64_t batchCoreTail_ = 0;
     uint64_t totalCnt_ = 0;
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
@@ -121,16 +119,8 @@ protected:
             this->dinCoreTail_ = 1;
         }
 
-        if (this->singleShapeBatch_ > 1) {
-            this->batchCnt_ = DivCeil(this->tiling_->batch, this->singleShapeBatch_);
-            this->batchCoreTail_ = this->tiling_->batch - (this->batchCnt_ - 1) * this->singleShapeBatch_;
-        } else {
-            this->batchCnt_ = this->tiling_->batch;
-            this->batchCoreTail_ = 1;
-        }
-
         // 记录基本块的位置
-        this->totalCnt_ = static_cast<uint64_t>(this->batchCnt_) * this->dinCnt_ * this->mCnt_ * this->nCnt_;
+        this->totalCnt_ = static_cast<uint64_t>(this->tiling_->batch) * this->dinCnt_ * this->mCnt_ * this->nCnt_;
 
         uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
@@ -198,17 +188,16 @@ protected:
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
-        this->singleShapeBatch_ = this->tiling_->singleCoreBatch;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
     }
 
-    __aicore__ inline void CalBasicBlockOffset(uint64_t curBatchStartIdx) {
+    __aicore__ inline void CalBasicBlockOffset() {
         // 当前A的偏移仍然要用到ho，在切w模板拓展后可以从API外部剥离对ho的感知
         this->curHoStartIdx_ = this->dedx_.ctx.curHoStartIdx_;
-        this->CalcBlockOffset(curBatchStartIdx, this->groupCoreIdx_);
+        this->CalcBlockOffset(this->batchCoreIdx_, this->groupCoreIdx_);
     }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
@@ -217,15 +206,14 @@ protected:
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
-            uint64_t batchCoreUse = (this->batchCoreIdx_ == (this->batchCnt_ - 1)) ? this->batchCoreTail_ : this->singleShapeBatch_;
-            uint64_t curBatchStartIdx = this->batchCoreIdx_ * this->singleShapeBatch_;
 
-            this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse, batchCoreUse);
+            this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
-                this->nCoreIdx_ * this->tiling_->singleCoreCin, 0, curBatchStartIdx);
-            this->CalBasicBlockOffset(curBatchStartIdx);
+                this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+            this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
             this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+            this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
@@ -242,6 +230,11 @@ protected:
 
         uint64_t blockNum = this->usedCoreNum_;
         CalBasicBlockCore(blockIdx, blockNum);
+
+        if ASCEND_IS_AIC {
+            // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
+            this->dedx_.FreeB1Tensor();
+        }
     }
 };
 }
