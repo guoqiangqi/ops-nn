@@ -38,6 +38,8 @@ protected:
 
     uint64_t GetBlockDim() const override;
 
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+
 private:
     uint64_t c0Size_{16};
     uint64_t alignMValue_{0};

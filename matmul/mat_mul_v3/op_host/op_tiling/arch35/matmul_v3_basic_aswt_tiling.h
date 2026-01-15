@@ -52,6 +52,7 @@ private:
     bool isSingleRound_ {false};
     bool isAFullLoad_ {false};
     bool isBFullLoad_ {false};
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 };
 } // namespace matmul_v3
 } // namespace optiling

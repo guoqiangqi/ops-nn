@@ -38,6 +38,8 @@ protected:
     uint64_t GetTilingKey() const override;
 
     uint64_t GetBlockDim() const override;
+    
+    ge::graphStatus GetTilingData(TilingResult &tiling) const override;
 
     bool IsMat2TransposeNonContiguous(const gert::Shape& viewShape) const;
 
@@ -53,6 +55,7 @@ private:
     uint64_t iterBatchL0C_{0};
     uint64_t iterBatchL1_{0};
     bool l0CanLoadBatch_{false};
+
     MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
 };
 }

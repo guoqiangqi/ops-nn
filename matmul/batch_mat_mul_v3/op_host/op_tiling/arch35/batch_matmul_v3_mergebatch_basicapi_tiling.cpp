@@ -128,5 +128,11 @@ uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetBlockDim() const
 {
     return compileInfo_.aicNum;
 }
+
+ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3MergeBatchBasicTilingData>(tiling);
+}
+
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling
