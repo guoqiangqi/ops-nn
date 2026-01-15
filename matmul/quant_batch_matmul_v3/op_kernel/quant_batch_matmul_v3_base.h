@@ -114,15 +114,6 @@ struct QBmmBaseBlockArgs {
     uint64_t nTileAddrOffset;
 };
 
-<<<<<<< HEAD
-enum class FusedOpType : uint32_t {
-    NONE = 0U,
-    RELU = 1U,
-    SWIGLU = 2U
-};
-
-=======
-<<<<<<< HEAD
 enum class FusedOpType : uint32_t {
     NONE = 0U,
     RELU = 1U,
@@ -230,9 +221,6 @@ struct EpilogueParams {
 };
 #endif
 
-=======
->>>>>>> parent of 2f541bc3 (代码同步)
->>>>>>> 3d63816a (add fqmm)
 enum class BasicQuantMode : uint32_t {
     DEFAULT = 0x0U,
     PERTENSOR_MODE = 0x1U,
