@@ -39,40 +39,40 @@
 
 ```cpp
 aclnnStatus aclnnAddbmmGetWorkspaceSize(
-  const aclTensor     *self, 
-  const aclTensor     *batch1, 
-  const aclTensor     *batch2, 
-  const aclScalar     *beta, 
-  const aclScalar     *alpha, 
-  aclTensor           *out, 
-  int8_t               cubeMathType, 
-  uint64_t            *workspaceSize, 
+  const aclTensor     *self,
+  const aclTensor     *batch1,
+  const aclTensor     *batch2,
+  const aclScalar     *beta,
+  const aclScalar     *alpha,
+  aclTensor           *out,
+  int8_t               cubeMathType,
+  uint64_t            *workspaceSize,
   aclOpExecutor       **executor)
 ```
 ```cpp
 aclnnStatus aclnnAddbmm(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   aclrtStream        stream)
 ```
 
 ```cpp
 aclnnStatus aclnnInplaceAddbmmGetWorkspaceSize(
-  aclTensor         *selfRef, 
-  const aclTensor   *batch1, 
-  const aclTensor   *batch2, 
+  aclTensor         *selfRef,
+  const aclTensor   *batch1,
+  const aclTensor   *batch2,
   const aclScalar   *beta,
-  const aclScalar   *alpha, 
-  int8_t             cubeMathType, 
-  uint64_t          *workspaceSize, 
+  const aclScalar   *alpha,
+  int8_t             cubeMathType,
+  uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
 ```cpp
 aclnnStatus aclnnInplaceAddbmm(
-  void             *workspace, 
-  uint64_t          workspaceSize, 
-  aclOpExecutor    *executor, 
+  void             *workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor    *executor,
   aclrtStream       stream)
 ```
 
@@ -111,7 +111,7 @@ aclnnStatus aclnnInplaceAddbmm(
       <li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>至少1维</td>
+      <td>1-2维</td>
       <td>√</td>
     </tr>
     <tr>
