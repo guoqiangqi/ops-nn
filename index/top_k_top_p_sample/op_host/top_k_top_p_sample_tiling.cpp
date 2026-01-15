@@ -386,6 +386,7 @@ ge::graphStatus TopKTopPSampleTiling::RunKernelTiling(gert::TilingContext* conte
     SetOpTilingData(context);
     SetOpTilingKey(context);
     context->SetBlockDim(numCore);
+    context->SetScheduleMode(1);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
