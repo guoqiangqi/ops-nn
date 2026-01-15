@@ -263,7 +263,9 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
                             tilingcontext->GetRawTilingData()->GetCapacity());
     tilingcontext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     tilingcontext->SetBlockDim(usedCoreNum_);
-
+    if (tilingKey_ == ONLY_TOP_P_KEY) {
+        tilingcontext->SetScheduleMode(1);
+    }
     OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted end.");
     return ge::GRAPH_SUCCESS;
 }
