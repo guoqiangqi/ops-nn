@@ -2466,6 +2466,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/qkv_rms_norm_rope_cache/README.md">qkv_rms_norm_rope_cache</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>输入 qkv 融合张量，通过 SplitVD 拆分Q、K、V 张量，执行RmsNorm、ApplyRotaryPosEmb、Quant、Scatter融合操作，输出 qOut、kCache、vCache、qBeforeQuant(可选)、kBeforeQuant(可选)、vBeforeQuant(可选)。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/quantize_add_layer_norm/README.md">quantize_add_layer_norm</a></td>
     <td>✓</td>
     <td>✓</td>
