@@ -268,12 +268,15 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
     VectorBlockCalculate();
     ReduceBlockCalculate();
     SetTilingData();
+    if (rnnParams_.isBias) {
+        context_->SetScheduleMode(1);
+    }
     context_->SetBlockDim(rnnParams_.sysAivCoreNum);
     context_->SetTilingKey(tilingKey_);
     size_t *currentWorkspace = context_->GetWorkspaceSizes(1);
     int64_t workspaceReduce = rnnParams_.batch > rnnParams_.maxReduceNumOnce ? 
         GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES * Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.maxReduceNumOnce) : 0;
-    int64_t workspaceDgates = (inputDSize_ != 4 && rnnParams_.isBias == 1) ?
+    int64_t workspaceDgates = (inputDSize_ != FP32_BYTES && rnnParams_.isBias == 1) ?
                               GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES * rnnParams_.batch : 0;
     currentWorkspace[0] = sysWorkspaceSize + workspaceReduce + workspaceDgates;
     PrintTilingData();

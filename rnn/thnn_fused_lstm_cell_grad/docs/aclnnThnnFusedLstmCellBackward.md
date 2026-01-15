@@ -21,7 +21,7 @@
 
 * **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
 * **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
-* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradInGatesOut`)，$\delta c_{t-1}$ (`gradCPrevOut`)
+* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
 
 **第一阶段：中间梯度与状态回传**
 
@@ -68,9 +68,9 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
   const aclTensor     *cy,
   const aclTensor     *storage,
   bool                hasBias,
-  aclTensor           *gradInGatesOut,
-  aclTensor           *gradCPrevOut,
-  aclTensor           *gradBOut,
+  aclTensor           *gradGatesOut,
+  aclTensor           *gradCxOut,
+  aclTensor           *gradBiasOut,
   uint64_t            *workspaceSize,
   aclOpExecutor       **executor)
 ```
@@ -170,7 +170,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>gradInGatesOut</td>
+      <td>gradGatesOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中四个门预激活值的梯度。</td>
       <td><ul><li>数据类型与input一致。</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradCPrevOut</td>
+      <td>gradCxOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中输入细胞状态的梯度。</td>
       <td><ul><li>数据类型与input一致。</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradBOut</td>
+      <td>gradBiasOut</td>
       <td>输出</td>
       <td>表示LSTM正向中输入偏置的梯度。</td>
       <td><ul><li>数据类型与input一致。</td>

@@ -52,18 +52,18 @@ static bool CheckNotNull(const aclTensor *gradHyOptional,
     const aclTensor *cx,
     const aclTensor *cy,
     const aclTensor *storage,
-    const aclTensor *gradInGates,
-    const aclTensor *gradCOptionalPrev,
-    const aclTensor *gradB)
+    const aclTensor *gradGates,
+    const aclTensor *gradCx,
+    const aclTensor *gradBias)
 {
     OP_CHECK_NULL(gradHyOptional, return false);
     OP_CHECK_NULL(gradCOptional, return false);
     OP_CHECK_NULL(cx, return false);
     OP_CHECK_NULL(cy, return false);
     OP_CHECK_NULL(storage, return false);
-    OP_CHECK_NULL(gradInGates, return false);
-    OP_CHECK_NULL(gradB, return false);
-    OP_CHECK_NULL(gradCOptionalPrev, return false);
+    OP_CHECK_NULL(gradGates, return false);
+    OP_CHECK_NULL(gradBias, return false);
+    OP_CHECK_NULL(gradCx, return false);
     return true;
 }
 
@@ -72,9 +72,9 @@ static bool CheckFormatValid(const aclTensor *gradHyOptional,
     const aclTensor *cx,
     const aclTensor *cy,
     const aclTensor *storage,
-    const aclTensor *gradInGates,
-    const aclTensor *gradCOptionalPrev,
-    const aclTensor *gradB)
+    const aclTensor *gradGates,
+    const aclTensor *gradCx,
+    const aclTensor *gradBias)
 {
     if (gradHyOptional->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradHyOptional format only support ND");
@@ -96,16 +96,16 @@ static bool CheckFormatValid(const aclTensor *gradHyOptional,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "storage format only support ND");
         return false;
     }
-    if (gradInGates->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradInGates format only support ND");
+    if (gradGates->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradGates format only support ND");
         return false;
     }
-    if (gradB->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradB format only support ND");
+    if (gradBias->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradBias format only support ND");
         return false;
     }
-    if (gradCOptionalPrev->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradCOptionalPrev format only support ND");
+    if (gradCx->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradCx format only support ND");
         return false;
     }
     return true;
@@ -136,9 +136,9 @@ static bool CheckDtypeValid(const aclTensor *gradHyOptional,
     const aclTensor *cx,
     const aclTensor *cy,
     const aclTensor *storage,
-    const aclTensor *gradInGates,
-    const aclTensor *gradCOptionalPrev,
-    const aclTensor *gradB)
+    const aclTensor *gradGates,
+    const aclTensor *gradCx,
+    const aclTensor *gradBias)
 {
     ge::DataType baseDtype = gradHyOptional->GetDataType();
     // 检查所有单个张量
@@ -146,9 +146,9 @@ static bool CheckDtypeValid(const aclTensor *gradHyOptional,
     if (!CheckSingleTensorDtype(cx, "cx", baseDtype)) return false;
     if (!CheckSingleTensorDtype(cy, "cy", baseDtype)) return false;
     if (!CheckSingleTensorDtype(storage, "storage", baseDtype)) return false;
-    if (!CheckSingleTensorDtype(gradInGates, "gradInGates", baseDtype)) return false;
-    if (!CheckSingleTensorDtype(gradB, "gradB", baseDtype)) return false;
-    if (!CheckSingleTensorDtype(gradCOptionalPrev, "gradCOptionalPrev", baseDtype)) return false;
+    if (!CheckSingleTensorDtype(gradGates, "gradGates", baseDtype)) return false;
+    if (!CheckSingleTensorDtype(gradBias, "gradBias", baseDtype)) return false;
+    if (!CheckSingleTensorDtype(gradCx, "gradCx", baseDtype)) return false;
     return true;
 }
 
@@ -174,9 +174,9 @@ static bool CheckShapeValid(const aclTensor *gradHyOptional,
     const aclTensor *cy,
     const aclTensor *storage,
     bool hasBias,
-    const aclTensor *gradInGates,
-    const aclTensor *gradCOptionalPrev,
-    const aclTensor *gradB)
+    const aclTensor *gradGates,
+    const aclTensor *gradCx,
+    const aclTensor *gradBias)
 {
     OP_CHECK_WRONG_DIMENSION(gradHyOptional, DIM_TWO, return false);
     auto dhyShape = gradHyOptional->GetViewShape();
@@ -191,9 +191,9 @@ static bool CheckShapeValid(const aclTensor *gradHyOptional,
                ValidateInputShape(cx, hiddenDim, "cx") &&
                ValidateInputShape(cy, hiddenDim, "cy") &&
                ValidateInputShape(storage, storageDim, "storage") &&
-               ValidateInputShape(gradInGates, storageDim, "gradInGates") &&
-               ValidateInputShape(gradCOptionalPrev, hiddenDim, "gradCOptionalPrev");
-    ret = hasBias ? ret && ValidateInputShape(gradB, biasDim, "gradB") : ret;
+               ValidateInputShape(gradGates, storageDim, "gradGates") &&
+               ValidateInputShape(gradCx, hiddenDim, "gradCx");
+    ret = hasBias ? ret && ValidateInputShape(gradBias, biasDim, "gradBias") : ret;
     return ret;
 }
 
@@ -203,21 +203,21 @@ static aclnnStatus CheckParams(const aclTensor *gradHyOptional,
     const aclTensor *cy,
     const aclTensor *storage,
     bool hasBias,
-    const aclTensor *gradInGates,
-    const aclTensor *gradCOptionalPrev,
-    const aclTensor *gradB)
+    const aclTensor *gradGates,
+    const aclTensor *gradCx,
+    const aclTensor *gradBias)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(gradHyOptional, gradCOptional, cx, cy, storage, gradInGates, gradCOptionalPrev, gradB), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(gradHyOptional, gradCOptional, cx, cy, storage, gradGates, gradCx, gradBias), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(gradHyOptional, gradCOptional, cx, cy, storage, gradInGates, gradCOptionalPrev, gradB), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(gradHyOptional, gradCOptional, cx, cy, storage, gradGates, gradCx, gradBias), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShapeValid(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradInGates, gradCOptionalPrev, gradB), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradGates, gradCx, gradBias), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查format是否满足约束
-    CHECK_RET(CheckFormatValid(gradHyOptional, gradCOptional, cx, cy, storage, gradInGates, gradCOptionalPrev, gradB), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormatValid(gradHyOptional, gradCOptional, cx, cy, storage, gradGates, gradCx, gradBias), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -241,18 +241,18 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
     const aclTensor *cy,
     const aclTensor *storage,
     bool hasBias,
-    aclTensor *gradInGatesOut,
-    aclTensor *gradCPrevOut,
-    aclTensor *gradBOut,
+    aclTensor *gradGatesOut,
+    aclTensor *gradCxOut,
+    aclTensor *gradBiasOut,
     uint64_t *workspaceSize,
     aclOpExecutor **executor)
 {
     L2_DFX_PHASE_1(aclnnThnnFusedLstmCellBackward,
         DFX_IN(gradHyOptional, gradCOptional, cx, cy, storage, hasBias),
-        DFX_OUT(gradInGatesOut, gradCPrevOut, gradBOut));
+        DFX_OUT(gradGatesOut, gradCxOut, gradBiasOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto ret = CheckParams(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradInGatesOut, gradCPrevOut, gradBOut);
+    auto ret = CheckParams(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradGatesOut, gradCxOut, gradBiasOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (!EmptyCheck(gradHyOptional, gradCOptional, cx, cy, storage)) {
         *workspaceSize = 0;
@@ -275,14 +275,14 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
         gradCOptionalContiguous, cxContiguous, cyContiguous, storageContiguous, hasBias, uniqueExecutor.get());
     CHECK_RET(out[OUT_DGATES_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(out[OUT_DC_PREV_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto gradInGatesCopyResult = l0op::ViewCopy(out[OUT_DGATES_INDEX], gradInGatesOut, uniqueExecutor.get());
-    CHECK_RET(gradInGatesCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto gradCOptionalPrevCopyResult = l0op::ViewCopy(out[OUT_DC_PREV_INDEX], gradCPrevOut, uniqueExecutor.get());
-    CHECK_RET(gradCOptionalPrevCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradGatesCopyResult = l0op::ViewCopy(out[OUT_DGATES_INDEX], gradGatesOut, uniqueExecutor.get());
+    CHECK_RET(gradGatesCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradCxCopyResult = l0op::ViewCopy(out[OUT_DC_PREV_INDEX], gradCxOut, uniqueExecutor.get());
+    CHECK_RET(gradCxCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (hasBias) {
         CHECK_RET(out[OUT_DB_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto gradBCopyResult = l0op::ViewCopy(out[OUT_DB_INDEX], gradBOut, uniqueExecutor.get());
-        CHECK_RET(gradBCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto gradBiasCopyResult = l0op::ViewCopy(out[OUT_DB_INDEX], gradBiasOut, uniqueExecutor.get());
+        CHECK_RET(gradBiasCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

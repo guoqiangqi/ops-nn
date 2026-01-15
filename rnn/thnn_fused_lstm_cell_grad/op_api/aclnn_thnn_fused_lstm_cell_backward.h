@@ -34,9 +34,9 @@ ACLNN_API aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
     const aclTensor *cy,
     const aclTensor *storage,
     bool hasBias,
-    aclTensor *gradInGatesOut,
-    aclTensor *gradCPrevOut,
-    aclTensor *gradBOut,
+    aclTensor *gradGatesOut,
+    aclTensor *gradCxOut,
+    aclTensor *gradBiasOut,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 
