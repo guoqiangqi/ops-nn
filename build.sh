@@ -1000,7 +1000,11 @@ build_binary() {
       fi
     fi
     OPC_CMD_FILE="${BUILD_PATH}/binary/${unit}/bin/opc_cmd/opc_cmd.sh"
-    [[ -f "$OPC_CMD_FILE" ]] && opc_list_num=$(wc -l < "$OPC_CMD_FILE") || opc_list_num=0
+    if [[ -f "$OPC_CMD_FILE" ]]; then
+      opc_list_num=$(wc -l < "$OPC_CMD_FILE" 2>/dev/null || echo 0);
+    else 
+      opc_list_num=0;
+    fi
     CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
   done
   cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS}
