@@ -264,7 +264,7 @@ aclnnStatus aclnnRmsNormQuant(
     | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT4      |
     | BFLOAT16  | BFLOAT16      | BFLOAT16      | BFLOAT16      | INT8           | DOUBLE      |INT4      |
 
-  - <term>Atlas 推理系列产品/Atlas 200I/500 A2 推理产品</term>：
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：
 
     | x数据类型 | gamma数据类型 | beta数据类型 | scale数据类型 | offset数据类型 | epsilon数据类型 | y数据类型
     | --------- | ------------- | ------------- | ------------- | -------------- | --------- |--------- |
