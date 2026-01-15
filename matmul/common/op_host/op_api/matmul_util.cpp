@@ -79,6 +79,7 @@ static const int64_t BLOCK_BYTE_SIZE = 32;
 static const uint64_t MB = 1024UL * 1024UL;
 static const int64_t MAX_DIM_NUM = 4;
 static const int64_t FP32_SPLIT_K_THRESHOLD = 8192;
+static const int64_t K_INNER_AXIS_MAX_LIMIT = 65535;
 using StrideIndexPairs = op::FVector<std::pair<int64_t, std::pair<int64_t, int64_t>>, MAX_DIM_NUM>;
 static const std::set<std::vector<int>> transposeNeed = {{2, 0, 1}, {0, 3, 1, 2}};
 static const std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}, {0, 2, 1, 3}};
@@ -118,8 +119,6 @@ static inline bool CheckKInnerAxisExceedMaxLimitAndDtypeBf16(const aclTensor* se
         return false;
     }
 
-    int64_t kInnerAxisMaxLimit = 65535U;
-
     bool isTransposeSelf = IsTransposeLastTwoDims(self);
     bool isTransposeMat2 = IsTransposeLastTwoDims(mat2);
     int64_t selfInnerAxis = isTransposeSelf ? (self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 2)) :
@@ -129,8 +128,8 @@ static inline bool CheckKInnerAxisExceedMaxLimitAndDtypeBf16(const aclTensor* se
     int64_t mat2OuterAxis = isTransposeMat2 ? (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1)) :
                                               (mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 2));
     bool is910b = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B;
-    return (selfInnerAxis > kInnerAxisMaxLimit) &&
-           (mat2InnerAxis <= kInnerAxisMaxLimit && mat2OuterAxis <= kInnerAxisMaxLimit) && is910b;
+    return (selfInnerAxis > K_INNER_AXIS_MAX_LIMIT) &&
+           (mat2InnerAxis <= K_INNER_AXIS_MAX_LIMIT && mat2OuterAxis <= K_INNER_AXIS_MAX_LIMIT) && is910b;
 }
 
 static bool CheckDtypeValid(
