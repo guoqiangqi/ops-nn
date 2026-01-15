@@ -49,6 +49,7 @@ const aclTensor* MatMulV3NdFp162Fp32(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
     const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor);
 
+// 输入self=NZ，输入mat2=NZ, 输出ND, 目前只支持输入输出为BF16格式
 const aclTensor* MatMulV3NzNzNdBf16(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
     const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor);
