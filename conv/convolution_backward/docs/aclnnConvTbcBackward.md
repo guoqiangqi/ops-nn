@@ -368,7 +368,6 @@ aclnnStatus aclnnConvTbcBackward(
   <col style="width: 168px">
   <col style="width: 404px">
   <col style="width: 429px">
-  <col style="width: 395px">
     </colgroup>
    <thead>
     <tr>
@@ -398,9 +397,6 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
         <ul>input 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
      </td>
-     <td>
-        <ul>input 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
-     </td>
    </tr>
    <tr>
      <th scope="row">weight约束</th>
@@ -415,11 +411,6 @@ aclnnStatus aclnnConvTbcBackward(
           weight 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。
         </ul>
      </td>
-     <td>
-        <ul>
-          weight 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。
-        </ul>
-     </td>
    </tr>
    <tr>
      <th scope="row">dtype约束</th>
@@ -428,9 +419,6 @@ aclnnStatus aclnnConvTbcBackward(
      </td>   
      <td>
         <ul>不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
-     </td>
-     <td>
-        <ul>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
      </td>
    </tr>
    <tr>
@@ -447,13 +435,6 @@ aclnnStatus aclnnConvTbcBackward(
         <li>枚举值为1：当输入是FLOAT，转换为HFLOAT32 计算。当输入为其他数据类型时不做处理。</li>
         <li>枚举值为2：当输入是 BFLOAT16 不支持该选项。</li>
         <li>枚举值为3：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li>
-        </ul>
-     </td>
-     <td>
-        <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
-        <li>枚举值为1：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li>
-        <li>枚举值为2：当输入是 BFLOAT16 不支持该选项。</li>
-        <li>枚举值为3：暂时不支持。</li>
         </ul>
      </td>
    </tr>
