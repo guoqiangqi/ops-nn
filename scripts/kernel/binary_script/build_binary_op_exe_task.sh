@@ -32,6 +32,7 @@ main() {
 
   if [ -f "${opc_cmd_file}" ]; then
     # step1: do compile kernel
+    
     cmd_task=$(sed -n ''${idx}'p;' ${opc_cmd_file})
     key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
     echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}."
