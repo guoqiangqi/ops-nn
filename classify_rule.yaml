@@ -293,6 +293,9 @@ ops-nn:
       - index/gather_elements/op_host/**/arch35
       - index/gather_elements/op_host/*.cpp
       - index/gather_elements/op_kernel
+      - index/inplace_index_add/op_host/**/arch35
+      - index/inplace_index_add/op_host/*.cpp
+      - index/inplace_index_add/op_kernel
       - optim/apply_adagrad_d
       - activation/relu_grad
       - activation/elu_grad

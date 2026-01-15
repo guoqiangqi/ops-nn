@@ -1387,12 +1387,12 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/gather_elements/README.md">gather_elements</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>获取输入Tensor indices产生的索引，确定输入Tensor input的元素生成对应输入Tensor indices位置的输出Tensor output。</td>
   </tr>
   <tr>
     <td>index</td>
