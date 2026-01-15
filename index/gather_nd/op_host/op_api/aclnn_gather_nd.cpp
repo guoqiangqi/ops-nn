@@ -23,6 +23,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -52,19 +53,15 @@ static constexpr int64_t MAX_DIM_LEN = 8;
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_310P = {
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
   DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT8,
   DataType::DT_UINT8, DataType::DT_BOOL};
 
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_910 = {
-  DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT8,
-  DataType::DT_UINT8, DataType::DT_BOOL};
-
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_910B = {
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
   DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT8,
   DataType::DT_UINT8, DataType::DT_BOOL, DataType::DT_BF16};
 
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT = {
   DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT8,
   DataType::DT_UINT8, DataType::DT_BOOL, DataType::DT_BF16, DataType::DT_DOUBLE, DataType::DT_INT16, 
   DataType::DT_UINT16, DataType::DT_UINT32, DataType::DT_UINT64}; 
@@ -84,21 +81,20 @@ static inline bool CheckNotNull(const aclTensor *self, const aclTensor *indices,
 }
 
 static const std::initializer_list<DataType>& GetOutDtypeSupportList() {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910_95: {
-      return DTYPE_SUPPORT_LIST_910_95;
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
+    return DTYPE_SUPPORT_LIST_WITH_BF16_AND_UINT;
+  }
+  NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  switch (npuArch) {
+    case NpuArch::DAV_2201: {
+      return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
-    case SocVersion::ASCEND910_93:
-    case SocVersion::ASCEND910B: {
-      return DTYPE_SUPPORT_LIST_910B;
-    }
-    case SocVersion::ASCEND310P:
-      return DTYPE_SUPPORT_LIST_310P;
-    case SocVersion::ASCEND910:
-      return DTYPE_SUPPORT_LIST_910;
+    case NpuArch::DAV_2002:
+      return DTYPE_SUPPORT_LIST;
+    case NpuArch::DAV_1001:
+      return DTYPE_SUPPORT_LIST;
     default: {
-      OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+      OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
       return EMPTY_LIST;
     }
   }

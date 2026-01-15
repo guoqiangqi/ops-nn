@@ -17,9 +17,10 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
+#include "tiling_base/tiling_util.h"
 
 namespace optiling {
-
+using namespace Ops::NN::OpTiling;
 static const uint32_t INPUT_IDX = 0;
 static const uint32_t DIM_0 = 0;
 static const uint32_t DIM_1 = 1;
@@ -289,7 +290,7 @@ static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
-    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P) {
+    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002) {
         compileInfo->totalCoreNum = compileInfo->totalCoreNum + ascendcPlatform.GetCoreNumVector();
     }
     OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
@@ -305,8 +306,8 @@ static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
         (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "TilingPrepare4GeGluV2 fail to get ub size."),
         return ge::GRAPH_FAILED);
 
-    compileInfo->isAscend310P = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P;
-    compileInfo->isAscend910_95 = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95;
+    compileInfo->isAscend310P = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002;
+    compileInfo->isAscend910_95 = IsRegbaseSocVersion(context);
     OP_LOGD(
         context, "TilingPrepare4GeGluV2 exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
         compileInfo->ubSizePlatForm);

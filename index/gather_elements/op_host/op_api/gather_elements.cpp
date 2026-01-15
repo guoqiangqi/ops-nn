@@ -22,6 +22,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -51,7 +52,7 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT64, op::DataType::DT_UINT64,
     op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_WITH_BOOL = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32,
     op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_UINT32,
@@ -80,8 +81,8 @@ static const std::initializer_list<op::DataType> VGATHER_DTYPE_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static int64_t GetDtypeSize(const op::DataType dtype) {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
     if (op::CheckType(dtype, ONE_BYTE_DTYPE_LIST_910_95)) {
       return ONE_BYTE;
     }
@@ -134,8 +135,8 @@ static bool IsLastAxisSupport(const aclTensor *self, const aclTensor *index, con
   int64_t repeat_per_core = LEAST_REPEAT_TIME;
   bool if_same_dim_value_except_axis = IsSameDimValueExceptAxis(x_shape, index_shape, axis, dims);
   bool is_last_axis = (axis == static_cast<int64_t>(dims) - 1);
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  bool isSupportSoc = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
+  auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  bool isSupportSoc = (npuArch == NpuArch::DAV_2201);
   int64_t ubSize = isSupportSoc ? SMALL_UB_SIZE : UB_SIZE;
   int64_t available_ub_size = ubSize - RESERVED_UB_SIZE;
   int64_t all_data_size = 0;
@@ -180,9 +181,9 @@ static bool IsLastAxisSupport(const aclTensor *self, const aclTensor *index, con
 
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static bool IsAiCoreSupport(const aclTensor *self, const aclTensor *index, const int64_t axis) {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910_95) {
-      if (!op::CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95)) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+      if (!op::CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_WITH_BOOL)) {
           return false;
       }
     } else {
@@ -191,7 +192,7 @@ static bool IsAiCoreSupport(const aclTensor *self, const aclTensor *index, const
       }
     }
 
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         return true;
     }
 

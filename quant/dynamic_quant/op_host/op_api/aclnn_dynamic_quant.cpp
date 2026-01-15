@@ -33,6 +33,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -51,7 +52,7 @@ static const std::initializer_list<DataType> EMPTY_LIST = {};
 static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> INPUT_310P_910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST_FP16 = {op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> GROUP_INDEX_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
@@ -59,11 +60,11 @@ static const std::initializer_list<op::DataType> GROUP_INDEX_DTYPE_SUPPORT_LIST 
 static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_INT32};
 
-static const std::initializer_list<op::DataType> OUTPUT_310P_910_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT8};
+static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST_INT8 = {op::DataType::DT_INT8};
 
 static const std::initializer_list<op::DataType> INPUT_DTYPE_EMPTY_LIST = {};
 
-static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT = {
     op::DataType::DT_INT4,     op::DataType::DT_INT8,        op::DataType::DT_INT32,
     op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
 
@@ -79,45 +80,45 @@ struct DynamicQuantParams {
     const aclTensor* offset = nullptr;
 };
 
-static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion()
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportListByNpuArch()
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND910_95: {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return INPUT_DTYPE_SUPPORT_LIST;
+    }
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (npuArch) {
+        case NpuArch::DAV_2201: {
             return INPUT_DTYPE_SUPPORT_LIST;
         }
-        case SocVersion::ASCEND910:
-        case SocVersion::ASCEND310P: {
-            return INPUT_310P_910_DTYPE_SUPPORT_LIST;
+        case NpuArch::DAV_1001:
+        case NpuArch::DAV_2002: {
+            return INPUT_DTYPE_SUPPORT_LIST_FP16;
         }
         default: {
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
             return EMPTY_LIST;
         }
     }
 }
 
-static inline const std::initializer_list<op::DataType>& GetOutputSupportListBySocVersion()
+static inline const std::initializer_list<op::DataType>& GetOutputSupportListByNpuArch()
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93: {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return OUTPUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT;
+    }
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (npuArch) {
+        case NpuArch::DAV_2201: {
             return OUTPUT_DTYPE_SUPPORT_LIST;
         }
-        case SocVersion::ASCEND910_95: {
-            return OUTPUT_DTYPE_SUPPORT_LIST_910_95;
-        }
-        case SocVersion::ASCEND910:
-        case SocVersion::ASCEND310P: {
-            return OUTPUT_310P_910_DTYPE_SUPPORT_LIST;
+        case NpuArch::DAV_1001:
+        case NpuArch::DAV_2002: {
+            return OUTPUT_DTYPE_SUPPORT_LIST_INT8;
         }
         default: {
             OP_LOGE(
-                ACLNN_ERR_RUNTIME_ERROR, "API aclnnDynamicQuant support for %s is not implemented",
-                op::ToString(socVersion).GetString());
+                ACLNN_ERR_RUNTIME_ERROR, "API aclnnDynamicQuant support for %u is not implemented",
+                static_cast<uint32_t>(npuArch));
             return EMPTY_LIST;
         }
     }
@@ -314,7 +315,7 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
 static aclnnStatus CheckDtype(const DynamicQuantParams& dynamicQuantParams)
 {
     // 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion();
+    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListByNpuArch();
     OP_CHECK_DTYPE_NOT_SUPPORT(dynamicQuantParams.x, dtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
     if (dynamicQuantParams.smoothScales) {
         // 检查smooth的数据类型是否在add算子的支持列表内
@@ -327,7 +328,7 @@ static aclnnStatus CheckDtype(const DynamicQuantParams& dynamicQuantParams)
                 dynamicQuantParams.groupIndex, GROUP_INDEX_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
         }
     }
-    const std::initializer_list<op::DataType> outputSupportList = GetOutputSupportListBySocVersion();
+    const std::initializer_list<op::DataType> outputSupportList = GetOutputSupportListByNpuArch();
     OP_CHECK_DTYPE_NOT_SUPPORT(dynamicQuantParams.y, outputSupportList, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_MATCH(dynamicQuantParams.scale, op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
     if (dynamicQuantParams.offset) {
@@ -443,9 +444,8 @@ aclnnStatus GetDynamicQuantResultByL0Api(
         OP_LOGD("op dynamicquant real output is int4.");
     }
 
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910_95) {
-        // DynamicQuantV2 consolidates and remains backward compatible with DynamicQuant in socVersion ASCEND910_95
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        // DynamicQuantV2 consolidates and remains backward compatible with DynamicQuant in socVersion ASCEND950
         auto dynamicQuantV2Result = l0op::DynamicQuantV2(
             x, smoothScales, groupIndex, yDtype, dynamicQuantParams.isSymmetrical, dynamicQuantParams.quantMode,
             uniqueExecutor.get());
@@ -556,9 +556,8 @@ aclnnStatus aclnnDynamicQuantV3GetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnDynamicQuantV3, DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
         DFX_OUT(yOut, scaleOut, offsetOut));
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95) {
-        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support socVersion Ascend910_95");
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support socVersion Ascend950");
         return ACLNN_ERR_INNER;
     }
     DynamicQuantParams dynamicQuantParams{

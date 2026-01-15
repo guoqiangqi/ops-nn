@@ -67,10 +67,10 @@ static bool HasEmptyTensor(const aclTensor *self, const aclTensor *indices) {
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
@@ -104,11 +104,10 @@ static bool CheckNotNull(const aclTensor *self, const aclTensor *indices) {
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
-    return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    return DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16;
   } else {
-    return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
+    return DTYPE_DTYPE_SUPPORT_LIST;
   }
 }
 

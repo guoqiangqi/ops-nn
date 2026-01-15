@@ -72,7 +72,7 @@ END_TILING_DATA_DEF;
     protected:                                                                                    \
         bool IsCapable() override                                                                 \
         {                                                                                         \
-            if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {                       \
+            if (npuArch == NpuArch::DAV_3510) {                       \
                 return false;                                                                     \
             }                                                                                     \
             return true;                                                                          \

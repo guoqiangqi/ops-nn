@@ -37,7 +37,7 @@ struct ForeachCompileInfo {
 struct ForeachSoloCompileInfo {
     int64_t blockDim;
     uint64_t ubSize;
-    platform_ascendc::SocVersion socVersion;
+    NpuArch npuArch;
 };
 
 class ForeachBaseClass : public Ops::NN::Optiling::TilingBaseClass
@@ -56,7 +56,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoLibApiTiling() override;
 
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    NpuArch npuArch = NpuArch::DAV_2201;
 };
 
 } // namespace optiling

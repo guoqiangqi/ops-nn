@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "tiling_base/tiling_util.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
 
@@ -27,6 +28,7 @@ using namespace ge;
 using namespace AscendC;
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 
 constexpr uint32_t OUTPUT_NUM_DYNAMIC_QUANT = 2;
 constexpr uint32_t OUTPUT_NUM_DYNAMIC_QUANT_V2 = 3;
@@ -607,22 +609,22 @@ static ge::graphStatus TilingForDynamicQuant(gert::TilingContext* context)
     if (CheckTilingContext(context) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
+    ge::graphStatus ret = ge::GRAPH_FAILED;
+    if (IsRegbaseSocVersion(context)) {
+        static thread_local DynamicQuantRegbaseTiling tilingRegbase;
+        ret = tilingRegbase.RunFusionKernelTiling(context);
+        return ret;
+    }
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    ge::graphStatus ret = ge::GRAPH_FAILED;
-    switch (ascendcPlatform.GetSocVersion()) {
-        case platform_ascendc::SocVersion::ASCEND910_95:
-            static thread_local DynamicQuantRegbaseTiling tilingRegbase;
-            ret = tilingRegbase.RunFusionKernelTiling(context);
-            return ret;
-        case platform_ascendc::SocVersion::ASCEND910B:
-        case platform_ascendc::SocVersion::ASCEND910_93:
-        case platform_ascendc::SocVersion::KIRINX90:
+    switch (ascendcPlatform.GetCurNpuArch()) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3003:
             static thread_local DynamicQuantTiling tiling;
             ret = tiling.RunFusionKernelTiling(context);
             return ret;
-        case platform_ascendc::SocVersion::ASCEND910:
-        case platform_ascendc::SocVersion::ASCEND310P:
+        case NpuArch::DAV_1001:
+        case NpuArch::DAV_2002:
             static thread_local DynamicQuantTiling310P tiling310P;
             ret = tiling310P.RunFusionKernelTiling(context);
             return ret;

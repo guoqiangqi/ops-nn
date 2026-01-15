@@ -381,7 +381,7 @@ TEST_F(l2_topk_test, l2_topk_test_bf16) {
 
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+  EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
 // 用例不支持，complex64

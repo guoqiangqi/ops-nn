@@ -192,7 +192,7 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   int64_t inDimx_ = 0;
   int64_t inDimy_ = 0;
   int64_t outDimy_ = 0;
-  platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+  NpuArch npuArch = NpuArch::DAV_2201;
 };
 
 template <typename T>
@@ -285,7 +285,7 @@ class DequantSwigluQuantV35DskTiling : public TilingBaseClass {
     int64_t inDimx_ = 0;
     int64_t inDimy_ = 0;
     int64_t outDimy_ = 0;
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    NpuArch npuArch = NpuArch::DAV_2201;
  };
 
 class DequantSwigluQuantV35NlastTiling : public TilingBaseClass {
@@ -330,7 +330,7 @@ class DequantSwigluQuantV35NlastTiling : public TilingBaseClass {
     int64_t biasDtypeValue_ = 0;
 
     DequantSwigluQuantV35NlastTilingData tilingData_;
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    NpuArch npuArch = NpuArch::DAV_2201;
 };
 
 }  // namespace optiling

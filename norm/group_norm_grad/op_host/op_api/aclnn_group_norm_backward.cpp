@@ -38,6 +38,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "op_api/level2_base.h"
+#include "op_api/aclnn_util.h"
 #include "op_api/op_api_def.h"
 #include "aclnn_group_norm_backward.h"
 
@@ -83,9 +84,8 @@ static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const
 static inline bool isBatchNormSupportNcdhw(void)
 {
     return (
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) ||
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) ||
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P));
+        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) ||
+        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002));
 }
 
 static bool CheckMaskNotNull(
@@ -152,7 +152,7 @@ static bool CheckDtypeValid(
     // 检查self的数据类型是否在支持列表内
     auto supportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_DTYPE_SUPPORT_LIST);
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, supportList, return false);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(mean, supportList, return false);
         return CheckMixPrecisionDtype(
             gradOut, input, mean, rstd, gamma, gradInput, gradGammaOut, gradBetaOut, outputMask);
@@ -196,8 +196,7 @@ static bool CheckAttr(int64_t C, int64_t group)
         C % group == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C can be divided by group, but got false."),
         return false);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         // 检查C//GROUP是否超过8000
         OP_CHECK(
             C / group <= UPPER_CARRYING_LIMIT,
@@ -703,9 +702,9 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
         gradOut, input, mean, rstd, gamma, N, C, HxW, group, outputMask, gradInput, gradGammaOut, gradBetaOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     // 空tensor在kernel中支持，非91095场景
-    if ((gradOut->IsEmpty() || input->IsEmpty()) && socVersion != SocVersion::ASCEND910_95) {
+    if ((gradOut->IsEmpty() || input->IsEmpty()) && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         // 根据实际支持情况补充
         *workspaceSize = 0UL;
         uniqueExecutor.ReleaseTo(executor);
@@ -725,7 +724,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 空tensor在kernel中支持，91095场景
-    bool isNeedProcessEmpty = (socVersion == SocVersion::ASCEND910_95 && (gradOut->IsEmpty() || input->IsEmpty()
+    bool isNeedProcessEmpty = (Ops::NN::AclnnUtil::IsRegbase(npuArch) && (gradOut->IsEmpty() || input->IsEmpty()
                                || mean->IsEmpty() || rstd->IsEmpty()) && !gammaContiguous->IsEmpty());
     if (isNeedProcessEmpty) {
         ret = ComputeGroupNormBackwardEmptyInput(
@@ -733,7 +732,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
             outputMask, gradGammaOut, gradBetaOut, workspaceSize, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         return ACLNN_SUCCESS;
-    } else if (socVersion == SocVersion::ASCEND910_95 && gammaContiguous->IsEmpty()) {
+    } else if (Ops::NN::AclnnUtil::IsRegbase(npuArch) && gammaContiguous->IsEmpty()) {
         *workspaceSize = 0UL;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -757,8 +756,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::string data_format = "NCHW";
 
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-        socVersion == SocVersion::ASCEND910_95) {
+    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         // 创建输出Tensor
         aclTensor* dx_output = uniqueExecutor.get()->AllocTensor(
             gradOutReshape->GetViewShape(), gradOutReshape->GetDataType(), op::Format::FORMAT_ND);

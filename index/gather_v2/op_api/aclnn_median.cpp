@@ -33,6 +33,7 @@
 #include "opdev/common_types.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
@@ -52,14 +53,14 @@ static const int32_t MAX_CONVERT_NUM = 16777216;
 static constexpr size_t DIM_ZERO = 0;
 static const int64_t SMALLSORTLIMIT = 16;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910B = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_UINT8,
   op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const std::initializer_list<op::DataType> FLOAT_DTYPE_LIST_910B = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_910 = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
   op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
@@ -67,16 +68,16 @@ static const std::initializer_list<op::DataType> FLOAT_DTYPE_LIST_910 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
-    return DTYPE_SUPPORT_LIST_910B;
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+      Ops::NN::AclnnUtil::IsRegbase()) {
+    return DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16;
   }
-  return DTYPE_SUPPORT_LIST_910;
+  return DTYPE_SUPPORT_LIST_WITH_INT;
 }
 
 static inline const std::initializer_list<op::DataType>& GetFloatList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+      Ops::NN::AclnnUtil::IsRegbase()) {
     return FLOAT_DTYPE_LIST_910B;
   }
   return FLOAT_DTYPE_LIST_910;
@@ -530,7 +531,7 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, b
   int64_t sortDimSize = self->GetViewShape().GetDim(static_cast<size_t>(realDim));
   const aclTensor *lastValueResult = nullptr;
   const aclTensor *lastIndicesResult = nullptr;
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && dimSize > 1 &&
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002 && dimSize > 1 &&
       self->GetDataType() == op::DataType::DT_FLOAT && sortDimSize <= SMALLSORTLIMIT) {
     // small rank dim
     // Transpose

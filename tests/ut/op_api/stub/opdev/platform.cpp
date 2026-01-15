@@ -43,6 +43,11 @@ SocVersion PlatformInfo::GetSocVersion() const
     return g_socVersion;
 }
 
+NpuArch PlatformInfo::GetCurNpuArch() const
+{
+    return NpuArch::DAV_2201;
+}
+
 const std::string PlatformInfo::GetSocLongVersion() const
 {
     return std::string(ToString(g_socVersion).GetString());

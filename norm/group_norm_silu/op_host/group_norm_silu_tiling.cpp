@@ -13,7 +13,10 @@
  * \brief
  */
 #include "group_norm_silu_tiling.h"
+#include "tiling_base/tiling_util.h"
+
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 static const uint64_t INPUT_IDX_X = 0;
 static const uint64_t INPUT_IDX_GAMMA = 1;
 static const uint64_t INPUT_IDX_BETA = 2;
@@ -172,11 +175,11 @@ static ge::graphStatus TilingPrepare4GroupNormSilu(gert::TilingParseContext* con
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "Get core num for ai_core:%d", compileInfo->totalCoreNum);
-    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P) {
+    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002) {
         compileInfo->is310P = 1;
         compileInfo->totalCoreNum = compileInfo->totalCoreNum + ascendcPlatform.GetCoreNumVector();
     }
-    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (IsRegbaseSocVersion(context)) {
         compileInfo->isRegbase = 1;
         uint32_t vectorLength = Ops::Base::GetVRegSize(context);
         OP_CHECK_IF(

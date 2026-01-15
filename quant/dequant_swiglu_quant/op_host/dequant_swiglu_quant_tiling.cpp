@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "tiling_base/tiling_util.h"
 #include "dequant_swiglu_quant_tiling.h"
 #include "swi_glu_tiling.h"
 
@@ -21,6 +22,7 @@ using Ops::NN::Optiling::TilingRegistry;
 using namespace ge;
 namespace optiling
 {
+using namespace Ops::NN::OpTiling;
 constexpr int64_t ATTR_ACTIVATE_LEFT_INDEX = 0;
 constexpr int64_t ATTR_QUANT_MODE_INDEX = 1;
 constexpr int64_t X_INDEX = 0;
@@ -105,7 +107,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetPlatformInfo() {
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     ubSize_ = ubSizePlatForm;
-    socVersion = ascendcPlatform.GetSocVersion();
+    npuArch = ascendcPlatform.GetCurNpuArch();
   }
 
   maxPreCore_ = static_cast<int64_t>(coreNum_);
@@ -534,7 +536,7 @@ bool DequantSwigluQuantDskTiling::IsPerformanceAndGroupIndexBrach() {
 }
 
 bool DequantSwigluQuantDskTiling::IsCapable() {
-  if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+  if (IsRegbaseSocVersion(context_)) {
     return false;
   }
   return IsPerformanceAndGroupIndexBrach();

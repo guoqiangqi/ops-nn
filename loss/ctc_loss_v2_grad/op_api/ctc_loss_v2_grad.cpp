@@ -21,6 +21,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -55,7 +56,7 @@ static const std::string REDUCTION_MEAN = "mean";
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> V3_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> AICORE_910_55_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> FOUR_BYTE_DTYPE_LIST = {op::DataType::DT_INT32};
@@ -73,10 +74,10 @@ static int64_t GetDtypeSize(const op::DataType dtype)
     return 0;
 }
 
-// 判断当前是否支持910d
-static bool IsAscend91055iCoreSupport(const aclTensor* logProbs, const aclTensor* targets)
+// 判断当前是否支持950
+static bool IsAscend950iCoreSupport(const aclTensor* logProbs, const aclTensor* targets)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
 
@@ -87,7 +88,7 @@ static bool IsAscend91055iCoreSupport(const aclTensor* logProbs, const aclTensor
     if ((targetsDtype != op::DataType::DT_INT32) && (targetsDtype != op::DataType::DT_INT64)) {
         return false;
     }
-    return CheckType(logProbs->GetDataType(), AICORE_910_55_DTYPE_SUPPORT_LIST);
+    return CheckType(logProbs->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_950);
 }
 
 // 根据size判断算子是否支持走aicore CTCLossV2Grad
@@ -102,7 +103,7 @@ static bool IsV2AiCoreSupport(
     if (maxLabel > MAX_LABEL_LEN) {
         return false;
     }
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto logProbsShape = logProbs->GetViewShape();
     int64_t targetsDsize = GetDtypeSize(targets->GetDataType());
     int64_t inputLengthsDsize = GetDtypeSize(inputLengthsTensor->GetDataType());
@@ -112,7 +113,7 @@ static bool IsV2AiCoreSupport(
     int64_t allDataSize =
         symbleSet * (C_UB_NUM + ONE_FLOAT / C_LOOP_BLOCK + ONE_FLOAT / C_LOOP_SUM_BLOCK) * FP32_BYTES +
         timeStep * inputLengthsDsize + maxLabel * (TARGETS_UB_NUM * FP32_BYTES + targetsDsize);
-    int64_t ubSize = (socVersion >= SocVersion::ASCEND910B) ? SMALL_UB_SIZE : UB_SIZE;
+    int64_t ubSize = (npuArch != NpuArch::DAV_1001) ? SMALL_UB_SIZE : UB_SIZE;
     int64_t availableUbSize = ubSize - RESERVED_UB_SIZE;
     if (batchSize * (targetsDsize + FP32_BYTES) >= availableUbSize) {
         return false;
@@ -235,15 +236,14 @@ const aclTensor* CtcLossV2Grad(
     // 申请输出tensor的空间
     auto result = executor->AllocTensor(outputShape, logProbs->GetDataType(), op::Format::FORMAT_ND);
     bool is910bSocVersion =
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
     if (IsV3AiCoreSupport(logProbs, logAlpha, targets, is910bSocVersion)) {
         return CtcLossV3GradAiCore(
             gradOut, logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank,
             zeroInfinity, result, executor);
     } else if (
         IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) ||
-        IsAscend91055iCoreSupport(logProbs, targets)) {
+        IsAscend950iCoreSupport(logProbs, targets)) {
         return CtcLossV2GradAiCore(
             gradOut, logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank,
             zeroInfinity, result, executor);

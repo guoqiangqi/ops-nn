@@ -18,8 +18,11 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "ge_glu_grad_v2_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 constexpr char NODE_NAME[] = "GeGluGradV2";
 
 constexpr uint32_t DY_INDEX = 0;
@@ -142,7 +145,7 @@ ge::graphStatus GeGluGradV2Tiling::RunTiling4GeGluGradV2()
     OP_CHECK_IF(CheckParams() != ge::GRAPH_SUCCESS, OP_LOGE(NODE_NAME, "CheckParams failed."), return ge::GRAPH_FAILED);
     CalcValueNM();
     OP_LOGD(
-        NODE_NAME, "Platform info, ubSizePlatForm:%lu, totalCoreNum:%d, curSocVersion:%d.", ubSizePlatForm_,
+        NODE_NAME, "Platform info, ubSizePlatForm:%lu, totalCoreNum:%d, curSocVersion:%u.", ubSizePlatForm_,
         ptrCompileInfo->totalCoreNum, static_cast<int32_t>(ptrCompileInfo->curSocVersion));
     OP_CHECK_IF(
         CaclMaxProcessCount() != ge::GRAPH_SUCCESS, OP_LOGE(NODE_NAME, "CaclMaxProcessCount failed."),
@@ -184,7 +187,7 @@ ge::graphStatus GeGluGradV2Tiling::Init()
     dimAttr = *ptrDim;
     const int64_t* ptrApproximate = attrs->GetAttrPointer<int64_t>(APPROXIMATE_ATTR_INDEX);
     // 310P donot support bfloat16 and erf mode
-    const bool is310p = ptrCompileInfo->curSocVersion == platform_ascendc::SocVersion::ASCEND310P;
+    const bool is310p = ptrCompileInfo->curSocVersion == NpuArch::DAV_2002;
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ptrApproximate);
     approximateAttr = *ptrApproximate;
     OP_CHECK_IF(
@@ -208,7 +211,7 @@ ge::graphStatus GeGluGradV2Tiling::CheckParams()
         OP_LOGE(NODE_NAME, "Data type support only float16, bfloat16, float32."), return ge::GRAPH_FAILED);
 
     // 310P donot support bfloat16 and erf mode
-    const bool is310p = ptrCompileInfo->curSocVersion == platform_ascendc::SocVersion::ASCEND310P;
+    const bool is310p = ptrCompileInfo->curSocVersion == NpuArch::DAV_2002;
     OP_CHECK_IF(
         dyDtype == ge::DT_BF16 && is310p, OP_LOGE(NODE_NAME, "Data type donot support only bfloat16 in 310P."),
         return ge::GRAPH_FAILED);
@@ -312,7 +315,7 @@ void GeGluGradV2Tiling::ProcessTilingCore()
     int64_t ubLoopNum = 0;
     int64_t repeatDataCount = static_cast<int64_t>(TRANSPOSE_REPEAT_SIZE / dtypeSize);
     int64_t maxPerfCount = maxProcCount / repeatDataCount;
-    if ((ptrCompileInfo->curSocVersion == platform_ascendc::SocVersion::ASCEND910B || ptrCompileInfo->isAscend910_95) &&
+    if ((ptrCompileInfo->curSocVersion == NpuArch::DAV_2201 || ptrCompileInfo->isAscend910_95) &&
         valueM <= maxPerfCount) {
         tilingKey = static_cast<GeGluGradV2TilingKey>(static_cast<int32_t>(tilingKey) + NUM_TWO);
         groupNum = AlignA2B(maxProcCount / valueM, repeatDataCount);
@@ -377,9 +380,8 @@ ge::graphStatus TilingPrepare4GeGluGradV2(gert::TilingParseContext* context)
         (compileInfo->ubSizePlatForm <= 0), OP_LOGE(NODE_NAME, "TilingPrepare4GeGluGradV2 get ub size failed."),
         return ge::GRAPH_FAILED);
 
-    compileInfo->curSocVersion = ascendcPlatform.GetSocVersion();
-    compileInfo->isAscend910_95 =
-        compileInfo->curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
+    compileInfo->curSocVersion = ascendcPlatform.GetCurNpuArch();
+    compileInfo->isAscend910_95 = IsRegbaseSocVersion(context);
 
     return ge::GRAPH_SUCCESS;
 }

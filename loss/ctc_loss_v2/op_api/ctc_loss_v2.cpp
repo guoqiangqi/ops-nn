@@ -22,6 +22,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -78,8 +79,7 @@ static int64_t GetDtypeSize(const op::DataType dtype)
 
 static bool IsregBaseAiCoreSupport(const aclTensor* logProbs)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return CheckType(logProbs->GetDataType(), V3_AICORE_DTYPE_SUPPORT_LIST);
     }
     return false;
@@ -103,8 +103,8 @@ static bool IsV2AiCoreSupport(
     int64_t allDataSize = int64_t(
         symbleSet * (C_UB_NUM + ONE_FLOAT / C_LOOP_BLOCK + ONE_FLOAT / C_LOOP_SUM_BLOCK) * FP32_BYTES +
         timeStep * inputLengthsDsize + maxLabel * (TARGETS_UB_NUM * FP32_BYTES + targetsDsize));
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    int64_t ubSize = (socVersion >= SocVersion::ASCEND910B) ? SMALL_UB_SIZE : UB_SIZE;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    int64_t ubSize = (npuArch != NpuArch::DAV_1001) ? SMALL_UB_SIZE : UB_SIZE;
     int64_t availableUbSize = ubSize - RESERVED_UB_SIZE;
     if (allDataSize >= availableUbSize) {
         return false;
@@ -137,8 +137,8 @@ static bool IsV3AiCoreSupport(
     if ((targetsDtype != op::DataType::DT_INT32) && (targetsDtype != op::DataType::DT_INT64)) {
         return false;
     }
-    auto SocVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if ((SocVersion != SocVersion::ASCEND910B) && (SocVersion != SocVersion::ASCEND910_93)) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201) {
         return false;
     }
     return CheckType(logProbs->GetDataType(), V3_AICORE_DTYPE_SUPPORT_LIST);
@@ -218,8 +218,7 @@ const std::tuple<op::Shape, op::Shape> CtcLossNpuOutputShape(const aclTensor* lo
         inputN = logProbsShape.GetDim(LOG_PROBS_3D_DIM_N);
     }
     int64_t alphaTailSize = 2 * maxLength + 1;
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    int64_t alphaTailSizeAlign = (socVersion == SocVersion::ASCEND910_95) ? alphaTailSize : (alphaTailSize + 7) / 8 * 8;
+    int64_t alphaTailSizeAlign = (Ops::NN::AclnnUtil::IsRegbase()) ? alphaTailSize : (alphaTailSize + 7) / 8 * 8;
     op::Shape logAlphaShape = {inputN, inputT, alphaTailSizeAlign};
 
     if (logProbsShape.GetDimNum() == DIM_NUM_THREE) {

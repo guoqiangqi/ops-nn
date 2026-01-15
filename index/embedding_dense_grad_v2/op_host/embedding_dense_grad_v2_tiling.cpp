@@ -18,10 +18,12 @@
 #include "platform/platform_infos_def.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "tiling_base/tiling_util.h"
 #include "embedding_dense_grad_v2_regbase_tiling.h"
 #include "embedding_dense_grad_v2_tiling.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 constexpr uint64_t VEC_PROCESS_SIZE = 256;
 constexpr uint64_t SIZE_OF_FP32 = 4;
 constexpr uint64_t BLOCK_SIZE = 32;
@@ -490,21 +492,6 @@ ge::graphStatus TilingEmbeddingDenseGradV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     return tilingObject.SetKernelTiling();
-}
-
-static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95};
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-static bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
 }
 
 ge::graphStatus TilingPrepareForEmbeddingDenseGradV2(gert::TilingParseContext* context)

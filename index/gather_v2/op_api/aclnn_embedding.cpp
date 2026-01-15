@@ -26,6 +26,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -50,11 +51,11 @@ static const int64_t SIMT_CACHE_SIZE = 128 * 1024;
 static const int64_t HANDLE_THERSHOLD = 128;
 static const int64_t HANDLE_SIZE = 8 * 1024;
 
-static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 = {
+static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_WITH_COMPLEX = {
     op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
     op::DataType::DT_INT32, op::DataType::DT_INT16, op::DataType::DT_INT8, op::DataType::DT_UINT8,
     op::DataType::DT_BOOL, op::DataType::DT_COMPLEX128, op::DataType::DT_COMPLEX64};
-static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910B = {
+static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_WITH_COMPLEX_AND_BF16 = {
     op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
     op::DataType::DT_INT32, op::DataType::DT_INT16, op::DataType::DT_INT8, op::DataType::DT_UINT8,
     op::DataType::DT_BOOL, op::DataType::DT_COMPLEX128, op::DataType::DT_COMPLEX64, op::DataType::DT_BF16};
@@ -74,11 +75,10 @@ static bool CheckNotNull(const aclTensor *weight, const aclTensor *indices, cons
 }
 
 static bool CheckDtypeValid(const aclTensor *weight, const aclTensor *indices, const aclTensor *out) {
-  bool is910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+  bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+                           Ops::NN::AclnnUtil::IsRegbase());
   const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST =
-    is910BSocVersion ? WEIGHT_DTYPE_SUPPORT_LIST_910B : WEIGHT_DTYPE_SUPPORT_LIST_910;
+    is910BSocVersion ? WEIGHT_DTYPE_SUPPORT_LIST_WITH_COMPLEX_AND_BF16 : WEIGHT_DTYPE_SUPPORT_LIST_WITH_COMPLEX;
 
   // 检查weight的数据类型是否在支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(weight, WEIGHT_DTYPE_SUPPORT_LIST, return false);
@@ -135,8 +135,7 @@ static aclnnStatus CheckParams(const aclTensor *weight, const aclTensor *indices
 }
 
 static bool CheckHighperf(const aclTensor *weight, const aclTensor *indices) {
-  bool is910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+  bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
   const int64_t indicesSize = indices->GetViewShape().GetShapeSize();
   const op::Shape weightShape = weight->GetViewShape();
   const int64_t weightSize = weightShape.GetShapeSize();
@@ -156,7 +155,7 @@ static bool CheckHighperf(const aclTensor *weight, const aclTensor *indices) {
 }
 
 static bool CheckEmbeddingKernel(const aclTensor *weight, const aclTensor *indices) {
-  bool checkResult = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+  bool checkResult = (Ops::NN::AclnnUtil::IsRegbase());
   if (!checkResult) {
     return false;
   }
@@ -184,7 +183,7 @@ static bool CheckEmbeddingKernel(const aclTensor *weight, const aclTensor *indic
 
 static bool IsUseNoContiguous(const aclTensor* weight, const aclTensor* indices, const aclTensor* out)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     bool checkResult = CheckType(weight->GetDataType(), EMBEDDING_AICORE_DTYPE_SUPPORT_LIST);

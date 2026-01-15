@@ -17,4 +17,35 @@
 
 #define ACLNN_API __attribute__((visibility("default")))
 
+#include "opdev/platform.h"
+#include <set>
+
+namespace Ops {
+namespace NN {
+namespace AclnnUtil {
+
+using namespace op;
+
+/**
+ * 检查当前芯片架构是否为RegBase
+ */
+inline static bool IsRegbase()
+{
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    const static std::set<NpuArch> regbaseNpuArchs = {
+        NpuArch::DAV_3510};
+    return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
+}
+
+inline static bool IsRegbase(NpuArch npuArch)
+{
+    const static std::set<NpuArch> regbaseNpuArchs = {
+        NpuArch::DAV_3510};
+    return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
+}
+
+} // namespace OpTiling
+} // namespace NN
+} // namespace AclnnUtil
+
 #endif  // COMMON_NN_ACLNN_UTIL_H

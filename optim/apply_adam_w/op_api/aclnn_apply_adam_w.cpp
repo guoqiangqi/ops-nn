@@ -22,6 +22,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -29,30 +30,26 @@ extern "C" {
 #endif
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST = {
-  op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-
-static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFromSocVersion() {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910B:
-    case SocVersion::ASCEND910_93: {
-      return ASCEND910B_DTYPE_SUPPORT_LIST;
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFromNpuArch() {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
+    return DTYPE_SUPPORT_LIST_WITH_BF16;
+  }
+  auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  switch (npuArch) {
+    case NpuArch::DAV_2201: {
+      return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
-    case SocVersion::ASCEND910_95: {
-      return ASCEND910_95_DTYPE_SUPPORT_LIST;
-    }
-    case SocVersion::ASCEND910: {
-      return ASCEND910_DTYPE_SUPPORT_LIST;
+    case NpuArch::DAV_1001: {
+      return DTYPE_SUPPORT_LIST;
     }
     default: {
-      return ASCEND910B_DTYPE_SUPPORT_LIST;
+      return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
   }
 }
@@ -83,7 +80,7 @@ static bool CheckDatatype(aclTensor* varRef, aclTensor* mRef, aclTensor* vRef,
                           const aclTensor* beta1Power, const aclTensor* beta2Power, const aclTensor* lr,
                           const aclTensor* weightDecay, const aclTensor* beta1, const aclTensor* beta2,
                           const aclTensor* eps, const aclTensor* grad, const aclTensor* maxGradNormOptional) {
-  const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListFromSocVersion();
+  const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListFromNpuArch();
   OP_CHECK_DTYPE_NOT_SUPPORT(varRef, dtypeSupportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(mRef, dtypeSupportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(vRef, dtypeSupportList, return false);

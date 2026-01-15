@@ -19,7 +19,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleBaseClass::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    socVersion = ascendcPlatform.GetSocVersion();
+    npuArch = ascendcPlatform.GetCurNpuArch();
     return ge::GRAPH_SUCCESS;
 }
 

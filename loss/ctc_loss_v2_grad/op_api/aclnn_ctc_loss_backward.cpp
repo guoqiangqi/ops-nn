@@ -27,6 +27,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -52,10 +53,10 @@ constexpr int64_t C_INDEX = 2;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LOGPROB_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_DOUBLE};
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_910B_LOGPROB_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LOGPROB_LIST_WITH_HALF_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_DOUBLE};
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_910_55_LOGPROB_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LOGPROB_LIST_WITH_HALF_BF16_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_DOUBLE};
 
 // 根据API定义,需要列出target参数所能支持的dtype
@@ -85,9 +86,7 @@ static bool CheckDtypeValid(
     const aclTensor* logAlpha, const aclTensor* out)
 {
     bool is910bSocVersion =
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
-    bool is910dSocVersion = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
     int64_t inputN = logProbs->GetViewShape().GetDim(1);
     int64_t inputC = logProbs->GetViewShape().GetDim(CDIM);
     int64_t inputS = (logAlpha->GetViewShape().GetDim(SDIM) - 1) / DOUBLE;
@@ -96,13 +95,13 @@ static bool CheckDtypeValid(
         logProbs->GetDataType() == op::DataType::DT_BF16 || logProbs->GetDataType() == op::DataType::DT_FLOAT16;
     // 检查logProbs的数据类型是否在算子的支持列表内
     if (is910bSocVersion) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_910B_LOGPROB_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_LOGPROB_LIST_WITH_HALF_BF16, return false);
         if (shapeCheck && dtypeCheck) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not supported now, we will support it later.");
             return false;
         }
-    } else if (is910dSocVersion) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_910_55_LOGPROB_LIST, return false);
+    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_LOGPROB_LIST_WITH_HALF_BF16_950, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(logProbs, DTYPE_SUPPORT_LOGPROB_LIST, return false);
     }

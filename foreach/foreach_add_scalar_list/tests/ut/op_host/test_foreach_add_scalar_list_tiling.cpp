@@ -320,6 +320,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -365,6 +366,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -394,6 +396,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     optiling::ForeachRegbaseTilingUnaryScalarListWithInt tilingInfo(tiling_context);
     // workspaces nullptr return failed
@@ -410,6 +413,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -455,6 +459,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -484,6 +489,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     optiling::ForeachRegbaseTilingUnaryScalarListWithInt tilingInfo(tiling_context);
     // workspaces nullptr return failed
@@ -500,6 +506,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -545,6 +552,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -574,6 +582,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     optiling::ForeachRegbaseTilingUnaryScalarListWithInt tilingInfo(tiling_context);
     // workspaces nullptr return failed
@@ -590,6 +599,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -635,6 +645,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -664,6 +675,7 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     optiling::ForeachRegbaseTilingUnaryScalarListWithInt tilingInfo(tiling_context);
     // workspaces nullptr return failed

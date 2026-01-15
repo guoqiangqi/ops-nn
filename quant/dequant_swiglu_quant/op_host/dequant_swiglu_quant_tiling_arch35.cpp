@@ -18,10 +18,12 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "dequant_swiglu_quant_tiling.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
 
 using namespace AscendC;
 using namespace ge;
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 using Ops::NN::Optiling::TilingBaseClass;
 
 constexpr int64_t ATTR_ACTIVATE_LEFT_INDEX = 0;
@@ -89,7 +91,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetPlatformInfo()
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     ubSize_ = ubSizePlatForm;
-    socVersion = ascendcPlatform.GetSocVersion();
+    npuArch = ascendcPlatform.GetCurNpuArch();
   }
 
   maxPreCore_ = static_cast<int64_t>(coreNum_);
@@ -599,7 +601,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetShapeAttrsInfo()
 }
 
 bool DequantSwigluQuantV35DskTiling::IsCapable() {
-  if (socVersion != platform_ascendc::SocVersion::ASCEND910_95) {
+  if (!(IsRegbaseSocVersion(context_))) {
     return false;
   }
   if (static_cast<size_t>(activateDim_) != xDimNum_ - static_cast<size_t>(1)) {
@@ -736,7 +738,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetPlatformInfo()
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     ubSize_ = ubSizePlatForm;
-    socVersion = ascendcPlatform.GetSocVersion();
+    npuArch = ascendcPlatform.GetCurNpuArch();
   }
 
   return ge::GRAPH_SUCCESS;
@@ -788,7 +790,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
 
 bool DequantSwigluQuantV35NlastTiling::IsCapable()
 {
-  if (socVersion != platform_ascendc::SocVersion::ASCEND910_95) {
+  if (!(IsRegbaseSocVersion(context_))) {
     return false;
   }
   if (static_cast<size_t>(actDimIndex_) == xShape_.GetDimNum() - 1) {

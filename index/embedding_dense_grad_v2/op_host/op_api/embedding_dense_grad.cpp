@@ -18,6 +18,7 @@
 #include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
+#include "op_api/aclnn_util.h"
 
 namespace l0op {
 
@@ -62,7 +63,7 @@ const aclTensor* EmbeddingDenseGradV2(
 {
     L0_DFX(EmbeddingDenseGradV2, grad, sortIndices, posIdx, numWeights, paddingIdx, scaleGradByFreq);
     
-    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return EmbeddingDenseGradV2AiCore4David(grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
     } else {
         return EmbeddingDenseGradV2AiCore(grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
