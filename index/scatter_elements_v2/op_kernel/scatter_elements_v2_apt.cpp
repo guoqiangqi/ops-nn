@@ -30,6 +30,7 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16 1000106
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16 1000127
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT64 1000109
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_BOOL 1000112
 
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP32 1000200
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP16 1000201
@@ -53,6 +54,7 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16 1001106
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16 1001127
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT64 1001109
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_BOOL 1001112
 
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP32 1001200
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP16 1001201
@@ -76,6 +78,7 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT16 1010106
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16 1010127
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT64 1010109
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL 1010112
 
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP32 1010200
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP16 1010201
@@ -99,6 +102,7 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT16 1011106
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16 1011127
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT64 1011109
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL 1011112
 
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP32 1011200
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP16 1011201
@@ -123,7 +127,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2AscTilingData, tilingData, tiling);
-    #if (ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8) && ORIG_DTYPE_INDICES == DT_INT32
+    #if (ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8 || ORIG_DTYPE_VAR == DT_BOOL) && ORIG_DTYPE_INDICES == DT_INT32
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B8);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B8);
 
@@ -150,7 +154,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         #endif
     #endif
     
-    #if (ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8) && ORIG_DTYPE_INDICES == DT_INT64
+    #if (ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8 || ORIG_DTYPE_VAR == DT_BOOL) && ORIG_DTYPE_INDICES == DT_INT64
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B8);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B8);
 
@@ -285,7 +289,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         #endif
     #endif
 
-    #if ORIG_DTYPE_VAR == DT_INT64 && ORIG_DTYPE_INDICES == DT_INT32
+    #if (ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE) && ORIG_DTYPE_INDICES == DT_INT32
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B64);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B64);
 
@@ -312,7 +316,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         #endif
     #endif
 
-    #if ORIG_DTYPE_VAR == DT_INT64 && ORIG_DTYPE_INDICES == DT_INT64
+    #if (ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE) && ORIG_DTYPE_INDICES == DT_INT64
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B64);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B64);
 
@@ -806,6 +810,36 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
             op.Process();
         #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_MUL_INT64
             KernelScatterElements<int64_t, int64_t, uint64_t, uint32_t, REDU_MUL, 1> op(pipe);
+            op.Init(var, indices, updates, output, userWS, &tilingData);
+            op.Process();
+        #endif
+    #endif
+
+    #if ORIG_DTYPE_VAR == DT_BOOL && ORIG_DTYPE_INDICES == DT_INT32
+        TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_BOOL);
+        TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL);
+
+        #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BOOL
+            KernelScatterElements<uint8_t, int32_t, uint32_t, half, REDU_ADD, 1> op(pipe);
+            op.Init(var, indices, updates, output, userWS, &tilingData);
+            op.Process();
+        #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL
+            KernelScatterElements<uint8_t, int32_t, uint64_t, half, REDU_ADD, 1> op(pipe);
+            op.Init(var, indices, updates, output, userWS, &tilingData);
+            op.Process();
+        #endif
+    #endif
+    
+    #if ORIG_DTYPE_VAR == DT_BOOL && ORIG_DTYPE_INDICES == DT_INT64
+        TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_BOOL);
+        TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL);
+
+        #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BOOL
+            KernelScatterElements<uint8_t, int64_t, uint32_t, half, REDU_ADD, 1> op(pipe);
+            op.Init(var, indices, updates, output, userWS, &tilingData);
+            op.Process();
+        #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL
+            KernelScatterElements<uint8_t, int64_t, uint64_t, half, REDU_ADD, 1> op(pipe);
             op.Init(var, indices, updates, output, userWS, &tilingData);
             op.Process();
         #endif

@@ -49,10 +49,11 @@ constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
-                                                           ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
+                                                           ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
+                                                           ge::DT_DOUBLE, ge::DT_BOOL};
 static const std::set<ge::DataType> SCAT_ELE_ADD_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
                                                           ge::DT_INT64, ge::DT_INT32,   ge::DT_INT16,
-                                                          ge::DT_INT8,  ge::DT_UINT8};
+                                                          ge::DT_INT8,  ge::DT_UINT8,   ge::DT_BOOL};
 static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 static const std::set<ge::DataType> SCAT_ELE_MUL_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
@@ -144,15 +145,15 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckXDtype(const ge::DataType dtype
             (SCAT_ELE_NONE_DTYPE.find(dtype) == SCAT_ELE_NONE_DTYPE.end()),
             VECTOR_INNER_ERR_REPORT_TILIING(
                 context_->GetNodeName(),
-                "for reduction = none, data dtype only support float32, float16, uint8, int8, int32, \
-int16, int64, bfloat16 currently, please check."),
+                "for reduction = none, data dtype only support float32, float16, double, uint8, int8, int32, \
+int16, bool, int64, bfloat16 currently, please check."),
             return ge::GRAPH_FAILED);
     } else if (reduction_ == REDUCTION_ADD) {
         OP_TILING_CHECK((SCAT_ELE_ADD_DTYPE.find(dtype) == SCAT_ELE_ADD_DTYPE.end()),
                         VECTOR_INNER_ERR_REPORT_TILIING(
                             context_->GetNodeName(),
                             "for reduction = add, data dtype only support float32, float16, uint8, int8, int32, \
-int16, int64, bfloat16 currently, please check."),
+int16, bool, int64, bfloat16 currently, please check."),
                         return ge::GRAPH_FAILED);
     } else if (reduction_ == REDUCTION_MUL) {
         OP_TILING_CHECK((SCAT_ELE_MUL_DTYPE.find(dtype) == SCAT_ELE_MUL_DTYPE.end()),
@@ -331,7 +332,9 @@ void ScatterElementsV2AscTiling::GetCastTypeSize()
 {
     if (reduction_ == REDUCTION_ADD && (dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8)) {
         castTypeSize_ = ge::GetSizeByDataType(ge::DT_INT32);
-    }
+    } else if (reduction_ == REDUCTION_ADD && (dtype_ == ge::DT_BOOL)) { 
+         castTypeSize_ = ge::GetSizeByDataType(ge::DT_FLOAT16); 
+     }
 }
 
 uint32_t ScatterElementsV2AscTiling::GetMaxSortTmpBuf(int64_t sortDim)
@@ -389,7 +392,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     GetCastTypeSize();
     int64_t ubLength = 0;
     if (reduction_ == REDUCTION_ADD &&
-        (dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8)) {
+        (dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_BOOL)) {
         ubLength = ubSize_ / DB_BUFFER / ACTIVE_NODES_NUM / castTypeSize_;
     } else {
         ubLength = ubSize_ / DB_BUFFER / typeSize_;
