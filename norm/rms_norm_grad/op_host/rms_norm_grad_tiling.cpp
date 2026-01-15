@@ -214,18 +214,18 @@ static bool CheckRstdShape(
         for (uint32_t i = 0; i < rstdDimNum; i++) {
             OP_CHECK_IF(
                 rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal dy first few dim."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
         for (uint32_t i = rstdDimNum; i < xDimNum - gammaDimNum; i++) {
             OP_CHECK_IF(
                 xShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE(context, "Input x shape invaild, dim value should be 1."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
     } else {
         for (uint32_t i = 0; i < xDimNum - gammaDimNum; i++) {
             OP_CHECK_IF(
                 rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal dy first few dim."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
     }
     return true;
