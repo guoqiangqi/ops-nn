@@ -539,6 +539,8 @@ ge::graphStatus GroupNormSwishGradTiling::SetKernelTiling()
     tilingData.set_dgamma_is_require(tilingParams->dgammaIsRequire);                 // 23
     tilingData.set_dbeta_is_require(tilingParams->dbetaIsRequire);                   // 24
     tilingData.set_swish_scale(tilingParams->swishScale);                            // 25
+    uint32_t batch_mode = 1U;
+    tilingContext->SetScheduleMode(batch_mode);
     tilingData.SaveToBuffer(
         tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
