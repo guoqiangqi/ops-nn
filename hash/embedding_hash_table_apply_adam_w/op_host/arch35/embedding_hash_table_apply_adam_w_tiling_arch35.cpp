@@ -119,6 +119,7 @@ ge::graphStatus EmbeddingHashTableApplyAdamWTiling::PostTiling() {
   context_->SetBlockDim(std::min(static_cast<uint32_t>(blockNum_), coreNum_));
   tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
   context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+  context_->SetScheduleMode(1);
   return ge::GRAPH_SUCCESS;
 }
 

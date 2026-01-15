@@ -86,6 +86,7 @@ ge::graphStatus TilingForEmbeddingHashTableExport(gert::TilingContext *context)
     context->SetTilingKey(tiling.get_bitWidth());
     context->SetBlockDim(maxCoreNum);
     context->SetLocalMemorySize(sizeof(int64_t) * maxThreadNum * BUFFER_NUM);
+    context->SetScheduleMode(1);
 
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
