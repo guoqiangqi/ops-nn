@@ -19,6 +19,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -31,9 +32,6 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 namespace {
 int64_t DIM_ZERO = 0;
 int64_t DIM_ONE = 1;
@@ -309,7 +307,3 @@ aclnnStatus aclnnEinsum(void *workspace, uint64_t workspaceSize, aclOpExecutor *
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

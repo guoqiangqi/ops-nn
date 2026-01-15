@@ -27,9 +27,6 @@
 
 using namespace std;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 namespace {
 static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT16};
@@ -235,7 +232,3 @@ aclnnStatus aclnnBatchMatmulQuant(
 
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

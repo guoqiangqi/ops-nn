@@ -30,10 +30,6 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
@@ -206,7 +202,3 @@ aclnnStatus aclnnMv(void* workspace, uint64_t workspaceSize, aclOpExecutor* exec
     L2_DFX_PHASE_2(aclnnMv);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

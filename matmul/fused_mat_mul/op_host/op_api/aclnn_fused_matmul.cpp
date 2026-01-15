@@ -240,10 +240,6 @@ static const aclTensor* BuildFusedMatMulGraph(
 
 } // namespace
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,
     int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -278,7 +274,3 @@ aclnnStatus aclnnFusedMatmul(void* workspace, uint64_t workspaceSize, aclOpExecu
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

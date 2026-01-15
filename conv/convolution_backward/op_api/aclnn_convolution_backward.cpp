@@ -11,6 +11,7 @@
 #include "convolutionbackward.h"
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -1345,7 +1346,7 @@ static aclnnStatus PreConv1DBackwardTo2D(
     int64_t exchangeDim = params.groups; // = 1 ==> w
     if (params.groups == 1 || (*params.dilation)[0] == 45) {
       exchangeDim = 1;
-    } 
+    }
     params.stride = View1dAs2dWithGroups(exchangeDim, params.stride, 1, executor, "stride");
     CHECK_RET(params.stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -1367,7 +1368,7 @@ static aclnnStatus PreConv1DBackwardTo2D(
       outputTensor.gradInput = View4dWithGroups(exchangeDim, outputTensor.gradInput, executor, "gradInput");
       CHECK_RET(outputTensor.gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    
+
     if ((*params.outputMask)[1]) {
       outputTensor.gradWeight = View4dWithGroups(exchangeDim, outputTensor.gradWeight, executor, "gradWeight");
       CHECK_RET(outputTensor.gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1381,7 +1382,7 @@ static aclnnStatus PostConv1DBackwardTo2D(
     int64_t exchangeDim = params.groups; // = 1 ==> w
     if (params.groups == 1 || (*params.dilation)[1] == 45) {
       exchangeDim = 1;
-    } 
+    }
     if ((*params.outputMask)[0]) {
         outputTensor.gradInput = View3dWithGroups(exchangeDim, outputTensor.gradInput, executor, "gradInput");
         CHECK_RET(outputTensor.gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);

@@ -33,9 +33,6 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define MATRIX_DIM 2
 // 根据API定义，需要列出所能支持的所有dtype
@@ -393,7 +390,3 @@ aclnnStatus aclnnAddmv(void* workspace, uint64_t workspaceSize, aclOpExecutor* e
     // 调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif
