@@ -1466,7 +1466,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-     if (compileInfoPtr->supportMmadS8S4) {
+    if (compileInfoPtr->supportMmadS8S4) {
         vector<int32_t> registerList = {2, 3};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
