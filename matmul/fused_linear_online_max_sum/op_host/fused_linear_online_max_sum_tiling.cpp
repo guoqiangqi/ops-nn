@@ -277,6 +277,7 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling() {
                              tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     tilingContext_->SetBlockDim(aiCubeNum_);
+    tilingContext_->SetScheduleMode(1); // kernel use SyncAll()
     
     OP_LOGD(opName_, "TilingForFusedLinearOnlineMaxSum RunKernelTiling end.");
     return ge::GRAPH_SUCCESS;
