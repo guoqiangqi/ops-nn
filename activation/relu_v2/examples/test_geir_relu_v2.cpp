@@ -56,7 +56,7 @@ using std::vector;
     placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                             \
     input.push_back(tensor_placeholder##intputIndex);                                                           \
     graph.AddOp(placeholder##intputIndex);                                                                      \
-    reluV21.set_input_##intputName(placeholder##intputIndex);                                             \
+    reluV21.set_input_##intputName(placeholder##intputIndex);                                                   \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_INPUT_ATTR(attrName, attrValue) reluV21.set_attr_##attrName(attrValue);
@@ -79,8 +79,8 @@ using std::vector;
     placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);                             \
     placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                         \
     graph.AddOp(placeholder##intputIndex);                                                                  \
-    reluV21.set_input_##intputName(placeholder##intputIndex);                                         \
-    reluV21.update_input_desc_##intputName(placeholder##intputIndex##_desc);                          \
+    reluV21.set_input_##intputName(placeholder##intputIndex);                                               \
+    reluV21.update_input_desc_##intputName(placeholder##intputIndex##_desc);                                \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \

@@ -32,28 +32,32 @@ using namespace std;
 using namespace ge;
 
 class ReluV2TilingTest : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "ReluV2TilingTest SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase()
+    {
+        std::cout << "ReluV2TilingTest SetUp" << std::endl;
+    }
 
-  static void TearDownTestCase() {
-    std::cout << "ReluV2TilingTest TearDown" << std::endl;
-  }
+    static void TearDownTestCase()
+    {
+        std::cout << "ReluV2TilingTest TearDown" << std::endl;
+    }
 };
 
-static string TilingData2Str(const gert::TilingData *tiling_data) {
-  auto data = tiling_data->GetData();
-  string result;
-  for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
-    result += std::to_string((reinterpret_cast<const int64_t *>(tiling_data->GetData())[i / sizeof(int64_t)]));
-    result += " ";
-  }
+static string TilingData2Str(const gert::TilingData* tiling_data)
+{
+    auto data = tiling_data->GetData();
+    string result;
+    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
+        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
+        result += " ";
+    }
 
-  return result;
+    return result;
 }
 
-TEST_F(ReluV2TilingTest, test_tiling_failed_bf16_fp32_007) {
+TEST_F(ReluV2TilingTest, test_tiling_failed_bf16_fp32_007)
+{
     std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -67,7 +71,7 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_bf16_fp32_007) {
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    
+
     optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
@@ -91,7 +95,8 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_bf16_fp32_007) {
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008) {
+TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008)
+{
     std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -104,7 +109,7 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008) {
     gert::StorageShape Shape = {{1, 0, 2, 64}, {1, 0, 2, 64}};
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    
+
     optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
@@ -118,7 +123,7 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008) {
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)                      
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -128,7 +133,8 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008) {
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(ReluV2TilingTest, test_tiling_failed_unsupport_type_009) {
+TEST_F(ReluV2TilingTest, test_tiling_failed_unsupport_type_009)
+{
     std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -141,7 +147,7 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_unsupport_type_009) {
     gert::StorageShape Shape = {{1, 1, 2, 64}, {1, 1, 2, 64}};
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    
+
     optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
@@ -155,7 +161,7 @@ TEST_F(ReluV2TilingTest, test_tiling_failed_unsupport_type_009) {
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)                      
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

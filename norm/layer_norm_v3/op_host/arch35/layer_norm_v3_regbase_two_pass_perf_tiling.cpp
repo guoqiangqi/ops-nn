@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -42,8 +42,8 @@ int64_t LayerNormV3RegBaseTwoPassPerfTiling::GetRowWeight()
         betaElemSize = betaElemSize / LNV3_NUM_TWO;
     }
 
-    return LNV3_NUM_TWO * betaElemSize + LNV3_DOUBLE_BUFFER * xElemSize +
-           LNV3_DOUBLE_BUFFER * xElemSize + sizeof(float);
+    return LNV3_NUM_TWO * betaElemSize + LNV3_DOUBLE_BUFFER * xElemSize + LNV3_DOUBLE_BUFFER * xElemSize +
+           sizeof(float);
 }
 
 bool LayerNormV3RegBaseTwoPassPerfTiling::CanFitInBuffer(int64_t curA)
@@ -52,8 +52,8 @@ bool LayerNormV3RegBaseTwoPassPerfTiling::CanFitInBuffer(int64_t curA)
     int64_t ubCanUseSize = GetUBCanUseSize();
     int64_t rowWeight = GetRowWeight();
 
-    return curA * static_cast<int64_t>(commonParams.rowAlign) * rowWeight
-           <= ubCanUseSize - LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER * curAAlign;
+    return curA * static_cast<int64_t>(commonParams.rowAlign) * rowWeight <=
+           ubCanUseSize - LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER * curAAlign;
 }
 
 bool LayerNormV3RegBaseTwoPassPerfTiling::IsCapable()
@@ -62,8 +62,8 @@ bool LayerNormV3RegBaseTwoPassPerfTiling::IsCapable()
         return false;
     }
 
-    if (static_cast<int64_t>(commonParams.rowAlign)
-        > LNV3_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LNV3_NUM_TWO) {
+    if (static_cast<int64_t>(commonParams.rowAlign) >
+        LNV3_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LNV3_NUM_TWO) {
         return false;
     }
 

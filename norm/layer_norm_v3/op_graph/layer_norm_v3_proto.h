@@ -4,10 +4,9 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 
 /*!
  * \file layer_norm_v3_proto.h
@@ -46,7 +45,7 @@ namespace ge {
 *@par Outputs:
 *Three outputs, including:
 * @li y: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
-* Has the same dtype, shape and format as x. 
+* Has the same dtype, shape and format as x.
 * @li mean: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
 * Has the same shape as rstd, which is [A1,...,Ai,1,...,1], where there are j 1's after Ai.
 * @li rstd: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
@@ -63,5 +62,5 @@ REG_OP(LayerNormV3)
     .ATTR(begin_params_axis, Int, 0)
     .ATTR(epsilon, Float, 0.00001f)
     .OP_END_FACTORY_REG(LayerNormV3)
-}  // namespace ge
-#endif  // OPS_NORM_LAYER_NORM_V3_H_
+} // namespace ge
+#endif // OPS_NORM_LAYER_NORM_V3_H_

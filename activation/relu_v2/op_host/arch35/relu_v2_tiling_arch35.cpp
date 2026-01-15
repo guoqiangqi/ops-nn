@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -29,9 +29,8 @@ using namespace ge;
 using namespace ReluV2Op;
 using namespace ReluV2Ns;
 
-namespace optiling
-{
-constexpr uint64_t SYS_WORKSPACE = 16777216;  // 16M
+namespace optiling {
+constexpr uint64_t SYS_WORKSPACE = 16777216; // 16M
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP16 = 101;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_BF16 = 102;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
@@ -40,8 +39,7 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_UINT8 = 106;
 const gert::Shape g_vec_1_shape = {1};
 
-class ReluV2Tiling
-{
+class ReluV2Tiling {
 public:
     explicit ReluV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
@@ -81,11 +79,12 @@ ge::graphStatus ReluV2Tiling::CalcInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-static inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
-  if (in_shape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return in_shape;
+static inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
+{
+    if (in_shape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return in_shape;
 }
 
 ge::graphStatus ReluV2Tiling::CheckShape()
@@ -105,16 +104,15 @@ ge::graphStatus ReluV2Tiling::CheckShape()
 
     OP_CHECK_IF(
         (dimNum < 1 || inputGradientsShape.GetDim(dimNum - 1) % 8 != 0),
-        OP_LOGE(tilingContext->GetNodeName(), "The last dimension must be divisible by 8."),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext->GetNodeName(), "The last dimension must be divisible by 8."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(inputGradientsShape != outputMaskShape,
-               OP_LOGE(tilingContext->GetNodeName(), "Input gradients and mask shape not same"),
-               return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputGradientsShape != outputShape,
-               OP_LOGE(tilingContext->GetNodeName(),
-                                               "Input gradients and output backprops shape not same"),
-               return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputGradientsShape != outputMaskShape,
+        OP_LOGE(tilingContext->GetNodeName(), "Input gradients and mask shape not same"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputGradientsShape != outputShape,
+        OP_LOGE(tilingContext->GetNodeName(), "Input gradients and output backprops shape not same"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -128,9 +126,9 @@ ge::graphStatus ReluV2Tiling::CalcOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
 
-    OP_CHECK_IF(this->inputDtype != this->outputDtype,
-               OP_LOGE(tilingContext, "Input and output dtype is diff, check failed"),
-               return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->inputDtype != this->outputDtype, OP_LOGE(tilingContext, "Input and output dtype is diff, check failed"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -138,15 +136,19 @@ ge::graphStatus ReluV2Tiling::RunTiling()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ReluV2Tiling RunTiling Enter.");
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
-    OP_CHECK_IF(CalcInputDtype() == ge::GRAPH_FAILED,
-               OP_LOGE(tilingContext, "Get input dtype failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
-               OP_LOGE(tilingContext, "Get output dtype failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Check shape failed"),
-               return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get input dtype failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Get output dtype failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "Check shape failed"), return ge::GRAPH_FAILED);
 
     tiling = tilingContext->GetTilingData<ReluV2TilingData>();
-    OP_CHECK_IF((tiling == nullptr), OP_LOGE(tilingContext, "Get EleBaseTilingData from context failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tiling == nullptr), OP_LOGE(tilingContext, "Get EleBaseTilingData from context failed"),
+        return ge::GRAPH_FAILED);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         res = elewiseBaseTiling.DoTiling<ReluV2DAG<half, half>::OpDag>(tiling->baseTiling);
@@ -171,8 +173,7 @@ ge::graphStatus ReluV2Tiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "DoTiling failed"),
-               return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "DoTiling failed"), return ge::GRAPH_FAILED);
     return SetTilingData();
 }
 
@@ -204,4 +205,4 @@ ge::graphStatus TilingPrepareForReluV2(gert::TilingParseContext* context)
 }
 
 IMPL_OP_OPTILING(ReluV2).Tiling(Tiling4ReluV2).TilingParse<ReluV2CompileInfo>(TilingPrepareForReluV2);
-}  // namespace optiling
+} // namespace optiling

@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -19,12 +19,13 @@ namespace NN {
 namespace HostTiling {
 class RWLock {
 public:
-    RWLock() : _status(0), _waiting_readers(0), _waiting_writers(0) {}
+    RWLock() : _status(0), _waiting_readers(0), _waiting_writers(0)
+    {}
     ~RWLock() = default;
-    RWLock(const RWLock &) = delete;
-    RWLock(RWLock &&) = delete;
-    RWLock &operator=(const RWLock &) = delete;
-    RWLock &operator=(RWLock &&) = delete;
+    RWLock(const RWLock&) = delete;
+    RWLock(RWLock&&) = delete;
+    RWLock& operator=(const RWLock&) = delete;
+    RWLock& operator=(RWLock&&) = delete;
 
     void rdlock();
 

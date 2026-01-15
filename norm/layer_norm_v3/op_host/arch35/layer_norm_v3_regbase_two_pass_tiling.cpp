@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -29,19 +29,21 @@ constexpr int64_t FP32_BYTE = 4;
 constexpr int64_t FP16_BYTE = 2;
 constexpr uint32_t MINIMAL_WORKSPACE = 32;
 
-bool LayerNormV3RegBaseTwoPassTiling::CanFitInBuffer(int64_t curA, int64_t largeBufferMemPerA, int64_t baseMemSize,
-    int64_t &tmpBufferUse, int64_t xElemSize)
+bool LayerNormV3RegBaseTwoPassTiling::CanFitInBuffer(
+    int64_t curA, int64_t largeBufferMemPerA, int64_t baseMemSize, int64_t& tmpBufferUse, int64_t xElemSize)
 {
     uint32_t minValue;
     uint32_t maxValue;
     int64_t r = commonParams.rowSize;
-    ge::Shape inputShape({ curA, r });
+    ge::Shape inputShape({curA, r});
     AscendC::GetLayerNormMaxMinTmpSize(inputShape, xElemSize, true, true, false, maxValue, minValue);
     tmpBufferUse = maxValue;
     int64_t ubCanUseSize = commonParams.ubSizePlatForm;
-    int64_t bufferUse = curA * largeBufferMemPerA +
+    int64_t bufferUse =
+        curA * largeBufferMemPerA +
         Ops::Base::CeilAlign(static_cast<int64_t>(curA * FP32_BYTE), static_cast<int64_t>(commonParams.blockSize)) *
-        SMALL_BUFFER_NUM * DOUBLE_BUFFER + baseMemSize;
+            SMALL_BUFFER_NUM * DOUBLE_BUFFER +
+        baseMemSize;
     return (bufferUse + tmpBufferUse) <= ubCanUseSize;
 }
 
@@ -70,7 +72,7 @@ bool LayerNormV3RegBaseTwoPassTiling::IsCapable()
     binaryAddQuotient /= BINARY_ADD_COEF;
 
     int64_t baseMemSize = (commonParams.gammaNullPtr == 1 ? 0 : rAlign) * betaElemSize +
-        (commonParams.betaNullPtr == 1 ? 0 : rAlign) * betaElemSize;
+                          (commonParams.betaNullPtr == 1 ? 0 : rAlign) * betaElemSize;
     int64_t largeBufferMemPerA = rAlign * xElemSize * LARGE_BUFFER_NUM * DOUBLE_BUFFER;
     int64_t lastACanUse = -1;
     int64_t lastTmpBufferUse = 0;
@@ -178,7 +180,7 @@ ge::graphStatus LayerNormV3RegBaseTwoPassTiling::DoLibApiTiling()
     uint32_t maxValue;
     uint32_t minValue;
 
-    ge::Shape inputShape({ aFactor, r });
+    ge::Shape inputShape({aFactor, r});
     AscendC::GetLayerNormMaxMinTmpSize(inputShape, xElemSize, true, true, false, maxValue, minValue);
     AscendC::GetLayerNormNDTilingInfo(inputShape, maxValue, xElemSize, true, true, td_.layerNormTiling);
     return ge::GRAPH_SUCCESS;
@@ -189,7 +191,7 @@ ge::graphStatus LayerNormV3RegBaseTwoPassTiling::PostTiling()
     context_->SetBlockDim(blockNum);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
-    size_t *currentWorkspace = context_->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = MINIMAL_WORKSPACE;
 
     return ge::GRAPH_SUCCESS;
