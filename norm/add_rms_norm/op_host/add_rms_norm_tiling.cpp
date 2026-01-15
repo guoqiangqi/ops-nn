@@ -288,7 +288,7 @@ static void DetermineModeParameters(
         tiling->set_mul_loop_fp16(mulLoopFp16);
         tiling->set_mul_tail_fp16(mulTailFp16);
         tiling->set_dst_rep_stride_fp16(dstRepStrideFp16);
-    } else if ((dataType == ge::DT_FLOAT16 || isPerformance == 1) && numCol == numColAlign) {
+    } else if ((dataType == ge::DT_FLOAT16) && numCol == numColAlign) {
         modeKey = MODE_MULTI_N;
         rowFactor = (static_cast<uint32_t>(ubSize) - static_cast<uint32_t>(USE_SIZE) -
                      numColAlign * static_cast<uint32_t>(NUM)) /
