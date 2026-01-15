@@ -15,8 +15,7 @@
 #ifndef CONV3D_BACKPROP_FILTER_H
 #define CONV3D_BACKPROP_FILTER_H
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "basic_api/kernel_basic_intf.h"
 #include "conv3d_bp_filter.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"

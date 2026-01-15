@@ -18,7 +18,7 @@
 
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
-#include "kernel_operator.h"
+#include "basic_api/kernel_basic_intf.h"
 #include "../conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv_bp_func_common.h"
 

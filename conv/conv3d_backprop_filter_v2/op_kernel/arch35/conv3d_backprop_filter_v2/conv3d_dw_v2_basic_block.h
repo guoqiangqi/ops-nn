@@ -15,7 +15,8 @@
 #ifndef CONV3D_BACKPROP_FILTER_BASIC_BLOCK_H
 #define CONV3D_BACKPROP_FILTER_BASIC_BLOCK_H
 
-#include "kernel_operator.h"
+#include "basic_api/kernel_basic_intf.h"
+#include "utils/std/algorithm.h"
 #include "conv3d_bp_filter.h"
 #include "kernel_type.h"
 #include "conv3d_backprop_filter_v2.h"
@@ -281,7 +282,7 @@ protected:
                     this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
                     this->dw_.SetStartIdx(curbatchDoutIdx, hoIdx, dkIdx);
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                    this->dw_.SetSingleShapeK(Std::min(hoCoreUse - hoOffset, reduceSegmentsH) * this->wo_);
+                    this->dw_.SetSingleShapeK(AscendC::Std::min(hoCoreUse - hoOffset, reduceSegmentsH) * this->wo_);
                 }
                 if (isComputeInner) {
                     this->dw_.Compute(out2L1Params);
@@ -334,7 +335,7 @@ protected:
         for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += reduceSegmentsND) {
             uint64_t batchIdx = batchDoutIdx / this->dout_;
             uint64_t doutIdx = batchDoutIdx - batchIdx * this->dout_;
-            this->singleShapeBatch_ = Std::min(totalBatchdout - batchDoutIdx, reduceSegmentsND);
+            this->singleShapeBatch_ = AscendC::Std::min(totalBatchdout - batchDoutIdx, reduceSegmentsND);
 
             for (uint64_t hoIdx = 0; hoIdx < this->ho_; hoIdx += reduceSegmentsH) {
                 this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoIdx);
@@ -364,7 +365,7 @@ protected:
                 }
 
                 this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-                uint64_t singleShapeK = Std::min(this->ho_ - hoIdx, reduceSegmentsH) * this->wo_;
+                uint64_t singleShapeK = AscendC::Std::min(this->ho_ - hoIdx, reduceSegmentsH) * this->wo_;
                 this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
                 this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
                 this->dw_.SetFmap(this->xGm_[this->offsetB_]);
@@ -379,8 +380,8 @@ protected:
                                                       uint64_t &segmentsH,
                                                       uint64_t &segmentsND) {
         uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD, wo);
-        segmentsH = Std::min(segmentsNDH, ho);
-        segmentsND = Std::min(Ceil(segmentsNDH, segmentsH), nd);
+        segmentsH = AscendC::Std::min(segmentsNDH, ho);
+        segmentsND = AscendC::Std::min(Ceil(segmentsNDH, segmentsH), nd);
     }
 };
 

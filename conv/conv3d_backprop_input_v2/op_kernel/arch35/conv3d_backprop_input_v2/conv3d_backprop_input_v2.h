@@ -16,8 +16,7 @@
 #define CONV3D_BACKPROP_INPUT_V2_ADVANCE_H
 
 #include "conv3d_bp_input.h"
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
