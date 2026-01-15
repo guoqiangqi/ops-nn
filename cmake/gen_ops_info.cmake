@@ -325,7 +325,7 @@ endfunction()
 function(get_op_type_from_op_name OP_NAME OP_TYPE)
   execute_process(
     COMMAND
-      find ${CMAKE_CURRENT_SOURCE_DIR} -name ${OP_NAME}_def.cpp -exec grep OP_ADD {} \;
+      find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep OP_ADD {} \;
     OUTPUT_VARIABLE op_type
     )
   if(NOT op_type)
@@ -344,7 +344,7 @@ endfunction()
 # check op_type is or not support in compute_unit
 # ######################################################################################################################
 function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${CMAKE_CURRENT_SOURCE_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
+  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
   execute_process(
     COMMAND bash -c "${cmd}"
     OUTPUT_VARIABLE op_supported_compute_unit
@@ -445,6 +445,9 @@ function(gen_ops_info_and_python)
       set(HAS_OP_COMPILE_OF_COMPUTE_UNIT FALSE)
       foreach(OP_DIR ${COMPILED_OP_DIRS})
         get_filename_component(op_name ${OP_DIR} NAME)
+        if(NOT EXISTS ${OP_DIR}/op_host/${op_name}_def.cpp OR NOT EXISTS ${OP_DIR}/op_kernel)
+          continue()
+        endif()
         set(op_type)
         set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
         if(EXISTS ${binary_json})

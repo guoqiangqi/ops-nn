@@ -5,20 +5,20 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
 - 接口功能：AdaLayerNormV2算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。相比AdaLayerNorm算子，输出新增2个参数（输入的均值和输入的标准差的倒数）；weight和bias支持的数据类型增加对应约束。
 
 - 计算公式：
-  
+
   $$
   out = LayerNorm(x) * (1 + scale) + shift
   $$
 
   LayerNorm计算公式：
-  
+
   $$
   mean = E(x)
   $$
@@ -121,7 +121,7 @@ aclnnStatus aclnnAdaLayerNormV2(
       <td>weightOptional</td>
       <td>输入</td>
       <td>可选输入参数，表示归一化缩放参数。对应公式中的`weightOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致或为FLOAT32类型，且当`biasOptional`存在时`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致或为FLOAT32类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnAdaLayerNormV2(
       <td>biasOptional</td>
       <td>输入</td>
       <td>可选输入参数，表示归一化偏移参数。对应公式中的`biasOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致或为FLOAT32类型，且当`weightOptional`存在时`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致或为FLOAT32类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnAdaLayerNormV2(
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -230,10 +230,10 @@ aclnnStatus aclnnAdaLayerNormV2(
       <td>x、scale、shift、out的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>weightOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+      <td>weightOptional不为空指针时，数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+      <td>biasOptional不为空指针时，数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>scale、shift、out、meanOutOptional、rstdOutOptional与x的数据类型不一致。</td>

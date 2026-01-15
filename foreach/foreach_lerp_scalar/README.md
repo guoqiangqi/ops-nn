@@ -6,7 +6,7 @@
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>                  |    √     |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -50,7 +50,7 @@
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式和shape跟入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -58,7 +58,7 @@
       <td>weight</td>
       <td>输入</td>
       <td>表示进行线性插值计算的插值系数，对应公式中的`weight`。</td>
-      <td>FLOAT32</td><!--aclnn中还有double，看一下算子是不是少了？-->
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -70,7 +70,7 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：`x1`的shape与入参`x2`、出参`y`的一致。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：`x1`的shape与入参`x2`、出参`y`的一致。
 ## 约束说明
 
 无
