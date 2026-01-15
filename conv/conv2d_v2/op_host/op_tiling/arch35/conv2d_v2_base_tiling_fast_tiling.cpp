@@ -91,6 +91,7 @@ ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
     convBase_.ConvBaseInitFixpipeInfo(fixpipeInfo_);
     convBase_.InitblockDimConstParas();
     convBase_.GetConvBaseCoreInfo(convOpsConstParams_);
+    convBase_.ConvBaseInitNodeInfo(context_->GetNodeName(), paramInfo_.nodeType.c_str());
     // check if enable c04 mode
     flagInfo_.enableC04Flag = IsEnableC04();
 

@@ -144,6 +144,9 @@ ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
 
 ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
 {
+    if (GetNodeType() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (ApiTilingGetPlatformInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -180,6 +183,13 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
     OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
         context_->GetNodeName(), "%s AscendC: Update Hf32Mode failed.",paramInfo_.nodeType.c_str());
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3dBaseTilingV2::GetNodeType()
+{
+    auto nodeType = context_->GetNodeType();
+    paramInfo_.nodeType = nodeType;
     return ge::GRAPH_SUCCESS;
 }
 

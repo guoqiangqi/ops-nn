@@ -154,6 +154,7 @@ private:
     ge::graphStatus ParseQuantOffsetXLegal();
     ge::graphStatus ParseQuantRoundModeLegal();
     ge::graphStatus SetTilingKey();
+    ge::graphStatus GetNodeType();
     void SetQuantFlag();
     void SetScaleBiasFlag();
     ge::graphStatus GetConv3DAxisPosInfo();
