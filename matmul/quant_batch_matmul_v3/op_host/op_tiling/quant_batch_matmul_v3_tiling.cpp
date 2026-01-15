@@ -1466,12 +1466,24 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
+<<<<<<< HEAD
      if (compileInfoPtr->supportMmadS8S4) {
+=======
+<<<<<<< HEAD
+    if (compileInfoPtr->supportMmadS8S4) {
+>>>>>>> 3d63816a (add fqmm)
         vector<int32_t> registerList = {2, 3};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (compileInfoPtr->supportL12BtBf16) {
         std::vector<int32_t> registerList = {3};
+<<<<<<< HEAD
+=======
+=======
+    if (compileInfoPtr->supportL12BtBf16) {
+        std::vector<int32_t> registerList = {2};
+>>>>>>> parent of 2f541bc3 (代码同步)
+>>>>>>> 3d63816a (add fqmm)
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else {
