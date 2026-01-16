@@ -529,6 +529,7 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
 {
     nodeName_ = context_->GetNodeName();
     OP_LOGD(nodeName_, "SingleLayerLstmGrad tiling starts running");
+    context_->SetScheduleMode(1);
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t aicCoreNum = ascendcPlatform.GetCoreNumAic();

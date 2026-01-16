@@ -188,6 +188,8 @@ struct MaxPoolGradWithArgmaxTilingParams {
     uint32_t ubCutAxis{0};
     bool ceilMode{false};
     bool isOverLap{false};
+    bool isInitOutput{false};
+    bool isNeedWorkspace{false};
 };
 
 class MaxPool3DGradWithArgmaxTilingBase : public TilingBaseClass {
