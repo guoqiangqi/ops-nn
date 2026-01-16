@@ -94,15 +94,15 @@
   对称量化部分：
 
   $$
-  kQuant = kRoPE * kScale \\
-  vQuant = v * vScale
+  kQuant = kRoPE / kScale \\
+  vQuant = v / vScale
   $$
 
   非对称量化部分：
   
   $$
-  kQuant = kRoPE * kScale + kOffset \\
-  vQuant = v * vScale + vOffset
+  kQuant = kRoPE / kScale + kOffset \\
+  vQuant = v / vScale + vOffset
   $$
 
 ## 函数原型
@@ -484,6 +484,7 @@ aclnnStatus aclnnQkvRmsNormRopeCache(
     * 使用requireMemory表示存放数据所需的空间大小，需满足：requireMemory >= (B<sub>qkv</sub> * S<sub>qkv</sub> * N<sub>qkv</sub> * D<sub>qkv</sub> + 2 * D<sub>qkv</sub> + 2 * B<sub>qkv</sub> * S<sub>qkv</sub> * D<sub>qkv</sub> + B<sub>qkv</sub> * S<sub>qkv</sub> * N<sub>q</sub> * D<sub>qkv</sub> + BlockNum * BlockSize * N<sub>v</sub> * D<sub>qkv</sub> + BlockNum * BlockSize * N<sub>k</sub> * D<sub>qkv</sub>) * sizeof(FLOAT16) + B<sub>qkv</sub> * S<sub>qkv</sub> * sizeof(INT64) + (2 * N<sub>k</sub> * D<sub>qkv</sub> + 2 * N<sub>v</sub>) * sizeof(FLOAT)，当计算出requireMemory的大小超过当前AI处理器的GM空间总大小，不支持使用该接口。
 - 其他限制：
     * 对于index，要求index的value值范围为[-1, BlockNum * BlockSize)。value数值不可以重复，index为-1时，代表跳过更新。
+    * kScaleOptional, vScaleOptional表示对称量化的缩放因子，因此若传参，则值不能为0。
 
 ## 调用示例
 
