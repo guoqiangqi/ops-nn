@@ -614,8 +614,9 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
         self->ctx.isFreeB1_ = self->ctx.isFreeB1_ && isLastRearrangeHWIter;
     } else {
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
-            if (self->ctx.enableFullLoad_ && !Intf::conv3dConfig.enableC04Flag) {
-                isLastDIter = self->ctx.tiling_->dk > 1;
+            // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
+            if (self->ctx.enableFullLoad_ && !Intf::conv3dConfig.enableC04Flag && self->ctx.tiling_->group == 1) {
+                isLastDIter = false;
             }
         }
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter;
@@ -812,7 +813,7 @@ struct Iterate {
                 }
             } else {
                 if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 ||
-                Intf::conv3dConfig.enableC04Flag || !self->ctx.enableFullLoad_) {
+                Intf::conv3dConfig.enableC04Flag || !self->ctx.enableFullLoad_ || self->ctx.tiling_->group != 1) {
                     self->ctx.isLoadB1_ = true;
                     self->ctx.isFreeB1_ = false;
                 }
