@@ -35,7 +35,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out, 
-        const HardtanhGradTilingData* tilingData, TPipe* pipeIn);//
+        const HardtanhGradTilingData* tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
@@ -65,7 +65,7 @@ private:
 
 template <typename TYPE_X, typename TYPE_Y>
 __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::Init(
-    GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out, const HardtanhGradTilingData* tilingData, TPipe* pipeIn) //
+    GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out, const HardtanhGradTilingData* tilingData, TPipe* pipeIn)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
@@ -152,10 +152,6 @@ __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::Compute(int32_t progr
     LocalTensor<TYPE_X> x1Local = xLocal[this->tileDataNum];    
     if constexpr (std::is_same_v<TYPE_X, float>) 
     {
-        // LocalTensor<float> p1 = tmpBuf.Get<float>();
-        // Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
-        // CalculateMask(maskTmp, p1, this->processDataNum);
-        // Select(yLocal.ReinterpretCast<half>(), maskTmp, x1Local.ReinterpretCast<half>(), static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
         CalculateMask(maskTmp, x2Local, this->processDataNum);
         Select(yLocal, maskTmp, x1Local, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);        
     }
@@ -164,122 +160,19 @@ __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::Compute(int32_t progr
         LocalTensor<float> p1 = tmpBuf.Get<float>();
         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
         CalculateMask(maskTmp, p1, this->processDataNum);
-        Select(yLocal, maskTmp, x1Local, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        // CalculateMask(maskTmp, x2Local, this->processDataNum);
-        // Select(yLocal, maskTmp, x1Local, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);        
+        Select(yLocal, maskTmp, x1Local, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);     
     }    
     if constexpr (std::is_same_v<TYPE_X, bfloat16_t>) 
     {
         LocalTensor<float> p1 = tmpBuf.Get<float>();
         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
         CalculateMask(maskTmp, p1, this->processDataNum);
-        Select(yLocal.template ReinterpretCast<half>(), maskTmp, x1Local.template ReinterpretCast<half>(), static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        // CalculateMask(maskTmp, x2Local, this->processDataNum);
-        // Select(yLocal, maskTmp, x1Local, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);        
+        Select(yLocal.template ReinterpretCast<half>(), maskTmp, x1Local.template ReinterpretCast<half>(), static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);      
     }     
-    
-    // else
-    // {
-    //     // CalculateMask(maskTmp, x2Local, this->processDataNum);
-    //     // Select(yLocal, maskTmp, x1Local, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-    // }
-    
-    
+
     outQueueY.EnQue<TYPE_X>(yLocal);
     inQueueX.FreeTensor(xLocal);
 }
-
-
-// template <typename TYPE_X, typename TYPE_Y>
-// __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::Compute(int32_t progress)
-// {
-//     LocalTensor<uint8_t> maskTmp = maskBuf.Get<uint8_t>();
-//     LocalTensor<uint8_t> maskTmp1 = maskTmp;
-//     LocalTensor<uint8_t> maskTmp2 = maskTmp[this->maskTileDataNum];
-//     LocalTensor<uint8_t> maskTmp3 = maskTmp[2 * this->maskTileDataNum];       
-//     // 计算mask
-//     if constexpr (std::is_same_v<TYPE_X, float>) 
-//     {
-//         LocalTensor<float> xLocal = inQueueX.DeQue<float>();
-//         LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
-//         LocalTensor<float> x2Local = xLocal;
-//         LocalTensor<float> x1Local = xLocal[this->tileDataNum];
-    
-//         CompareScalar(maskTmp1, x2Local, (float)(1.0), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, x2Local, (float)(1.0), CMPMODE::GT, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         CompareScalar(maskTmp3, x2Local, (float)(this->max), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, x2Local, (float)(this->min), CMPMODE::GE, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));   
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Select(yLocal, maskTmp1, x1Local, static_cast<float>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        
-//         outQueueY.EnQue<float>(yLocal);
-//         inQueueX.FreeTensor(xLocal);
-//     }
-
-//     if constexpr (std::is_same_v<TYPE_X, half>)
-//     {
-//         LocalTensor<half> xLocal = inQueueX.DeQue<half>();
-//         LocalTensor<half> yLocal = outQueueY.AllocTensor<half>();
-//         LocalTensor<half> x2Local = xLocal;
-//         LocalTensor<half> x1Local = xLocal[this->tileDataNum];
-
-//         LocalTensor<float> p1 = tmpBuf.Get<float>();
-//         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
-//         CompareScalar(maskTmp1, p1, (float)(1.0), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, p1, (float)(1.0), CMPMODE::GT, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         CompareScalar(maskTmp3, p1, (float)(this->max), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, p1, (float)(this->min), CMPMODE::GE, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));   
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Select(yLocal, maskTmp1, x1Local, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-//         outQueueY.EnQue<half>(yLocal);
-//         inQueueX.FreeTensor(xLocal);
-//     }
-
-//     if constexpr (std::is_same_v<TYPE_X, bfloat16_t>) 
-//     {
-//         LocalTensor<bfloat16_t> xLocal = inQueueX.DeQue<bfloat16_t>();
-//         LocalTensor<bfloat16_t> yLocal = outQueueY.AllocTensor<bfloat16_t>();
-//         LocalTensor<bfloat16_t> x2Local = xLocal;
-//         LocalTensor<bfloat16_t> x1Local = xLocal[this->tileDataNum];
-
-//         LocalTensor<float> p1 = tmpBuf.Get<float>();
-//         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         CompareScalar(maskTmp1, p1, (float)(1.0), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, p1, (float)(1.0), CMPMODE::GT, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         CompareScalar(maskTmp3, p1, (float)(this->max), CMPMODE::LE, this->processDataNum);
-//         CompareScalar(maskTmp2, p1, (float)(this->min), CMPMODE::GE, this->processDataNum);
-//         AscendC::PipeBarrier<PIPE_V>();
-//         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));  
-//         AscendC::PipeBarrier<PIPE_V>();
-//         Select(yLocal.ReinterpretCast<half>(), maskTmp1, x1Local.ReinterpretCast<half>(), static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-//         outQueueY.EnQue<bfloat16_t>(yLocal);
-//         inQueueX.FreeTensor(xLocal);
-//     }
-// }
 
 template <typename TYPE_X, typename TYPE_Y>
 __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::Process()
@@ -324,7 +217,6 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(
         TPipe* pipeIn)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
-    // AscendC::printf("20260111 little kernel \n");
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t coreNum = AscendC::GetBlockNum();
     if (coreId != coreNum - 1)
