@@ -157,11 +157,11 @@ aclnnStatus aclnnTransQuantParamV3(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -188,7 +188,7 @@ aclnnStatus aclnnTransQuantParamV3(
       <td>scale、offset或out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>offset、scale的shape不是(t,)或者(1, n)。t = 1或n，其中n与matmul计算中的右矩阵的shape n一致。</td>
+      <td>scale、offset的shape不在支持的范围内。</td>
     </tr>
     <tr>
       <td>roundMode的值不在支持的范围内。</tr>
