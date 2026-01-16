@@ -2378,8 +2378,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
   if (socVersion == SocVersion::ASCEND910_95) {
     return true;
   }
-  if (IsConv2DBp2MmMode(inputTensor, params))
-  {
+  if (IsConv2DBp2MmMode(inputTensor, params)) {
     return true;
   }
   if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
