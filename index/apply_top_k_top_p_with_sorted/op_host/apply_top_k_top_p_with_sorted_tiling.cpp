@@ -175,6 +175,9 @@ void ApplyTopKTopPWithSortedTiling::SetTilingKey() {
     tilingKey_ += onlyTopK_;
     tilingKey_ += onlyTopP_;
     tilingcontext->SetTilingKey(tilingKey_);
+    if (tilingKey_ == ONLY_TOP_P_KEY){
+        tilingcontext->SetScheduleMode(1);
+    }
 }
 
 void ApplyTopKTopPWithSortedTiling::GetUsedCore()
