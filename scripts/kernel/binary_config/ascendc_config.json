@@ -49,7 +49,7 @@
     {"name":"Neg", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
     {"name":"Reciprocal", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode" : ""},
     {"name":"ReluV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
-    {"name":"ReluGradV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
+    {"name":"ReluGradV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "-mllvm -cce-aicore-dcci-before-kernel-end=false"]}, "impl_mode": ""},
     {"name":"Sigmoid", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ConfusionSoftmaxGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SigmoidGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
