@@ -101,6 +101,7 @@ protected:
     void DoOpTilingForDeterminstic();
     void DoOpTilingForSimdNonDetermin();
     void SelectTiling();
+    void DumpTilingInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;

@@ -164,7 +164,7 @@ void ScatterNdAddSimtTiling::SelectTiling(){
         isSimdNonDeterminstic_ = 1;
     }
     //是否排序
-    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT) {
+    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT && updateDtype_ != ge::DT_INT64) {
         isSort_ = 1;
     }
 }
@@ -641,6 +641,53 @@ void ScatterNdAddSimtTiling::SetTilingData()
     tilingData.set_isSort(isSort_);
     tilingData.set_ubRowOptiFactor(ubRowOptiFactor_);
     tilingData.set_isOpti(isOpti_);
+}
+
+void ScatterNdAddSimtTiling::DumpTilingInfo()
+{
+    std::ostringstream info;
+    // 基础分块参数
+    info << "blockNum: " << tilingData.get_blockNum() << std::endl;
+    info << "blockTilingSize: " << tilingData.get_blockTilingSize() << std::endl;
+    info << "tailBlockTilingSize: " << tilingData.get_tailBlockTilingSize() << std::endl;
+    info << "ubTilingSize: " << tilingData.get_ubTilingSize() << std::endl;
+    info << "sliceSize: " << tilingData.get_sliceSize() << std::endl;
+    info << "rankSize: " << tilingData.get_rankSize() << std::endl;
+    info << "strideList: " << tilingData.get_strideList() << std::endl;
+    info << "outPutShape: " << tilingData.get_outPutShape() << std::endl;
+
+    // 轴相关参数
+    info << "varInAxis: " << tilingData.get_varInAxis() << std::endl;
+    info << "indexRankSize: " << tilingData.get_indexRankSize() << std::endl;
+    info << "afterAxis: " << tilingData.get_afterAxis() << std::endl;
+    info << "usedCoreNumBefore: " << tilingData.get_usedCoreNumBefore() << std::endl;
+    info << "usedCoreNumAfter: " << tilingData.get_usedCoreNumAfter() << std::endl;
+    info << "eachCoreAfterAxisCount: " << tilingData.get_eachCoreAfterAxisCount() << std::endl;
+    info << "tailCoreAfterAxisCount: " << tilingData.get_tailCoreAfterAxisCount() << std::endl;
+
+    // 循环与索引相关参数
+    info << "updateLoopSize: " << tilingData.get_updateLoopSize() << std::endl;
+    info << "updateTailNum: " << tilingData.get_updateTailNum() << std::endl;
+    info << "indicesLoopSize: " << tilingData.get_indicesLoopSize() << std::endl;
+    info << "indiceTailNum: " << tilingData.get_indiceTailNum() << std::endl;
+    info << "tailUpdateLoopSize: " << tilingData.get_tailUpdateLoopSize() << std::endl;
+    info << "tailUpdateAxisNum: " << tilingData.get_tailUpdateAxisNum() << std::endl;
+    info << "isSplitAfterAxis: " << tilingData.get_isSplitAfterAxis() << std::endl;
+    info << "eachCoreIndexCount: " << tilingData.get_eachCoreIndexCount() << std::endl;
+    info << "tailCoreIndexCount: " << tilingData.get_tailCoreIndexCount() << std::endl;
+    info << "eachCoreVarCount: " << tilingData.get_eachCoreVarCount() << std::endl;
+    info << "tailCoreVarCount: " << tilingData.get_tailCoreVarCount() << std::endl;
+    info << "indicesFactor: " << tilingData.get_indicesFactor() << std::endl;
+    info << "afterAxisFactor: " << tilingData.get_afterAxisFactor() << std::endl;
+    info << "ubQuantaIndxFactor: " << tilingData.get_ubQuantaIndxFactor() << std::endl;
+    info << "ubRowFactor: " << tilingData.get_ubRowFactor() << std::endl;
+    info << "isDeterminstic: " << tilingData.get_isDeterminstic() << std::endl;
+    info << "isSimdNonDeterminstic: " << tilingData.get_isSimdNonDeterminstic() << std::endl;
+    info << "isSort: " << tilingData.get_isSort() << std::endl;
+    info << "ubRowOptiFactor: " << tilingData.get_ubRowOptiFactor() << std::endl;
+    info << "isOpti: " << tilingData.get_isOpti() << std::endl;
+
+    OP_LOGI(opName, "Tiling inf is: %s", info.str().c_str());
 }
 
 } // namespace optiling
