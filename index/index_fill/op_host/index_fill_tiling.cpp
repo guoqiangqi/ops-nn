@@ -95,7 +95,7 @@ void IndexFillTilingOp::SetKernelTiling() {
   kernelTiling.set_ubSize(tilingData.ubSize);
   kernelTiling.set_P(tilingData.P);
   kernelTiling.set_Q(tilingData.Q);
-
+  context->SetScheduleMode(1);
   context->SetBlockDim(tilingData.coreNum);
   context->SetTilingKey(tilingData.tilingKey);
 

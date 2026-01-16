@@ -112,6 +112,7 @@ namespace optiling {
         currentWorkSpace[0] = workspaceSize;
         context->SetTilingKey(tilingData.tilingKey);
         context->SetBlockDim(tilingData.coreNums);
+        context->SetScheduleMode(1);
         tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     }
