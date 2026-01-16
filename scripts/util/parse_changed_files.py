@@ -87,7 +87,7 @@ def file_filter(path):
 
 if __name__ == '__main__':
     changed_files_info_file = sys.argv[1]
-    is_experimental = bool(sys.argv[2])
+    is_experimental = sys.argv[2] == 'TRUE'
     changed_files = []
     parser = OpDependenciesParser(os.getenv('BUILD_PATH'))
     OP_CATEGORY_LIST.extend(parser.get_category_list())

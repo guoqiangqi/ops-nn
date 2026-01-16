@@ -26,7 +26,7 @@ BASE_PATH = os.getenv('BASE_PATH')
 
 if __name__ == '__main__':
     changed_files_info_file = sys.argv[1]
-    is_experimental = bool(sys.argv[2])
+    is_experimental = sys.argv[2] == 'TRUE'
     changed_files = []
     if not os.path.exists(changed_files_info_file):
         logging.error("[ERROR] change file is not exist, can not get file change info in this pull request.")

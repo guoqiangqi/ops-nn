@@ -37,7 +37,7 @@ void InferComplementedInput(
         shape_x1_new.SetDim(0, 1);
         shape_x1_new.SetDim(1, ori_dim);
     }
-
+    
     if (shape_x2_new.GetDimNum() == 1 && shape_x2_new.GetDim(0) > 0) {
         shape_x2_reshape_flag = true;
         int64_t ori_dim = shape_x2_new.GetDim(0);
