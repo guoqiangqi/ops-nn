@@ -52,6 +52,7 @@ static const int64_t NUM_POINTS = 5;
 
 static const int32_t INPUT_DIM_1 = 1;
 static const int32_t INPUT_DIM_2 = 2;
+static const int32_t INPUT_DIM_3 = 3;
 static const int32_t INPUT_DIM_4 = 4;
 static const int32_t INPUT_DIM_5 = 5;
 static const int32_t INPUT_DIM_6 = 6;
@@ -114,29 +115,29 @@ static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShap
 static bool CheckFormat(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                         const aclTensor *location, const aclTensor *attnWeight, const aclTensor *gradOutput,
                         const aclTensor *gradValue, const aclTensor *gradLocation, const aclTensor *gradAttnWeight) {
-    // 检查输入tensor格式，不支持NZ格式，仅支持ND格式
-    if (value->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'value' format only support ND");
+    // 检查输入tensor格式，不支持NZ格式
+    if (value->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'value' format does not support NZ");
         return false;
     }
-    if (spatialShape->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'spatialShape' format only support ND");
+    if (spatialShape->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'spatialShape' format does not support NZ");
         return false;
     }
-    if (levelStartIndex->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'levelStartIndex' format only support ND");
+    if (levelStartIndex->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'levelStartIndex' format does not support NZ");
         return false;
     }
-    if (location->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'location' format only support ND");
+    if (location->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'location' format does not support NZ");
         return false;
     }
-    if (attnWeight->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'attnWeight' format only support ND");
+    if (attnWeight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'attnWeight' format does not support NZ");
         return false;
     }
-    if (gradOutput->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'gradOutput' format only support ND");
+    if (gradOutput->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "parameter 'gradOutput' format does not support NZ");
         return false;
     }
     return true;
@@ -194,9 +195,9 @@ static inline bool CheckShape(const aclTensor *value, const aclTensor *spatialSh
         return false;
     }
 
-    if (gradOutput->GetViewShape().GetDimNum() != INPUT_DIM_4) {
+    if (gradOutput->GetViewShape().GetDimNum() != INPUT_DIM_3) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "parameter 'gradOutput' expects 4 dimensions, but got %lu",
+            ACLNN_ERR_PARAM_INVALID, "parameter 'gradOutput' expects 3 dimensions, but got %lu",
             gradOutput->GetViewShape().GetDimNum());
         return false;
     }

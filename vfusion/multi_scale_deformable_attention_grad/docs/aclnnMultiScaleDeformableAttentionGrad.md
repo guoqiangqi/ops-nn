@@ -128,7 +128,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
       <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>(bs, num_queries, num_heads, channels)</td>
+      <td>(bs, num_queries, num_heads*channels)</td>
       <td>√</td>
     </tr>
     <tr>
@@ -347,7 +347,7 @@ int main() {
     std::vector<int64_t> levelStartIndexShape = {1};
     std::vector<int64_t> locationShape = {1, 32, 1, 1, 1, 2};
     std::vector<int64_t> attnWeightShape = {1, 32, 1, 1, 1};
-    std::vector<int64_t> gradOutputShape = {1, 32, 1, 8};
+    std::vector<int64_t> gradOutputShape = {1, 32, 8};
     std::vector<int64_t> gradValueShape = {1, 1, 1, 8};
     std::vector<int64_t> gradLocationShape = {1, 32, 1, 1, 1, 2};
     std::vector<int64_t> gradAttnWeightShape = {1, 32, 1, 1, 1};
