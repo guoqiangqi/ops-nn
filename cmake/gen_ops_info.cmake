@@ -234,7 +234,7 @@ function(merge_graph_headers)
       ${MGPROTO_OUT_DIR}/ops_proto_nn.h
       ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
     DEPENDS ${MGPROTO_OUT_DIR}/ops_proto_nn.h
-  )
+    )
   add_custom_target(${MGPROTO_TARGET} ALL
     DEPENDS ${MGPROTO_OUT_DIR}/ops_proto_nn.h ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
   )
