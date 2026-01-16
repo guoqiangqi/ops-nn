@@ -36,6 +36,7 @@ static const uint32_t USED_UB = 195584; // (192 - 1) * 1024
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
+constexpr uint8_t SCHEDULE_MODE = 1;
 
 static uint32_t CalcSmallDBufferSize(uint32_t colValAlign)
 {
@@ -326,6 +327,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
 {
     OP_CHECK_IF(
         !CheckInputShape4RmsNormGrad(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
+    context->SetScheduleMode(SCHEDULE_MODE);
     RmsNormGradTilingData tiling;
     uint32_t col_val = 1;
     uint32_t row_val = 1;
