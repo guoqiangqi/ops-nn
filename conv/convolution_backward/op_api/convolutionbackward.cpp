@@ -1300,7 +1300,7 @@ static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor *input, const acl
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
   ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop),
-      OP_OUTPUT(output), OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
+    OP_OUTPUT(output), OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
   OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                       "Conv2DBackpropInput ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return ACLNN_SUCCESS;
@@ -1407,8 +1407,8 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor *input, const ac
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
   ret = ADD_TO_LAUNCHER_LIST_AICORE(
-       Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-       OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
+      Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+      OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
   OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                       "Conv2DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return ACLNN_SUCCESS;
@@ -1538,7 +1538,7 @@ static bool CheckV2BasicBlockSupport(const ConvBackpropParams &params) {
   return isKernelSupport && isDataTypeSuport;
 }
 
-static bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams &params) {
+bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams &params) {
   const aclTensor &kernel = *(params.weight);
   const aclTensor &outBackprop = *(params.outBackprop);
   const aclTensor &input = *(params.input);
@@ -1662,7 +1662,6 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
 
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
   bool useV2Flag = IsConv3DBackpropFilterV2(params);
-
   if (useV2Flag) {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DBackpropFilterV2, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
                                 OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
@@ -1670,8 +1669,8 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
                                        "Conv3DBackpropFilterV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
   } else {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
-       Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-         OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
+      Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+        OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                        "Conv3DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
   }
@@ -1798,10 +1797,11 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
     output = nullptr;
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
+
   if (useV2Flag) {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropInputV2, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32Flag));
+      OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32Flag));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                        "Conv3DBackpropInputV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
   } else {
