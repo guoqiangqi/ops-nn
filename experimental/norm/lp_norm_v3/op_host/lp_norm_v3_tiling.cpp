@@ -161,7 +161,13 @@ static ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileIn
 }
 // tiling 分发入口
 static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
-{
+{   
+    uint32_t batch_mode = 1U;
+    auto ret1 = context->SetScheduleMode(batch_mode);  //核间同步算子需要设置该模式。
+    OP_CHECK_IF(
+        ret1 != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetScheduleMode error"), return ge::GRAPH_FAILED);
+
     LpNormV3TilingData* tiling = context->GetTilingData<LpNormV3TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
