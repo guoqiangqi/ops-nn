@@ -48,6 +48,7 @@ using namespace Ops::NN;
 extern "C" {
 #endif
 
+constexpr int64_t DILATION_45 = 45;
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
   DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
 };
@@ -394,7 +395,7 @@ static aclnnStatus OutputPostProcess(const aclTensor *&outputTensor, const aclTe
                OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr.",
                        tensorName.c_str()),
                return ACLNN_ERR_INNER_NULLPTR);
-    }else {
+    } else {
       l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, outputTensor->GetDataType(), executor);
       OP_CHECK(l0ResultTensor != nullptr,
               OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess fail, l0ResultTensor with cast return nullptr."),
@@ -405,7 +406,6 @@ static aclnnStatus OutputPostProcess(const aclTensor *&outputTensor, const aclTe
                        tensorName.c_str()),
                return ACLNN_ERR_INNER_NULLPTR);
     }
-    
   } else {
     const aclTensor *transTensor = nullptr;
     transTensor = l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups, executor);
@@ -1344,7 +1344,7 @@ static aclnnStatus PreConv1DBackwardTo2D(
     ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
     int64_t exchangeDim = params.groups; // = 1 ==> w
-    if (params.groups == 1 || (*params.dilation)[0] == 45) {
+    if (params.groups == 1 || (*params.dilation)[0] == DILATION_45) {
       exchangeDim = 1;
     }
     params.stride = View1dAs2dWithGroups(exchangeDim, params.stride, 1, executor, "stride");
@@ -1380,7 +1380,7 @@ static aclnnStatus PostConv1DBackwardTo2D(
     ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
     int64_t exchangeDim = params.groups; // = 1 ==> w
-    if (params.groups == 1 || (*params.dilation)[1] == 45) {
+    if (params.groups == 1 || (*params.dilation)[1] == DILATION_45) {
       exchangeDim = 1;
     }
     if ((*params.outputMask)[0]) {

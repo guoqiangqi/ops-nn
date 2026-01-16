@@ -887,7 +887,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckKernelSize()
     int64_t kwMax = (runInfo_.wi + totalPadingW - 1) / runInfo_.dilation_w + 1;
 
     // kernel大小判断
-    bool isKernalSizeInvalid = runInfo_.kd > kdMax || runInfo_.kh > khMax || runInfo_.kw > kwMax ;
     OP_LOGE_IF(runInfo_.kd > kdMax, false, opName_,
     "The D of filter need less than (Din + PaddingHead + PaddingTail -1) / DilationD + 1, so the D = %d of filter need to be less than %ld", runInfo_.kd, kdMax);
     OP_LOGE_IF(runInfo_.kh > khMax, false, opName_,
