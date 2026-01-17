@@ -101,7 +101,7 @@ aclnnStatus aclnnInplaceIndexCopy(
       <tr>
         <td>dim</td>
         <td>输入</td>
-        <td>输入aclTensor。</td>
+        <td>指定的selfRef中的轴，int64类型的值。</td>
         <td>在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
         <td>int64</td>
         <td>-</td>
@@ -300,7 +300,7 @@ aclnnStatus aclnnInplaceIndexCopy(
       <tr>
         <td>dim</td>
         <td>输入</td>
-        <td>输入aclTensor。</td>
+        <td>指定的selfRef中的轴，int64类型的值。</td>
         <td>在[-selfRef.dim(), selfRef.dim() - 1]范围内。</td>
         <td>int64</td>
         <td>-</td>
