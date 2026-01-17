@@ -253,21 +253,14 @@ template <typename T>
 __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 {
     int64_t o  = rowIndex / inner;
-    int64_t in = rowIndex - o * inner;
-    int64_t base = (o * axisSize) * inner + in;
-
+    int64_t in = rowIndex % inner;
+    
     float s = 0.0f;
 
-    constexpr int32_t DMA_ALIGN_BYTES = 32;
-    constexpr int32_t ALIGN_ELEMS_T = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(T));
-    constexpr int32_t ALIGN_ELEMS_F = DMA_ALIGN_BYTES / static_cast<int32_t>(sizeof(float));
-
-    // 向量计算对齐：float=8，fp16/bf16=16
     constexpr int32_t VEC_ALIGN = (sizeof(T) == 4) ? 8 : 16;
 
     auto AlignUpI32 = [](int32_t x, int32_t a) -> int32_t {
-        if (a == 0) return x;
-        return ((x + a - 1) / a) * a;
+        return (x + a - 1) / a * a;
     };
 
     // -------- pass1: s = sum(dy*y) --------
@@ -276,73 +269,44 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 
     while (remaining > 0) {
         int32_t valid = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
-        
-        // 简化的对齐逻辑
-        int32_t proc = valid;
-        // 如果 valid 很小，确保至少处理 VEC_ALIGN 个元素（已补零）
-        if (valid < VEC_ALIGN && VEC_ALIGN <= tileSize) {
-            proc = VEC_ALIGN;
-        } else {
-            // 正常情况，对齐到 VEC_ALIGN
-            proc = AlignUpI32(valid, VEC_ALIGN);
-            if (proc > tileSize) proc = tileSize;
+        int32_t proc  = AlignUpI32(valid, VEC_ALIGN);
+        if (proc > tileSize) proc = tileSize;
+
+        // 1) 读取数据
+        for (int32_t i = 0; i < valid; ++i) {
+            int64_t a = aoff + i;
+            int64_t idx = (o * axisSize + a) * inner + in;  // 正确的索引计算
+            
+            yTmp.SetValue(i, outGm.GetValue(idx));
+            dyTmp.SetValue(i, gradOutGm.GetValue(idx));
         }
 
-        // 1) 读 valid 个元素
-        if (inner == 1) {
-            const int64_t gmOff = base + aoff;
-            const bool canDma =
-                (ALIGN_ELEMS_T > 0) &&
-                ((gmOff % ALIGN_ELEMS_T) == 0) &&
-                ((valid % ALIGN_ELEMS_T) == 0);
-
-            if (canDma) {
-                DataCopy(yTmp,  outGm[gmOff], static_cast<uint32_t>(valid));
-                DataCopy(dyTmp, gradOutGm[gmOff], static_cast<uint32_t>(valid));
-            } else {
-                for (int32_t i = 0; i < valid; ++i) {
-                    yTmp.SetValue(i, outGm.GetValue(gmOff + i));
-                    dyTmp.SetValue(i, gradOutGm.GetValue(gmOff + i));
-                }
-            }
-        } else {
-            for (int32_t i = 0; i < valid; ++i) {
-                int64_t idx = base + (aoff + i) * inner;
-                yTmp.SetValue(i, outGm.GetValue(idx));
-                dyTmp.SetValue(i, gradOutGm.GetValue(idx));
-            }
-        }
-
-        // 2) tail 补 0：补到 proc 个元素
+        // 2) tail补0
         for (int32_t i = valid; i < proc; ++i) {
             yTmp.SetValue(i, static_cast<T>(0));
             dyTmp.SetValue(i, static_cast<T>(0));
         }
         pipe_barrier(PIPE_ALL);
 
-        // 3) 向量算子统一跑 proc 个元素
+        // 3) 计算 s
         if constexpr (std::is_same_v<T, float>) {
             Mul(tmpFp32, dyTmp, yTmp, proc);
             pipe_barrier(PIPE_ALL);
-            for (int32_t i = 0; i < proc; ++i) s += tmpFp32.GetValue(i);
+            for (int32_t i = 0; i < valid; ++i) s += tmpFp32.GetValue(i);
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            // 用 proc 做转换
-            BF16ToF32(yFp32,  yTmp,  proc);
+            BF16ToF32(yFp32, yTmp, proc);
             BF16ToF32(dyFp32, dyTmp, proc);
             pipe_barrier(PIPE_ALL);
-
             Mul(tmpFp32, dyFp32, yFp32, proc);
             pipe_barrier(PIPE_ALL);
-            for (int32_t i = 0; i < proc; ++i) s += tmpFp32.GetValue(i);
+            for (int32_t i = 0; i < valid; ++i) s += tmpFp32.GetValue(i);
         } else {
-            // fp16
-            Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, proc);
+            Cast(yFp32, yTmp, RoundMode::CAST_NONE, proc);
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, proc);
             pipe_barrier(PIPE_ALL);
-
             Mul(tmpFp32, dyFp32, yFp32, proc);
             pipe_barrier(PIPE_ALL);
-            for (int32_t i = 0; i < proc; ++i) s += tmpFp32.GetValue(i);
+            for (int32_t i = 0; i < valid; ++i) s += tmpFp32.GetValue(i);
         }
 
         aoff += valid;
@@ -355,170 +319,96 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 
     while (remaining > 0) {
         int32_t valid = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
-        
-        // 与 pass1 相同的对齐逻辑
-        int32_t proc = valid;
-        if (valid < VEC_ALIGN && VEC_ALIGN <= tileSize) {
-            proc = VEC_ALIGN;
-        } else {
-            proc = AlignUpI32(valid, VEC_ALIGN);
-            if (proc > tileSize) proc = tileSize;
+        int32_t proc  = AlignUpI32(valid, VEC_ALIGN);
+        if (proc > tileSize) proc = tileSize;
+
+        // 1) 读取数据
+        for (int32_t i = 0; i < valid; ++i) {
+            int64_t a = aoff + i;
+            int64_t idx = (o * axisSize + a) * inner + in;  // 正确的索引计算
+            
+            yTmp.SetValue(i, outGm.GetValue(idx));
+            dyTmp.SetValue(i, gradOutGm.GetValue(idx));
         }
 
-        // 1) 读 valid 个元素
-        if (inner == 1) {
-            const int64_t gmOff = base + aoff;
-            const bool canDma =
-                (ALIGN_ELEMS_T > 0) &&
-                ((gmOff % ALIGN_ELEMS_T) == 0) &&
-                ((valid % ALIGN_ELEMS_T) == 0);
-
-            if (canDma) {
-                DataCopy(yTmp,  outGm[gmOff], static_cast<uint32_t>(valid));
-                DataCopy(dyTmp, gradOutGm[gmOff], static_cast<uint32_t>(valid));
-            } else {
-                for (int32_t i = 0; i < valid; ++i) {
-                    yTmp.SetValue(i, outGm.GetValue(gmOff + i));
-                    dyTmp.SetValue(i, gradOutGm.GetValue(gmOff + i));
-                }
-            }
-        } else {
-            for (int32_t i = 0; i < valid; ++i) {
-                int64_t idx = base + (aoff + i) * inner;
-                yTmp.SetValue(i, outGm.GetValue(idx));
-                dyTmp.SetValue(i, gradOutGm.GetValue(idx));
-            }
-        }
-
-        // 2) tail 补 0
+        // 2) tail补0
         for (int32_t i = valid; i < proc; ++i) {
             yTmp.SetValue(i, static_cast<T>(0));
             dyTmp.SetValue(i, static_cast<T>(0));
         }
         pipe_barrier(PIPE_ALL);
 
-        // 3) dx = y * (dy - s)
+        // 3) 计算 dx
         if constexpr (std::is_same_v<T, float>) {
-            // 计算 dy - s
             for (int32_t i = 0; i < valid; ++i) {
-                tmpFp32.SetValue(i, dyTmp.GetValue(i) - s);
+                float dy_val = dyTmp.GetValue(i);
+                tmpFp32.SetValue(i, dy_val - s);
             }
-            // 补零
             for (int32_t i = valid; i < proc; ++i) {
                 tmpFp32.SetValue(i, 0.0f);
             }
             pipe_barrier(PIPE_ALL);
-
+            
             Mul(dyFp32, yTmp, tmpFp32, proc);
             pipe_barrier(PIPE_ALL);
-
-            // 写回只写 valid 个元素
-            if (inner == 1) {
-                const int64_t gmOff = base + aoff;
-                const bool canDma =
-                    (ALIGN_ELEMS_F > 0) &&
-                    ((gmOff % ALIGN_ELEMS_F) == 0) &&
-                    ((valid % ALIGN_ELEMS_F) == 0);
-
-                if (canDma) {
-                    DataCopy(dxGm[gmOff], dyFp32, static_cast<uint32_t>(valid));
-                } else {
-                    for (int32_t i = 0; i < valid; ++i) {
-                        dxGm.SetValue(gmOff + i, dyFp32.GetValue(i));
-                    }
-                }
-            } else {
-                for (int32_t i = 0; i < valid; ++i) {
-                    int64_t idx = base + (aoff + i) * inner;
-                    dxGm.SetValue(idx, dyFp32.GetValue(i));
-                }
+            
+            // 写回
+            for (int32_t i = 0; i < valid; ++i) {
+                int64_t a = aoff + i;
+                int64_t idx = (o * axisSize + a) * inner + in;  // 正确的索引计算
+                dxGm.SetValue(idx, dyFp32.GetValue(i));
             }
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            // 用 proc 做转换
-            BF16ToF32(yFp32,  yTmp,  proc);
+            BF16ToF32(yFp32, yTmp, proc);
             BF16ToF32(dyFp32, dyTmp, proc);
             pipe_barrier(PIPE_ALL);
-
-            // 计算 dy - s
+            
             for (int32_t i = 0; i < valid; ++i) {
-                tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+                float dy_val = dyFp32.GetValue(i);
+                tmpFp32.SetValue(i, dy_val - s);
             }
-            // 补零
             for (int32_t i = valid; i < proc; ++i) {
                 tmpFp32.SetValue(i, 0.0f);
             }
             pipe_barrier(PIPE_ALL);
-
+            
             Mul(dyFp32, yFp32, tmpFp32, proc);
             pipe_barrier(PIPE_ALL);
-
-            // fp32 -> bf16
+            
             F32ToBF16(dyTmp, dyFp32, proc);
             pipe_barrier(PIPE_ALL);
-
-            // 写回只写 valid 个元素
-            if (inner == 1) {
-                const int64_t gmOff = base + aoff;
-                const bool canDma =
-                    (ALIGN_ELEMS_T > 0) &&
-                    ((gmOff % ALIGN_ELEMS_T) == 0) &&
-                    ((valid % ALIGN_ELEMS_T) == 0);
-
-                if (canDma) {
-                    DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
-                } else {
-                    for (int32_t i = 0; i < valid; ++i) {
-                        dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
-                    }
-                }
-            } else {
-                for (int32_t i = 0; i < valid; ++i) {
-                    int64_t idx = base + (aoff + i) * inner;
-                    dxGm.SetValue(idx, dyTmp.GetValue(i));
-                }
+            
+            // 写回
+            for (int32_t i = 0; i < valid; ++i) {
+                int64_t a = aoff + i;
+                int64_t idx = (o * axisSize + a) * inner + in;  // 正确的索引计算
+                dxGm.SetValue(idx, dyTmp.GetValue(i));
             }
         } else {
-            // fp16
-            Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, proc);
+            Cast(yFp32, yTmp, RoundMode::CAST_NONE, proc);
             Cast(dyFp32, dyTmp, RoundMode::CAST_NONE, proc);
             pipe_barrier(PIPE_ALL);
-
-            // 计算 dy - s
+            
             for (int32_t i = 0; i < valid; ++i) {
-                tmpFp32.SetValue(i, dyFp32.GetValue(i) - s);
+                float dy_val = dyFp32.GetValue(i);
+                tmpFp32.SetValue(i, dy_val - s);
             }
-            // 补零
             for (int32_t i = valid; i < proc; ++i) {
                 tmpFp32.SetValue(i, 0.0f);
             }
             pipe_barrier(PIPE_ALL);
-
+            
             Mul(dyFp32, yFp32, tmpFp32, proc);
             pipe_barrier(PIPE_ALL);
-
+            
             Cast(dyTmp, dyFp32, RoundMode::CAST_NONE, proc);
             pipe_barrier(PIPE_ALL);
-
-            // 写回只写 valid 个元素
-            if (inner == 1) {
-                const int64_t gmOff = base + aoff;
-                const bool canDma =
-                    (ALIGN_ELEMS_T > 0) &&
-                    ((gmOff % ALIGN_ELEMS_T) == 0) &&
-                    ((valid % ALIGN_ELEMS_T) == 0);
-
-                if (canDma) {
-                    DataCopy(dxGm[gmOff], dyTmp, static_cast<uint32_t>(valid));
-                } else {
-                    for (int32_t i = 0; i < valid; ++i) {
-                        dxGm.SetValue(gmOff + i, dyTmp.GetValue(i));
-                    }
-                }
-            } else {
-                for (int32_t i = 0; i < valid; ++i) {
-                    int64_t idx = base + (aoff + i) * inner;
-                    dxGm.SetValue(idx, dyTmp.GetValue(i));
-                }
+            
+            // 写回
+            for (int32_t i = 0; i < valid; ++i) {
+                int64_t a = aoff + i;
+                int64_t idx = (o * axisSize + a) * inner + in;  // 正确的索引计算
+                dxGm.SetValue(idx, dyTmp.GetValue(i));
             }
         }
 
@@ -526,6 +416,5 @@ __aicore__ void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         remaining -= valid;
     }
 }
-
 } // namespace SoftmaxGrad
 #endif
