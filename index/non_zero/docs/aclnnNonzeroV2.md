@@ -190,8 +190,6 @@ aclnnStatus aclnnNonzeroV2(
 - 确定性计算：
   - aclnnNonzeroV2默认确定性实现。
 
-- 由于硬件资源限制，输出索引要求在int32精度范围内。所以输入的某一维度不能超过int32的表示范围。
-
 - 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2G），同时该接口使用的workspace也比较大，需要关注是否超过device内存大小。
 
 ## 调用示例
