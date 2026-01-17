@@ -1636,6 +1636,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/sparse_to_dense/README.md">sparse_to_dense</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将一个稀疏表示（Sparse Representation）转换为一个稠密张亮。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/top_k_top_p_sample/README.md">top_k_top_p_sample</a></td>
     <td>✓</td>
     <td>✓</td>
