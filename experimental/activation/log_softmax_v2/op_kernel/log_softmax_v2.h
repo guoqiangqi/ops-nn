@@ -24,6 +24,9 @@
 using namespace AscendC;
 
 __aicore__ inline int align_to(int a, int b) {
+    if(b == 0) {
+        return 1;
+    }
     return (a + b - 1) / b * b;
 }
 
@@ -654,6 +657,7 @@ public:
     __aicore__ inline void Process1(int start, int end)
     {
         int align_n = align_to(n, 64);
+        if(align_n == 0) return;
         int step = 8192 / align_n;
         int loop = (end - start + step - 1) / step;
         int tail = (end - start) % step;
@@ -1220,6 +1224,7 @@ public:
     __aicore__ inline void Process1(int start, int end)
     {
         int align_n = align_to(n, 64);
+        if(align_n == 0) return;
         int step = 8192 / align_n;
         int loop = (end - start + step - 1) / step;
         int tail = (end - start) % step;

@@ -21,5 +21,5 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
           ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/log_softmax_v2_def.cpp
           # ${elewise_common_tiling_files}
           )
-    AddOpTestCase(log_softmax_v2 "ascend910_9599" "-DDTYPE_X=float -DDTYPE_Y=float" "${log_softmax_v2_tiling_files}")
+    AddOpTestCase(log_softmax_v2 "ascend910b" "-DDTYPE_X=float -DDTYPE_Y=float" "${log_softmax_v2_tiling_files}")
 endif()
