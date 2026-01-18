@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(log_softmax_v2 "ascend910b" "-DDTYPE_X=float -DDTYPE_Y=float")
+    AddOpTestCase(log_softmax_v2 "ascend910B1" "-DDTYPE_X=float -DDTYPE_Y=float")
 endif()

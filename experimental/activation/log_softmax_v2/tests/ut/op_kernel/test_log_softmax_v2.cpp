@@ -30,28 +30,37 @@ protected:
     static void SetUpTestCase()
     {
         cout << "log_softmax_v2_test SetUp\n" << endl;
+        const string cmd = "cp -rf " + dataPath + " ./";
+        system(cmd.c_str());
+        system("chmod -R 755 ./logsoftmax_data/");
     }
     static void TearDownTestCase()
     {
         cout << "log_softmax_v2_test TearDown\n" << endl;
     }
+private:
+    const static std::string rootPath;
+    const static std::string dataPath;
 };
+
+const std::string SigmoidTest::rootPath = "../../../../";
+const std::string SigmoidTest::dataPath = rootPath + "experimental/activation/log_softmax_v2/tests/ut/op_kernel/logsoftmax_data";
 
 TEST_F(log_softmax_v2_test, test_case_0)
 {
+    system("cd ./logsoftmax_data/ && python3 gen_data.py '(32, 64)' 'float32'");
+    std::string fileName = "./logsoftmax_data/float32_input_logsoftmax.bin";
     size_t xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t yByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(LogSoftmaxV2TilingData);
     uint32_t blockDim = 8;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    ReadFile(fileName, xByteSize, x, xByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    char* path_ = get_current_dir_name();
-    string path(path_);
 
     LogSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<LogSoftmaxV2TilingData*>(tiling);
 
@@ -64,7 +73,6 @@ TEST_F(log_softmax_v2_test, test_case_0)
         ::log_softmax_v2<0>(x, y, workspace, tiling);
     };
 
-    ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(LogSoftmaxV2Kernel,
         blockDim,
@@ -72,10 +80,13 @@ TEST_F(log_softmax_v2_test, test_case_0)
         y,
         workspace,
         (uint8_t *)(tilingDatafromBin));
+    fileName = "./logsoftmax_data/float32_output_logsoftmax.bin";
+    WriteFile(fileName, y, yByteSize);
+    
+    AscendC::GmFree((void*)(x));
+    AscendC::GmFree((void*)(y));
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
+    system("cd ./logsoftmax_data/ && python3 compare_data.py 'float32'");
 }
