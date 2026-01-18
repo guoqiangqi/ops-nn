@@ -61,7 +61,6 @@ public:
     {
         LocalTensor<half> workLocal1 = workQueue1.Get<half>();
         LocalTensor<float> workLocal2 = workQueue2.Get<float>();
-        // Duplicate(workLocal1, half(-65504), 8192);
         LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
         int align_n;
         if(n <= 128) {
@@ -77,7 +76,6 @@ public:
         tail = tail == 0 ? step : tail; 
         DataCopyExtParams copyParams{uint16_t(tail), uint32_t(n*4), 0, uint32_t((align_n-n)/8), 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-        // DataCopy(inputLocal, inputGm[start*n], align_to(n,32));
         DataCopyPad(inputLocal, inputGm[start*n], copyParams, padParams);
         inQueue.EnQue(inputLocal);
         DataCopyExtParams copyParamsOut{uint16_t(tail), static_cast<uint32_t>(n * 4), uint32_t((align_n-n)/8), 0, 0};
@@ -88,7 +86,6 @@ public:
                 LocalTensor<float> aLocal = inQueue.AllocTensor<float>();
                 copyParams.blockCount = step;
                 DataCopyPad(aLocal, inputGm[(i*step+start+tail)*n], copyParams, padParams);
-                // DataCopy(aLocal, inputGm[(i+1)*n], align_to(n,32));
                 inQueue.EnQue(aLocal);
             }
             int lines = i == 0 ? tail : step;
