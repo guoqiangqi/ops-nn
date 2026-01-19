@@ -17,7 +17,7 @@
 
 - 接口功能：对输入张量进行非线性变换，根据输入值self与阈值lambd的关系，对输入通过偏移量bias进行缩放和偏移处理。
 
-- 计算公式：
+- 计算公式：               
 
   $$
   out=\begin{cases}
@@ -81,7 +81,7 @@ aclnnStatus aclnnShrink(
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
      <tr>
@@ -111,7 +111,7 @@ aclnnStatus aclnnShrink(
       <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
        <tr>
