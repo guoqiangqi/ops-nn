@@ -725,6 +725,8 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/weight_quant_batch_matmul/examples/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/tests/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/examples/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/tests/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/examples/
       non_delivery: null
       open_source: null
 
@@ -789,6 +791,10 @@ matmul-weight-quant@ops-nn:
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_host/op_api/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_graph/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_api/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_tiling/arch35/
+        - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_kernel/arch35/
       opensource_style: null
       kernel_style: null
     unrelease:
