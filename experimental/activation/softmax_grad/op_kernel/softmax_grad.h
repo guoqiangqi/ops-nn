@@ -80,55 +80,23 @@ private:
         }
     }
 
-   __aicore__ static inline void F32ToBF16(LocalTensor<bfloat16_t> dst, LocalTensor<float> src, int32_t count)
-{
-    auto dstU16 = dst.template ReinterpretCast<uint16_t>();
-    
-    for (int32_t i = 0; i < count; ++i) {
-        float f = src.GetValue(i);
-        
-        // 处理0
-        if (f == 0.0f) {
-            dstU16.SetValue(i, static_cast<uint16_t>(0));
-            continue;
+    // bfloat16: round-to-nearest-even from float (host reference consistent)
+    __aicore__ static inline void F32ToBF16(LocalTensor<bfloat16_t> dst, LocalTensor<float> src, int32_t count)
+    {
+        auto dstU16 = dst.template ReinterpretCast<uint16_t>();
+
+        for (int32_t i = 0; i < count; ++i) {
+            float f = src.GetValue(i);
+            uint32_t x = F32ToU32(f);
+
+            // Round-to-nearest-even on the truncated bf16 mantissa.
+            uint32_t lsb = (x >> 16) & 1u;
+            uint32_t rounding_bias = 0x00007FFFu + lsb;
+            x += rounding_bias;
+
+            dstU16.SetValue(i, static_cast<uint16_t>(x >> 16));
         }
-        
-        // 处理NaN和Inf
-        uint32_t* p = reinterpret_cast<uint32_t*>(&f);
-        uint32_t x = *p;
-        
-        // 检查是否是NaN或Inf
-        if ((x & 0x7F800000) == 0x7F800000) {
-            // NaN或Inf
-            if ((x & 0x007FFFFF) != 0) {
-                // NaN - 保留NaN特性
-                dstU16.SetValue(i, 0x7FC0u);
-            } else {
-                // Inf - 根据符号
-                dstU16.SetValue(i, (x & 0x80000000) ? 0xFF80u : 0x7F80u);
-            }
-            continue;
-        }
-        
-        // 正常值转换
-        // 提取符号、指数和尾数
-        uint32_t sign = x & 0x80000000;
-        uint32_t exp = x & 0x7F800000;
-        uint32_t mant = x & 0x007FFFFF;
-        
-        // 如果值太小，转换为0
-        if (exp <= 0x3F800000) { // 小于约1.0的非常小的数
-            dstU16.SetValue(i, static_cast<uint16_t>(0));
-            continue;
-        }
-        
-        // 标准转换：截断并舍入
-        uint32_t shifted = x + 0x00007FFF; // 添加舍入偏移
-        uint32_t truncated = shifted >> 16;
-        
-        dstU16.SetValue(i, static_cast<uint16_t>(truncated));
     }
-}
 
 private:
     TBuf<QuePosition::VECCALC> ubTBuf;
@@ -193,9 +161,11 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
     uint32_t bn = GetBlockNum();
     uint32_t bi = GetBlockIdx();
 
-    // 关键：当 blockDim=1 时，运行时可能用任意物理核执行这个 block，GetBlockIdx() 可能不是 0
-    // 这里强制把“单 block”场景的 blockIdx 归零，保证 rows 分配从 0 开始
-    if (bn == 1) {
+    // 关键：部分运行时会返回“物理核号”而非 [0, blockDim) 的逻辑 blockIdx。
+    // 对齐到 [0, blockDim) 可避免出现 blockIdx>=needCoreNumber 导致漏算。
+    if (bn > 0) {
+        bi = bi % bn;
+    } else {
         bi = 0;
     }
     blockIdx = static_cast<int32_t>(bi);
@@ -230,14 +200,26 @@ __aicore__ void SoftmaxGradND<T>::Init(GM_ADDR softmax,
 template <typename T>
 __aicore__ void SoftmaxGradND<T>::Process()
 {
-    if (blockIdx >= static_cast<int32_t>(needCoreNumber)) return;
+    // 运行时实际参与调度的 block 数（GetBlockNum）有时会小于 tiling 侧设置的 needCoreNumber。
+    // 若仍按 needCoreNumber 切分 rows，会出现只计算了前 1/N 行的现象（部分 case 全错）。
+    // 因此以运行时 blockNum 和 tiling needCoreNumber 的较小值作为有效并行度。
+    uint32_t runtimeBlockNum = GetBlockNum();
+    uint32_t activeCoreNum = needCoreNumber;
+    if (runtimeBlockNum > 0 && runtimeBlockNum < activeCoreNum) {
+        activeCoreNum = runtimeBlockNum;
+    }
+    if (activeCoreNum == 0) {
+        activeCoreNum = 1;
+    }
+
+    if (blockIdx >= static_cast<int32_t>(activeCoreNum)) return;
 
     int64_t rows = outer * inner;
     if (rows <= 0) rows = 1;
 
     int64_t rowsPerCore =
-        (rows + static_cast<int64_t>(needCoreNumber) - 1) /
-        static_cast<int64_t>(needCoreNumber);
+        (rows + static_cast<int64_t>(activeCoreNum) - 1) /
+        static_cast<int64_t>(activeCoreNum);
 
     int64_t rowBegin = rowsPerCore * blockIdx;
     int64_t rowEnd   = rowBegin + rowsPerCore;
