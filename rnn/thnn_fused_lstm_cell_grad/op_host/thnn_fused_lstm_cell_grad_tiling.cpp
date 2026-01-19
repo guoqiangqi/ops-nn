@@ -84,12 +84,12 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
     for (int64_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
         auto dtype = context_->GetInputDesc(inputIdx)->GetDataType();
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
                 "Input dtype not supported at index %ld.", inputIdx);
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
                 "Input dtype inconsistent at index %ld.", inputIdx);
             return false;
         }
@@ -99,12 +99,12 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
     for (int64_t outputIdx = 0; outputIdx < OUTPUT_NUM; outputIdx++) {
         auto dtype = context_->GetOutputDesc(outputIdx)->GetDataType();
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
                 "Output dtype not supported at index %ld.", outputIdx);
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
                 "Output dtype inconsistent at index %ld \n", outputIdx);
             return false;
         }
@@ -116,17 +116,17 @@ bool ThnnFusedLstmCellGradTiling::ValidateInputShape(int index, const std::vecto
 {
   auto input = context_->GetInputShape(index);
   OP_CHECK_IF(input == nullptr,
-          OP_LOGE(context_->GetNodeName(), "input %d is nullptr", index),
+          OP_LOGE(nodeName_, "input %d is nullptr", index),
           return false);
   auto shape = input->GetStorageShape();
   if (shape.GetDimNum() != expected_dims.size()) {
-      OP_LOGE(context_->GetNodeName(), "Input %d has wrong dimension count", index);
+      OP_LOGE(nodeName_, "Input %d has wrong dimension count", index);
       return false;
   }
 
   for (size_t i = 0; i < expected_dims.size(); ++i) {
       if (expected_dims[i] != shape.GetDim(i)) {
-        OP_LOGE(context_->GetNodeName(), "Input %d dim %zu mismatch", index, i);
+        OP_LOGE(nodeName_, "Input %d dim %zu mismatch", index, i);
         return false;
       }
   }
@@ -137,17 +137,17 @@ bool ThnnFusedLstmCellGradTiling::ValidateOutputShape (int index, const std::vec
 {
   auto output = context_->GetOutputShape(index);
   OP_CHECK_IF(output == nullptr,
-              OP_LOGE(context_->GetNodeName(), "output %d is nullptr", index),
+              OP_LOGE(nodeName_, "output %d is nullptr", index),
               return false);
   auto shape = output->GetStorageShape();
   if (shape.GetDimNum() != expected_dims.size()) {
-      OP_LOGE(context_->GetNodeName(), "Output %d has wrong dimension count", index);
+      OP_LOGE(nodeName_, "Output %d has wrong dimension count", index);
       return false;
   }
 
   for (size_t i = 0; i < expected_dims.size(); ++i) {
       if (expected_dims[i] != shape.GetDim(i)) {
-          OP_LOGE(context_->GetNodeName(), "Output %d dim %zu mismatch", index, i);
+          OP_LOGE(nodeName_, "Output %d dim %zu mismatch", index, i);
           return false;
       }
   }
@@ -159,18 +159,18 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsShape()
     // get input shape
     auto dhyInput = context_->GetInputShape(0);
     OP_CHECK_IF(dhyInput == nullptr,
-              OP_LOGE(context_->GetNodeName(), "input grad_hy is nullptr"),
+              OP_LOGE(nodeName_, "input grad_hy is nullptr"),
               return false);
     auto dhyShape = dhyInput->GetStorageShape();
     if (dhyShape.GetDimNum() != INPUT_DIM_NUM) {
-        OP_LOGE(context_->GetNodeName(), "Input grad_hy must be 2D tensor");
+        OP_LOGE(nodeName_, "Input grad_hy must be 2D tensor");
         return false;
     }
     rnnParams_.batch = dhyShape.GetDim(BATCH_INDEX);
     rnnParams_.hiddenSize = dhyShape.GetDim(SIZE_INDEX);
     OP_TILING_CHECK(
         rnnParams_.hiddenSize <= 0 || rnnParams_.batch <= 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+        VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
         "ThnnFusedLstmCellGrad tensor shape not support 0 or negtive, please check."), return false);
 
     std::vector<int64_t> hDim = {rnnParams_.batch, rnnParams_.hiddenSize};
@@ -184,7 +184,7 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsShape()
       ValidateInputShape(INPUT_STORAGE_INDEX, gatesDim) &&
       ValidateOutputShape(OUTPUT_DGATES_INDEX, gatesDim) &&
       ValidateOutputShape(OUTPUT_DC_PREV_INDEX, hDim);
-    ret = rnnParams_.isBias ? ret && ValidateOutputShape(OUTPUT_DB_INDEX, biasDim) : ret;
+    ret = rnnParams_.isBias ? ValidateOutputShape(OUTPUT_DB_INDEX, biasDim) && ret : ret;
     return ret;
 }
 
@@ -239,7 +239,7 @@ void ThnnFusedLstmCellGradTiling::ReduceBlockCalculate()
 
 ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
 {
-    nodeName_ = context_->GetNodeName();
+    nodeName_ = nodeName_;
     OP_LOGD(nodeName_, "ThnnFusedLstmCellGrad tiling starts running");
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -312,7 +312,6 @@ void ThnnFusedLstmCellGradTiling::SetTilingData()
 
 void ThnnFusedLstmCellGradTiling::PrintTilingData()
 {
-    nodeName_ = context_->GetNodeName();
     OP_LOGD(nodeName_, "Start printing");
     OP_LOGD(nodeName_, "ubSize is %ld.", rnnParams_.ubSize);
     OP_LOGD(nodeName_, "batch is %ld.", rnnParams_.batch);
@@ -341,7 +340,7 @@ static ge::graphStatus TilingFunc4ThnnFusedLstmCellGrad(gert::TilingContext* con
 {
     ThnnFusedLstmCellGradTiling tilingObject(context);
     if (tilingObject.Init()!=ge::GRAPH_SUCCESS){
-        OP_LOGE(context->GetNodeName(),  "Tiling Init failed!");
+        OP_LOGE(nodeName_,  "Tiling Init failed!");
         return ge::GRAPH_FAILED;
     }
 
