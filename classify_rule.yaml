@@ -262,6 +262,9 @@ ops-nn:
       - optim/adam_apply_one_with_decay
       - optim/adam_apply_one_with_decay_assign
       - quant/ascend_quant
+      - activation/gelu_grad/op_host/**/arch35
+      - activation/gelu_grad/op_host/*.cpp
+      - activation/gelu_grad/op_kernel
       - activation/gelu/op_host/**/arch35
       - activation/gelu/op_host/*.cpp
       - activation/gelu/op_kernel
