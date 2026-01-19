@@ -45,9 +45,9 @@ public:
     using LayoutScale = typename ScaleType::Layout;
     using TileShapeL1 = TileShapeL1_;
     using DispatchPolicy = BAntiquantScmc<
-        Arch::Ascend910_95, HighBitType, PrologueScaleType, false, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
+        Arch::DAV_3510, HighBitType, PrologueScaleType, false, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
         UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>;
-    using ArchTag = Arch::Ascend910_95;
+    using ArchTag = Arch::DAV_3510;
 
     static constexpr bool HAS_OFFSET = DispatchPolicy::HAS_OFFSET;
     static constexpr uint8_t AIV_NUM = DispatchPolicy::AIV_NUM;

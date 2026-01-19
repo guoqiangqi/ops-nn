@@ -402,7 +402,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = 64;
     static constexpr uint64_t VF_K = 512;
     using Type = Prologue::BAntiquantScmc<
-        Arch::Ascend910_95, HighBitType, ScaleType, !bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Arch::DAV_3510, HighBitType, ScaleType, !bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE>;
 };
 
@@ -419,7 +419,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = 64;
     static constexpr uint64_t VF_K = 256;
     using Type = Prologue::BAntiquantScmc<
-        Arch::Ascend910_95, HighBitType, ScaleType, !bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Arch::DAV_3510, HighBitType, ScaleType, !bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE>;
 };
 
@@ -436,7 +436,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = bTrans ? 64 : 256;
     static constexpr uint64_t VF_K = bTrans ? 256 : 64;
     using Type = Prologue::BAntiquantScmc<
-        Arch::Ascend910_95, HighBitType, ScaleType, bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Arch::DAV_3510, HighBitType, ScaleType, bTrans, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE>;
 };
 

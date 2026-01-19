@@ -22,7 +22,7 @@ namespace detail {
 template <int32_t N, class TensorOut, class TensorTraitIn, class TensorScale, class Shape, bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix k to 64
-    Arch::Ascend910_95, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    Arch::DAV_3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     TensorScale, Shape,
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
@@ -93,7 +93,7 @@ struct AntiquantImpl<
 template <int32_t N, class TensorOut, class TensorTraitIn, class TensorScale, class Shape, bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix k to 64
-    Arch::Ascend910_95, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    Arch::DAV_3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     TensorScale, Shape,
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
@@ -170,7 +170,7 @@ template <
     int32_t N, class TensorOut, class TensorTraitIn, class Shape, typename TensorTraitScale, bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix k to 64
-    Arch::Ascend910_95, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    Arch::DAV_3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     AscendC::LocalTensor<TensorTraitScale>, Shape,
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
@@ -261,7 +261,7 @@ template <
     int32_t N, class TensorOut, class TensorTraitIn, class Shape, typename TensorTraitScale, bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix k to 64
-    Arch::Ascend910_95, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    Arch::DAV_3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     AscendC::LocalTensor<TensorTraitScale>, Shape,
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&

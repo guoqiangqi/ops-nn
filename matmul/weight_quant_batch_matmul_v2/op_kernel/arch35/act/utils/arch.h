@@ -11,6 +11,6 @@
 #define ARCH35_ACT_UTILS_ARCH_H
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Arch {
-struct Ascend910_95 {};
+struct DAV_3510 {};
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act::Arch
 #endif

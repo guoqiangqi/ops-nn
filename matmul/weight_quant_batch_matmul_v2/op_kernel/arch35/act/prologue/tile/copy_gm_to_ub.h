@@ -19,7 +19,7 @@ namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile::detail {
 // ND 转置场景(kn)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_gm<SrcTrait> && in_ub<DstTrait> && IsColumnMajor2D<decltype(DstTrait{}.GetLayout())>::value &&
         IsColumnMajor2D<decltype(SrcTrait{}.GetLayout())>::value>> {
@@ -44,7 +44,7 @@ struct CopyImpl<
 // ND 转置场景(nk)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_gm<SrcTrait> && in_ub<DstTrait> && IsRowMajor2D<decltype(DstTrait{}.GetLayout())>::value &&
         IsRowMajor2D<decltype(SrcTrait{}.GetLayout())>::value>> {
@@ -70,7 +70,7 @@ struct CopyImpl<
 // layout ((n0,n1),(k0,k1)):((_1,k1*k0*n0),(_16,_256))
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_zn<decltype(DstTrait{}.GetLayout())>::value &&
         is_2d_zn<decltype(SrcTrait{}.GetLayout())>::value>> {
@@ -99,7 +99,7 @@ struct CopyImpl<
 // layout (n,1):(1,n)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_dim1_1<decltype(SrcTrait{}.GetLayout())>::value>> {
     __aicore__ inline static void Run(

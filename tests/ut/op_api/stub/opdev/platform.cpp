@@ -14,6 +14,7 @@ namespace op {
 
 thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
 thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
+thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
@@ -146,6 +147,20 @@ SocVersionManager::~SocVersionManager()
 void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+}
+
+NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){
+    SetPlatformNpuArch(newArch);
+}
+
+NpuArchManager::~NpuArchManager()
+{
+    SetPlatformNpuArch(originalArch_);
+}
+
+void NpuArchManager::SetPlatformNpuArch(NpuArch npuArch)
+{
+    g_npuArch = npuArch;
 }
 
 NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){

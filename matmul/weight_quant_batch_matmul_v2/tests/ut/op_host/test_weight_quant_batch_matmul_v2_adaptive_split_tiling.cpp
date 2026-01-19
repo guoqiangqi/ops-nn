@@ -241,10 +241,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
 
     map<string, string> soc_version_infos;
     soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
-    if (soc == 1) {
-        soc_version_infos.clear();
-        soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_55"));
-    }
+    soc_version_infos.insert(make_pair("NpuArch", "3510"));
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
@@ -275,7 +272,7 @@ TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, generalTest)
 // Note: group value
 //       -1: per channel, 0: per tensor, > 0: per group
 // Note: socversion
-//        0: Ascend910_95,  1: Ascend910_55
+//        0: Ascend910_95
 static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"davidCase_2_1024_4096_0_0_0_0_0_0_0_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_0_0", 16, 285421570UL},
     {"davidCase_2_1024_4096_1_0_0_1_0_0_0_BF16_INT4_BF16_UINT64_BF16_32_64_0_0", 16, 21760258050UL},
@@ -307,12 +304,6 @@ static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
      34695487490UL},
     {"davidCase_1_10240_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E1M2_FLOAT8E8M0_UINT64_FLOAT16_32_64_1_0", 32,
      34695356418UL},
-    {"solomonCase_16_1024_8192_1_0_0_0_0_0_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 24, 4597297157UL},
-    {"solomonCase_2_1024_4096_0_0_0_0_0_1_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 24, 310390789UL},
-    {"solomonCase_64_5120_5120_0_0_0_1_0_1_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 24, 17490259973UL},
-    {"solomonCase_128_800_128_1_0_0_1_0_1_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 1, 21785227269UL},
-    {"solomonCase_2_1024_4096_0_0_0_1_0_0_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 16, 302329861UL},
-    {"solomonCase_16_256_512_1_0_0_1_0_0_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 2, 4597297157UL},
     // a16w4(int4) pergroup(32,64,128) nz
     {"davidCase_1_8192_2560_0_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 34678579202UL},
     {"davidCase_1_8192_2560_1_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973546498UL},

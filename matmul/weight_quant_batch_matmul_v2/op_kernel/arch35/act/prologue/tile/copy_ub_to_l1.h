@@ -16,7 +16,7 @@ namespace detail {
 // (n1,k1,k0,n0)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_ub<SrcTrait> && in_l1<DstTrait> && is_2d_zn<decltype(DstTrait{}.GetLayout())>::value &&
         is_2d_zn<decltype(SrcTrait{}.GetLayout())>::value && CacheMode == CacheMode::NORMAL_FIRST>> {
@@ -43,7 +43,7 @@ struct CopyImpl<
 // (k1,n1,n0,k0)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_ub<SrcTrait> && in_l1<DstTrait> && is_2d_nz<decltype(DstTrait{}.GetLayout())>::value &&
         is_2d_nz<decltype(SrcTrait{}.GetLayout())>::value && CacheMode == CacheMode::NORMAL_FIRST>> {
@@ -72,7 +72,7 @@ struct CopyImpl<
 //  dst (x,_z):(_z,_1)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
+    Arch::DAV_3510, AscendC::LocalTensor<DstTrait>, AscendC::LocalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_ub<SrcTrait> && in_l1<DstTrait> && IsRowMajor2DContiguous<decltype(DstTrait{}.GetLayout())>::value &&
         IsRowMajor2D<decltype(SrcTrait{}.GetLayout())>::value && CacheMode == CacheMode::NORMAL_FIRST>> {

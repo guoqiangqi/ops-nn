@@ -661,7 +661,7 @@ static inline bool CheckEmptyTensor(TupleTensor mandatoryTensors) {
     return true;
 }
 
-static aclnnStatus CheckParams910_95(TupleTensor mandatoryTensors, TupleTensor optionalTensors, TupleAttr boolsTrans,
+static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleTensor optionalTensors, TupleAttr boolsTrans,
                                      const aclTensor *out) {
     const TupleInput inputTensors = std::tie(std::get<0>(mandatoryTensors), std::get<1>(mandatoryTensors));
     const aclTensor *yScale = nullptr;
@@ -678,9 +678,9 @@ static aclnnStatus CheckParams910_95(TupleTensor mandatoryTensors, TupleTensor o
     return qmmV3Checker.CheckParams();
 }
 
-static aclnnStatus CheckWeightNzParams910_95(const aclTensor *x1, const aclTensor *x2, const aclTensor *out)
+static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTensor *x2, const aclTensor *out)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return ACLNN_SUCCESS;
     }
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
@@ -705,8 +705,8 @@ static aclnnStatus CheckWeightNzParams910_95(const aclTensor *x1, const aclTenso
 
 static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optionalTensors, TupleAttr boolsTrans,
                                bool isA4W4, const aclTensor *out) {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-        return CheckParams910_95(mandatoryTensors, optionalTensors, boolsTrans, out);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
         CHECK_RET(CheckDtypeValid(mandatoryTensors, optionalTensors, out, isA4W4), ACLNN_ERR_PARAM_INVALID);
@@ -863,11 +863,11 @@ static aclnnStatus SpecialOutputProcess(const aclTensor *x1, const aclTensor *x2
 
 static aclnnStatus CheckSupportSocVersion(bool isA4W4) {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (isA4W4) {
         // a4w4 support 910B 910_93，其余暂不支持
-        switch (socVersion) {
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
+        switch (npuArch) {
+            case NpuArch::DAV_2201:
                 break;
             default: {
                 OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
@@ -877,11 +877,10 @@ static aclnnStatus CheckSupportSocVersion(bool isA4W4) {
             }
         }
     } else {
-        switch (socVersion) {
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND910_95:
-            case SocVersion::ASCEND310P:
+        switch (npuArch) {
+            case NpuArch::DAV_2201:
+            case NpuArch::DAV_3510:
+            case NpuArch::DAV_2002:
                 break;
             default: {
                 OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
@@ -933,9 +932,9 @@ static aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, 
     bool isNotOneDim = viewShapeDim >= PENULTIMATE_DIM && viewShape[viewShapeDim - 1] != 1 &&
                        viewShape[viewShapeDim - PENULTIMATE_DIM] != 1;
     auto formatX2 = static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat()));
-    // if plateform is not 910_95 and weight is already in nz format, no need to set contiguous
+    // if platform is not DAV_3510 and weight is already in nz format, no need to set contiguous
     if (formatX2 != op::Format::FORMAT_FRACTAL_NZ ||
-        (isNotOneDim && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95)) {
+        (isNotOneDim && op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510)) {
         CHECK_RET(TensorContiguousProcess(x2, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
     }
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ) {
@@ -1224,7 +1223,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
     if (!checkNotSupportParam(yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    auto ret = CheckWeightNzParams910_95(x1, x2, out);
+    auto ret = CheckWeightNzParamsDAV3510(x1, x2, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (x2 == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul WeightNz do not support x2 is nullptr.");

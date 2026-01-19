@@ -140,6 +140,13 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
                              int64_t coreNum = -1)
 {
     map<string, string> soc_version_infos = {{"SoC_version", socVersion},};
+    map<string, string> soc2Arch = {
+        {"Ascend910B2", "2201"},
+        {"Ascend910B4", "2201"},
+        {"Ascend310P3", "2002"},
+        {"Ascend910_95", "3510"},
+        {"MC62CM12AA", "5102"},
+    };
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;

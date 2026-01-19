@@ -23,7 +23,7 @@ template <
     bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix n to 64
-    Arch::Ascend910_95, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut,
+    Arch::DAV_3510, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut,
     AscendC::LocalTensor<TensorTraitIn>, TensorScale, Shape,
     typename AscendC::Std::enable_if_t<
         is_2d_zn<decltype(TensorTraitIn{}.GetLayout())>::value &&
