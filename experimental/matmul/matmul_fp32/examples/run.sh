@@ -64,7 +64,10 @@ function main {
     cd $CURRENT_DIR/output
     echo "[INFO]: Execute op!"
     file_path=output_msg.txt
-    ./execute_matmul_fp32_op | tee $file_path
+    m = 4906
+    n = 128
+    k = 128
+    ./execute_matmul_fp32_op m n k| tee $file_path
     if [ $? -ne 0 ]; then
         echo "[ERROR]: Acl executable run failed! please check your project!"
         return 1
@@ -80,7 +83,7 @@ function main {
     fi
     # 6. 生成算子性能数据
     cd $CURRENT_DIR/output
-    msprof --output=./msprof_result ./execute_matmul_fp32_op
+    msprof --output=./msprof_result ./execute_matmul_fp32_op m n k
     if [ $? -ne 0 ]; then
         echo "[ERROR]: Msprof failed to collect the performance data of the acl execution program! please check your project!"
         return 1
