@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_inplace_add_apt.cpp
  * \brief
  */
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 #include "arch35/quant_batch_matmul_inplace_add_tiling_data.h"
 #include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 #include "arch35/qbmmia_mx_basic_api_cmct.h"
