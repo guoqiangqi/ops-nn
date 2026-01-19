@@ -392,6 +392,11 @@ ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
     if (GetFeatureFlag() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    std::stringstream dmaWarningLog;
+    dmaWarningLog << "The conv2d has entered the DMA processing process. A timeout AiCore error may be reported."
+                  << " If a timeout AiCore error is reported, reduce the conv2d specifications and try again.";
+    OP_LOGW_IF(featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG,
+               context_->GetNodeName(), "%s", dmaWarningLog.str().c_str());
     return ge::GRAPH_SUCCESS;
 }
 
