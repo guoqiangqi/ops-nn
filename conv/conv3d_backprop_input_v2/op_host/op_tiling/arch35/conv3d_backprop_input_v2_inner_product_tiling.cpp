@@ -99,6 +99,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
+    if (hasScaleFlag_) {
+        if (scaleShape->GetStorageShape().GetDim(0) == 1) {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
+        } else {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+        }
+    }
+
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
@@ -530,7 +538,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     if (IsSocVersionFuse(context_)) {
         uint64_t biasSize = 0;
         uint64_t scaleSize = 0;
-        if (hasScaleFlag_) {
+        if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
             scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin;
         }
         if (hasBiasFlag_) {

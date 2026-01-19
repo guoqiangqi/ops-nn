@@ -198,6 +198,14 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
+    if (hasScaleFlag_) {
+        if (scaleShape->GetStorageShape().GetDim(0) == 1) {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
+        } else {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+        }
+    }
+
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
@@ -987,6 +995,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.isBiasFullLoad = isBiasFullLoad_;
     dxt.singleIterateDk = singleIterateDk_;
     dxt.enRelu = runInfo_.enRelu;
+    dxt.quantMode = runInfo_.quantMode;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()

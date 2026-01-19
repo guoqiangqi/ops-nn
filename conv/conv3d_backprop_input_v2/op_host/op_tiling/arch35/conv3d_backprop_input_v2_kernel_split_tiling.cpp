@@ -479,7 +479,7 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
     ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
             biasSize = dtypeByteBtBuffer * runInfo_.dedx_cin;
         }
-        if (hasScaleFlag_) {
+        if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
             scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin;
         }
         return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
