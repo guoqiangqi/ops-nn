@@ -551,6 +551,51 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 //     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 // }
 
+// TEST_F(l2_QuantBatchMatmulV5_test_910_95, ascend910_95_case_mxfp8_infergroupsize)
+// {
+//     TensorDesc x1_desc = TensorDesc({16, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc x2_desc = TensorDesc({64, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc scale_x1_desc = TensorDesc({16, 4, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+//     TensorDesc scale_x2_desc = TensorDesc({64, 4, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+//     int64_t groupSize = 0;
+//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, scale_x1_desc, scale_x2_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, true, groupSize),
+//                         OUTPUT(out_desc));
+//     uint64_t workspace_size = 0;
+//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+// }
+
+// TEST_F(l2_QuantBatchMatmulV5_test_910_95, ascend910_95_case_mxfp4_infergroupsize)
+// {
+//     TensorDesc x1_desc = TensorDesc({16, 256}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc x2_desc = TensorDesc({64, 256}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc scale_x1_desc = TensorDesc({16, 4, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+//     TensorDesc scale_x2_desc = TensorDesc({64, 4, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({16, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+//     int64_t groupSize = 0;
+//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, scale_x1_desc, scale_x2_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, true, groupSize),
+//                         OUTPUT(out_desc));
+//     uint64_t workspace_size = 0;
+//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+// }
+
+// TEST_F(l2_QuantBatchMatmulV5_test_910_95, ascend910_95_case_perblock_infergroupsize)
+// {
+//     TensorDesc x1_desc = TensorDesc({128, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc x2_desc = TensorDesc({512, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ValueRange(-1, 1);
+//     TensorDesc scale_x1_desc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc scale_x2_desc = TensorDesc({64, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({128, 512}, ACL_FLOAT, ACL_FORMAT_ND);
+//     int64_t groupSize = 0;
+//     auto ut = OP_API_UT(aclnnQuantMatmulV5, INPUT(x1_desc, x2_desc, scale_x1_desc, scale_x2_desc, nullptr, nullptr, nullptr, nullptr, nullptr, false, true, groupSize),
+//                         OUTPUT(out_desc));
+//     uint64_t workspace_size = 0;
+//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+// }
+
 TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_0)
 {
     TensorDesc x1_desc = TensorDesc({64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
