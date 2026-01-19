@@ -530,8 +530,8 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t coutNum = std::max(l1Params.stepKa * l0Params.baseK / kernelHW, ONE_U64);
     uint64_t a1PixelNum = static_cast<uint64_t>(CalFmapH(l1Params.stepM * l0Params.baseM, isL1SplitHk)) *
         runInfo_.dedy_w * runInfo_.stride_w * coutNum;
-    if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;    // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK || (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w == 1)) {
+        a1PixelNum = BASIC_BLOCK_SIZE_256 * coutNum;    // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256,切hk时，wi=1特殊场景
     }
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
@@ -572,7 +572,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     uint32_t bestBaseM = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseN = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
-    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 && tilingRunInfo_.tilingHkWkMode != TILING_HK_WK) {
+    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 && (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK || (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w > 1))) {//切hk时，wi=1特殊场景
         bestBaseM = BASIC_BLOCK_SIZE_512;
         bestBaseN = BASIC_BLOCK_SIZE_128;
         bestBaseK = BASIC_BLOCK_SIZE_64 / dtypeByteL0b_;
@@ -770,7 +770,7 @@ void Conv3DDXV2InnerProductTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params,
     bool isL1SplitHk = tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK;
     uint32_t hoCal = CalFmapH(l0Params.baseM, isL1SplitHk);  // 此处默认stepM=1
     uint64_t curHiWiSize = static_cast<uint64_t>(dtypeByteL0a_) * hoCal * runInfo_.dedy_w * runInfo_.stride_w * tilingRunInfo_.m0;
-    if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK || (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w == 1)) {
         curHiWiSize = static_cast<uint64_t>(dtypeByteL0a_) * BASIC_BLOCK_SIZE_256;    // 切hkwk时, 无需加载完整wo, 且此时最大baseM为256
     }
 
@@ -994,6 +994,9 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(
 
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {  // 超过256时，切hkwk或导致load3d pad上限超过255，超出指令范围
         coreParams.singleCoreM = runInfo_.dedx_w;
+        l0Params.baseM = std::min(l0Params.baseM, BASIC_BLOCK_SIZE_256);
+    }
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w == 1) {  // 切hk且wi=1特殊场景
         l0Params.baseM = std::min(l0Params.baseM, BASIC_BLOCK_SIZE_256);
     }
 

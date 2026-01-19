@@ -233,7 +233,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1) || self->ctx.realWoSize_ != self->ctx.tiling_->wo) {
+    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo)) {
         dn2NzParams.dnNum = loadToA1HLoop;
         dn2NzParams.nValue = self->ctx.realWoSize_;
         dn2NzParams.dValue = curCoutSize;
@@ -271,7 +271,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1) || self->ctx.realWoSize_ != self->ctx.tiling_->wo) {
+    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo)) {
         nd2NzParams.ndNum = loadToA1HLoop;
         nd2NzParams.nValue = self->ctx.realWoSize_;
         nd2NzParams.dValue = curCoutSize;
