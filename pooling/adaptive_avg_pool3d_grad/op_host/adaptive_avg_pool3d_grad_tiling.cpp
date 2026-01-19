@@ -198,6 +198,7 @@ void AdaptiveAvgPool3dGradTiling::CalTilingKey(uint32_t ubSize)
 ge::graphStatus AdaptiveAvgPool3dGradTiling::RunKernelTiling()
 {
     context->SetBlockDim(coreNum);
+    context->SetScheduleMode(1);
     TilingData.set_ncNum(ncNum);
     TilingData.set_dIn(dIn);
     TilingData.set_hIn(hIn);
