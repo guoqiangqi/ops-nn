@@ -14,10 +14,21 @@
 #include "graph/ascend_string.h"
 #include "platform/platform_info.h"
 
-#ifndef __SOC_SPEC_H__
-#define __SOC_SPEC_H__
-
-#include <cstdint>
+namespace op {
+enum class SocVersion {
+    ASCEND910 = 0,
+    ASCEND910B,
+    ASCEND910_93,
+    ASCEND910_95,
+    ASCEND910E,
+    ASCEND310,
+    ASCEND310P,
+    ASCEND310B,
+    ASCEND310C,
+    ASCEND610LITE,
+    KIRINX90,
+    RESERVED_VERSION = 99999
+};
 
 enum class NpuArch : uint32_t {
     DAV_1001 = 1001,
@@ -50,25 +61,6 @@ enum class NpuArch : uint32_t {
     DAV_9202 = 9202,
     DAV_9301 = 9301,
     DAV_RESV = 0xFFFF
-};
-
-#endif
-
-namespace op {
-
-enum class SocVersion {
-    ASCEND910 = 0,
-    ASCEND910B,
-    ASCEND910_93,
-    ASCEND910_95,
-    ASCEND910E,
-    ASCEND310,
-    ASCEND310P,
-    ASCEND310B,
-    ASCEND310C,
-    ASCEND610LITE,
-    KIRINX90,
-    RESERVED_VERSION = 99999
 };
 
 enum class SocSpec { INST_MMAD = 0, RESERVED_SPEC = 99999 };
@@ -166,6 +158,23 @@ private:
 
     void SetPlatformSocVersion(SocVersion socVersion);
 };
+
+class NpuArchManager {
+ 	 public:
+ 	     explicit NpuArchManager(NpuArch newArch);
+ 	 
+ 	     ~NpuArchManager();
+ 	 
+ 	 private:
+ 	     NpuArch originalArch_; //保存原始的npu arch
+ 	 
+ 	     NpuArchManager(const NpuArchManager&) = delete;
+ 	     NpuArchManager(const NpuArchManager&&) = delete;
+ 	     NpuArchManager& operator=(const NpuArchManager&) = delete;
+ 	     NpuArchManager& operator=(const NpuArchManager&&) = delete;
+ 	 
+ 	     void SetPlatformNpuArch(NpuArch npuArch);
+ 	 };
 
 void SetCubeCoreNum(uint32_t coreNum);
 
