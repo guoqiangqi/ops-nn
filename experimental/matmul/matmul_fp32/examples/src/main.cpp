@@ -26,13 +26,13 @@
 bool g_isDevice = false;
 int deviceId = 0;
 
-OperatorDesc CreateOpDesc()
+OperatorDesc CreateOpDesc(int m, int n, int k)
 {
     // define operator
-    std::vector<int64_t> shapeA{4096, 128};
-    std::vector<int64_t> shapeB{128, 128};
-    std::vector<int64_t> shapeBias{128};
-    std::vector<int64_t> shapeC{4096, 128};
+    std::vector<int64_t> shapeA{m, k};
+    std::vector<int64_t> shapeB{k, n};
+    std::vector<int64_t> shapeBias{n};
+    std::vector<int64_t> shapeC{m, n};
     aclDataType dataTypeA = ACL_FLOAT;
     aclDataType dataTypeB = ACL_FLOAT;
     aclDataType dataTypeBias = ACL_FLOAT;
@@ -121,10 +121,10 @@ bool InitResource()
     return true;
 }
 
-bool RunOp()
+bool RunOp(int m, int n, int k)
 {
     // create op desc
-    OperatorDesc opDesc = CreateOpDesc();
+    OperatorDesc opDesc = CreateOpDesc(m, n, k);
 
     // create Runner
     OpRunner opRunner(&opDesc);
@@ -157,13 +157,16 @@ bool RunOp()
 
 int main(int argc, char **argv)
 {
+    int m = std::stoi(argv[1]);
+    int n = std::stoi(argv[2]);
+    int k = std::stoi(argv[3]);
     if (!InitResource()) {
         ERROR_LOG("Init resource failed");
         return FAILED;
     }
     INFO_LOG("Init resource success");
 
-    if (!RunOp()) {
+    if (!RunOp(m, n, k)) {
         DestroyResource();
         return FAILED;
     }
