@@ -162,6 +162,8 @@ ops-nn:
       - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_nhwc_big_c.h
       - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_nhwc_small_c.h
       - pooling/max_pool_with_argmax/op_kernel/arch35/max_pool_with_argmax_simt.h
+      - activation/relu_grad_v2/op_host/**/arch35
+      - activation/relu_grad_v2/op_host/*.cpp
       - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
       - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
       - optim/apply_ftrl/op_host/apply_ftrl_tiling.h
