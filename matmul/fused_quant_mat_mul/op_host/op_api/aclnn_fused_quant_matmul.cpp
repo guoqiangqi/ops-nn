@@ -269,24 +269,24 @@ static aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput
 extern "C" {
 #endif
 aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                                                  const aclTensor *x2Scale, const aclTensor *yScale,
-                                                  const aclTensor *x1Offset, const aclTensor *x2Offset,
-                                                  const aclTensor *yOffset, const aclTensor *bias,
-                                                  const aclTensor *x3, const char* fusedOpType, 
+                                                  const aclTensor *x2Scale, const aclTensor *yScaleOptional,
+                                                  const aclTensor *x1OffsetOptional, const aclTensor *x2OffsetOptional,
+                                                  const aclTensor *yOffsetOptional, const aclTensor *biasOptional,
+                                                  const aclTensor *x3Optional, const char* fusedOpType, 
                                                   bool transposeX1, bool transposeX2,
-                                                  int64_t groupSize, aclTensor *out,
+                                                  int64_t groupSizeOptional, aclTensor *out,
                                                   uint64_t *workspaceSize, aclOpExecutor **executor) {
     L2_DFX_PHASE_1(aclnnFusedQuantMatmul,
-                   DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, x3, fusedOpType,
-                          transposeX1, transposeX2, groupSize),
+                   DFX_IN(x1, x2, x1Scale, x2Scale, yScaleOptional, x1OffsetOptional, x2OffsetOptional, yOffsetOptional, biasOptional, x3Optional, fusedOpType,
+                          transposeX1, transposeX2, groupSizeOptional),
                    DFX_OUT(out));
     auto uniqueExecutor = CREATE_EXECUTOR();
     TupleInput inputTuple = std::tie(x1, x2);
     // 5 represents the aclnnFusedQuantMatmul interface
     const int64_t interfaceType = 5;
-    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
-                                     x2Offset, yOffset, bias, groupSize, interfaceType);
-    TupleFused fusedTuple = std::tie(x3, fusedOpType);
+    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScaleOptional, x1OffsetOptional,
+                                     x2OffsetOptional, yOffsetOptional, biasOptional, groupSizeOptional, interfaceType);
+    TupleFused fusedTuple = std::tie(x3Optional, fusedOpType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
     auto ret = aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, fusedTuple, attrTuple, out,
                                                              uniqueExecutor.get());
@@ -297,16 +297,16 @@ aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSize(const aclTensor *x1, const acl
 }
 
 aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                                                  const aclTensor *x2Scale, const aclTensor *yScale,
-                                                  const aclTensor *x1Offset, const aclTensor *x2Offset,
-                                                  const aclTensor *yOffset, const aclTensor *bias,
-                                                  const aclTensor *x3, const char* fusedOpType, 
+                                                  const aclTensor *x2Scale, const aclTensor *yScaleOptional,
+                                                  const aclTensor *x1OffsetOptional, const aclTensor *x2OffsetOptional,
+                                                  const aclTensor *yOffsetOptional, const aclTensor *biasOptional,
+                                                  const aclTensor *x3Optional, const char* fusedOpType, 
                                                   bool transposeX1, bool transposeX2,
-                                                  int64_t groupSize, aclTensor *out,
+                                                  int64_t groupSizeOptional, aclTensor *out,
                                                   uint64_t *workspaceSize, aclOpExecutor **executor) {
     L2_DFX_PHASE_1(aclnnFusedQuantMatmulWeightNz,
-                   DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, x3, fusedOpType,
-                          transposeX1, transposeX2, groupSize),
+                   DFX_IN(x1, x2, x1Scale, x2Scale, yScaleOptional, x1OffsetOptional, x2OffsetOptional, yOffsetOptional, biasOptional, x3Optional, fusedOpType,
+                          transposeX1, transposeX2, groupSizeOptional),
                    DFX_OUT(out));
     if (x2 == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedQuantMatmul WeightNz do not support x2 is nullptr.");
@@ -334,9 +334,9 @@ affinity format.");
     TupleInput inputTuple = std::tie(x1, x2);
     // 5 represents the aclnnFusedQuantMatmul interface
     const int64_t interfaceType = 5;
-    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
-                                     x2Offset, yOffset, bias, groupSize, interfaceType);
-    TupleFused fusedTuple = std::tie(x3, fusedOpType);
+    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScaleOptional, x1OffsetOptional,
+                                     x2OffsetOptional, yOffsetOptional, biasOptional, groupSizeOptional, interfaceType);
+    TupleFused fusedTuple = std::tie(x3Optional, fusedOpType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
     auto ret = aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, fusedTuple, attrTuple, out,
                                                              uniqueExecutor.get());

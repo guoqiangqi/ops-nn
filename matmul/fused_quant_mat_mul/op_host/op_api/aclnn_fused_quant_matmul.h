@@ -27,16 +27,16 @@ extern "C" {
  * @param [in] x2: matmul右矩阵，数据类型支持：int4, int8, int32。
  * @param [in] x1Scale: x1量化参数，数据类型支持：float32。
  * @param [in] x2Scale: x2量化参数，数据类型支持：bfloat16, float32。
- * @param [in] yScale: y量化参数，当前接口暂不支持该参数。
- * @param [in] x1Offset: 预留参数，当前接口暂不支持该参数。
- * @param [in] x2Offset: 量化参数，当前接口暂不支持该参数。
- * @param [in] yOffset: 预留参数，当前接口暂不支持该参数。
- * @param [in] bias: 偏置，数据类型支持：int32, bfloat16, float16, float32。
- * @param [in] x3: 后融合矩阵，当前接口暂不支持该参数。
+ * @param [in] yScaleOptional: y量化参数，当前接口暂不支持该参数。
+ * @param [in] x1OffsetOptional: 预留参数，当前接口暂不支持该参数。
+ * @param [in] x2OffsetOptional: 量化参数，当前接口暂不支持该参数。
+ * @param [in] yOffsetOptional: 预留参数，当前接口暂不支持该参数。
+ * @param [in] biasOptional: 偏置，数据类型支持：int32, bfloat16, float16, float32。
+ * @param [in] x3Optional: 后融合矩阵，当前接口暂不支持该参数。
  * @param [in] fusedOpType: 融合类型，支持："gelu_tanh", "gelu_erf"。
  * @param [in] transposeX1: x1矩阵是否转置。
  * @param [in] transposeX2: x2矩阵是否转置。
- * @param [in] groupSize: 量化参数，数据类型支持：int64。
+ * @param [in] groupSizeOptional: 量化参数，数据类型支持：int64。
  * @param [out] out: 计算结果，数据类型：float16, bfloat16。
  * @param [out] workspaceSize: 返回需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
@@ -44,11 +44,11 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2,
                                                          const aclTensor *x1Scale, const aclTensor *x2Scale,
-                                                         const aclTensor *yScale, const aclTensor *x1Offset,
-                                                         const aclTensor *x2Offset, const aclTensor *yOffset,
-                                                         const aclTensor *bias, const aclTensor *x3, 
+                                                         const aclTensor *yScaleOptional, const aclTensor *x1OffsetOptional,
+                                                         const aclTensor *x2OffsetOptional, const aclTensor *yOffsetOptional,
+                                                         const aclTensor *biasOptional, const aclTensor *x3Optional, 
                                                          const char *fusedOpType, bool transposeX1,
-                                                         bool transposeX2, int64_t groupSize,
+                                                         bool transposeX2, int64_t groupSizeOptional,
                                                          aclTensor *out, uint64_t *workspaceSize,
                                                          aclOpExecutor **executor);
 

@@ -55,16 +55,16 @@ aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
   const aclTensor *x2,
   const aclTensor *x1Scale,
   const aclTensor *x2Scale,
-  const aclTensor *yScale,
-  const aclTensor *x1Offset,
-  const aclTensor *x2Offset,
-  const aclTensor *yOffset,
-  const aclTensor *bias,
-  const aclTensor *x3,
+  const aclTensor *yScaleOptional,
+  const aclTensor *x1OffsetOptional,
+  const aclTensor *x2OffsetOptional,
+  const aclTensor *yOffsetOptional,
+  const aclTensor *biasOptional,
+  const aclTensor *x3Optional,
   const char      *fusedOpType,
   bool             transposeX1,
   bool             transposeX2,
-  int64_t          groupSize,
+  int64_t          groupSizeOptional,
   aclTensor       *out,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
@@ -153,9 +153,9 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>yScale</td>
+        <td>yScaleOptional</td>
         <td>输入</td>
-        <td>输出y的反量化scale参数。</td>
+        <td>输出y的量化scale参数，静态量化时使用。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
         <td>-</td>
         <td>-</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>x1Offset</td>
+        <td>x1OffsetOptional</td>
         <td>输入</td>
         <td>公式中的输入x1Offset。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>x2Offset</td>
+        <td>x2OffsetOptional</td>
         <td>输入</td>
         <td>公式中的输入x2Offset。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>yOffset</td>
+        <td>yOffsetOptional</td>
         <td>输入</td>
         <td>公式中的输入yOffset。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -193,17 +193,17 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>biasOptional</td>
         <td>输入</td>
         <td>公式中的输入bias。</td>
-        <td>-</td>
+        <td>无bias时传nullptr。</td>
         <td>INT32、FLOAT32、BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>1、3</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>x3</td>
+        <td>x3Optional</td>
         <td>输入</td>
         <td>融合二元运算输入。</td>
         <td>当前只支持融合一元运算，预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -243,7 +243,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>groupSize</td>
+        <td>groupSizeOptional</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -309,19 +309,19 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>x1、x2、bias、x1Scale、x2Scale或out的shape不满足校验条件。</td>
+      <td>x1、x2、biasOptional、x1Scale、x2Scale或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2、bias、x1Scale、x2Scale或out的数据类型和数据格式不在支持的范围之内。</td>
+      <td>x1、x2、biasOptional、x1Scale、x2Scale或out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2、bias、x1Scale、x2Scale或out是空tensor。</td>
+      <td>x1、x2、biasOptional、x1Scale、x2Scale或out是空tensor。</td>
     </tr>
     <tr>
       <td>传入的fusedOpType不属于"gelu_tanh"，"gelu_erf"中的一种。</td>
     </tr>
     <tr>
-      <td>传入的当前不支持的yScale、x1Offset、x2Offset、yOffset、x3、groupSize参数。</td>
+      <td>传入的当前不支持的yScaleOptional、x1OffsetOptional、x2OffsetOptional、yOffsetOptional、x3Optional、groupSizeOptional参数。</td>
     </tr>
   </tbody>
   </table>
@@ -373,7 +373,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
 
 - 确定性说明：aclnnFusedQuantMatmulWeightNz默认确定性实现。
 - 输入和输出支持以下数据类型组合：
-  | x1                        | x2                        | x1Scale     | x2Scale         | x2Offset    | yScale   | bias         | yOffset    | out                                    |
+  | x1                        | x2                        | x1Scale     | x2Scale         | x2OffsetOptional    | yScaleOptional   | biasOptional         | yOffsetOptional    | out                                    |
   | ------------------------- | ------------------------- | ----------- | -----------     | ----------- | -------  | ------------ | -----------| -------------------------------------- |
   | INT8                      | INT8                      | FLOAT32| FLOAT32/BFLOAT16| null        | null     | null/INT32/BFLOAT16/FLOAT32   | null       | BFLOAT16              |
   | INT8                      | INT8                      | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
@@ -405,20 +405,20 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
     - shape支持1维，形状为（m,），数据类型支持FLOAT32。
   - x2Scale的约束如下：
     - shape支持1维，形状为（n,）或者（1,），其中n与x2的n一致，数据类型支持FLOAT32、BFLOAT16。
-  - 当前版本不支持yScale，需要传入nullptr。
-  - 当前版本不支持x1Offset，需要传入nullptr。
-  - 当前版本不支持x2Offset，需要传入nullptr。
-  - 当前版本不支持yOffset，需要传入nullptr。
-  - bias的约束如下：
-    - shape支持1、3维，INT4量化场景下只支持bias为1维，shape为(n)，3维时bias shape为(batch, 1, n)。
+  - 当前版本不支持yScaleOptional，需要传入nullptr。
+  - 当前版本不支持x1OffsetOptional，需要传入nullptr。
+  - 当前版本不支持x2OffsetOptional，需要传入nullptr。
+  - 当前版本不支持yOffsetOptional，需要传入nullptr。
+  - biasOptional的约束如下：
+    - shape支持1、3维，INT4量化场景下只支持biasOptional为1维，shape为(n)，3维时biasOptional shape为(batch, 1, n)。
     - 数据类型支持int32、float32、bfloat16或float16。
-  - 当前版本不支持x3，需要传入nullptr。
+  - 当前版本不支持x3Optional，需要传入nullptr。
   - transposeX1：x1和x2为INT32、INT4时，transposeX1仅支持false，各个维度表示：（m, k）。
   - transposeX2的约束如下：
     - AI处理器亲和数据排布格式下：
       - 为true时维度为：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
       - 为false时维度为：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
-  - 当前版本不支持groupSize，需要传入nullptr。
+  - 当前版本不支持groupSizeOptional，需要传入nullptr。
   - out的约束如下：
     - shape支持2~6维，（batch，m，n）。数据类型支持FLOAT16、BFLOAT16。
 
