@@ -319,7 +319,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
     OP_TILING_CHECK(
         compileInfoPtr->aivNum == 0 || compileInfoPtr->aicNum == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_, "aivNum and aicNum >= 0 but they are %u and %u", compileInfoPtr->aivNum, compileInfoPtr->aicNum),
+            context_, "aivNum and aicNum > 0 but they are %u and %u", compileInfoPtr->aivNum, compileInfoPtr->aicNum),
         return ge::GRAPH_FAILED);
 
     OP_LOGI(
@@ -683,7 +683,7 @@ bool CheckBiasDtype(
                     ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
                 return false);
         } else {
-            if (npuArch == NpuArch::DAV_3510 && 
+            if (npuArch == NpuArch::DAV_3510 &&
                 (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
                 OP_TILING_CHECK(
                     biasDtype != inputParams->aDtype,
