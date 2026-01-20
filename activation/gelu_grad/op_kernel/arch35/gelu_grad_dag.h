@@ -122,4 +122,4 @@ struct GeluGradDAG {
 };
 } // namespace GeluGradOp
 
-#endif // CANN_CUSTOM_OPS_GELU_GRAD_DAG_H
+#endif // CANN_CUSTOM_OPS_GELU_DAG_H
