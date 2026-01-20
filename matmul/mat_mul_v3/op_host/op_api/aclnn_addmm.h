@@ -1,12 +1,14 @@
+
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 #ifndef OP_API_INC_ADDMM_H_
 #define OP_API_INC_ADDMM_H_
 
@@ -49,13 +51,13 @@ aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* execut
  * @brief aclnnAddmmWeightNz的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  * 算子功能：相对于aclnnAddmm, mat2为NZ格式。
- * @param [in] self: bias矩阵，数据类型支持：float16, bfloat16, float32，format只支持ND。
+ * @param [in] self: bias矩阵，数据类型支持：float16, bfloat16，format只支持ND。
  * @param [in] mat1: matmul左矩阵，数据类型支持：float16, bfloat16, format只支持ND。
  * @param [in] mat2: matmul右矩阵，数据类型支持：float16, bfloat16, 支持NZ格式。
  * @param [in] beta: self矩阵系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
  * @param [in] alpha: (mat1 @ mat2)矩阵计算结果系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
  * @param [in] cubeMathType: 用于指定Cube单元的计算逻辑，类型为Host侧的整型int8_t。
- * @param [out] out: 计算结果，数据类型：float16, bfloat16，float32。
+ * @param [out] out: 计算结果，数据类型：float16, bfloat16。
  * @param [out] workspaceSize: 返回需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
  */
