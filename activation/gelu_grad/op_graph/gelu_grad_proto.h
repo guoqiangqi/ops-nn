@@ -41,7 +41,5 @@ REG_OP(GeluGrad)
     .INPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(z, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OP_END_FACTORY_REG(GeluGrad)
-
 } // namespace ge
-
 #endif
