@@ -80,7 +80,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_fp16_001)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -150,7 +150,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_bf16_002)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -217,7 +217,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_fp32_003)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -285,7 +285,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_dtype_input_output_diff_
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -352,7 +352,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_shape_input12_broadcast_
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -417,7 +417,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_shape_input_output_broad
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -482,7 +482,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_empty_tensor_008)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -547,7 +547,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_unsupport_input_009)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -613,7 +613,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_unsupport_output_010)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -677,7 +677,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_dtype_inputs_diff_014)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -740,7 +740,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_dtype_inputs_diff_015)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
@@ -804,7 +804,7 @@ TEST_F(GeluGradTilingTest, test_gelu_grad_tiling_failed_dtype_inputs_diff_016)
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     Ops::Base::ElewiseCompileInfo compile_info;
-
+    
     compile_info.coreNum = 24;
     compile_info.ubSize = 262144;
     std::string op_type("GeluGrad");
