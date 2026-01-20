@@ -111,8 +111,7 @@ function(add_opapi_modules)
             ${OPAPI_INCLUDE})
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_INCLUDE})
     target_compile_options(${OPHOST_NAME}_opapi_obj PRIVATE -Dgoogle=ascend_private -DACLNN_LOG_FMT_CHECK)
-    target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE LOG_CPP>
-    )
+    target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE LOG_CPP)
     target_link_libraries(
       ${OPHOST_NAME}_opapi_obj
       PUBLIC $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
