@@ -33,7 +33,7 @@ extern "C" {
  * npu device侧的aclTensor，数据类型支持FLOAT16、FLOAT32。
  * 支持连续和非连续的Tensor，数据格式支持ND。
  * @param [in] dataFormat:
- * 字符串儿。表示输入tensor实际的输入数据排布， 当前仅支持NHWC和NCHW。
+ * 字符串。表示输入tensor实际的输入数据排布， 当前仅支持NHWC和NCHW。
  * @param [in] eps:
  * double类型数据，norm计算时需要的epsilon参数。
  * @param [in] y: npu

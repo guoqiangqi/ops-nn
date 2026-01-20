@@ -225,7 +225,7 @@ aclnnStatus aclnnInstanceNormGetWorkspaceSize(
     auto viewCopyMeanResult = l0op::ViewCopy(meanOut, mean, uniqueExecutor.get());
     CHECK_RET(viewCopyMeanResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将 meanOut 结果拷贝到 mean 上
+    // 将 varianceOut 结果拷贝到 variance 上
     auto viewCopyVarResult = l0op::ViewCopy(varianceOut, variance, uniqueExecutor.get());
     CHECK_RET(viewCopyVarResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

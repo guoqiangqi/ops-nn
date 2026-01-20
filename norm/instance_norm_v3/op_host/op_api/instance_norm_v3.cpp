@@ -21,8 +21,6 @@ using namespace op;
 
 namespace l0op {
 
-constexpr size_t DIM_0 = 0;
-constexpr size_t DIM_1 = 1;
 constexpr size_t DIM_2 = 2;
 constexpr size_t DIM_3 = 3;
 
@@ -40,8 +38,20 @@ std::tuple<aclTensor*, aclTensor*, aclTensor*> InstanceNormV3(
     reduceShape.SetDim(DIM_3, 1);
 
     auto y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), Format::FORMAT_ND);
+    if (y == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor y failed.");
+        return std::make_tuple(nullptr, nullptr, nullptr);
+    }
     auto mean = executor->AllocTensor(reduceShape, x->GetDataType(), Format::FORMAT_ND);
+    if (mean == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor mean failed.");
+        return std::make_tuple(nullptr, nullptr, nullptr);
+    }
     auto variance = executor->AllocTensor(reduceShape, x->GetDataType(), Format::FORMAT_ND);
+    if (variance == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor variance failed.");
+        return std::make_tuple(nullptr, nullptr, nullptr);
+    }
 
     ADD_TO_LAUNCHER_LIST_AICORE(
         InstanceNormV3, OP_INPUT(x, gamma, beta), OP_OUTPUT(y, mean, variance),
