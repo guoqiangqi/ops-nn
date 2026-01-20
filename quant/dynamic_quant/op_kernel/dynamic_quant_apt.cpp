@@ -12,11 +12,11 @@
  * \brief
  */
 #include "kernel_operator.h"
-#include "v35/dynamic_quant_regbase_full_load.h"
-#include "v35/dynamic_quant_regbase_moe_full_load.h"
-#include "v35/dynamic_quant_regbase_large_shape_db.h"
-#include "v35/dynamic_quant_regbase_moe_large_shape.h"
-#include "v35/dynamic_quant_struct.h"
+#include "arch35/dynamic_quant_regbase_full_load.h"
+#include "arch35/dynamic_quant_regbase_moe_full_load.h"
+#include "arch35/dynamic_quant_regbase_large_shape_db.h"
+#include "arch35/dynamic_quant_regbase_moe_large_shape.h"
+#include "arch35/dynamic_quant_struct.h"
 
 using namespace AscendC;
 using namespace DynamicQuantNDOpt;
