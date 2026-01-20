@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef _ACTIVATION_KERNEL_SOFTPLUS_TILINGDATA_
-#define _ACTIVATION_KERNEL_SOFTPLUS_TILINGDATA_
+#ifndef _SOFTPLUS_TILINGDATA_
+#define _SOFTPLUS_TILINGDATA_
 
 #include "atvoss/elewise/elewise_base_struct.h"
 
@@ -18,4 +18,4 @@ using namespace Ops::Base;
 struct SoftplusTilingData {
     EleBaseTilingData baseTiling;
 };
-#endif // _ACTIVATION_KERNEL_SOFTPLUS_TILINGDATA_
+#endif // _SOFTPLUS_TILINGDATA_

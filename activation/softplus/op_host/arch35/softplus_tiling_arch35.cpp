@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file softplus_tiling_arch35.cpp
+ * \file softplus_tiling.cpp
  * \brief
  */
 #include <iostream>
@@ -33,65 +33,58 @@ constexpr uint64_t SOFTPLUS_WORKSPACE_RESERVE_BYTE = 16777216; // 16 * 1024 * 10
 
 ge::graphStatus SoftplusTiling::SetTilingData()
 {
-    size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = SOFTPLUS_WORKSPACE_RESERVE_BYTE;
-    tilingContext_->SetTilingKey(SOFTPLUS_TILING_KEY_ELEMENTWISE);
-    tilingContext_->SetBlockDim(tiling->baseTiling.blockNum);
+    tilingContext->SetTilingKey(SOFTPLUS_TILING_KEY_ELEMENTWISE);
+    tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SoftplusTiling::CalcOutputDtype()
 {
-    auto inputDesc = tilingContext_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputDesc);
+    auto inputDesc = tilingContext->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
     ge::DataType inputDtype = inputDesc->GetDataType();
 
-    auto outputDesc = tilingContext_->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputDesc);
+    auto outputDesc = tilingContext->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
 
-    OP_CHECK_IF(
-        inputDtype != this->outputDtype,
-        OP_LOGE(
-            tilingContext_, "input dtype %s and output dtype %s are different, which should be same",
-            Ops::Base::ToString(inputDtype).c_str(), Ops::Base::ToString(this->outputDtype).c_str()),
+    OP_CHECK_IF(inputDtype != this->outputDtype,
+        OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SoftplusTiling::CheckShape()
 {
-    OP_LOGD(tilingContext_->GetNodeName(), "SoftplusTiling CheckShape enter.");
-    auto inputStorageShape = tilingContext_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputStorageShape);
+    OP_LOGD(tilingContext->GetNodeName(), "SoftplusTiling CheckShape enter.");
+    auto inputStorageShape = tilingContext->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputStorageShape);
     const gert::Shape& inputShape = Ops::Base::EnsureNotScalar(inputStorageShape->GetStorageShape());
 
-    auto outputStorageShape = tilingContext_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputStorageShape);
+    auto outputStorageShape = tilingContext->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputShape = Ops::Base::EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    OP_CHECK_IF(
-        inputShape != outputShape,
-        OP_LOGE(
-            tilingContext_->GetNodeName(), "input shape %s and output shape %s are different, which should be same",
-            Ops::Base::ToString(inputShape).c_str(), Ops::Base::ToString(outputShape).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShape != outputShape,
+               OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+               return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SoftplusTiling::RunTiling()
 {
     // get tilingdata address in context
-    tiling = tilingContext_->GetTilingData<SoftplusTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tiling);
+    tiling = tilingContext->GetTilingData<SoftplusTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
 
-    ElewiseBaseTiling elewiseBaseTiling(tilingContext_);
+    ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext_, "get output dtype failed"),
+        OP_LOGE(tilingContext, "get output dtype failed"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, 
-        OP_LOGE(tilingContext_, "check shape failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
+               return ge::GRAPH_FAILED);
 
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
@@ -101,12 +94,12 @@ ge::graphStatus SoftplusTiling::RunTiling()
     } else if (this->outputDtype == ge::DT_BF16) {
         res = elewiseBaseTiling.DoTiling<SoftplusDag<bfloat16_t, float>::OpDag>(tiling->baseTiling);
     } else {
-        OP_LOGE(tilingContext_, "data type check failed. getype: %s", Ops::Base::ToString(this->outputDtype).c_str());
+        OP_LOGE(tilingContext, "data type check failed. getype: %d", this->outputDtype);
         return ge::GRAPH_FAILED;
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext_, "DoTiling failed"),
+        OP_LOGE(tilingContext, "DoTiling failed"),
         return ge::GRAPH_FAILED);
 
     ge::graphStatus result = SetTilingData();
