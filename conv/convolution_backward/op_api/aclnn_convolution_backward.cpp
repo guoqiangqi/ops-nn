@@ -1749,6 +1749,33 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
   return ACLNN_SUCCESS;
 }
 
+static bool IsGreaterL2Cache(const ConvolutionBackwardInputTensor &inputTensor,
+                             const ConvolutionBackwardParams &params)
+{
+  op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() : inputTensor.input->GetViewShape();
+  op::Shape weightShape = inputTensor.weight->GetViewShape();
+  int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+  int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+  int64_t dInDim = inputShape.GetDim(NCDHW_D_DIM);
+  int64_t hInDim = inputShape.GetDim(NCDHW_H_DIM);
+  int64_t wInDim = inputShape.GetDim(NCDHW_W_DIM);
+  int64_t m = cOutDim;
+  int64_t k = cInDim;
+  int64_t n = dInDim * hInDim * wInDim;
+  int64_t typeSize = ge::GetSizeByDataType(inputTensor.input->GetDataType());
+  // 类型错误
+  if (typeSize == -1) {
+    return false;
+  }
+  const int64_t l2CacheSize = 128 * 1024 * 1024;
+  // 是否是超大shape, 超过l2cache(128MB)进行拦截
+  if ((m * k + k * n + n * m) * typeSize > l2CacheSize) {
+    OP_LOGD("Original ConvBackpropInput can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
+    return true;
+  }
+  return false;
+}
+
 static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor &inputTensor,
                       const ConvolutionBackwardParams &params)
 {
@@ -1802,6 +1829,10 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor &inputTens
   // Din, Hin, Win不能同时为1
   if (inputShape.GetDim(NCDHW_D_DIM) == 1 && inputShape.GetDim(NCDHW_H_DIM) == 1 &&
       inputShape.GetDim(NCDHW_W_DIM) == 1) {
+      return false;
+  }
+  //是否是超大shape,超过l2cache(128MB)进行拦截
+  if (IsGreaterL2Cache(inputTensor, params)) {
       return false;
   }
   OP_LOGD("Original ConvBackpropInput can convert to Matmul, "
