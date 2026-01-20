@@ -14,6 +14,11 @@
  */
 #include "register/op_def_registry.h"
 #include "runtime/infer_shape_context.h"
+#include "graph/operator.h"
+#include "graph/operator_factory.h"
+#include "graph/tensor.h"
+#include "graph/types.h"
+#include "graph/graph.h"
 
  namespace {
     template <typename T>

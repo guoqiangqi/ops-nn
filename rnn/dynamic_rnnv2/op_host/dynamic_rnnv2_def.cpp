@@ -12,6 +12,11 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "graph/operator.h"
+#include "graph/operator_factory.h"
+#include "graph/tensor.h"
+#include "graph/types.h"
+#include "graph/graph.h"
 
 namespace {
 constexpr int32_t DYNAMIC_DIM = -1;
