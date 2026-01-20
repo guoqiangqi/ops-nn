@@ -1,14 +1,17 @@
 # aclnnHardtanhBackward
 
-
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hardtanh_grad)
 
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -16,16 +19,16 @@
 - 计算公式：
 
   $$
-  grad\_self_{i} =
+  res_{i} = grad\_output_{i} \times grad\_self_{i}
+  $$
+
+  $$
+  grad\_self_{i} = 
   \begin{cases}
     0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
     0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
     1,\ \ \ \ \ \ \ \ \ \ \ \ otherwise \\
   \end{cases}
-  $$
-
-  $$
-  res_{i} = grad\_output_{i} \times grad\_self_{i}
   $$
 
 ## 函数原型
@@ -54,7 +57,7 @@ aclnnStatus aclnnHardtanhBackward(
 
 - **参数说明：**
 
-<table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
   <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
@@ -74,10 +77,9 @@ aclnnStatus aclnnHardtanhBackward(
       <th>数据格式</th>
       <th>维度(shape)</th>
       <th>非连续Tensor</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
+    </tr></thead>
+   <tbody>
+      <tr>
       <td>gradOutput</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，公式中的grad\_output。</td>
@@ -148,7 +150,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>-</td>
     </tr>
   </tbody>
-</table>
+  </table>
 
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
@@ -233,7 +235,7 @@ aclnnStatus aclnnHardtanhBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-
+ 
 - 确定性计算：
   - aclnnHardtanhBackward默认确定性实现。
 
@@ -303,7 +305,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API
+  // 1. （固定写法）device/stream初始化, 参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

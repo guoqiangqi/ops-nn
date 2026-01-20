@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -272,7 +272,8 @@ __aicore__ inline void GeGluV2Base<T>::ComputeGeluErf(
     LocalTensor<float>& tmpBuf2, const int64_t length)
 {
     AscendC::Muls(tmpBuf1, ubx2_fp32, ERF_SQRT_TWO_REC, length);
-    AscendC::Erf<float>(tmpBuf2, tmpBuf1, length);
+    static constexpr ErfConfig config = { ErfAlgo::SUBSECTION_POLYNOMIAL_APPROXIMATION };
+    AscendC::Erf<float,false,config>(tmpBuf2, tmpBuf1, length);
     AscendC::Adds(tmpBuf1, tmpBuf2, ERF_ONE, length);
     AscendC::Muls(tmpBuf2, tmpBuf1, ERF_DOT_FIVE, length);
 
