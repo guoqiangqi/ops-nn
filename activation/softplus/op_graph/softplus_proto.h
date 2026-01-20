@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef _ACTIVATION_GRAPH_SOFTPLUS_PROTO_H_
-#define _ACTIVATION_GRAPH_SOFTPLUS_PROTO_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_NONLINEAR_FUC_OPS_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_NONLINEAR_FUC_OPS_H_
 
 #include "graph/operator_reg.h"
 
@@ -34,4 +34,4 @@ REG_OP(Softplus)
     .OP_END_FACTORY_REG(Softplus)
 
 } // namespace ge
-#endif // _ACTIVATION_GRAPH_SOFTPLUS_PROTO_H_
+#endif
