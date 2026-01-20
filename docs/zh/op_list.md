@@ -2814,7 +2814,6 @@
     <td>AI Core</td>
     <td>对输入张量，通过给定的row_block_size和col_block_size将输入划分成多个数据块，以数据块为基本粒度进行量化。在每个块中，先计算出当前块对应的量化参数scale，并根据scale对输入进行量化。输出最终的量化结果，以及每个块的量化参数scale。</td>
   </tr>
-  <tr>
     <td>quant</td>
     <td><a href="../../quant/dynamic_quant/README.md">dynamic_quant</a></td>
     <td>✓</td>
