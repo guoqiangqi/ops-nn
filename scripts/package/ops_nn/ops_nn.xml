@@ -49,5 +49,7 @@
         <path value="share/info" install_mod="750"/>
         <path value="share/info/ops_nn" install_mod="550"/>
         <path value="share/info/ops_nn/script" install_mod="550"/>
+        <path value="python" install_mode="750"/>
+        <path value="python/site-packages" install_mode="750"/>
     </dir_info>
 </config>
