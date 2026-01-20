@@ -1,12 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
 /* !
  * \file dynamic_quant_struct.h
  * \brief
@@ -28,6 +29,9 @@
 #define TPL_PER_TENSOR_FULL_LOAD 4
 #define TPL_PER_TENSOR_LARGE_SHAPE 5
 #define TPL_EMPTY_TENSOR 6
+#define TPL_PER_CHANNEL_FULL_LOAD 7
+#define TPL_PER_CHANNEL_RECOMPUTE 8
+#define TPL_PER_CHANNEL_SPLIT_M 9
 
 #define TPL_HAS_SMOOTH_FALSE 0
 #define TPL_HAS_SMOOTH_TRUE 1
@@ -42,9 +46,10 @@ ASCENDC_TPL_ARGS_DECL(
     DynamicQuant,
     ASCENDC_TPL_UINT_DECL(useDb, 1, ASCENDC_TPL_UI_LIST,
                           TPL_USE_DB_FALSE, TPL_USE_DB_TRUE),
-    ASCENDC_TPL_UINT_DECL(quantMode, 3, ASCENDC_TPL_UI_LIST,
+    ASCENDC_TPL_UINT_DECL(quantMode, 4, ASCENDC_TPL_UI_LIST,
                           TPL_COMMON_FULL_LOAD, TPL_COMMON_LARGE_SHAPE, TPL_MOE_FULL_LOAD,
-                          TPL_MOE_LARGE_SHAPE, TPL_PER_TENSOR_FULL_LOAD, TPL_PER_TENSOR_LARGE_SHAPE, TPL_EMPTY_TENSOR),
+                          TPL_MOE_LARGE_SHAPE, TPL_PER_TENSOR_FULL_LOAD, TPL_PER_TENSOR_LARGE_SHAPE, TPL_EMPTY_TENSOR,
+                          TPL_PER_CHANNEL_FULL_LOAD, TPL_PER_CHANNEL_RECOMPUTE, TPL_PER_CHANNEL_SPLIT_M),
     ASCENDC_TPL_UINT_DECL(hasSmooth, 1, ASCENDC_TPL_UI_LIST,
                           TPL_HAS_SMOOTH_FALSE, TPL_HAS_SMOOTH_TRUE),
     ASCENDC_TPL_UINT_DECL(isSymmetrical, 1, ASCENDC_TPL_UI_LIST,
@@ -102,7 +107,35 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_EMPTY_TENSOR),
         ASCENDC_TPL_UINT_SEL(hasSmooth, ASCENDC_TPL_UI_LIST, TPL_HAS_SMOOTH_FALSE),
         ASCENDC_TPL_UINT_SEL(isSymmetrical, ASCENDC_TPL_UI_LIST, TPL_IS_SYMMERTRICAL_FALSE)
-    )
+    ),
+    // 7. PER_CHANNEL_FULL_LOAD : 1*1*2*2
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(useDb, ASCENDC_TPL_UI_LIST, TPL_USE_DB_TRUE),
+        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_PER_CHANNEL_FULL_LOAD),
+        ASCENDC_TPL_UINT_SEL(hasSmooth, ASCENDC_TPL_UI_LIST,
+                             TPL_HAS_SMOOTH_FALSE, TPL_HAS_SMOOTH_TRUE),
+        ASCENDC_TPL_UINT_SEL(isSymmetrical, ASCENDC_TPL_UI_LIST,
+                             TPL_IS_SYMMERTRICAL_FALSE, TPL_IS_SYMMERTRICAL_TRUE)
+    ),
+    // 8. PER_CHANNEL_RECOMPUTE : 1*1*2*2
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(useDb, ASCENDC_TPL_UI_LIST, TPL_USE_DB_TRUE),
+        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_PER_CHANNEL_RECOMPUTE),
+        ASCENDC_TPL_UINT_SEL(hasSmooth, ASCENDC_TPL_UI_LIST,
+                             TPL_HAS_SMOOTH_FALSE, TPL_HAS_SMOOTH_TRUE),
+        ASCENDC_TPL_UINT_SEL(isSymmetrical, ASCENDC_TPL_UI_LIST,
+                             TPL_IS_SYMMERTRICAL_FALSE, TPL_IS_SYMMERTRICAL_TRUE)
+    ),
+    // 9. PER_CHANNEL_SPLIT_M : 1*1*2*2
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(useDb, ASCENDC_TPL_UI_LIST, TPL_USE_DB_TRUE),
+        ASCENDC_TPL_UINT_SEL(quantMode, ASCENDC_TPL_UI_LIST, TPL_PER_CHANNEL_SPLIT_M),
+        ASCENDC_TPL_UINT_SEL(hasSmooth, ASCENDC_TPL_UI_LIST,
+                             TPL_HAS_SMOOTH_FALSE, TPL_HAS_SMOOTH_TRUE),
+        ASCENDC_TPL_UINT_SEL(isSymmetrical, ASCENDC_TPL_UI_LIST,
+                             TPL_IS_SYMMERTRICAL_FALSE, TPL_IS_SYMMERTRICAL_TRUE)
+    ),
+
 );
 
 }  // namespace DynamicQuantOp

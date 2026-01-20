@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -47,11 +47,11 @@ public:
     int64_t perCoreBlock = 0;
     int64_t tailBlock = 0;
     int64_t extraCoreBlock = 0;
-    RowTilingData(int64_t inputCoreNum, int64_t totalBlock)
+    RowTilingData(int64_t curCoreNum, int64_t totalBlock)
     {
-        this->coreNum = inputCoreNum;
-        this->perCoreBlock = inputCoreNum != 0 ? (totalBlock / inputCoreNum) : totalBlock;
-        this->tailBlock = inputCoreNum != 0 ? (totalBlock - inputCoreNum * this->perCoreBlock) : totalBlock;
+        this->coreNum = curCoreNum;
+        this->perCoreBlock = curCoreNum != 0 ? (totalBlock / curCoreNum) : totalBlock;
+        this->tailBlock = totalBlock - curCoreNum * this->perCoreBlock;
         this->extraCoreBlock = this->perCoreBlock + 1;
     }
     int64_t GetCurCoreBlockNum(int64_t coreIdx)
@@ -235,6 +235,9 @@ ge::graphStatus DynamicBlockQuantI8::DoTiling(DynamicBlockQuantTilingParam& tili
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto inDtype = inputXPtr->GetDataType();
+    auto outputYPtr = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    auto outDtype = outputYPtr->GetDataType();
     CalcTilingKey(inDtype, tilingParam);
     return ge::GRAPH_SUCCESS;
 }
