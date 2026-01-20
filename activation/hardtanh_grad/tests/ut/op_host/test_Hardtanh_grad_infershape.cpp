@@ -18,19 +18,19 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/hardtanh_grad_proto.h"
 
-class HardtanhGradInfershapeTest:public testing::Test{
+class hardtanh_grad:public testing::Test{
     protected:
         static void SetUpTestCase(){
-            std::cout<<"HardtanhGradInfershapeTest SetUp"<<std::endl;
+            std::cout<<"hardtanh_grad Proto Test SetUp"<<std::endl;
         }
 
         static void TearDownTestCase(){
-            std::cout<<"HardtanhGradInfershapeTest TearDown"<<std::endl;
+            std::cout<<"hardtanh_grad Proto Test TearDown"<<std::endl;
         }
 };
 
 
-TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test){
+TEST_F(hardtanh_grad, hardtanh_grad_infershape_diff_test){
     ge::op::HardtanhGrad op;
     auto tensor_desc = create_desc_shape_range({-1, 8, 375},
                                                ge::DT_FLOAT, ge::FORMAT_ND,
@@ -52,7 +52,7 @@ TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test){
     EXPECT_EQ(output_desc.GetShapeRange(output_shape_range), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test2){
+TEST_F(hardtanh_grad, hardtanh_grad_infershape_diff_test2){
     ge::op::HardtanhGrad op;
     auto tensor_desc1 = create_desc_shape_range({-1, 8, 35},
                                                 ge::DT_FLOAT16, ge::FORMAT_ND,
