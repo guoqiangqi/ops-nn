@@ -23,7 +23,6 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "error_util.h"
 
-
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, useCore);
@@ -133,6 +132,11 @@ private:
     bool CheckUbNormalTiling();
     bool CheckUbSingleRowTiling();
     bool CheckUbSliceDTiling();
+    bool ValidateBaseParameters();
+    bool InitializePlatformInfo();
+    bool ValidateInputOutput();
+    bool CalculateShapeParameters();
+    bool SetFlagsAndCheckConsistency();
 
     gert::TilingContext* context_;
 
@@ -159,6 +163,8 @@ private:
     uint32_t smoothNum1_{0};
     uint32_t smoothNum2_{0};
     uint32_t betaFlag_{0};
+    uint32_t dstType_{2};
+
     UB_TILING_POLICY ubTilingPolicy_{UB_TILING_POLICY::SINGLE_ROW};
 };
 
@@ -202,7 +208,8 @@ struct AddRmsNormDynamicQuantRegbaseTilingParams {
 
 class AddRmsNormDynamicQuantRegbaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
     ~AddRmsNormDynamicQuantRegbaseTiling() override
     {}
@@ -241,7 +248,8 @@ protected:
 
 class AddRmsNormDynamicQuantEmptyTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicQuantEmptyTiling(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit AddRmsNormDynamicQuantEmptyTiling(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
     ~AddRmsNormDynamicQuantEmptyTiling() override
     {}
