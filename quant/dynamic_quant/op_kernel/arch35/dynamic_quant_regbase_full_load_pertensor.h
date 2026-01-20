@@ -1,21 +1,21 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
 /*!
  * \file dynamic_quant_regbase_full_load_pertensor.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_FULL_LOAD_PERTENSOR_H
 #define DYNAMIC_QUANT_REGBASE_FULL_LOAD_PERTENSOR_H
-
-#include <cmath>
 #include "dynamic_quant_regbase_base.h"
+#include <cmath>
 
 namespace DynamicQuantNDPerTensorOpt {
 using namespace AscendC;
@@ -49,6 +49,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
                                 GM_ADDR workSpace, const DynamicQuantTilingData* __restrict tilingData) {
+        DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         ParseTilingData(tilingData);
         InitParams(offset);
         InitAndSetBuffer(x, smooth_scales, y, scale, offset,workSpace);
@@ -855,10 +856,10 @@ private:
         AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC
     };
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32tofp8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32toh8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
 };
 }  // namespace DynamicQuantNDOpt

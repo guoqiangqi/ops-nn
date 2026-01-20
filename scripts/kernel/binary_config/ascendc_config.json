@@ -235,7 +235,7 @@
     {"name":"DynamicMxQuant", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"DynamicMxQuantWithDualAxis", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"DynamicBlockQuant", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"GroupedDynamicMxQuant", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"GroupedDynamicBlockQuant", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SiluGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ReluGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"LeakyReluGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
