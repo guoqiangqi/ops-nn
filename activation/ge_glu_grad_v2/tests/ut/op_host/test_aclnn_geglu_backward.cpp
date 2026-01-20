@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
@@ -42,6 +42,7 @@ TEST_F(l2_geglu_backward_test, l2_geglu_backward_normal_FLOAT16_ND_SHAPE1)
     auto gradOutputDesc = TensorDesc({2, 920, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto selfDesc = TensorDesc({2, 920, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto geluDesc = TensorDesc({2, 920, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+
     int64_t dimDesc = -1;
     int64_t approximateDesc = 1;
     auto gradInputDesc = TensorDesc({2, 920, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
