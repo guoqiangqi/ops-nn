@@ -886,7 +886,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor() {
 
       OP_CHECK(inputShape[0] == 0 || inputShape[1] == 0,
               OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "ConvolutionBackward only support zero batch or zero channel with input, but got input shape is %s",
+                     "When the input tensors contain an empty tensor, aclnnConvolutionBackward only support zero batch or zero channel with input, but got input shape is %s",
                       op::ToString(inputShape).GetString()),
               return false);
     }
