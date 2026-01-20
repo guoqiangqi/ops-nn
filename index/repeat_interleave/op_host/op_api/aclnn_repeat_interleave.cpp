@@ -244,7 +244,6 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     }
 
     FVector<int64_t> tmpVector = {static_cast<int64_t>(repeats)};
-    auto repeatsScalar = executor->AllocScalar(repeats);
     auto repeatsTensor = executor->ConvertToTensor(tmpVector.data(), tmpVector.size(), op::DataType::DT_INT64);
     return repeatsTensor;
 }

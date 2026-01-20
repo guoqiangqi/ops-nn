@@ -58,8 +58,15 @@ protected:
 // self + out: 910A not support bfloat16
 TEST_F(l2_repeat_interleave_int_test, l2_repeat_interleave_int_test_09)
 {
-    test_run_invalid({2, 3, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, 2,
-        36, {36}, ACL_BF16, ACL_FORMAT_ND);
+    auto supportBF16 = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) || 
+                    (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B && GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E);
+    if (supportBF16) {
+        test_run({2, 3, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, 2,
+            36, {36}, ACL_BF16, ACL_FORMAT_ND);
+    } else {
+        test_run_invalid({2, 3, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, 2,
+            36, {36}, ACL_BF16, ACL_FORMAT_ND);
+    }
 }
 
 // self + out: 不支持float64, complex64, complex128
