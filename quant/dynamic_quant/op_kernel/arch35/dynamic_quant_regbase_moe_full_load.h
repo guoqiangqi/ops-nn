@@ -1,22 +1,23 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
 /*!
- * \file dynamic_quant_regbase_full_load.h
+ * \file dynamic_quant_regbase_moe_full_load.h
  * \brief
  */
-#ifndef DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
-#define DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
+#ifndef DYNAMIC_QUANT_REGBASE_MOE_FULL_LOAD_H
+#define DYNAMIC_QUANT_REGBASE_MOE_FULL_LOAD_H
 
 #include "dynamic_quant_regbase_base.h"
 
-namespace DynamicQuantNDOpt {
+namespace DynamicQuantV2Op {
 using namespace AscendC;
 
 constexpr float FP8_E5M2_MAX_VALUE = 57344.0f;
@@ -42,47 +43,58 @@ constexpr float NEG_INFINITY = -INFINITY;
 
 
 template <typename xDtype, typename yDtype, bool hasSmooth, uint32_t useBufferNum, bool isSymmetrical = true>
-class DynamicQuantRegbaseFullLoad : public DynamicQuantBase {
+class DynamicQuantRegbaseFullLoadMOE : public DynamicQuantNDOpt::DynamicQuantBase {
 private:
     // 如果输出的数据类型是INT4，用INT8处理，其余的输出类型不变
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
 
 public:
-    __aicore__ inline DynamicQuantRegbaseFullLoad(TPipe* pipe) {
+    __aicore__ inline DynamicQuantRegbaseFullLoadMOE(TPipe* pipe) {
         pPipe = pipe;
     }
 
-    // 没有group_index输入
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
+    // 相比V1新增了group_index输入
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
                                 GM_ADDR workSpace, const DynamicQuantTilingData* __restrict tilingData) {
         ParseTilingData(tilingData);
         InitParams(offset);
-        InitAndSetBuffer(x, smooth_scales, y, scale, offset);
+        InitAndSetBuffer(x, smooth_scales, group_index, y, scale, offset);
         SetMaxValue();
     }
 
     __aicore__ inline void Process() {
+        // 设置起始的smoothIndex，也就是group_index元素的index，之后判断当前处理row是否需要找新的smoothscale
+        uint32_t smoothIndex = 0;
+        // row的偏移，主要用于判断row的位置是否需要切换下一个group_index对应的smoothscale
+        int32_t offsetRow = 0;
+        int32_t groupNum = groupIndexGm.GetValue(0);
+
         if (blockIdx >= tilingData_.coreNum) {
             return;
         }
 
         // loopCnt是UB搬运次数,multiRowNum是一次搬运（一次用满UB）的row数量
         for (int32_t i = 0; i < loopCnt; i++) {
-            LoopProcess(multiRowNum, i);
+            // 更新处理row的偏移，baseRow初始是0，每个loop增加multiRowNum
+            offsetRow = baseRow + i * multiRowNum;
+            LoopProcess(multiRowNum, i, offsetRow, smoothIndex);
         }
 
         // 处理剩余row，最后一个loop
         if (remainRow > 0) {
-            LoopProcess(remainRow, loopCnt);
+            offsetRow = baseRow + loopCnt * multiRowNum;
+            LoopProcess(remainRow, loopCnt, offsetRow, smoothIndex);
         }
     }
 
 private:
-    __aicore__ inline void InitAndSetBuffer(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset) {
-        if constexpr (hasSmooth) {
-            smoothGm.SetGlobalBuffer((__gm__ xDtype*)smooth_scales);
-            pPipe->InitBuffer(smoothQueue, useBufferNum, sizeHalfLen * sizeof(xDtype));
-        }
+    __aicore__ inline void InitAndSetBuffer(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset) {
+        // 每次只使用一个rowLen的smooth_scales
+        // sizeHalfLen是rowLen向上对齐16，乘上数据类型大小之后就是向上32B对齐
+        smoothGm.SetGlobalBuffer((__gm__ xDtype*)smooth_scales);
+        pPipe->InitBuffer(smoothQueue, useBufferNum, sizeHalfLen * sizeof(xDtype));
+
+        groupIndexGm.SetGlobalBuffer((__gm__ int32_t*)group_index);
 
         // headCoreGM申请
         if (blockIdx < tilingData_.headCoreNum) {
@@ -91,7 +103,7 @@ private:
             inGm.SetGlobalBuffer((__gm__ xDtype*)x + blockIdx * lenHead, lenHead);
             outGm.SetGlobalBuffer((__gm__ yCopyDtype*)y + blockIdx * outLenHead, outLenHead);
             // scale每次偏移每个核处理的row数量的地址
-            scaleGm.SetGlobalBuffer((__gm__ float*)scale + blockIdx * rowPerHeadCore, rowPerHeadCore);
+            scaleGm.SetGlobalBuffer((__gm__ float*)scale + baseRow, rowPerHeadCore);
             if constexpr (isSymmetrical == false) {
                 offsetGm.SetGlobalBuffer((__gm__ float*)offset + baseRow, rowPerHeadCore);
             }
@@ -106,7 +118,7 @@ private:
             }
         }
 
-        // 申请Buffer大小offsetQueue，inQueue，outQueue，scaleQueue，smoothQueue，groupIndexQueue
+        // 申请Buffer大小offsetQueue，inQueue，outQueue，scaleQueue，smoothQueue
         if constexpr (isSymmetrical == false) {
             pPipe->InitBuffer(offsetQueue, useBufferNum, sizeFloatLen * sizeof(float));
         }
@@ -119,33 +131,61 @@ private:
         }
     }
 
-    __aicore__ inline void LoopProcess(int32_t multiRow, int32_t loopNum) {
-        CopyIn(multiRow, loopNum);
-        Compute(multiRow);
+    __aicore__ inline uint32_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, uint32_t smoothIndex) {
+        // 获取符合条件的smooth_scales的index
+        for (size_t index = smoothIndex; index < tilingData_.groupNum; index++) {
+            groupNum = groupIndexGm.GetValue(index);
+            if (groupNum >= realRowNum) {
+                return index;
+            }
+        }
+        return smoothIndex;
+    }
+
+    __aicore__ inline void LoopProcess(int32_t multiRow, int32_t loopNum, int32_t offsetRow, uint32_t& smoothIndex) {
+        uint32_t smoothOffset = smoothIndex * tilingData_.rowLen;
+        CopyIn(multiRow, loopNum, smoothOffset);
+        Compute(multiRow, offsetRow, smoothIndex);
         CopyOut(multiRow, loopNum);
     }
 
-    __aicore__ inline void CopyIn(int32_t multiRow, int32_t loopNum) {
-        LocalTensor<xDtype> inLocal = inQueue.template AllocTensor<xDtype>();
-        DataCopyExtParams copyParams = {static_cast<uint16_t>(multiRow), static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
-        DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
-        DataCopyPad(inLocal, inGm[loopNum * lenGMMultiRow], copyParams, padParams);
-        inQueue.template EnQue(inLocal);
-
-        if constexpr (hasSmooth) {
-            LocalTensor<xDtype> smoothLocal = smoothQueue.template AllocTensor<xDtype>();
-            DataCopyExtParams smoothCopyParams = {1, static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
-            DataCopyPad(smoothLocal, smoothGm, smoothCopyParams, padParams);
-            smoothQueue.template EnQue(smoothLocal);
+    __aicore__ inline void SmoothCopyIn(uint32_t offset) {
+        LocalTensor<xDtype> smoothLocal = smoothQueue.template AllocTensor<xDtype>();
+        if (isPad) {
+            DataCopyParams copyParams{1, (uint16_t)(tilingData_.rowLen * sizeof(xDtype)), 0, 0};
+            DataCopyPadParams padParams{true, 0, rightPadding, 0};
+            DataCopyPad(smoothLocal, smoothGm[offset], copyParams, padParams);
+        } else {
+            DataCopy(smoothLocal, smoothGm[offset], tilingData_.rowLen);
         }
+        smoothQueue.template EnQue(smoothLocal);
     }
 
-    __aicore__ inline void Compute(int32_t multiRow) {
+    __aicore__ inline void CopyIn(int32_t multiRow, int32_t loopNum, uint32_t smoothOffset) {
+        LocalTensor<xDtype> inLocal = inQueue.template AllocTensor<xDtype>();
+        if (isPad) {
+            DataCopyExtParams copyParams = {static_cast<uint16_t>(multiRow), static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
+            DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
+            DataCopyPad(inLocal, inGm[loopNum * lenGMMultiRow], copyParams, padParams);
+        } else {
+            DataCopy(inLocal, inGm[loopNum * lenGMMultiRow], multiRow * tilingData_.rowLen);
+        }
+        inQueue.template EnQue(inLocal);
+
+        SmoothCopyIn(smoothOffset);
+    }
+
+    __aicore__ inline void Compute(int32_t multiRow, int32_t offsetRow, uint32_t& smoothIndex) {
         uint32_t index = 0;
-        LocalTensor<float> scaleLocal = scaleQueue.template AllocTensor<float>();
-        LocalTensor<yCopyDtype> yLocal = outQueue.template AllocTensor<yCopyDtype>();
+        uint32_t smoothOffset = 0;
+        int32_t realRowNum = 0;
+        int32_t groupValue = groupIndexGm.GetValue(smoothIndex);
+
+        LocalTensor<xDtype> smoothLocal = smoothQueue.template DeQue<xDtype>();
         LocalTensor<xDtype> xLocal = inQueue.template DeQue<xDtype>();
-        LocalTensor<xDtype> smoothLocal;
+
+        LocalTensor<yCopyDtype> yLocal = outQueue.template AllocTensor<yCopyDtype>();
+        LocalTensor<float> scaleLocal = scaleQueue.template AllocTensor<float>();
         LocalTensor<float> offsetLocal;
 
         __local_mem__ xDtype* xAddr = (__local_mem__ xDtype*)xLocal.GetPhyAddr();
@@ -160,11 +200,19 @@ private:
             offsetAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
         }
 
-        if constexpr (hasSmooth) {
-            smoothLocal = smoothQueue.template DeQue<xDtype>();
-            smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
-        }
+        smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
+
         for (int32_t i = 0; i < multiRow; i++) {
+            realRowNum = offsetRow + i + 1;
+            // 这边判断，是不是要开始搬下一块smooth_scales
+            if (groupValue < realRowNum) {
+                smoothQueue.FreeTensor(smoothLocal);
+                smoothIndex = GetSmoothIndex(realRowNum, groupValue, smoothIndex + 1);
+                smoothOffset = smoothIndex * tilingData_.rowLen;
+                SmoothCopyIn(smoothOffset);
+                smoothLocal = smoothQueue.template DeQue<xDtype>();
+                smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
+            }
             ComputeVF(xAddr, smoothAddr, yAddr, scaleAddr + i, offsetAddr + i, i);
         }
 
@@ -174,9 +222,7 @@ private:
             offsetQueue.template EnQue<float>(offsetLocal);
         }
         inQueue.FreeTensor(xLocal);
-        if constexpr (hasSmooth) {
-            smoothQueue.FreeTensor(smoothLocal);
-        }
+        smoothQueue.FreeTensor(smoothLocal);
     }
 
     __aicore__ inline void CopyOut(int32_t multiRow, int32_t loopCount) {
@@ -264,18 +310,16 @@ private:
             AscendC::MicroAPI::UnalignReg ureg0;
             AscendC::MicroAPI::UnalignReg ureg1;
             uint32_t sreg0 = rowCount;
-            AscendC::MicroAPI::Duplicate(vreg7, NEG_INFINITY, preg1);
+            AscendC::MicroAPI::Duplicate(vreg7, NEG_INFINITY);
 
             if constexpr (isSymmetrical == true) {
                 for (uint16_t j = 0; j < vfLoop; j++) {
                     preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
                     AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    if constexpr (hasSmooth) {
-                        AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
-                        AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
-                        AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
-                    }
+                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
+                    AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
+                    AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
                     AscendC::MicroAPI::Abs(vreg6, vreg3, preg0);
                     AscendC::MicroAPI::Max(vreg7, vreg6, vreg7, preg1);
                 }
@@ -286,16 +330,14 @@ private:
             }
 
             if constexpr (isSymmetrical == false) {
-                AscendC::MicroAPI::Duplicate(vregMinX, POS_INFINITY, preg1);
+                AscendC::MicroAPI::Duplicate(vregMinX, POS_INFINITY);
                 for (uint16_t j = 0; j < vfLoop - 1; j++) {
                     preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
                     AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    if constexpr (hasSmooth) {
-                        AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
-                        AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
-                        AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
-                    }
+                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
+                    AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
+                    AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
                     AscendC::MicroAPI::Max(vreg7, vreg3, vreg7, preg1);
                     AscendC::MicroAPI::Min(vregMinX, vreg3, vregMinX, preg1);
                 }
@@ -305,11 +347,9 @@ private:
                 preg4 = AscendC::MicroAPI::UpdateMask<float>(tailNum);
                 AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xAddr + multiRow * rowCount + (vfLoop - 1) * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg4);
-                if constexpr (hasSmooth) {
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + (vfLoop - 1) * VL);
-                    AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg4);
-                    AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg4);
-                }
+                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + (vfLoop - 1) * VL);
+                AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg4);
+                AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg4);
                 AscendC::MicroAPI::Max(vreg7, vreg3, vreg7, preg4);
                 AscendC::MicroAPI::Min(vregMinX, vreg3, vregMinX, preg4);
                 AscendC::MicroAPI::ReduceMax(vregReduceMaxXTail, vreg7, preg4);
@@ -335,11 +375,9 @@ private:
                 preg2 = AscendC::MicroAPI::UpdateMask<float>(sreg1);
                 AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xAddr + multiRow * rowCount + j * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg2);
-                if constexpr (hasSmooth) {
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
-                    AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg2);
-                    AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg2);
-                }
+                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2, smoothAddr + j * VL);
+                AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg2);
+                AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg2);
                 if constexpr (isSymmetrical == true) {
                     AscendC::MicroAPI::Div(vreg16, vreg3, vreg10, preg2);
                 } else if constexpr (isSymmetrical == false) {
@@ -411,11 +449,14 @@ private:
 
     /* global memory address */
     GlobalTensor<xDtype> inGm, smoothGm;
+    GlobalTensor<int32_t> groupIndexGm;
     GlobalTensor<float> scaleGm;
     GlobalTensor<float> offsetGm;
     GlobalTensor<yCopyDtype> outGm;
 
-    int32_t baseRow = 0;
+    /* variable */
+    int32_t baseRow = 0;  // 记录开始处理的行数
+
     float maxValue = 0.0;
     float offsetValue = 0.0;
     float offsetDivValue = 0.0;
@@ -444,5 +485,5 @@ private:
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
 };
-}  // namespace DynamicQuantNDOpt
-#endif  // DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
+}  // namespace DynamicQuantV2
+#endif

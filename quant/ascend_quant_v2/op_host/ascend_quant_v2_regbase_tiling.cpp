@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -28,7 +28,7 @@ constexpr size_t ATTR_ROUND_MODE_INDEX = 1;
 constexpr size_t ATTR_DST_TYPE_INDEX = 2;
 constexpr size_t ATTR_AXIS_INDEX = 3;
 constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
-constexpr int64_t CACHE_SIZE_910D = 128;
+constexpr int64_t CACHE_SIZE_950 = 128;
 constexpr int64_t g_BaseLen = 128;
 constexpr int64_t g_BlockSize = 32;
 constexpr int64_t g_HalfBase = 2;
@@ -78,7 +78,7 @@ ge::graphStatus AscendQuantV2Regbase::GetCompileInfo()
             context_->GetNodeName(), "AscendQuantV2 GetCompileInfo Failed, coreNum:%ld, ubSize:%lu.", coreNum_,
             ubSize_),
         return ge::GRAPH_FAILED);
-    cacheLine_ = CACHE_SIZE_910D;
+    cacheLine_ = CACHE_SIZE_950;
     return ge::GRAPH_SUCCESS;
 }
 

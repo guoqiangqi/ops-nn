@@ -1,12 +1,18 @@
 # aclnnDynamicQuantV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_quant_v2)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-|  <term>Ascend 950PR/Ascend 950DT</term>|√|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -77,7 +83,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuantV2”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *smoothScalesOptional,
@@ -90,7 +96,7 @@ aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
   aclOpExecutor  **executor)
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicQuantV2(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -217,6 +223,12 @@ aclnnStatus aclnnDynamicQuantV2(
   </tbody>
   </table>
 
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+    - 入参`x`仅支持FLOAT16。
+    - 入参`smoothScalesOptional`、`groupIndexOptional`只支持为nullptr。
+    - 入参`dstType`只支持配置为2。
+    - 出参`yOut`只支持INT8。
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -306,6 +318,7 @@ aclnnStatus aclnnDynamicQuantV2(
 
 - `yOut`的数据类型为INT4时，需满足`x`和`yOut`的最后一维能被2整除。
 - `yOut`的数据类型为INT32时，需满足`x`的最后一维能被8整除。
+- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
 - 确定性计算：
   - aclnnDynamicQuantV2默认确定性实现。
 
@@ -417,8 +430,8 @@ int main() {
     aclTensor* scale = nullptr;
     aclTensor* offset = nullptr;
 
-    std::vector<aclFloat16> xHostData;
-    std::vector<aclFloat16> smoothHostData;
+    std::vector<float> xHostData;
+    std::vector<float> smoothHostData;
     std::vector<int32_t> groupHostData = {2, rowNum};
     std::vector<int8_t> yHostData;
     std::vector<float> scaleHostData;

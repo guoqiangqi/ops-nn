@@ -33,7 +33,7 @@ static ge::graphStatus Tiling4AscendQuant(gert::TilingContext* context)
     auto compile_info = reinterpret_cast<const AscendQuantCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_IF(
         compile_info == nullptr, OP_LOGE(context->GetNodeName(), "compile_info is null."), return ge::GRAPH_FAILED);
-
+        
     ascendquantregbase::AscendQuantRegbase tiling(context);
     ge::graphStatus status = tiling.DoAscendQuantTiling();
     return status;

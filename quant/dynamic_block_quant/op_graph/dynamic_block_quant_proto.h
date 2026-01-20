@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -37,9 +37,9 @@ namespace ge {
 *   - 36: FLOAT8_E4M3FN
 *   Defaults to 35 (FLOAT8_E5M2).
 - row_block_size: (Optional) Number of elements per block in row dimension.
-*   Defaults to 1.
+* Only support 1, 128, 256, 512. Defaults to 1.
 - col_block_size: (Optional) Number of elements per block in column dimension.
-*   Defaults to 128.
+* Only support 64, 128, 192, 256. Defaults to 128.
 
 * @par Outputs:
 - y: Quantized tensor with same shape as input x. Data type depends on dst_type.
