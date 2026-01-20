@@ -174,6 +174,8 @@ TEST_F(l2_baddbmm_test, case_only_one_empty_tensor)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+
+
 TEST_F(l2_baddbmm_test, case_bmm_match1)
 {
     auto self = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
