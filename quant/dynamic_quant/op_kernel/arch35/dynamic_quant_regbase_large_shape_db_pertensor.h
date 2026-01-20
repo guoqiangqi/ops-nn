@@ -1,12 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the 'License').
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
 /*!
  * \file dynamic_quant_large_shape_db_pertensor.h
  * \brief
@@ -17,6 +18,7 @@
 #include <cmath>
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "dynamic_quant_regbase_base.h"
 
 namespace DynamicQuantNDPerTensorOpt2 {
 using namespace AscendC;
@@ -144,12 +146,12 @@ private:
         RoundMode::CAST_TRUNC};
     constexpr static AscendC::MicroAPI::CastTrait castTrait32tofp8 = {
         AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTrait32toh8 = {
         AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         RoundMode::CAST_ROUND};
 };
@@ -157,6 +159,7 @@ private:
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmertrical>
 __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, isSymmertrical>::Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
                                                                             GM_ADDR workSpace, const DynamicQuantTilingData& tilingData) {
+    DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();                                                                                
     blockIdx = GetBlockIdx();
 
     ParseTilingData(tilingData);
