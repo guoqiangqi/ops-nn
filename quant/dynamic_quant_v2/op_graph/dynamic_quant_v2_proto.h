@@ -1,12 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 /*!
  * \file dynamic_qunat_v2_proto.h
  * \brief
@@ -40,13 +40,14 @@ namespace ge {
  * @li is_symmetrical: An optional attribute of type bool. Select whether to be symmetrical.
  * Defaults to false.
  * @li quant_mode: An optional attribute of type string. Specifies the mode of quantization.
- * Support "pertoken", "pertensor". Defaults to "pertoken". \n
+ * Support "pertoken", "pertensor", "perchannel". Defaults to "pertoken". \n
  * @par Outputs:
  * @li y: A tensor. Quantized output tensor, Shape is same as input x. If y dtype is int4, x last dim must be divisible
  * by 2. The format support ND. Type specified by dst_type, support INT4, INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, HIFLOAT8.
  * @li scale: A tensor. Scale used for quantization.
  * When quant_mode is "pertoken", shape is the same as the shape of x after removing the last dimension.
  * When quant_mode is "pertensor", shape is (1,).
+ * When quant_mode is "perchannel", shape is the same as the shape of x after removing the second last dimension.
  * Type is DT_FLOAT32. The format support ND.
  * @li offset: A tensor. Offset used for quantization. Shape is the same as the shape of scale.
  * Type is DT_FLOAT32. The format support ND. Shape is same as scale. \n

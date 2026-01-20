@@ -1,25 +1,28 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 /*!
  * \file dynamic_quant_v2_regbase_apt.cpp
  * \brief dynamic_quant_v2 kernel enter
  */
 
 #include "kernel_operator.h"
-#include "../dynamic_quant/v35/dynamic_quant_struct.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_full_load.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_moe_full_load.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_large_shape_db.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_moe_large_shape.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_full_load_pertensor.h"
-#include "../dynamic_quant/v35/dynamic_quant_regbase_large_shape_db_pertensor.h"
+#include "../dynamic_quant/arch35/dynamic_quant_struct.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_full_load.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_moe_full_load.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_large_shape_db.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_moe_large_shape.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_full_load_pertensor.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_large_shape_db_pertensor.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_full_load.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_recompute.h"
+#include "../dynamic_quant/arch35/dynamic_quant_regbase_perchannel_split_m.h"
 
 namespace
 {
@@ -28,6 +31,7 @@ using namespace DynamicQuantNDOpt;
 using namespace DynamicQuantNDOpt2;
 using namespace DynamicQuantNDPerTensorOpt;
 using namespace DynamicQuantNDPerTensorOpt2;
+using namespace DynamicQuantPerChannel;
 
 template<uint64_t V>
 using UIntAsBool = std::integral_constant<bool, V != 0>;
@@ -84,6 +88,18 @@ __global__ __aicore__ void dynamic_quant_v2(GM_ADDR x, GM_ADDR smooth_scales, GM
         op.Process();
     } else if constexpr (quantMode == TPL_EMPTY_TENSOR) {
         return ;
+    } else if constexpr (quantMode == TPL_PER_CHANNEL_FULL_LOAD) {
+        DynamicQuantRegbasePerChannnelFullLoad<DTYPE_X, DTYPE_Y, static_cast<int64_t>(hasSmooth), UIntAsBool<isSymmetrical>::value> op(&pipe);
+        op.Init(x, smooth_scales, y, scale, offset, usrWorkspace, &tilingData);
+        op.Process();
+    } else if constexpr (quantMode == TPL_PER_CHANNEL_RECOMPUTE) {
+        DynamicQuantRegbasePerChannnelRecompute<DTYPE_X, DTYPE_Y, static_cast<int64_t>(hasSmooth), UIntAsBool<isSymmetrical>::value> op(&pipe);
+        op.Init(x, smooth_scales, y, scale, offset, usrWorkspace, &tilingData);
+        op.Process();
+    } else if constexpr (quantMode == TPL_PER_CHANNEL_SPLIT_M) {
+        DynamicQuantRegbasePerChannnelSplitM<DTYPE_X, DTYPE_Y, static_cast<int64_t>(hasSmooth), UIntAsBool<isSymmetrical>::value> op(&pipe);
+        op.Init(x, smooth_scales, y, scale, offset, usrWorkspace, &tilingData);
+        op.Process();
     }
 }
 }
