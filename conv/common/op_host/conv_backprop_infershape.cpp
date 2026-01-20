@@ -202,7 +202,7 @@ namespace Conv {
         OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
         const auto y_format = y_desc->GetOriginFormat();
         int32_t d_index = GetConvBackpropIndex(y_format);
-        OP_CHECK_IF(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format is not support"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format does not support"), return ge::GRAPH_FAILED);
         auto dtype = const_tensor->GetDataType();
         if (dtype == ge::DT_INT32) {
             auto tensor_data = const_tensor->GetData<int32_t>();
