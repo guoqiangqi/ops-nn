@@ -30,7 +30,7 @@ namespace ge {
  * In Ascend 910_95 AI Processor, support ND format. Others support 5D, format must be NC1HWC0.
  *
  * @par Outputs:
- * backprops: A tensor of ouput. Indicates the backpropagation result.
+ * backprops: A tensor of output. Indicates the backpropagation result.
  * When gradient is greater than 0, backprops is the value of gradient.
  * When the value of gradient is less than or equal to 0, the value of backprops is 0.
  * Must have the same type, format and shape as "gradients". \n
@@ -45,5 +45,5 @@ REG_OP(ReluGradV2)
     .OP_END_FACTORY_REG(ReluGradV2)
 
 } // namespace ge
-// namespace ge
+
 #endif // OPS_BUILT_IN_OP_PROTO_INC_NONLINEAR_FUC_OPS_H_
