@@ -226,6 +226,7 @@ ops-nn:
       - activation/silu_grad/op_host/silu_grad_infershape.cpp
       - activation/sigmoid_grad/op_host/arch35
       - activation/sigmoid_grad/op_host/sigmoid_grad_infershape.cpp
+      - activation/softmax_grad/op_host/arch35
       - rnn/bidirection_lstm/op_kernel
       - rnn/bidirection_lstmv2/op_kernel
       - activation/elu/op_host/arch35/

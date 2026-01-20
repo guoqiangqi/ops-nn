@@ -89,7 +89,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
-      <tr>
+    <tr>
       <td>dim</td>
       <td>输入</td>
       <td>Softmax函数的维度。</td>
