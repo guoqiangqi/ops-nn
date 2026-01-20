@@ -804,34 +804,30 @@ static const aclTensor* AicpuProcess(const aclTensor* selfRef, const aclTensor* 
 }
 
 namespace {
-static int searchShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, int index)
+static bool ComputeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, std::vector<int64_t> &tensorShape)
 {
-    for (int j = 0; j < static_cast<int>(allIndices[index]->GetViewShape().GetDimNum()); j++) {
-      if (allIndices[index]->GetViewShape()[j] < allIndices[i]->GetViewShape()[j]) {
-        index = i;
-        break;
-      }
+    OP_LOGD("Enter ComputeBroadCastShape Function");
+    if (allIndices.size() == 0) {
+        return false;
     }
-    return index;
+    op::Shape broadcastShape = allIndices[0]->GetViewShape();
+    for (size_t i = 1; i < allIndices.size(); i++) {
+        if(!BroadcastInferShape(broadcastShape, allIndices[i]->GetViewShape(), broadcastShape)) {
+            return false;
+        }
+    }
+    uint64_t dimnum = broadcastShape.GetDimNum();
+    // 将最终广播的shape转移到tensorShape
+    for (size_t i = 0; i < dimnum; i++) {
+        tensorShape.push_back(broadcastShape.GetDim(i));
+    }
+    return true;
 }
 
-static int computeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices)
-{
-    int index = 0;
-    for (int i = 1; i < static_cast<int>(allIndices.size()); i++) {
-      if (allIndices[index]->GetViewShape().GetDimNum() < allIndices[i]->GetViewShape().GetDimNum()) {
-        index = i;
-      } else if (allIndices[index]->GetViewShape().GetDimNum() == allIndices[i]->GetViewShape().GetDimNum()) {
-        index = searchShape(allIndices, i, index);
-      }
-    }
-    return index;
-}
-
-static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, std::vector<int64_t> tensorShape, int32_t tensorShapeDim)
+static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, std::vector<int64_t> tensorShape, uint64_t tensorShapeDim)
 {
     bool needBroadcast = false;
-    for (int j = 0; j < static_cast<int>(tensorShapeDim); j++) {
+    for (size_t j = 0; j < tensorShapeDim; j++) {
         if (tensorShape[j] != allIndices[i]->GetViewShape()[j]) {
             needBroadcast = true;
             break;
@@ -843,15 +839,12 @@ static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, in
 static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
 {
     OP_LOGD("Enter IndicesBroadcast");
-    int index = computeBroadCastShape(allIndices);
     bool needBroadcast = false;
-    auto tensorShapeDim = allIndices[index]->GetViewShape().GetDimNum();
-    std::vector<int64_t> tensorShape(tensorShapeDim);
-    for (int i = 0; i < static_cast<int>(tensorShapeDim); i++) {
-      tensorShape[i] = allIndices[index]->GetViewShape().GetDim(i);
-    }
+    std::vector<int64_t> tensorShape;
+    CHECK_RET(ComputeBroadCastShape(allIndices, tensorShape), ACLNN_ERR_PARAM_INVALID);
+    uint64_t tensorShapeDim = tensorShape.size();
+    auto dstDtype = op::DataType::DT_INT64;
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), tensorShapeDim);
-    auto dstDtype = allIndices[index]->GetDataType(); 
     for (int i = 0; i < static_cast<int>(allIndices.size()); i++) {
         needBroadcast = false;
         if (tensorShapeDim == allIndices[i]->GetViewShape().GetDimNum()) {
@@ -864,7 +857,6 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
         }
         if (allIndices[i]->GetDataType() != dstDtype) {
             allIndices[i] = l0op::Cast(allIndices[i], op::DataType::DT_INT32, executor);
-            allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
         }
         if (!allIndices[i]->IsEmpty()) {  // scalar tensor need broadcast, empty tensor not
             OP_LOGD("IndicesBroadcast start, index is %d", i);
