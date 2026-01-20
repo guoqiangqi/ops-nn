@@ -265,6 +265,7 @@
 | [aclnnMatmulCompress](../../matmul/matmul_compress/docs/aclnnMatmulCompress.md)|进行l@r矩阵乘计算时，可先通过msModelSlim工具对r矩阵进行无损压缩，减少r矩阵的内存占用大小，然后通过本接口完成无损解压缩，矩阵乘，反量化计算。|默认确定性实现|
 | [aclnnCalculateMatmulWeightSize](../../matmul/trans_mat_mul_weight/docs/aclnnCalculateMatmulWeightSize.md)|在Matmul算子ND格式输入下，计算需要申请的weight的大小，该接口仅仅用于判断对weight Tensor进行预处理需要使用多少size才可使Matmul算子执行性能最优。|默认确定性实现|
 | [aclnnCalculateMatmulWeightSizeV2](../../matmul/trans_mat_mul_weight/docs/aclnnCalculateMatmulWeightSizeV2.md)|在Matmul算子ND格式输入下，计算如果要转换到NZ格式下需要占用的空间大小（单位为元素个数），该接口仅仅用于判断对weight Tensor预处理需要使用多少size才可使Matmul算子执行性能最优。|默认确定性实现|
+| [aclnnInplaceScatterUpdate](../../index/scatter/docs/aclnnInplaceScatterUpdate.md) | 将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。 |默认确定性实现|
 | [aclnnInplaceMaskedScatter](../../index/masked_scatter/docs/aclnnInplaceMaskedScatter.md) |根据掩码(mask)张量中元素为True的位置，复制(source)中的元素到(selfRef)对应的位置上。|默认确定性实现||
 | [aclnnInplaceUpdateScatter](../../index/quant_update_scatter/docs/aclnnInplaceQuantScatter.md) |先将updates在quantAxis轴上进行量化：quantScales对updates做缩放操作，quantZeroPoints做偏移。然后将量化后的updates中的值按指定的轴axis，根据索引张量indices逐个更新selfRef中对应位置的值。|默认确定性实现||
 | [aclnnInplaceUpdateScatterV2](../../index/quant_update_scatter/docs/aclnnInplaceQuantScatterV2.md) |先将updates在quantAxis轴上进行量化：quantScales对updates做缩放操作，quantZeroPoints做偏移。然后将量化后的updates中的值按指定的轴axis，根据索引张量indices逐个更新selfRef中对应位置的值。相比aclnnInplaceQuantScatter多了roundMode输入。|默认确定性实现||

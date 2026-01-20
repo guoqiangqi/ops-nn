@@ -1626,6 +1626,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter_nd/README.md">scatter_nd</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -1643,6 +1653,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/sparse_to_dense/README.md">sparse_to_dense</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将一个稀疏表示（Sparse Representation）转换为一个稠密张亮。</td>
   </tr>
   <tr>
     <td>index</td>
