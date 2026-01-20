@@ -4,13 +4,9 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|昇腾910_95 AI处理器|√|
+|Ascend 950PR/Ascend 950DT|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|×|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|×|
-|Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
-|Atlas 200/300/500 推理产品|×|
 
 ## 功能说明
 
@@ -100,4 +96,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_dynamic_mx_quant](./examples/test_aclnn_dynamic_mx_quant.cpp) | 通过[aclnnDynamicMxQuant](./docs/aclnnDynamicMxQuant.md)接口方式调用Inxdex算子。 |
+| aclnn调用 | [test_aclnn_dynamic_mx_quant](./examples/test_aclnn_dynamic_mx_quant.cpp) | 通过[aclnnDynamicMxQuant](./docs/aclnnDynamicMxQuant.md)接口方式调用DynamicMxQuant算子。 |

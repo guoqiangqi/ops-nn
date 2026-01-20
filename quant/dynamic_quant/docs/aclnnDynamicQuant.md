@@ -4,8 +4,9 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+|  <term>Ascend 950PR/Ascend 950DT</term>|√|
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -100,7 +101,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>smoothScalesOptional</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度是x的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与`x`的最后一维相同。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -149,7 +150,7 @@ aclnnStatus aclnnDynamicQuant(
   </tbody>
   </table>
   
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
     出参`yOut`的数据类型仅支持INT4、INT8。
 - **返回值：**
@@ -177,10 +178,16 @@ aclnnStatus aclnnDynamicQuant(
       <td>传入的x或out参数是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
-      <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
-    </tr>
+ 	    <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+ 	    <td rowspan="3">161002</td>
+ 	    <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+ 	    </tr>
+ 	    <tr>
+ 	      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+ 	    </tr>
+ 	    <tr>
+ 	      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
+ 	    </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
       <td>561001</td>
@@ -314,7 +321,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;

@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：以元素为单位，强制收缩λ范围内的元素。
+- 接口功能：以元素为单位，强制收缩λ范围内的元素。
 
 - 计算公式：
 
@@ -22,7 +22,9 @@
   $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSoftshrinkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftshrink”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSoftshrinkGetWorkspaceSize(
   const aclTensor* self,
@@ -43,7 +45,7 @@ aclnnStatus aclnnSoftshrink(
 ## aclnnSoftshrinkGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1390px"><colgroup>
   <col style="width: 171px">
   <col style="width: 115px">
@@ -118,7 +120,7 @@ aclnnStatus aclnnSoftshrink(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -197,7 +199,7 @@ aclnnStatus aclnnSoftshrink(
   </table>
 
 - **返回值：**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -343,7 +345,7 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  
+
   return 0;
 }
 ```

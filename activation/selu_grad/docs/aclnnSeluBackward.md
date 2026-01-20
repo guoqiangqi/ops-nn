@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
+- 接口功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
 
 - 计算公式：
 
@@ -27,7 +27,7 @@
 
   其中$y$为输出，$E$为损失函数
   $alpha$=1.6732632423543772848170429916717
-  
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSeluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSeluBackward”接口执行计算。

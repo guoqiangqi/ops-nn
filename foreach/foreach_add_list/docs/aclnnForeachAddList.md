@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：两个Tensor列表中的元素逐个相加，并可以通过alpha参数调整相加系数。
+- 接口功能：两个Tensor列表中的元素逐个相加，并可以通过alpha参数调整相加系数。
 
 - 计算公式：
 
@@ -19,7 +19,7 @@
   $$
 
   $$
-  y_i = {x1}_{i}+{x2}_{i}*{alpha} (i=0,1,...n-1)
+  y_i = x1_i + x2_i * alpha (i=0,1,...n-1)
   $$
 
 ## 函数原型
@@ -37,7 +37,7 @@ aclnnStatus aclnnForeachAddListGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnForeachAddcmulScalarV2(
+aclnnStatus aclnnForeachAddList(
   void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
@@ -138,7 +138,7 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
