@@ -30,7 +30,7 @@ class HardtanhGradInfershapeTest:public testing::Test{
 };
 
 
-TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test){
+TEST_F(HardtanhGradInfershapeTest, test_infershape_01){
     ge::op::HardtanhGrad op;
     auto tensor_desc = create_desc_shape_range({-1, 8, 375},
                                                ge::DT_FLOAT, ge::FORMAT_ND,
@@ -52,7 +52,7 @@ TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test){
     EXPECT_EQ(output_desc.GetShapeRange(output_shape_range), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(HardtanhGradInfershapeTest, hardtanh_grad_infershape_diff_test2){
+TEST_F(HardtanhGradInfershapeTest, test_infershape_02){
     ge::op::HardtanhGrad op;
     auto tensor_desc1 = create_desc_shape_range({-1, 8, 35},
                                                 ge::DT_FLOAT16, ge::FORMAT_ND,
