@@ -28,7 +28,7 @@ class Quantize {
 public:
     explicit Quantize(gert::TilingContext* context) : context_(context){};
     ge::graphStatus DoQuantizeTiling();
-
+  
 protected:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus GetOpParam();
@@ -52,15 +52,15 @@ protected:
     uint32_t GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum);
     void CalTilingKey();
     void WriteTilingData();
-
+  
 private:
     gert::TilingContext* context_ = nullptr;
-
+  
     int64_t coreNum_{0};
     int64_t ubSize_{0};
     int64_t reserveUb_{2048};
     int64_t cacheLine_{128};
-
+  
     gert::Shape xInputShape_;
     gert::Shape scalesInputShape_;
     gert::Shape zeroPointsInputShape_;
@@ -79,7 +79,7 @@ private:
     std::string dtypeStr_;
     int64_t axis_{-1};
     std::string errorMsg_;
-
+  
     int64_t actCoreNum_{0};
     int64_t blockAxis_{-1};
     int64_t blockUnion_{1};

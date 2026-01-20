@@ -1,12 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 /*!
  * \file dynamic_quant_tiling_arch35.h
  * \brief
@@ -41,10 +41,17 @@ private:
     void ResetLargeTilingParams();
     void SetTilingData(gert::TilingContext* context);
     void PrintTilingData(gert::TilingContext* context);
+
+    void IsCapableForFullLoad(gert::TilingContext* context);
+    void IsCapableForRecompute(gert::TilingContext* context);
+    void IsCapableForSplitM(gert::TilingContext* context);
+    void SetTilingDataForPerChannel();
+    void PrintTilingDataForPerChannel(gert::TilingContext* context);
     void CalculateTilingData();
+    ge::graphStatus CalculateTilingDataForPerChannel(gert::TilingContext* context);
     void CalculateCoreNum(const gert::TilingContext* context);
     ge::graphStatus GetCompileInfo(gert::TilingContext* context);
-    void DoEmptyTensorTiling(gert::TilingContext* context);
+    ge::graphStatus DoEmptyTensorTiling(gert::TilingContext* context);
 
 private:
     uint32_t vectorCoreNum{0};
@@ -80,6 +87,24 @@ private:
     bool isSymmetrical_ = false; // 0: False, 1: True
 
     int32_t yDtype;
+    // members for perchannel
+    bool isPerChannel_ = false;
+    int64_t mLen = 0;
+    int64_t nLen = 0;
+    int64_t totalBatchLen = 0;
+    int64_t nBlockSize = 1;
+    int64_t nBlockNum = 1;
+    int64_t mBlockSize = 0;
+    int64_t mBlockNum = 1;
+    int64_t totalBlockNum = 0;
+    int64_t blockPerHead = 0;
+    int64_t blockPerTail = 0;
+    int64_t nMaxLoopNum = 16;
+    int64_t nBaseLoopNum = 1;
+
+    int64_t batchBlockSize = 1;
+    int64_t batchTailBlockSize = 1;
+    int64_t batchBlockNum = 1;
 };
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_DYNAMIC_QUANT_REGBASE_TILING_H
