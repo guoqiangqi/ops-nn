@@ -16,6 +16,7 @@
 #define MAX_POOL_3D_WITH_ARGMAX_V2_GATHER_KERNEL_H_
 
 #include "max_pool3d_with_argmax_v2_base.h"
+#include "max_pool3d_with_argmax_v2_tiling_struct.h"
 
 namespace MaxPool3DWithArgmaxV2GatherNameSpace
 {
@@ -33,7 +34,7 @@ class MaxPool3DWithArgmaxV2GatherKernel
 {
 public:
     __aicore__ inline MaxPool3DWithArgmaxV2GatherKernel(TPipe& pipeIn,
-                                                      const MaxPool3DWithArgmaxV2GatherTilingData& tilingData)
+                                                      const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
     __aicore__ inline void Process();
@@ -71,7 +72,7 @@ private:
 
 private:
     TPipe& pipe_;
-    const MaxPool3DWithArgmaxV2GatherTilingData& tilingData_;
+    const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> maxValueQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> argmaxQue_;

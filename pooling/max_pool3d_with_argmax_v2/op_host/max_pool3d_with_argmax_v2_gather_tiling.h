@@ -17,53 +17,10 @@
 #define MAX_POOL3D_WITH_AGRMAX_V2_GATHER_TILING_H_
 
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
+#include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
 namespace optiling
 {
-
-BEGIN_TILING_DATA_DEF(MaxPool3DWithArgmaxV2GatherTilingData)
-TILING_DATA_FIELD_DEF(int64_t, dInput);
-TILING_DATA_FIELD_DEF(int64_t, hInput);
-TILING_DATA_FIELD_DEF(int64_t, wInput);
-TILING_DATA_FIELD_DEF(int64_t, dOutput);
-TILING_DATA_FIELD_DEF(int64_t, hOutput);
-TILING_DATA_FIELD_DEF(int64_t, wOutput);
-TILING_DATA_FIELD_DEF(int64_t, dKernel);
-TILING_DATA_FIELD_DEF(int64_t, hKernel);
-TILING_DATA_FIELD_DEF(int64_t, wKernel);
-TILING_DATA_FIELD_DEF(int64_t, dStride);
-TILING_DATA_FIELD_DEF(int64_t, hStride);
-TILING_DATA_FIELD_DEF(int64_t, wStride);
-TILING_DATA_FIELD_DEF(int64_t, padFront);
-TILING_DATA_FIELD_DEF(int64_t, padLeft);
-TILING_DATA_FIELD_DEF(int64_t, padTop);
-TILING_DATA_FIELD_DEF(int64_t, highAxisInner);
-TILING_DATA_FIELD_DEF(int64_t, highAxisTail);
-TILING_DATA_FIELD_DEF(int64_t, highAxisOuter);
-TILING_DATA_FIELD_DEF(int64_t, dOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, dOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, dOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, hOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, hOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, hOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, wOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, wOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, wOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreProcessNum);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreProcessNum);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, inputBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, maxValueBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, argmaxBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, isPad);
-TILING_DATA_FIELD_DEF(int64_t, dDilation);
-TILING_DATA_FIELD_DEF(int64_t, hDilation);
-TILING_DATA_FIELD_DEF(int64_t, wDilation);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_400001, MaxPool3DWithArgmaxV2GatherTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_400002, MaxPool3DWithArgmaxV2GatherTilingData);
-
 struct MaxPool3DWithArgmaxV2GatherBaseInfo {
     int64_t inputBytes = 0;
     int64_t indexBytes = 0;
@@ -212,7 +169,7 @@ struct MaxPool3DWithArgmaxV2GatherSplitInfo {
 class MaxPool3DWithArgmaxV2GatherTiling : public MaxPool3DWithArgmaxV2BaseTiling
 {
 public:
-    explicit MaxPool3DWithArgmaxV2GatherTiling(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context)
+     explicit MaxPool3DWithArgmaxV2GatherTiling(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context)
     {
     }
 
@@ -243,7 +200,8 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
 
-    MaxPool3DWithArgmaxV2GatherTilingData tilingData_;
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* tilingData_ = 
+        context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData>();
     MaxPool3DWithArgmaxV2GatherBaseInfo baseData_;
     MaxPool3DWithArgmaxV2GatherSplitInfo splitData_;
 };

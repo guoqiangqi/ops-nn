@@ -43,7 +43,7 @@ static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 
 static constexpr int64_t NCDHW_DIMS = 5;
-
+static constexpr int64_t NUM_64 = 64;
 static constexpr int64_t INPUT_IDX_X = 0;
 static constexpr int64_t KERNEL_POS = 0;
 static constexpr int64_t STRIDE_POS = 1;
@@ -53,11 +53,11 @@ static constexpr int64_t DILATION_POS = 3;
 static constexpr int64_t CEIL_POS = 4;
 static constexpr int64_t FORMAT_POS = 5;
 
-static const int MP_MAX_3D_DIM_ZERO = 0;
-static const int MP_MAX_3D_DIM_ONE = 1;
-static const int MP_MAX_3D_DIM_TWO = 2;
-static const int MP_MAX_3D_DIM_THREE = 3;
-static const int MP_MAX_3D_DIM_FOUR = 4;
+static const int32_t MP_MAX_3D_DIM_ZERO = 0;
+static const int32_t MP_MAX_3D_DIM_ONE = 1;
+static const int32_t MP_MAX_3D_DIM_TWO = 2;
+static const int32_t MP_MAX_3D_DIM_THREE = 3;
+static const int32_t MP_MAX_3D_DIM_FOUR = 4;
 static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
 static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
 
@@ -263,7 +263,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     baseData_.coreUsedForBestPerformance = baseData_.inputBytes == FLOAT32_SIZE
                                               ? baseData_.totalCoreNum / MAX_BANDWIDTH_COEFFICIENTS
                                               : baseData_.totalCoreNum;
-    baseData_.coreUsedForBestPerformance = 64;
+    baseData_.coreUsedForBestPerformance = NUM_64;
     baseData_.padFront = inputData.pad[D_DIM];
     baseData_.padTop = inputData.pad[H_DIM];
     baseData_.padLeft = inputData.pad[W_DIM];
@@ -521,43 +521,43 @@ void MaxPool3DWithArgmaxV2GatherTiling::PrintSplitData() const
 
 void MaxPool3DWithArgmaxV2GatherTiling::SetTilingData()
 {
-    tilingData_.set_dInput(baseData_.dInput);
-    tilingData_.set_hInput(baseData_.hInput);
-    tilingData_.set_wInput(baseData_.wInput);
-    tilingData_.set_dOutput(baseData_.dOutput);
-    tilingData_.set_hOutput(baseData_.hOutput);
-    tilingData_.set_wOutput(baseData_.wOutput);
-    tilingData_.set_dKernel(baseData_.dKernel);
-    tilingData_.set_hKernel(baseData_.hKernel);
-    tilingData_.set_wKernel(baseData_.wKernel);
-    tilingData_.set_dStride(baseData_.dStride);
-    tilingData_.set_hStride(baseData_.hStride);
-    tilingData_.set_wStride(baseData_.wStride);
-    tilingData_.set_padFront(baseData_.padFront);
-    tilingData_.set_padTop(baseData_.padTop);
-    tilingData_.set_padLeft(baseData_.padLeft);
-    tilingData_.set_highAxisInner(splitData_.highAxisInner);
-    tilingData_.set_highAxisTail(splitData_.highAxisTail);
-    tilingData_.set_highAxisOuter(splitData_.highAxisOuter);
-    tilingData_.set_dOutputInner(splitData_.dOutputInner);
-    tilingData_.set_dOutputTail(splitData_.dOutputTail);
-    tilingData_.set_dOutputOuter(splitData_.dOutputOuter);
-    tilingData_.set_hOutputInner(splitData_.hOutputInner);
-    tilingData_.set_hOutputTail(splitData_.hOutputTail);
-    tilingData_.set_hOutputOuter(splitData_.hOutputOuter);
-    tilingData_.set_wOutputInner(splitData_.wOutputInner);
-    tilingData_.set_wOutputTail(splitData_.wOutputTail);
-    tilingData_.set_wOutputOuter(splitData_.wOutputOuter);
-    tilingData_.set_normalCoreProcessNum(splitData_.normalCoreProcessNum);
-    tilingData_.set_tailCoreProcessNum(splitData_.tailCoreProcessNum);
-    tilingData_.set_usedCoreNum(splitData_.usedCoreNum);
-    tilingData_.set_inputBufferSize(splitData_.inputBufferSize);
-    tilingData_.set_maxValueBufferSize(splitData_.maxValueBufferSize);
-    tilingData_.set_argmaxBufferSize(splitData_.argmaxBufferSize);
-    tilingData_.set_isPad(baseData_.isPad);
-    tilingData_.set_dDilation(baseData_.dDilation);
-    tilingData_.set_hDilation(baseData_.hDilation);
-    tilingData_.set_wDilation(baseData_.wDilation);
+    tilingData_->dInput = baseData_.dInput;
+    tilingData_->hInput = baseData_.hInput;
+    tilingData_->wInput = baseData_.wInput;
+    tilingData_->dOutput = baseData_.dOutput;
+    tilingData_->hOutput = baseData_.hOutput;
+    tilingData_->wOutput = baseData_.wOutput;
+    tilingData_->dKernel = baseData_.dKernel;
+    tilingData_->hKernel = baseData_.hKernel;
+    tilingData_->wKernel = baseData_.wKernel;
+    tilingData_->dStride = baseData_.dStride;
+    tilingData_->hStride = baseData_.hStride;
+    tilingData_->wStride = baseData_.wStride;
+    tilingData_->padFront = baseData_.padFront;
+    tilingData_->padTop = baseData_.padTop;
+    tilingData_->padLeft = baseData_.padLeft;
+    tilingData_->highAxisInner = splitData_.highAxisInner;
+    tilingData_->highAxisTail = splitData_.highAxisTail;
+    tilingData_->highAxisOuter = splitData_.highAxisOuter;
+    tilingData_->dOutputInner = splitData_.dOutputInner;
+    tilingData_->dOutputTail = splitData_.dOutputTail;
+    tilingData_->dOutputOuter = splitData_.dOutputOuter;
+    tilingData_->hOutputInner = splitData_.hOutputInner;
+    tilingData_->hOutputTail = splitData_.hOutputTail;
+    tilingData_->hOutputOuter = splitData_.hOutputOuter;
+    tilingData_->wOutputInner = splitData_.wOutputInner;
+    tilingData_->wOutputTail = splitData_.wOutputTail;
+    tilingData_->wOutputOuter = splitData_.wOutputOuter;
+    tilingData_->normalCoreProcessNum = splitData_.normalCoreProcessNum;
+    tilingData_->tailCoreProcessNum = splitData_.tailCoreProcessNum;
+    tilingData_->usedCoreNum = splitData_.usedCoreNum;
+    tilingData_->inputBufferSize = splitData_.inputBufferSize;
+    tilingData_->maxValueBufferSize = splitData_.maxValueBufferSize;
+    tilingData_->argmaxBufferSize = splitData_.argmaxBufferSize;
+    tilingData_->isPad = baseData_.isPad;
+    tilingData_->dDilation = baseData_.dDilation;
+    tilingData_->hDilation = baseData_.hDilation;
+    tilingData_->wDilation = baseData_.wDilation;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::DoOpTiling()
@@ -572,13 +572,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::DoOpTiling()
 
 ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::PostTiling()
 {
-    context_->SetBlockDim(tilingData_.get_usedCoreNum());
-    if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    context_->SetBlockDim(tilingData_->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 

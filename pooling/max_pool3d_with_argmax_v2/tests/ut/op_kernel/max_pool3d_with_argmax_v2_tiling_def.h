@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
+#include "securec.h"
 
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16
@@ -414,89 +415,59 @@ struct MaxPool3DWithArgmaxV2SimtTilingData {
 };
 #pragma pack()
 
-#pragma pack(1)
- 	 
-struct MaxPool3DWithArgmaxV2SimtTilingData {
-    uint64_t threadNums = 1;
-    uint64_t blockNums = 1;
-    uint64_t nDim = 0;
-    uint64_t cDim = 0;
-    uint64_t dInDim = 0;
-    uint64_t hInDim = 0;
-    uint64_t wInDim = 0;
-    uint64_t dOutDim = 0;
-    uint64_t hOutDim = 0;
-    uint64_t wOutDim = 0;
-    uint64_t kSizeD = 0;
-    uint64_t kSizeH = 0;
-    uint64_t kSizeW = 0;
-    uint64_t stridesD = 0;
-    uint64_t stridesH = 0;
-    uint64_t stridesW = 0;
-    uint64_t padD = 0;
-    uint64_t padH = 0;
-    uint64_t padW = 0;
-    uint64_t dilationD = 0;
-    uint64_t dilationH = 0;
-    uint64_t dilationW = 0;
-    uint64_t ceilMode = 0;
-};
- 	 
-#pragma pack()
-
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2TilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2TilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2TilingData), tiling, sizeof(MaxPool3DWithArgmaxV2TilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2NoSplitTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2NoSplitTilingData));
+    memcpy_s(constData,sizeof(MaxPool3DWithArgmaxV2NoSplitTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2NoSplitTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2SplitDTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2SplitDTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2SplitDTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2SplitDTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2SplitHTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2SplitHTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2SplitHTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2SplitHTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2SplitWTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2SplitWTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2SplitWTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2SplitWTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2HugeKernelTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2HugeKernelTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2HugeKernelTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2HugeKernelTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2NoExpandIndicesTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2NoExpandIndicesTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2NoExpandIndicesTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2NoExpandIndicesTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2BigKernelTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2BigKernelTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2BigKernelTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2BigKernelTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2GatherTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2GatherTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2GatherTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2GatherTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* const_data)
 {
-    memcpy(const_data, tiling, sizeof(MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData));
+    memcpy_s(const_data, sizeof(MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData));
 }
 
 inline void InitTilingData(uint8_t* tiling, MaxPool3DWithArgmaxV2SimtTilingData* constData)
 {
-    memcpy(constData, tiling, sizeof(MaxPool3DWithArgmaxV2SimtTilingData));
+    memcpy_s(constData, sizeof(MaxPool3DWithArgmaxV2SimtTilingData), tiling, sizeof(MaxPool3DWithArgmaxV2SimtTilingData));
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg)  \

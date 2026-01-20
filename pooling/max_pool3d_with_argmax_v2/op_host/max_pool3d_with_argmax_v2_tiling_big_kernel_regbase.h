@@ -17,6 +17,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL3D_WITH_AGRMAX_V2_TILING_BIG_KERNEL_REGBASE_H_
 
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
+#include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 #include "error_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
@@ -24,34 +25,31 @@ namespace optiling
 {
 using Ops::NN::Optiling::TilingBaseClass;
 
-BEGIN_TILING_DATA_DEF(MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData)
-TILING_DATA_FIELD_DEF(int64_t, dInDim);
-TILING_DATA_FIELD_DEF(int64_t, hInDim);
-TILING_DATA_FIELD_DEF(int64_t, wInDim);
-TILING_DATA_FIELD_DEF(int64_t, dOutDim);
-TILING_DATA_FIELD_DEF(int64_t, hOutDim);
-TILING_DATA_FIELD_DEF(int64_t, wOutDim);
-TILING_DATA_FIELD_DEF(int64_t, kD);
-TILING_DATA_FIELD_DEF(int64_t, kW);
-TILING_DATA_FIELD_DEF(int64_t, kH);
-TILING_DATA_FIELD_DEF(int64_t, sD);
-TILING_DATA_FIELD_DEF(int64_t, sW);
-TILING_DATA_FIELD_DEF(int64_t, sH);
-TILING_DATA_FIELD_DEF(int64_t, pD);
-TILING_DATA_FIELD_DEF(int64_t, pW);
-TILING_DATA_FIELD_DEF(int64_t, pH);
-TILING_DATA_FIELD_DEF(int64_t, dD);
-TILING_DATA_FIELD_DEF(int64_t, dW);
-TILING_DATA_FIELD_DEF(int64_t, dH);
-TILING_DATA_FIELD_DEF(int64_t, blockFactor);
-TILING_DATA_FIELD_DEF(int64_t, blockTail);
-TILING_DATA_FIELD_DEF(int64_t, totalIdx);
-TILING_DATA_FIELD_DEF(int64_t, coreNums);
-TILING_DATA_FIELD_DEF(int64_t, maxCount);
-TILING_DATA_FIELD_DEF(int64_t, isSigOut);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_611110, MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData);
+static constexpr uint64_t MAX_POOL_WITH_ARGMAX_V2_TILING_KEY_BIG_KERNEL_REGBASE_NCDHW = 611110;
+const int64_t INPUT_IDX_X = 0;
+const int64_t NCDHW_DIMS = 5;
+const int64_t KERNEL_POS = 0;
+const int64_t STRIDE_POS = 1;
+const int64_t PADDING_POS = 2;
+const int64_t DTYPE_POS = 6;
+const int64_t DILATION_POS = 3;
+const int64_t CEIL_POS = 4;
+const int64_t FORMAT_POS = 5;
+const int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
+static const int64_t MP_MAX_3D_DIM_ZERO = 0;
+static const int64_t MP_MAX_3D_DIM_ONE = 1;
+static const int64_t MP_MAX_3D_DIM_TWO = 2;
+static const int64_t MP_MAX_3D_DIM_THREE = 3;
+static const int64_t MP_MAX_3D_DIM_FOUR = 4;
+static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
+static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
+static constexpr int64_t OUT_BUFFER_LEN = 1024;
+static constexpr int64_t BUFFER_NUM = 2;
+static constexpr int64_t MIN_COUNT = 1024;
+static constexpr int64_t BYTES_FOUR = 4;
+static constexpr int64_t BYTES_EIGHT = 8;
+static constexpr int64_t KW_THRESHOLD = 128;
+static constexpr int64_t THREE = 3;
 
 struct BigKernelInputInfo {
     uint64_t batches;
@@ -85,13 +83,14 @@ private:
     
     void DoUBTiling();
     void SetTilingData();
-    uint64_t GetTilingKey() const;
+    uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
 
-    MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData tiling;
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* tilingData_ = 
+        context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData>();
     int64_t totalIdx_{0};
     int64_t blockFactor_{0};
     int64_t blockTail_{0};

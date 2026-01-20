@@ -16,32 +16,6 @@
 #include "max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.h"
 #include "error_util.h"
 
-static constexpr uint64_t MAX_POOL_WITH_ARGMAX_V2_TILING_KEY_BIG_KERNEL_REGBASE_NCDHW = 611110;
-
-const int64_t INPUT_IDX_X = 0;
-const int64_t NCDHW_DIMS = 5;
-const int64_t KERNEL_POS = 0;
-const int64_t STRIDE_POS = 1;
-const int64_t PADDING_POS = 2;
-const int64_t DTYPE_POS = 6;
-const int64_t DILATION_POS = 3;
-const int64_t CEIL_POS = 4;
-const int64_t FORMAT_POS = 5;
-const int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
-static const int64_t MP_MAX_3D_DIM_ZERO = 0;
-static const int64_t MP_MAX_3D_DIM_ONE = 1;
-static const int64_t MP_MAX_3D_DIM_TWO = 2;
-static const int64_t MP_MAX_3D_DIM_THREE = 3;
-static const int64_t MP_MAX_3D_DIM_FOUR = 4;
-static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
-static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
-static constexpr int64_t OUT_BUFFER_LEN = 1024;
-static constexpr int64_t BUFFER_NUM = 2;
-static constexpr int64_t MIN_COUNT = 1024;
-static constexpr int64_t BYTES_FOUR = 4;
-static constexpr int64_t BYTES_EIGHT = 8;
-static constexpr int64_t KW_THRESHOLD = 128;
-static constexpr int64_t THREE = 3;
 using namespace std;
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -263,30 +237,30 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoUBTiling()
 
 void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::SetTilingData()
 {
-    tiling.set_dInDim(inputData.inputShape[D_DIM]);
-    tiling.set_hInDim(inputData.inputShape[H_DIM]);
-    tiling.set_wInDim(inputData.inputShape[W_DIM]);
-    tiling.set_dOutDim(inputData.outShape[D_DIM]);
-    tiling.set_hOutDim(inputData.outShape[H_DIM]);
-    tiling.set_wOutDim(inputData.outShape[W_DIM]);
-    tiling.set_kD(inputData.kernelSize[D_DIM]);
-    tiling.set_kH(inputData.kernelSize[H_DIM]);
-    tiling.set_kW(inputData.kernelSize[W_DIM]);
-    tiling.set_sD(inputData.stride[D_DIM]);
-    tiling.set_sH(inputData.stride[H_DIM]);
-    tiling.set_sW(inputData.stride[W_DIM]);
-    tiling.set_pD(inputData.pad[D_DIM]);
-    tiling.set_pH(inputData.pad[H_DIM]);
-    tiling.set_pW(inputData.pad[W_DIM]);
-    tiling.set_dD(inputData.dilation[D_DIM]);
-    tiling.set_dH(inputData.dilation[H_DIM]);
-    tiling.set_dW(inputData.dilation[W_DIM]);
-    tiling.set_blockFactor(blockFactor_);
-    tiling.set_blockTail(blockTail_);
-    tiling.set_totalIdx(totalIdx_);
-    tiling.set_coreNums(coreNums_);
-    tiling.set_maxCount(maxCount_);
-    tiling.set_isSigOut(isSigOut_);
+    tilingData_->dOutDim = inputData.outShape[D_DIM];
+    tilingData_->hOutDim = inputData.outShape[H_DIM];
+    tilingData_->wOutDim = inputData.outShape[W_DIM];
+    tilingData_->dInDim = inputData.inputShape[D_DIM];
+    tilingData_->hInDim = inputData.inputShape[H_DIM];
+    tilingData_->wInDim = inputData.inputShape[W_DIM];
+    tilingData_->kD = inputData.kernelSize[D_DIM];
+    tilingData_->kH = inputData.kernelSize[H_DIM];
+    tilingData_->kW = inputData.kernelSize[W_DIM];
+    tilingData_->sD = inputData.stride[D_DIM];
+    tilingData_->sH = inputData.stride[H_DIM];
+    tilingData_->sW = inputData.stride[W_DIM];
+    tilingData_->pD = inputData.pad[D_DIM];
+    tilingData_->pH = inputData.pad[H_DIM];
+    tilingData_->pW = inputData.pad[W_DIM];
+    tilingData_->dD = inputData.dilation[D_DIM];
+    tilingData_->dH = inputData.dilation[H_DIM];
+    tilingData_->dW = inputData.dilation[W_DIM];
+    tilingData_->blockFactor = blockFactor_;
+    tilingData_->blockTail = blockTail_;
+    tilingData_->totalIdx = totalIdx_;
+    tilingData_->coreNums = coreNums_;
+    tilingData_->maxCount = maxCount_;
+    tilingData_->isSigOut = isSigOut_;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoOpTiling()
@@ -314,8 +288,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetWorkspaceSize()
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::PostTiling()
 {
     context_->SetBlockDim(coreNums_);
-    tiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
@@ -327,27 +299,27 @@ uint64_t MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetTilingKey() const
 void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DumpTilingInfo()
 {
     std::string str;
-    str += " dInDim:" + std::to_string(tiling.get_dInDim());
-    str += " hInDim:" + std::to_string(tiling.get_hInDim());
-    str += " wInDim:" + std::to_string(tiling.get_wInDim());
-    str += " dOutDim:" + std::to_string(tiling.get_dOutDim());
-    str += " hOutDim:" + std::to_string(tiling.get_hOutDim());
-    str += " wOutDim:" + std::to_string(tiling.get_wOutDim());
-    str += " kD:" + std::to_string(tiling.get_kD());
-    str += " kH:" + std::to_string(tiling.get_kH());
-    str += " kW:" + std::to_string(tiling.get_kW());
-    str += " sD:" + std::to_string(tiling.get_sD());
-    str += " sH:" + std::to_string(tiling.get_sH());
-    str += " sW:" + std::to_string(tiling.get_sW());
-    str += " pD:" + std::to_string(tiling.get_pD());
-    str += " pH:" + std::to_string(tiling.get_pH());
-    str += " pW:" + std::to_string(tiling.get_pW());
-    str += " blockFactor:" + std::to_string(tiling.get_blockFactor());
-    str += " blockTail:" + std::to_string(tiling.get_blockTail());
-    str += " totalIdx:" + std::to_string(tiling.get_totalIdx());
-    str += " coreNums:" + std::to_string(tiling.get_coreNums());
-    str += " maxCount:" + std::to_string(tiling.get_maxCount());
-    str += " isSigOut:" + std::to_string(tiling.get_isSigOut());
+    str += " dInDim:" + std::to_string(tilingData_->dInDim);
+    str += " hInDim:" + std::to_string(tilingData_->hInDim);
+    str += " wInDim:" + std::to_string(tilingData_->wInDim);
+    str += " dOutDim:" + std::to_string(tilingData_->dOutDim);
+    str += " hOutDim:" + std::to_string(tilingData_->hOutDim);
+    str += " wOutDim:" + std::to_string(tilingData_->wOutDim);
+    str += " kD:" + std::to_string(tilingData_->kD);
+    str += " kH:" + std::to_string(tilingData_->kH);
+    str += " kW:" + std::to_string(tilingData_->kW);
+    str += " sD:" + std::to_string(tilingData_->sD);
+    str += " sH:" + std::to_string(tilingData_->sH);
+    str += " sW:" + std::to_string(tilingData_->sW);
+    str += " pD:" + std::to_string(tilingData_->pD);
+    str += " pH:" + std::to_string(tilingData_->pH);
+    str += " pW:" + std::to_string(tilingData_->pW);
+    str += " blockFactor:" + std::to_string(tilingData_->blockFactor);
+    str += " blockTail:" + std::to_string(tilingData_->blockTail);
+    str += " totalIdx:" + std::to_string(tilingData_->totalIdx);
+    str += " coreNums:" + std::to_string(tilingData_->coreNums);
+    str += " maxCount:" + std::to_string(tilingData_->maxCount);
+    str += " isSigOut:" + std::to_string(tilingData_->isSigOut);
     OP_LOGI(context_, "%s", str.c_str());
 }
 

@@ -17,6 +17,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL3D_WITH_ARGMAX_V2_SIMT_TILING_H
 
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
+#include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
 namespace optiling
 {
@@ -45,35 +46,6 @@ constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT64 = 600011;
 constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT64 = 600012;
 constexpr int64_t MAX_THREAD_NUM = 256;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
-
-BEGIN_TILING_DATA_DEF(MaxPool3DWithArgmaxV2SimtTilingData)
-TILING_DATA_FIELD_DEF(int64_t, threadNums);
-TILING_DATA_FIELD_DEF(int64_t, blockNums);
-TILING_DATA_FIELD_DEF(int64_t, nDim);
-TILING_DATA_FIELD_DEF(int64_t, cDim);
-TILING_DATA_FIELD_DEF(int64_t, dInDim);
-TILING_DATA_FIELD_DEF(int64_t, hInDim);
-TILING_DATA_FIELD_DEF(int64_t, wInDim);
-TILING_DATA_FIELD_DEF(int64_t, dOutDim);
-TILING_DATA_FIELD_DEF(int64_t, hOutDim);
-TILING_DATA_FIELD_DEF(int64_t, wOutDim);
-TILING_DATA_FIELD_DEF(int64_t, kSizeD);
-TILING_DATA_FIELD_DEF(int64_t, kSizeH);
-TILING_DATA_FIELD_DEF(int64_t, kSizeW);
-TILING_DATA_FIELD_DEF(int64_t, stridesD);
-TILING_DATA_FIELD_DEF(int64_t, stridesH);
-TILING_DATA_FIELD_DEF(int64_t, stridesW);
-TILING_DATA_FIELD_DEF(int64_t, padD);
-TILING_DATA_FIELD_DEF(int64_t, padH);
-TILING_DATA_FIELD_DEF(int64_t, padW);
-TILING_DATA_FIELD_DEF(int64_t, dilationD);
-TILING_DATA_FIELD_DEF(int64_t, dilationH);
-TILING_DATA_FIELD_DEF(int64_t, dilationW);
-TILING_DATA_FIELD_DEF(int64_t, ceilMode);
-END_TILING_DATA_DEF;
-// 600001 for NCDHW 600002 for NDHWC
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_600001, MaxPool3DWithArgmaxV2SimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPool3DWithArgmaxV2_600002, MaxPool3DWithArgmaxV2SimtTilingData);
 
 struct InputSIMTInfo {
     array<uint64_t, NCDHW_DIMS> inputShape;
@@ -105,7 +77,7 @@ protected:
     // 计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
     // 计算TilingKey
-    uint64_t GetTilingKey() const;
+    uint64_t GetTilingKey() const override;
     // 分配workspace
     ge::graphStatus GetWorkspaceSize() override;
     // 保存Tiling数据
@@ -115,7 +87,8 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
-    MaxPool3DWithArgmaxV2SimtTilingData tiling;
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ = 
+        context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
     InputSIMTInfo inputData;
     int nDimPos = 0;
     int cDimPos = 1;
@@ -123,11 +96,6 @@ private:
     int hDimPos = 3;
     int wDimPos = 4;
     int64_t outputDataCount = 0;
-};
-
-struct MaxPool3DWithArgmaxV2SimtCompileInfo{
-    uint64_t coreNum;
-    uint64_t ubSize;
 };
 
 }  // namespace optiling

@@ -27,7 +27,6 @@
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 
-
 using namespace ge;
 
 namespace optiling{
@@ -170,34 +169,34 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetShapeAttrsInfo()
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
 {
-    tiling.set_nDim(inputData.inputShape[N_DIM_]);
-    tiling.set_cDim(inputData.inputShape[C_DIM_]);
-    tiling.set_dInDim(inputData.inputShape[D_DIM_]);
-    tiling.set_hInDim(inputData.inputShape[H_DIM_]);
-    tiling.set_wInDim(inputData.inputShape[W_DIM_]);
-    tiling.set_dOutDim(inputData.outShape[D_DIM_]);
-    tiling.set_hOutDim(inputData.outShape[H_DIM_]);
-    tiling.set_wOutDim(inputData.outShape[W_DIM_]);
-    tiling.set_kSizeD(inputData.kernelSize[D_IDX_]);
-    tiling.set_kSizeH(inputData.kernelSize[H_IDX_]);
-    tiling.set_kSizeW(inputData.kernelSize[W_IDX_]);
-    tiling.set_stridesD(inputData.stride[D_IDX_]);
-    tiling.set_stridesH(inputData.stride[H_IDX_]);
-    tiling.set_stridesW(inputData.stride[W_IDX_]);
-    tiling.set_padD(inputData.pad[D_IDX_]);
-    tiling.set_padH(inputData.pad[H_IDX_]);
-    tiling.set_padW(inputData.pad[W_IDX_]);
-    tiling.set_dilationD(inputData.dilation[D_IDX_]);
-    tiling.set_dilationH(inputData.dilation[H_IDX_]);
-    tiling.set_dilationW(inputData.dilation[W_IDX_]);
-    tiling.set_ceilMode(inputData.ceilMode);
-    outputDataCount = tiling.get_nDim() * tiling.get_cDim() * tiling.get_dOutDim() * tiling.get_hOutDim() * tiling.get_wOutDim();
+    tilingData_->nDim = inputData.inputShape[N_DIM_];
+    tilingData_->cDim = inputData.inputShape[C_DIM_];
+    tilingData_->dInDim = inputData.inputShape[D_DIM_];
+    tilingData_->hInDim = inputData.inputShape[H_DIM_];
+    tilingData_->wInDim = inputData.inputShape[W_DIM_];
+    tilingData_->dOutDim = inputData.outShape[D_DIM_];
+    tilingData_->hOutDim = inputData.outShape[H_DIM_];
+    tilingData_->wOutDim = inputData.outShape[W_DIM_];
+    tilingData_->kSizeD = inputData.kernelSize[D_IDX_];
+    tilingData_->kSizeH = inputData.kernelSize[H_IDX_];
+    tilingData_->kSizeW = inputData.kernelSize[W_IDX_];
+    tilingData_->stridesD = inputData.stride[D_IDX_];
+    tilingData_->stridesH = inputData.stride[H_IDX_];
+    tilingData_->stridesW = inputData.stride[W_IDX_];
+    tilingData_->padD = inputData.pad[D_IDX_];
+    tilingData_->padH = inputData.pad[H_IDX_];
+    tilingData_->padW = inputData.pad[W_IDX_];
+    tilingData_->dilationD = inputData.dilation[D_IDX_];
+    tilingData_->dilationH = inputData.dilation[H_IDX_];
+    tilingData_->dilationW = inputData.dilation[W_IDX_];
+    tilingData_->ceilMode = inputData.ceilMode;
+    outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
     context_->SetBlockDim(blockNum);
-    tiling.set_threadNums(threads);
-    tiling.set_blockNums(blockNum);
+    tilingData_->threadNums = threads;
+    tilingData_->blockNums = blockNum;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -226,42 +225,35 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::PostTiling()
 {
-    OP_CHECK_IF(context_->GetRawTilingData()->GetCapacity() < tiling.GetDataSize(),
-                OP_LOGE(context_, "tiling data's[%zu] is larger than capacity[%zu].", tiling.GetDataSize(),
-                        context_->GetRawTilingData()->GetCapacity()),
-                return ge::GRAPH_FAILED);
-    tiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
 void MaxPool3DWithArgmaxV2TilingSIMT::DumpTilingInfo()
 {
     std::string str;
-    // MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tiling = context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
-    str += " threadNums:" + std::to_string(tiling.get_threadNums());
-    str += " blockNums:" + std::to_string(tiling.get_blockNums());
-    str += " nDim:" + std::to_string(tiling.get_nDim());
-    str += " cDim:" + std::to_string(tiling.get_cDim());
-    str += " dInDim:" + std::to_string(tiling.get_dInDim());
-    str += " hInDim:" + std::to_string(tiling.get_hInDim());
-    str += " wInDim:" + std::to_string(tiling.get_wInDim());
-    str += " dOutDim:" + std::to_string(tiling.get_dOutDim());
-    str += " hOutDim:" + std::to_string(tiling.get_hOutDim());
-    str += " wOutDim:" + std::to_string(tiling.get_wOutDim());
-    str += " kSizeD:" + std::to_string(tiling.get_kSizeD());
-    str += " kSizeH:" + std::to_string(tiling.get_kSizeH());
-    str += " kSizeW:" + std::to_string(tiling.get_kSizeW());
-    str += " stridesD:" + std::to_string(tiling.get_stridesD());
-    str += " stridesH:" + std::to_string(tiling.get_stridesH());
-    str += " stridesW:" + std::to_string(tiling.get_stridesW());
-    str += " padD:" + std::to_string(tiling.get_padD());
-    str += " padH:" + std::to_string(tiling.get_padH());
-    str += " padW:" + std::to_string(tiling.get_padW());
-    str += " dilationD:" + std::to_string(tiling.get_dilationD());
-    str += " dilationH:" + std::to_string(tiling.get_dilationH());
-    str += " dilationW:" + std::to_string(tiling.get_dilationW());
-    str += " ceilMode:" + std::to_string(tiling.get_ceilMode());
+    str += " threadNums:" + std::to_string(tilingData_->threadNums);
+    str += " blockNums:" + std::to_string(tilingData_->blockNums);
+    str += " nDim:" + std::to_string(tilingData_->nDim);
+    str += " cDim:" + std::to_string(tilingData_->cDim);
+    str += " dInDim:" + std::to_string(tilingData_->dInDim);
+    str += " hInDim:" + std::to_string(tilingData_->hInDim);
+    str += " wInDim:" + std::to_string(tilingData_->wInDim);
+    str += " dOutDim:" + std::to_string(tilingData_->dOutDim);
+    str += " hOutDim:" + std::to_string(tilingData_->hOutDim);
+    str += " wOutDim:" + std::to_string(tilingData_->wOutDim);
+    str += " kSizeD:" + std::to_string(tilingData_->kSizeD);
+    str += " kSizeH:" + std::to_string(tilingData_->kSizeH);
+    str += " kSizeW:" + std::to_string(tilingData_->kSizeW);
+    str += " stridesD:" + std::to_string(tilingData_->stridesD);
+    str += " stridesH:" + std::to_string(tilingData_->stridesH);
+    str += " stridesW:" + std::to_string(tilingData_->stridesW);
+    str += " padD:" + std::to_string(tilingData_->padD);
+    str += " padH:" + std::to_string(tilingData_->padH);
+    str += " padW:" + std::to_string(tilingData_->padW);
+    str += " dilationD:" + std::to_string(tilingData_->dilationD);
+    str += " dilationH:" + std::to_string(tilingData_->dilationH);
+    str += " dilationW:" + std::to_string(tilingData_->dilationW);
+    str += " ceilMode:" + std::to_string(tilingData_->ceilMode);
     OP_LOGI(context_, "%s", str.c_str());
 }
 REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2TilingSIMT, 2);

@@ -20,6 +20,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/load_store_utils.h"
+#include "max_pool3d_with_argmax_v2_tiling_struct.h"
 
 namespace MaxPool3DWithArgmaxV2WithBigKernelRegbase
 {
@@ -200,7 +201,7 @@ class MaxPool3DWithArgmaxV2BigKernelRegbase
 {
 public:
     __aicore__ inline MaxPool3DWithArgmaxV2BigKernelRegbase(TPipe* pipe,
-                                                   const MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* __restrict tiling)
+                                                   const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices);
     __aicore__ inline void Process();
@@ -236,7 +237,7 @@ private:
     GlobalTensor<T1> maxGm_;
     GlobalTensor<TINDEX> indicesGm_;
 
-    const MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* tilingData_;
+    const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* tilingData_;
 
     int64_t inDHW_ = 1;
     int64_t inHW_ = 1;

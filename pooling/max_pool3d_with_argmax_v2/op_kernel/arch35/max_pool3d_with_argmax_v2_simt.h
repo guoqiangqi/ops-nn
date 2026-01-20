@@ -19,6 +19,7 @@
 #include "../inc/load_store_utils.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "max_pool3d_with_argmax_v2_tiling_struct.h"
 
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
@@ -46,7 +47,7 @@ template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64I
 class MaxPool3DWithArgmaxV2Simt
 {
 public:
-    __aicore__ inline MaxPool3DWithArgmaxV2Simt(const MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData) 
+    __aicore__ inline MaxPool3DWithArgmaxV2Simt(const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData) 
         : tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum())
     {
     }
@@ -59,7 +60,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> x_;
     AscendC::GlobalTensor<VALUE_T> y_;
     AscendC::GlobalTensor<INDICES_T> indices_;
-    const MaxPool3DWithArgmaxV2SimtTilingData* tilingData_;
+    const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
     uint32_t blockNum_ = 1;    
 };

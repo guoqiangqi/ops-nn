@@ -1575,6 +1575,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ge::DataType indices_dtype = ge::DT_INT32;
+    if(index_dtype == 9){
+        indices_dtype = ge::DT_INT64;
+    }
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -1586,7 +1590,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, indices_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
                                   {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
                                   {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
