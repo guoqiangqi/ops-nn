@@ -124,6 +124,7 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
             ${ASCEND_DIR}/pkg_inc
             ${ASCEND_DIR}/include/aclnn
             ${ASCEND_DIR}/include/aclnnop
+            ${OPAPI_INCLUDE}
             )
     target_link_libraries(${OP_API_MODULE_NAME}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
