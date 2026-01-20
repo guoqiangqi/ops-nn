@@ -44,7 +44,6 @@ constexpr int64_t WORKSPACE_SIZE = 32;
 constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
 constexpr int64_t OPTIMISE_MAX_BLOCK_SIZE = 320;
 constexpr int64_t DYNAMIC_MX_QUANT_MAX_BLOCK_SIZE = 1024;
-constexpr int64_t NUM_TWO = 2;
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
 // FLOATX_EYMZ: Total bit of one float is X, in which first 1 bit for sign, following Y bit for exponent and Z bit for
@@ -245,8 +244,8 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
             (tilingParams.totalGroupNum + tilingParams.groupPerCore - 1) / tilingParams.groupPerCore;
         tilingParams.totalBlockNum = tilingParams.totalGroupNum * BLOCK_PER_GROUP;
 
-        if (tilingParams.groupPerUb * NUM_TWO * tilingParams.usedCoreNum < tilingParams.totalBlockNum) {
-            tilingParams.blockNumPerTask = tilingParams.groupPerUb * NUM_TWO;
+        if (tilingParams.groupPerUb * 2 * tilingParams.usedCoreNum < tilingParams.totalBlockNum) {
+            tilingParams.blockNumPerTask = tilingParams.groupPerUb * 2;
         } else {
             tilingParams.blockNumPerTask =
                 ((((tilingParams.totalBlockNum + tilingParams.usedCoreNum - 1) / tilingParams.usedCoreNum) + 1) /
@@ -261,8 +260,8 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
     } else { // 大尾轴
         tilingParams.nAlignBlockSize = (tilingParams.postAxisSize + N_ALIGN128 - 1) / N_ALIGN128;
         tilingParams.mAlignBlockSize =
-            (tilingParams.quantAxisSize + tilingParams.groupPerUb * NUM_TWO * tilingParams.blockSize - 1) /
-            (tilingParams.groupPerUb * NUM_TWO * tilingParams.blockSize);
+            (tilingParams.quantAxisSize + tilingParams.groupPerUb * 2 * tilingParams.blockSize - 1) /
+            (tilingParams.groupPerUb * 2 * tilingParams.blockSize);
         tilingParams.totalTaskNum =
             tilingParams.preAxisSize * tilingParams.nAlignBlockSize * tilingParams.mAlignBlockSize;
         tilingParams.usedCoreNum = std::min(tilingParams.totalCoreNum, tilingParams.totalTaskNum);
@@ -273,7 +272,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
 
     // 量化轴是否需要补block
     tilingParams.quantAxisIsOdd =
-        ((tilingParams.quantAxisSize + tilingParams.blockSize - 1) / tilingParams.blockSize) % NUM_TWO;
+        ((tilingParams.quantAxisSize + tilingParams.blockSize - 1) / tilingParams.blockSize) % 2;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -306,7 +305,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::CalShapeAlign(int64_t& nAlignNum)
 
     // 量化轴可分的group的个数
     tilingParams.mAlignGroupSize =
-        (tilingParams.quantAxisSize + tilingParams.blockSize * NUM_TWO - 1) / (tilingParams.blockSize * NUM_TWO);
+        (tilingParams.quantAxisSize + tilingParams.blockSize * 2 - 1) / (tilingParams.blockSize * 2);
 
     return ge::GRAPH_SUCCESS;
 }
