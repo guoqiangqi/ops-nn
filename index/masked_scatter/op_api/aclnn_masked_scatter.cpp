@@ -447,6 +447,12 @@ static void CheckFormat(const aclTensor* self, const aclTensor* mask, const aclT
     }
 }
 
+// 得到tensor的维度数
+static inline int64_t GetTensorDimNum(const aclTensor* self)
+{
+    return static_cast<int64_t>(self->GetViewShape().GetDimNum());
+}
+
 aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, uint64_t* workspaceSize,
     aclOpExecutor** executor)
@@ -477,6 +483,11 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     // 固定写法，将输入mask转换成连续的tensor
     auto maskContiguous = l0op::Contiguous(mask, uniqueExecutor.get());
     CHECK_RET(maskContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // mask 0维转换维1维
+    if (GetTensorDimNum(maskContiguous) == 0 && maskContiguous->Size() > 0) {
+        maskContiguous = uniqueExecutor.get()->CreateView(maskContiguous, {1}, maskContiguous->GetViewOffset());
+    }
 
     // 当输入source不是空tensor时，将其换成连续的tensor
     const aclTensor* sourceContiguous = nullptr;
