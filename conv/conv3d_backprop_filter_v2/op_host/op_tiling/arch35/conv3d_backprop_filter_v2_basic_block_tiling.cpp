@@ -398,20 +398,25 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo() {
     return IsCurBlockL1Invalid();
 }
 
-bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs() {
+bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs()
+{
     constexpr int32_t MAX_KERNEL_H = 255;
     constexpr int32_t MAX_KERNEL_W = 255;
     constexpr int32_t MAX_DILATION_H = 255;
     constexpr int32_t MAX_DILATION_W = 255;
+    constexpr int32_t MAX_STRIDE_H = 63;
+    constexpr int32_t MAX_STRIDE_W = 63;
+
     if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W || runInfo_.dilation_h > MAX_DILATION_H ||
-                 runInfo_.dilation_w > MAX_DILATION_W) {
+        runInfo_.dilation_w > MAX_DILATION_W || runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W) {
         return true;
     }
 
     return false;
 }
 
-bool Conv3DDWV2BasicBlockTilingArch35::tryNormalTiling() {
+bool Conv3DDWV2BasicBlockTilingArch35::tryNormalTiling()
+{
     InitBaseMNK();
     SetStepK4SplitMN();
 
@@ -573,9 +578,15 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBlockBaseMN()
     } else {
         hoCal = NUM_HALF;
     }
-    int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
+    uint64_t hiCal = 0;
+    if (!blockTiling_.isSplitKernelHW) {
+        hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
+    } else {
+        hiCal = hoCal + static_cast<uint64_t>(runInfo_.kh - 1) * runInfo_.dilation_h;
+    }
+
     // 与K方向减小采用同样思路, 做线性化处理
-    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(static_cast<uint64_t>(hiCal) * blockTiling_.splitWi * BLOCK_CUBE * dtypeByte_, kernelHW);
+    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(hiCal * blockTiling_.splitWi * BLOCK_CUBE * dtypeByte_, kernelHW);
     uint64_t deltaL1LoadSize = CalculateL1SizeGap();
     uint32_t c0ShrinkCount = Ops::Base::CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
     if (static_cast<uint64_t>(blockTiling_.blockBaseM) < (c0ShrinkCount + 1) * BLOCK_CUBE) {
@@ -722,7 +733,7 @@ int32_t Conv3DDWV2BasicBlockTilingArch35::GetHiCal(const BasicBlockTilingParamsA
     if (!isSplitKernelHW) {
         hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     } else {
-        hiCal = (hoCal - 1) * runInfo_.stride_h + 1;
+        hiCal = hoCal;
     }
 
     return hiCal;
@@ -733,7 +744,7 @@ int32_t Conv3DDWV2BasicBlockTilingArch35::GetWiCal(int32_t splitWo, bool isSplit
     if (!isSplitKernelHW) {
         splitWi = (splitWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
     } else {
-        splitWi = (splitWo - 1) * runInfo_.stride_w + 1;
+        splitWi = splitWo;
     }
 
     return splitWi;

@@ -46,7 +46,7 @@ namespace {
     constexpr int32_t DILATION_LOWWER = 1;
     constexpr int32_t DILATION_UPPER = 255;
     constexpr int32_t STRIDE_LOWER = 1;
-    constexpr int32_t STRIDE_UPPER = 63;
+    constexpr int32_t STRIDE_UPPER = INT32_MAX - 1;
     constexpr int32_t PAD_LOWWER = 0;
     constexpr int32_t PAD_UPPER = 255;
     constexpr int32_t SHAPE_LOWER = 1;
