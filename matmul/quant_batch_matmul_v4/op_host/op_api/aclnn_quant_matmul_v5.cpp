@@ -161,8 +161,9 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
             return false;
         }
     } else {            // A8W4 FLOAT
-        if (groupSize != SUPPORTED_GROUP_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [fp8/4] only support groupSize equal to 32.");
+        uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+        if (groupSizeK != SUPPORTED_GROUP_SIZE) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [fp8/4] only support groupSizeK equal to 32.");
             return false;
         }
     }
@@ -750,6 +751,34 @@ the %s dimension of %s [%lu], the real groupSize in %s dimension can not be infe
     return true;
 }
 
+static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN) {
+    return (groupSizeM == 0 && groupSizeN == 0) || (groupSizeM == 1 && groupSizeN == 1);
+}
+
+static inline bool A8W4InferGroupSize(bool isA8W4F, int64_t& groupSize) {
+    if (!isA8W4F) {
+        return true;
+    }
+
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    if (!validGroupSize(groupSizeM, groupSizeN)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The valid groupSizeM and groupSizeN must be 0 or 1, actual groupSizeM [%lu], groupSizeN [%lu]!",
+            groupSizeM, groupSizeN);
+        return false;
+    }
+
+    OP_LOGD(
+        "A8W4 Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
+        groupSizeK);
+    groupSize = groupSizeK;
+    OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSize);
+    return true;
+}
+
 static inline bool InferGroupSize(TupleInput &inputTensors, TupleQuant &quantTensors, int64_t &groupSize, const TupleAttr &boolsTrans)
 {
     auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
@@ -801,6 +830,22 @@ static inline bool InferGroupSize(TupleInput &inputTensors, TupleQuant &quantTen
     return true;
 }
 
+static aclnnStatus reformatX1X2(
+    const aclTensor*& x1, const aclTensor*& x2, bool& transposeX1, bool& transposeX2, aclOpExecutor* executor,
+    bool isA8W4F)
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
+        ret = TransposeAndTransDataForInputs(x1, x2, transposeX1, transposeX2, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    } else {
+        if (!isA8W4F) {
+            x2 = SetTensorToNDFormat(x2);
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
                                                                  TupleAttr &boolsTrans, const aclTensor *out,
                                                                  aclOpExecutor *executor) {
@@ -818,20 +863,15 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     bool &transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
+    bool isA8W4F = isA8W4Float(x1, x2);
+    CHECK_RET(A8W4InferGroupSize(isA8W4F, groupSize), ACLNN_ERR_PARAM_INVALID);
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    bool isA8W4F = isA8W4Float(x1, x2);
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *reformatedX2 = x2;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
-        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    } else {
-        if (!isA8W4F) {
-            reformatedX2 = SetTensorToNDFormat(x2);
-        }
-    }
+    ret = reformatX1X2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor, isA8W4F);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     int64_t groupSizeReal = groupSize;
     if (!isA8W4) {
         CHECK_RET(InferGroupSize(inputTensors, quantTensors, groupSizeReal, boolsTrans), ACLNN_ERR_PARAM_INVALID);
@@ -860,8 +900,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric =
         qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(CheckParams(qmmV3Checker, isA8W4I, isA8W4F) == ACLNN_SUCCESS, ret);
 
     const aclTensor *matmulRet = nullptr;
     if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {

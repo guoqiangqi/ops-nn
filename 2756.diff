@@ -1,0 +1,990 @@
+diff --git a/matmul/weight_quant_batch_matmul_v2/op_host/config/ascend910_95/weight_quant_batch_matmul_v2_binary.json b/matmul/weight_quant_batch_matmul_v2/op_host/config/ascend910_95/weight_quant_batch_matmul_v2_binary.json
+index b57a835e2224191c1091e725e8653d4a403a754f..2d9f6635149fcaa23379292fa9d5b65c48b93a30 100644
+--- a/matmul/weight_quant_batch_matmul_v2/op_host/config/ascend910_95/weight_quant_batch_matmul_v2_binary.json
++++ b/matmul/weight_quant_batch_matmul_v2/op_host/config/ascend910_95/weight_quant_batch_matmul_v2_binary.json
+@@ -122,7 +122,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -132,7 +140,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "int4",
++                    "dtypeForBinQuery":[
++                        "int4",
++                        "int32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -142,7 +158,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -152,7 +176,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -162,7 +194,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -172,7 +212,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -182,7 +230,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -194,7 +250,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -236,7 +300,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -246,7 +318,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "int4",
++                    "dtypeForBinQuery":[
++                        "int4",
++                        "int32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -256,7 +336,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -266,7 +354,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -276,7 +372,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -286,7 +390,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -296,7 +408,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -308,7 +428,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1832,7 +1960,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1842,7 +1978,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "float4_e2m1",
++                    "dtypeForBinQuery":[
++                        "float4_e2m1",
++                        "float32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1852,7 +1996,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "float8_e8m0",
++                    "dtypeForBinQuery":[
++                        "float8_e8m0",
++                        "float8_e8m0"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1862,7 +2014,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1872,7 +2032,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1882,7 +2050,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1892,7 +2068,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1904,7 +2088,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1946,7 +2138,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1956,7 +2156,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "float4_e2m1",
++                    "dtypeForBinQuery":[
++                        "float4_e2m1",
++                        "float32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1966,7 +2174,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "float8_e8m0",
++                    "dtypeForBinQuery":[
++                        "float8_e8m0",
++                        "float8_e8m0"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -1976,7 +2192,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1986,7 +2210,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -1996,7 +2228,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2006,7 +2246,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2018,7 +2266,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2288,7 +2544,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2298,7 +2562,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "float4_e2m1",
++                    "dtypeForBinQuery":[
++                        "float4_e2m1",
++                        "float32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2308,7 +2580,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2318,7 +2598,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2328,7 +2616,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2338,7 +2634,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2348,7 +2652,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2360,7 +2672,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "float16",
++                    "dtypeForBinQuery":[
++                        "float16",
++                        "float16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2402,7 +2722,15 @@
+                     "name": "x",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2412,7 +2740,15 @@
+                     "name": "weight",
+                     "index": 1,
+                     "dtype": "float4_e2m1",
++                    "dtypeForBinQuery":[
++                        "float4_e2m1",
++                        "float32"
++                    ],
+                     "format": "FRACTAL_NZ",
++                    "formatForBinQuery":[
++                        "FRACTAL_NZ",
++                        "FRACTAL_NZ_C0_2"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2422,7 +2758,15 @@
+                     "name": "antiquant_scale",
+                     "index": 2,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2432,7 +2776,15 @@
+                     "name": "antiquant_offset",
+                     "index": 3,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2442,7 +2794,15 @@
+                     "name": "quant_scale",
+                     "index": 4,
+                     "dtype": "uint64",
++                    "dtypeForBinQuery":[
++                        "uint64",
++                        "uint64"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2452,7 +2812,15 @@
+                     "name": "quant_offset",
+                     "index": 5,
+                     "dtype": "float32",
++                    "dtypeForBinQuery":[
++                        "float32",
++                        "float32"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2462,7 +2830,15 @@
+                     "name": "bias",
+                     "index": 6,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "optional",
+                     "shape": [
+                         -2
+@@ -2474,7 +2850,15 @@
+                     "name": "y",
+                     "index": 0,
+                     "dtype": "bfloat16",
++                    "dtypeForBinQuery":[
++                        "bfloat16",
++                        "bfloat16"
++                    ],
+                     "format": "ND",
++                    "formatForBinQuery":[
++                        "ND",
++                        "ND"
++                    ],
+                     "paramType": "required",
+                     "shape": [
+                         -2
+@@ -2736,6 +3120,6 @@
+                     "value": 0
+                 }
+             ]
+-        }
++                }
+     ]
+ }
+\ No newline at end of file
+diff --git a/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.cpp b/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.cpp
+index dd0a11bd83731d0874dd1c2e17635dafb45965d9..539f01642d20fd1a122576e8f4b58ca5fa5d8131 100644
+--- a/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.cpp
++++ b/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.cpp
+@@ -870,6 +870,15 @@ uint64_t WeightQuantBatchMatmulV2TilingAS::GetTilingKey() const
+     bool hasBias = 0;
+     bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
+     bool isWeightNz = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ;
++    OP_LOGD(
++        opName_,
++        "tiling key params: socVersionType[%lu], subSocVersionType[%lu], antiquantScenario[%lu], algorithm[%lu],"
++        "subAlgorithm[%lu], templateCustom[%lu], apiConstexpr[%lu], transA[%s], transB[%s], antiquantType[%lu],"
++        "quantType[%lu], hasAntiquantOffset[%s], hasBias[%s], isBiasFp32[%s], isWeightNz[%s]",
++        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm,
++        templateCustom, apiConstexpr, transA ? "true" : "false", transB ? "true" : "false", antiquantType,
++        quantType, hasAntiquantOffset ? "true" : "false", hasBias ? "true" : "false",
++        isBiasFp32 ? "true" : "false", isWeightNz ? "true" : "false");
+     uint64_t tilingKey = GET_TPL_TILING_KEY(
+         socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, templateCustom, apiConstexpr,
+         transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz);
+diff --git a/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.cpp b/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.cpp
+index 5152e7371a09c72eaaa8918af4918628b2f0528d..6a6da63ef92d286ed67d6175b990ba6dca964298 100644
+--- a/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.cpp
++++ b/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.cpp
+@@ -215,13 +215,17 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
+         matmulInfoPtr_->bDtype = ge::DT_FLOAT4_E2M1;
+         OP_LOGI(opName_, "The conversion of weight from fp32 to fp4 is completed.");
+     }
++    if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
++        matmulInfoPtr_->bFormat = ge::FORMAT_FRACTAL_NZ;
++        OP_LOGI(opName_, "The conversion of weight format from fractal_nz_c0_2 to fractal_nz is completed.");
++    }
+     OP_LOGD(
+         opName_,
+         "input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], "
+-        "group size[%lu]",
++        "group size[%lu], bformat[%s]",
+         matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize, matmulInfoPtr_->transA ? "true" : "false",
+         matmulInfoPtr_->transB ? "true" : "false", matmulInfoPtr_->hasBias ? "true" : "false",
+-        matmulInfoPtr_->groupSize);
++        matmulInfoPtr_->groupSize, ge::TypeUtils::FormatToAscendString(matmulInfoPtr_->bFormat).GetString());
+     return ge::GRAPH_SUCCESS;
+ }
+ 
+@@ -624,6 +628,9 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
+             antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
+         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
+     inputParams->bFormat = GetInputStorageFormat(context, 1);
++    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
++        inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
++    }
+     OP_TILING_CHECK(
+         inputParams->bFormat == ge::FORMAT_NULL,
+         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Input weight format is null"), return false);
+@@ -645,6 +652,53 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
+     return true;
+ }
+ 
++bool CheckBiasDtype(
++    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
++{
++    // the bias is the 6th input
++    auto biasDesc = context->GetOptionalInputDesc(6);
++    if (biasDesc == nullptr) {
++        return true;
++    }
++    auto biasDtype = biasDesc->GetDataType();
++    if (inputParams->aDtype == ge::DT_BF16) {
++        if (socVersion == platform_ascendc::SocVersion::ASCEND910B) {
++            OP_TILING_CHECK(
++                biasDtype != ge::DT_FLOAT,
++                VECTOR_INNER_ERR_REPORT_TILIING(
++                    inputParams->opName, "Bias dtype must be fp32 when x is bf16, but is [%s]",
++                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
++                return false);
++        } else {
++            if (socVersion == platform_ascendc::SocVersion::ASCEND910_95 && 
++                (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
++                OP_TILING_CHECK(
++                    biasDtype != inputParams->aDtype,
++                    VECTOR_INNER_ERR_REPORT_TILIING(
++                        inputParams->opName, "Bias dtype must be bf16 when x dtype is bf16, but is [%s]",
++                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
++                    return false);
++            } else {
++                OP_TILING_CHECK(
++                    biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
++                    VECTOR_INNER_ERR_REPORT_TILIING(
++                        inputParams->opName, "Bias dtype must be fp32 or bf16 when x is bf16, but is [%s]",
++                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
++                    return false);
++            }
++        }
++    } else {
++        OP_TILING_CHECK(
++            biasDtype != inputParams->aDtype,
++            VECTOR_INNER_ERR_REPORT_TILIING(
++                inputParams->opName, "Bias dtype must be fp16 when x dtype is fp16, but is [%s]",
++                ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
++            return false);
++    }
++
++    return true;    
++}
++
+ bool CheckInputDtype(
+     gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
+ {
+@@ -662,36 +716,8 @@ bool CheckInputDtype(
+             "float4_e2m1, float4_e1m2, but is [%s]",
+             ge::TypeUtils::DataTypeToAscendString(inputParams->bDtype).GetString()),
+         return false);
+-    // the bias is the 6th input
+-    auto biasDesc = context->GetOptionalInputDesc(6);
+-    if (biasDesc != nullptr) {
+-        auto biasDtype = biasDesc->GetDataType();
+-        if (inputParams->aDtype == ge::DT_BF16) {
+-            if (socVersion == platform_ascendc::SocVersion::ASCEND910B) {
+-                OP_TILING_CHECK(
+-                    biasDtype != ge::DT_FLOAT,
+-                    VECTOR_INNER_ERR_REPORT_TILIING(
+-                        inputParams->opName, "Bias dtype must be fp32 when x is bf16, but is [%s]",
+-                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+-                    return false);
+-            } else {
+-                OP_TILING_CHECK(
+-                    biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
+-                    VECTOR_INNER_ERR_REPORT_TILIING(
+-                        inputParams->opName, "Bias dtype must be fp32 or bf16 when x is bf16, but is [%s]",
+-                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+-                    return false);
+-            }
+-        } else {
+-            OP_TILING_CHECK(
+-                biasDtype != inputParams->aDtype,
+-                VECTOR_INNER_ERR_REPORT_TILIING(
+-                    inputParams->opName, "Bias dtype must be fp16 when x dtype is fp16, but is [%s]",
+-                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+-                return false);
+-        }
+-    }
+-    return true;
++
++    return CheckBiasDtype(context, inputParams, socVersion);
+ }
+ 
+ bool CheckAntiQuantDtype(
+diff --git a/matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_def.cpp b/matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_def.cpp
+index c2bedda07e3e86ff4c4077ac3a400fae1fa1c26d..40094443aa682b6be09528b0d766c5c3da58d659 100644
+--- a/matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_def.cpp
++++ b/matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_def.cpp
+@@ -326,14 +326,14 @@ public:
+                      ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                      ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                      ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+-                     ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                     ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
++                     ge::FORMAT_ND,         ge::FORMAT_ND,    ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2,
++                     ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_ND,    ge::FORMAT_ND,         ge::FORMAT_ND,
+                      ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ,
+                      ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+                      ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                     ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                     ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND,         ge::FORMAT_ND,
+-                     ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
++                     ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ_C0_2,
++                     ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_ND,         ge::FORMAT_ND,
++                     ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2})
+             .UnknownShapeFormat(
+                 {ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+@@ -342,14 +342,14 @@ public:
+                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+-                 ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                 ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
++                 ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2,
++                 ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
+                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ,
+                  ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+                  ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                 ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+-                 ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND,         ge::FORMAT_ND,
+-                 ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
++                 ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ_C0_2,
++                 ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_ND,         ge::FORMAT_ND,
++                 ge::FORMAT_ND,    ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2, ge::FORMAT_FRACTAL_NZ_C0_2});
+         aicore_config_910_95.Input("antiquant_scale")
+             .ParamType(REQUIRED)
+             .DataType(
+diff --git a/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h b/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h
+index 4615bc81e5ef716b47ed961c055eeee913adb29f..8dacb388cd35450369440b1442daace482abaa95 100644
+--- a/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h
++++ b/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h
+@@ -50,7 +50,12 @@
+ #if defined(ORIG_DTYPE_X) && defined(DT_BF16) && ORIG_DTYPE_X == DT_BF16
+ #define X_BF16
+ #endif
+-#if defined(FORMAT_WEIGHT) && defined(FORMAT_FRACTAL_NZ) && FORMAT_WEIGHT != FORMAT_FRACTAL_NZ
++
++#ifndef FORMAT_FRACTAL_NZ_C0_2
++#define FORMAT_FRACTAL_NZ_C0_2 52
++#endif
++#if defined(FORMAT_WEIGHT) && defined(FORMAT_FRACTAL_NZ) && defined(FORMAT_FRACTAL_NZ_C0_2) && \
++    FORMAT_WEIGHT != FORMAT_FRACTAL_NZ && FORMAT_WEIGHT != FORMAT_FRACTAL_NZ_C0_2
+ #define WEIGHT_ND
+ #endif
+ 
