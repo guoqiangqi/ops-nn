@@ -46,7 +46,7 @@
 - **参数说明：**
   
   - self（aclTensor\*，计算输入）：表示待转换的目标张量，公式中的输入`self`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与outRef的数据类型一致，shape与indices保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
-  - indices（aclTensor\*，计算输入）：表示输入self的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64、INT32，且shape与self保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
+  - indices（aclTensor\*，计算输入）：表示输入self的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64、INT32，且shape与self保持一致，其元素值大于等于0且小于outputSize的三个元素乘积值。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度支持4-5维，当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。
   - outputSize（aclIntArray\*，计算输入）：Host侧的aclIntArray，size大小为3，三个元素乘积值需大于等于self在D、H和W维度上的size乘积值。表示输出结果在D、H和W维度上的空间大小。
   - stride（aclIntArray\*，计算输入）：预留参数，当前版本不参与计算，需要传入size大小为3、值大于0的Host侧aclIntArray。表示最大池化窗口在D、H和W维度上的步长大小。
   - padding（aclIntArray\*，计算输入）：预留参数，当前版本不参与计算，需要传入size大小为3的Host侧aclIntArray。表示最大池化窗口在D、H和W维度上的填充值。

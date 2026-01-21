@@ -132,7 +132,7 @@ aclnnStatus aclnnScatterAdd(
       <td>index</td>
       <td>输入</td>
       <td>公式中的输入index。</td>
-      <td>index维度数量需要与src相同。</td>
+      <td>index维度数量需要与src相同,其中的元素值小于self对应dim的维度大小。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
