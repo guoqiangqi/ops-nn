@@ -13,6 +13,7 @@
 namespace op {
 
 thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
@@ -41,6 +42,11 @@ void PlatformInfo::SetPlatformImpl(PlatformInfoImpl *impl)
 SocVersion PlatformInfo::GetSocVersion() const
 {
     return g_socVersion;
+}
+
+NpuArch PlatformInfo::GetCurNpuArch() const
+{
+    return g_npuArch;
 }
 
 const std::string PlatformInfo::GetSocLongVersion() const
@@ -126,6 +132,20 @@ SocVersionManager::~SocVersionManager()
 void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+}
+
+NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){
+    SetPlatformNpuArch(newArch);
+}
+
+NpuArchManager::~NpuArchManager()
+{
+    SetPlatformNpuArch(originalArch_);
+}
+
+void NpuArchManager::SetPlatformNpuArch(NpuArch npuArch)
+{
+    g_npuArch = npuArch;
 }
 
 void SetCubeCoreNum(uint32_t coreNum)
