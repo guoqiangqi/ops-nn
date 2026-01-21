@@ -29,6 +29,12 @@
 #endif
 #include "kernel_operator.h"
 
+#ifdef __CCE_KT_TEST__
+#define UT_STATIC static
+#else
+#define UT_STATIC
+#endif
+
 // if run with ttk without bias, can't get DTYPE_BIAS macro
 #undef DTYPE_BIAS
 #if defined(ORIG_DTYPE_X1) && defined(DT_INT8) && ORIG_DTYPE_X1 == DT_INT8
@@ -107,7 +113,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE>
-__global__ __aicore__ void quant_batch_matmul_v3(
+UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset, GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
     GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -129,7 +135,6 @@ __global__ __aicore__ void quant_batch_matmul_v3(
                 format_x1, format_x2, format_y, static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS),
                 QuantBatchMatmulV3::QuantBmmPertokenRegbaseKernel, QuantBatchMatmulV3::QuantBmmAswBlock,
                 MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
-
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 3;
             QUANT_BMMV3_IMPL_CLASS(
@@ -236,6 +241,5 @@ __global__ __aicore__ void quant_batch_matmul_v3(
             op.Process();
         }
     }
-    
 #endif
 }
