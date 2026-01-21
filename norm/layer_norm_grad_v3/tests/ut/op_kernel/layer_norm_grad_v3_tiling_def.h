@@ -11,7 +11,7 @@
 #ifndef _LAYER_NORM_GRAD_V3_TILING_H_
 #define _LAYER_NORM_GRAD_V3_TILING_H_
 
-#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_tiling/kernel_tiling.h" 
 
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16

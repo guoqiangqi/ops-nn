@@ -12,7 +12,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "log/log.h"
-#include "../../../op_graph/layer_norm_grad_v3_proto.h"
+#include "../../../op_graph/layer_norm_grad_v3_proto.h" 
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 
