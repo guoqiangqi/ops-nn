@@ -17,7 +17,7 @@
 #define UTILS_HOST_UTILS_H
 #ifndef __CCE_AICORE__
 #include "tiling/platform/platform_ascendc.h"
-#endif
+
 namespace Act {
 namespace Gemm {
 
