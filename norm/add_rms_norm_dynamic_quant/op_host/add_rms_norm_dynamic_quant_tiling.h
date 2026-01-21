@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -22,7 +22,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "error_util.h"
-
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantTilingData)
@@ -104,6 +103,16 @@ enum class UB_TILING_POLICY : std::int32_t
     SLICE_D
 };
 
+static const gert::Shape g_vec_1_shape = {1};
+
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
+
 class AddRmsNormDynamicQuantTilingHelper {
 public:
     explicit AddRmsNormDynamicQuantTilingHelper(gert::TilingContext* context) : context_(context)
@@ -123,6 +132,11 @@ private:
     bool CheckUbNormalTiling();
     bool CheckUbSingleRowTiling();
     bool CheckUbSliceDTiling();
+    bool ValidateBaseParameters();
+    bool InitializePlatformInfo();
+    bool ValidateInputOutput();
+    bool CalculateShapeParameters();
+    bool SetFlagsAndCheckConsistency();
 
     gert::TilingContext* context_;
 
@@ -149,6 +163,8 @@ private:
     uint32_t smoothNum1_{0};
     uint32_t smoothNum2_{0};
     uint32_t betaFlag_{0};
+    uint32_t dstType_{2};
+
     UB_TILING_POLICY ubTilingPolicy_{UB_TILING_POLICY::SINGLE_ROW};
 };
 
@@ -192,7 +208,8 @@ struct AddRmsNormDynamicQuantRegbaseTilingParams {
 
 class AddRmsNormDynamicQuantRegbaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
     ~AddRmsNormDynamicQuantRegbaseTiling() override
     {}
@@ -231,14 +248,14 @@ protected:
 
 class AddRmsNormDynamicQuantEmptyTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicQuantEmptyTiling(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit AddRmsNormDynamicQuantEmptyTiling(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
     ~AddRmsNormDynamicQuantEmptyTiling() override
     {}
 
     const string nodeName_ = "AddRmsNormDynamicQuantEmpty";
 
-    static inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
     ge::graphStatus CheckDtypeVaild(
         ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName);
     bool CheckShapeNull();

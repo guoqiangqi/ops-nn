@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -49,10 +49,10 @@ using namespace AscendC;
         op.Process();                                                                                \
     } while (0)
 
-#define INIT_AND_PROCESS_EMPTY                                                                       \
-    do {                                                                                             \
-        op.Init(scale1, scale2);                                                         \
-        op.Process();                                                                                \
+#define INIT_AND_PROCESS_EMPTY   \
+    do {                         \
+        op.Init(scale1, scale2); \
+        op.Process();            \
     } while (0)
 
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
@@ -92,7 +92,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
             // Do nothing
         }
     }
-    
+
 #else
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantTilingData, tilingDataIn, tiling);
     const AddRmsNormDynamicQuantTilingData* __restrict tilingData = &tilingDataIn;
@@ -100,13 +100,13 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
     if (TILING_KEY_IS(0)) {
         // 0 Tiling, Do Nothing.
     } else if (TILING_KEY_IS(1)) {
-        KernelAddRmsNormDynamicQuantNormal<DTYPE_X1, 1> op(&pipe);
+        KernelAddRmsNormDynamicQuantNormal<DTYPE_X1, DTYPE_Y1, 1> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     } else if (TILING_KEY_IS(2)) {
-        KernelAddRmsNormDynamicQuantSingleRow<DTYPE_X1, 2> op(&pipe);
+        KernelAddRmsNormDynamicQuantSingleRow<DTYPE_X1, DTYPE_Y1, 2> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     } else if (TILING_KEY_IS(3)) {
-        KernelAddRmsNormDynamicQuantSliceD<DTYPE_X1, 3> op(&pipe);
+        KernelAddRmsNormDynamicQuantSliceD<DTYPE_X1, DTYPE_Y1, 3> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     }
 #endif
