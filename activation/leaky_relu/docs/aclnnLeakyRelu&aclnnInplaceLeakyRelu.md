@@ -178,6 +178,9 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>self的shape超过8维。</td>
     </tr>
     <tr>
+      <td>out的数据类型不是self可转换的。</td>
+    </tr>
+    <tr>
       <td>out的shape与self不一致。</td>
     </tr>
   </tbody></table>
