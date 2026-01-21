@@ -1,11 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /* !
@@ -375,8 +376,8 @@ public:
                         LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
 
                         Sub(regX, regX, regMean, pregMask);
-                        Mul(regX, regX, regRstd, pregMask);
                         Mul(regX, regX, regDy, pregMask);
+                        Mul(regX, regX, regRstd, pregMask);
                         DataCopy((__local_mem__ float*)dgammaReduceTmpLocal + offset, regX, pregMask);
 
                         if constexpr (!IsSameType<DY_DTYPE, float>::value) {
@@ -408,7 +409,7 @@ public:
 
     __aicore__ inline int64_t GetCacheID(const int64_t idx)
     {
-        return return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
+        return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
     }
 
     __aicore__ inline void UpdateCache(

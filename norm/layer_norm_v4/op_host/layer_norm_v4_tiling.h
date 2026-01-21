@@ -1,11 +1,18 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+ *
+ *
+ *
+ *
+ *
+ *
+ *
  */
 
 /*!
@@ -34,7 +41,6 @@ TILING_DATA_FIELD_DEF(uint32_t, rowSize);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormV4, LayerNormV4TilingData)
-REGISTER_TILING_DATA_CLASS(LayerNormV3, LayerNormV4TilingData)
 
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataSingleRead)
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
@@ -108,12 +114,6 @@ REGISTER_TILING_DATA_CLASS(LayerNormV4_311, LayerNormV4TilingDataRegBaseTwoPass)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_320, LayerNormV4TilingDataRegBaseTwoPass)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_322, LayerNormV4TilingDataRegBaseTwoPass)
 
-REGISTER_TILING_DATA_CLASS(LayerNormV3_300, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_310, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_311, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_320, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_322, LayerNormV4TilingDataRegBaseTwoPass)
-
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataWelford)
 TILING_DATA_FIELD_DEF(int64_t, M);                  // 输入tensor的行
 TILING_DATA_FIELD_DEF(int64_t, N);                  // 输入tensor的列，即reduce的轴
@@ -138,12 +138,6 @@ REGISTER_TILING_DATA_CLASS(LayerNormV4_411, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_420, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_422, LayerNormV4TilingDataWelford)
 
-REGISTER_TILING_DATA_CLASS(LayerNormV3_400, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_410, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_411, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_420, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_422, LayerNormV4TilingDataWelford)
-
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataRegBaseTwoPassPerf)
 TILING_DATA_FIELD_DEF(int64_t, a);
 TILING_DATA_FIELD_DEF(int64_t, aBlockFactor);
@@ -164,6 +158,53 @@ REGISTER_TILING_DATA_CLASS(LayerNormV4_510, LayerNormV4TilingDataRegBaseTwoPassP
 REGISTER_TILING_DATA_CLASS(LayerNormV4_511, LayerNormV4TilingDataRegBaseTwoPassPerf)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_520, LayerNormV4TilingDataRegBaseTwoPassPerf)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_522, LayerNormV4TilingDataRegBaseTwoPassPerf)
+
+BEGIN_TILING_DATA_DEF(LayerNormV4CommonTilingData)
+TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(uint32_t, colSize);
+TILING_DATA_FIELD_DEF(uint32_t, rowSize);
+TILING_DATA_FIELD_DEF(float, eps);
+TILING_DATA_FIELD_DEF(uint32_t, space);
+TILING_DATA_FIELD_DEF(float, coefficient);
+TILING_DATA_FIELD_DEF(uint32_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(uint32_t, nullptrBeta);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV4_700, LayerNormV4CommonTilingData);
+REGISTER_TILING_DATA_CLASS(LayerNormV4_701, LayerNormV4CommonTilingData);
+REGISTER_TILING_DATA_CLASS(LayerNormV4_702, LayerNormV4CommonTilingData);
+
+BEGIN_TILING_DATA_DEF(LayerNormV4MergeNTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, blockDim);
+TILING_DATA_FIELD_DEF(uint32_t, colSize);
+TILING_DATA_FIELD_DEF(uint32_t, rowSize);
+TILING_DATA_FIELD_DEF(float, eps);
+TILING_DATA_FIELD_DEF(float, coefficient);
+TILING_DATA_FIELD_DEF(uint32_t, rowAlign);
+TILING_DATA_FIELD_DEF(uint32_t, nRow);
+TILING_DATA_FIELD_DEF(uint32_t, ableNRow);
+TILING_DATA_FIELD_DEF(uint32_t, loopCount);
+TILING_DATA_FIELD_DEF(uint32_t, formerNum);
+TILING_DATA_FIELD_DEF(uint32_t, formerRemainNum);
+TILING_DATA_FIELD_DEF(uint32_t, tailNRow);
+TILING_DATA_FIELD_DEF(uint32_t, tailLoop);
+TILING_DATA_FIELD_DEF(uint32_t, tailNum);
+TILING_DATA_FIELD_DEF(uint32_t, tailRemainNum);
+TILING_DATA_FIELD_DEF(uint32_t, tileLength);
+TILING_DATA_FIELD_DEF(uint32_t, blockLength);
+TILING_DATA_FIELD_DEF(uint32_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(uint32_t, nullptrBeta);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV4_600, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_1600, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_2600, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_601, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_1601, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_2601, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_602, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_1602, LayerNormV4MergeNTilingData)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_2602, LayerNormV4MergeNTilingData)
 
 struct ParamsLayerNomrV4 {
     uint64_t coreNum;
@@ -213,6 +254,10 @@ enum class LayerNormV4TilingKey : int64_t
     LAYER_NORM_REGBASE_TWO_PASS_PERF_FLOAT16_FLOAT16 = 511,
     LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_FLOAT32 = 520,
     LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_BFLOAT16 = 522,
+
+    LAYER_NORM_MERGE_N_FLOAT32_FLOAT32 = 600,
+
+    LAYER_NORM_COMMON_BFLOAT16_BFLOAT16 = 700,
 };
 
 enum class LNTemplateKey : int
@@ -262,6 +307,36 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
+};
+
+class LayerNormV4MergeNTiling : public LayerNormV4TilingBase {
+public:
+    explicit LayerNormV4MergeNTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
+    {}
+    ~LayerNormV4MergeNTiling() override = default;
+    LayerNormV4MergeNTilingData td_;
+
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    void PrepareTiling(uint64_t ubSize, uint32_t& nRow, uint32_t tailNRow, uint32_t tailNum);
+};
+
+class LayerNormV4CommonTiling : public LayerNormV4TilingBase {
+public:
+    explicit LayerNormV4CommonTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
+    {}
+    ~LayerNormV4CommonTiling() override = default;
+    LayerNormV4CommonTilingData td_;
+
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    void TilingDataPrint();
 };
 
 class LayerNormV4TransposeTiling : public LayerNormV4TilingBase {

@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -36,6 +36,7 @@ static const uint32_t USED_UB = 195584; // (192 - 1) * 1024
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
+constexpr uint8_t SCHEDULE_MODE = 1;
 
 static uint32_t CalcSmallDBufferSize(uint32_t colValAlign)
 {
@@ -214,18 +215,18 @@ static bool CheckRstdShape(
         for (uint32_t i = 0; i < rstdDimNum; i++) {
             OP_CHECK_IF(
                 rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal dy first few dim."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
         for (uint32_t i = rstdDimNum; i < xDimNum - gammaDimNum; i++) {
             OP_CHECK_IF(
                 xShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE(context, "Input x shape invaild, dim value should be 1."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
     } else {
         for (uint32_t i = 0; i < xDimNum - gammaDimNum; i++) {
             OP_CHECK_IF(
                 rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                OP_LOGE(context, "Input rstd shape invaild, shape is not equal dy first few dim."), return false);
+                OP_LOGE(context, "Input rstd shape invaild, shape is not equal x first few dim."), return false);
         }
     }
     return true;
@@ -326,6 +327,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
 {
     OP_CHECK_IF(
         !CheckInputShape4RmsNormGrad(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
+    context->SetScheduleMode(SCHEDULE_MODE);
     RmsNormGradTilingData tiling;
     uint32_t col_val = 1;
     uint32_t row_val = 1;
@@ -355,8 +357,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
             return rmsNormGradTiling.DoTiling();
         }
         OP_LOGD(context, "RmsNormGrad Regbase tiling start");
-        RmsNormGradRegbaseTiling rmsNormGradTiling(context);
-        return rmsNormGradTiling.DoTiling();
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     OP_CHECK_IF(
         isEmptyTensor, OP_LOGE(context, "Input dy shape can not be 0."), return ge::GRAPH_FAILED);

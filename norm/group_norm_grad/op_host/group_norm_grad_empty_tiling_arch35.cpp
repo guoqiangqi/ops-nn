@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
  
@@ -252,7 +252,7 @@ uint64_t GroupNormGradEmptyTiling::NearestLowerPowerOfTwo(int32_t tmp)
 
 ge::graphStatus GroupNormGradEmptyTiling::CalcuTilingData()
 {
-    if (static_cast<int64_t>(ubSize_) >= BUFFER_NUM * (colsPerCoreDG_ * BYTES_OF_FLOAT)) {
+    if (ubSize_ >= BUFFER_NUM * (colsPerCoreDG_ * BYTES_OF_FLOAT)) {
         // full-load
         coreUbBlockCount_ = 0;
         tailUbCols_ = colsPerCoreDG_;
@@ -260,7 +260,7 @@ ge::graphStatus GroupNormGradEmptyTiling::CalcuTilingData()
         lastCoreTailUbCols_ = colsLastCoreDG_;
     } else {
         // UB最多存放多少列
-        int maxRowsNumDG_ = ubSize_ / (BUFFER_NUM * BYTES_OF_FLOAT);
+        int64_t maxRowsNumDG_ = ubSize_ / (BUFFER_NUM * BYTES_OF_FLOAT);
         colsPerUBDG_ = std::pow(CONST_TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(
             maxRowsNumDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %ld.", maxRowsNumDG_),
@@ -296,11 +296,13 @@ void GroupNormGradEmptyTiling::CalcUsedCoreNumGamma()
         lastCoreTailUbCols_ = colsLastCoreDG_;
     } else {
         // 多核计算
-        ge::graphStatus result = ge::GRAPH_SUCCESS;
         usedCoreNumDG_ = aivCoreNum_;
         colsPerCoreDG_ = Ops::Base::CeilDiv(cols_, usedCoreNumDG_);
         colsLastCoreDG_ = cols_ - colsPerCoreDG_ * (usedCoreNumDG_ - 1);
-        result = CalcuTilingData();
+        ge::graphStatus result = CalcuTilingData();
+        if (result == ge::GRAPH_FAILED) {
+            OP_LOGE(context_->GetNodeName(), "CalcuTilingData failed.");
+        }
     }
 }
 
