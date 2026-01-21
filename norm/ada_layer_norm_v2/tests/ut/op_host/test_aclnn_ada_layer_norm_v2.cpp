@@ -50,13 +50,13 @@ public:
     }
 };
 
-// TEST_F(l2_ada_layer_norm_v2_test, ascend910B2_success)
-// {
-//     // data type cases
-//     CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_FLOAT, ACLNN_SUCCESS);
-//     CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
-//     CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_BF16, ACLNN_SUCCESS);
-// }
+TEST_F(l2_ada_layer_norm_v2_test, ascend910B2_success)
+{
+    // data type cases
+    CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_FLOAT, ACLNN_SUCCESS);
+    CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
+    CommonTest({4, 16, 128}, {4, 128}, {128}, {4, 16, 128}, {4, 16, 1}, ACL_BF16, ACLNN_SUCCESS);
+}
 
 TEST_F(l2_ada_layer_norm_v2_test, ascend910B2_param_invalid)
 {
