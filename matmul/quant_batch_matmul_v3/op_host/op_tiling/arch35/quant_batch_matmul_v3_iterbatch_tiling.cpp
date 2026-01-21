@@ -164,8 +164,9 @@ uint32_t QuantBatchMatmulV3IterbatchTiling::CalcIterBatch()
                             ? alignNValue * ge::GetSizeByDataType(inputParams_.scaleDtype)
                             : ge::GetSizeByDataType(inputParams_.scaleDtype);
     uint64_t l1SizeLeft = aicoreParams_.l1Size - biasSize - scaleSize;
-    uint32_t iterBatch = ops::FloorDiv(l1SizeLeft, (alignMValue * alignKValue * inputParams_.aDtype +
-                                                       alignKValue * alignNValue * inputParams_.bDtype));
+    uint32_t iterBatch = ops::FloorDiv(
+        l1SizeLeft, GetSizeWithDataType(alignMValue * alignKValue, inputParams_.aDtype) +
+                        GetSizeWithDataType(alignKValue * alignNValue, inputParams_.bDtype));
     return iterBatch;
 }
 
