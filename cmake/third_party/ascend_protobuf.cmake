@@ -10,7 +10,7 @@
 include(ExternalProject)
 set(PROTOBUF_VERSION_PKG protobuf-25.1.tar.gz)
 set(ASCEND_PROTOBUF_DIR ${CANN_3RD_LIB_PATH}/ascend_protobuf)
-
+message("11111111111test time protobuf_25")
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(ascend_protobuf_build_nn
     FOUND_VAR
