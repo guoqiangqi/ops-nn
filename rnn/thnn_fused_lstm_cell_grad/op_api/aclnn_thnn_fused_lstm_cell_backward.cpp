@@ -62,8 +62,8 @@ static bool CheckNotNull(const aclTensor *gradHyOptional,
     OP_CHECK_NULL(cy, return false);
     OP_CHECK_NULL(storage, return false);
     OP_CHECK_NULL(gradGates, return false);
-    OP_CHECK_NULL(gradBias, return false);
     OP_CHECK_NULL(gradCx, return false);
+    OP_CHECK_NULL(gradBias, return false);
     return true;
 }
 
@@ -152,7 +152,7 @@ static bool CheckDtypeValid(const aclTensor *gradHyOptional,
     return true;
 }
 
-static bool ValidateInputShape(const aclTensor *input, std::vector<int64_t>& expected_dims, const char* tensorName) {
+static bool ValidateInputShape(const aclTensor *input, const std::vector<int64_t>& expected_dims, const char* tensorName) {
   auto shape = input->GetStorageShape();
   if (shape.GetDimNum() != expected_dims.size()) {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s has wrong dimension count", tensorName);
@@ -193,7 +193,7 @@ static bool CheckShapeValid(const aclTensor *gradHyOptional,
                ValidateInputShape(storage, storageDim, "storage") &&
                ValidateInputShape(gradGates, storageDim, "gradGates") &&
                ValidateInputShape(gradCx, hiddenDim, "gradCx");
-    ret = hasBias ? ret && ValidateInputShape(gradBias, biasDim, "gradBias") : ret;
+    ret = hasBias ? ValidateInputShape(gradBias, biasDim, "gradBias") && ret : ret;
     return ret;
 }
 
@@ -222,7 +222,7 @@ static aclnnStatus CheckParams(const aclTensor *gradHyOptional,
     return ACLNN_SUCCESS;
 }
 
-static bool EmptyCheck(const aclTensor *gradHyOptional,
+static bool CheckInputsNotEmpty(const aclTensor *gradHyOptional,
     const aclTensor *gradCOptional,
     const aclTensor *cx,
     const aclTensor *cy,
@@ -254,7 +254,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = CheckParams(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradGatesOut, gradCxOut, gradBiasOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (!EmptyCheck(gradHyOptional, gradCOptional, cx, cy, storage)) {
+    if (!CheckInputsNotEmpty(gradHyOptional, gradCOptional, cx, cy, storage)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

@@ -25,7 +25,7 @@ extern "C" {
 
 /**
 * @brief aclnnThnnFusedLstmCellBackward的第一段接口，根据具体的计算流程，计算workspace大小。
-* @domain aclnn_ops_infer
+* @domain aclnn_ops_train
 */
 ACLNN_API aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
     const aclTensor *gradHyOptional,
