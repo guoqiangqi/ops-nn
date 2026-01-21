@@ -711,10 +711,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
 
   return ACL_SUCCESS;
 }
-```
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-```
 int main() {
   // 1. （固定写法）device/stream 初始化，参考 acl API 手册
   // 根据自己的实际device填写deviceId
@@ -722,23 +719,6 @@ int main() {
   aclrtStream stream;
   std::vector<aclDataType> dtypesInfo = {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT,
     aclDataType::ACL_FLOAT, aclDataType::ACL_BF16}; // 分别是input/weight/bias/scale/output的datatype
-  auto ret = aclnnQuantConvolutionTest(deviceId, stream, dtypesInfo);
-  CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantConvolutionTest failed. ERROR: %d\n", ret); return ret);
-
-  Finalize(deviceId, stream);
-  return 0;
-}
-```
-
-- <term>昇腾950 AI处理器</term>：
-```
-int main() {
-  // 1. （固定写法）device/stream 初始化，参考 acl API 手册
-  // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
-  aclrtStream stream;
-  std::vector<aclDataType> dtypesInfo = {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_INT32,
-    aclDataType::ACL_INT64, aclDataType::ACL_FLOAT16}; // 分别是input/weight/bias/scale/output的datatype
   auto ret = aclnnQuantConvolutionTest(deviceId, stream, dtypesInfo);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantConvolutionTest failed. ERROR: %d\n", ret); return ret);
 
