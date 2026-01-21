@@ -49,6 +49,8 @@ extern "C" {
 #endif
 
 static const int32_t MAX_INT32 = 2147483647;
+static const int32_t MIN_INT32 = -2147483648;
+static const int64_t MIN_INT64 = -9223372036854775807LL - 1;
 static const int32_t MAX_CONVERT_NUM = 16777216;
 static constexpr size_t DIM_ZERO = 0;
 static const int64_t SMALLSORTLIMIT = 16;
@@ -417,6 +419,32 @@ static std::tuple<const aclTensor*, const aclTensor*> GetMedianSortResult(const 
   return std::tie(lastValueResult, lastIndicesResult);
 }
 
+static aclnnStatus DealMedianEmptyTensor(const aclTensor *self, aclTensor *out, aclOpExecutor *executor) {
+  OP_LOGI("start DealMedianEmptyTensor.");
+  auto outShape = out->GetViewShape();
+  op::FVector<int64_t, op::MAX_DIM_NUM> fillDims = op::ToShapeVector(outShape);
+  auto shapes = executor->AllocIntArray(fillDims.data(), outShape.GetDimNum());
+  const aclTensor *dimTensor = executor->ConvertToTensor(shapes, op::DataType::DT_INT64);
+
+  const aclScalar *valueScalar;
+  if (self->GetDataType() == op::DataType::DT_INT64) {
+    valueScalar = executor->AllocScalar(MIN_INT64);
+  } else if (self->GetDataType() == op::DataType::DT_INT32) {
+    valueScalar = executor->AllocScalar(MIN_INT32);
+  } else if (self->GetDataType() == op::DataType::DT_FLOAT || self->GetDataType() == op::DataType::DT_FLOAT16 || self->GetDataType() == op::DataType::DT_BF16) {
+    valueScalar = executor->AllocScalar(NAN);
+  } else {
+    valueScalar = executor->AllocScalar(0);
+  }
+  
+  const aclTensor *valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
+  auto fillTensor = l0op::Fill(dimTensor, valueTensor, shapes, executor);
+  CHECK_RET(fillTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto dstCopyResult = l0op::ViewCopy(fillTensor, out, executor);
+  CHECK_RET(dstCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *valuesOut, uint64_t *workspaceSize,
                                         aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
@@ -433,7 +461,9 @@ aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *values
 
   // 空Tensor处理
   if (self->IsEmpty() || valuesOut->IsEmpty()) {
-    *workspaceSize = 0;
+    ret = DealMedianEmptyTensor(self, valuesOut, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
