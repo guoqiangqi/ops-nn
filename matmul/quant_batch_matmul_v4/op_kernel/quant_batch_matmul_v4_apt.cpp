@@ -20,7 +20,7 @@
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y
 #endif
-
+// test
 // "kernel_operator.h" should before defined(DT_FLOAT)
 #if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
 #undef DTYPE_X2

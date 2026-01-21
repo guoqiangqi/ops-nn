@@ -402,7 +402,7 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
             offset_.offsetB += offset_.batchBOffset * DequantBmm::Align32(tilingData_->matmulTiling.N) * kAlign;
         }
     }
-
+// test
     if constexpr (isLut) {
         offset_.offsetX2Table =
             params_.nIndex * DequantBmm::CeilDiv(tilingData_->matmulTiling.Kb, tilingData_->matmulTiling.baseK);
