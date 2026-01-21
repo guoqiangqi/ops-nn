@@ -27,6 +27,7 @@
 using namespace optiling::batch_mat_mul_v3;
 using Ops::NN::MathUtil;
 
+
 namespace optiling {
 namespace batch_mat_mul_v3 {
 const std::vector<uint64_t> SUPPORT_ND2NZ_GM2L0_WITHOUT32B = {64, 96, 128, 160, 192, 224, 256, 384};
