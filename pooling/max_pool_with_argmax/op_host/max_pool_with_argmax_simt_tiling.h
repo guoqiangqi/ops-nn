@@ -17,6 +17,7 @@
 #define CANN_MAX_POOL_WITH_ARGMAX_SIMT_TILING_H
 
 #include "max_pool_with_argmax_tiling.h"
+#include "../op_kernel/arch35/max_pool_with_argmax_struct_common.h"
 
 namespace optiling {
 const int H_IDX_ = 0;
@@ -26,39 +27,8 @@ constexpr uint64_t SIMT_NCHW_TILING_KEY_INT32 = 500001;
 constexpr uint64_t SIMT_NHWC_TILING_KEY_INT32 = 500002;
 constexpr uint64_t SIMT_NCHW_TILING_KEY_INT64 = 500011;
 constexpr uint64_t SIMT_NHWC_TILING_KEY_INT64 = 500012;
-constexpr uint64_t SIMT_NCHW_TILING_KEY_INT32_NANPROP = 500101;
-constexpr uint64_t SIMT_NHWC_TILING_KEY_INT32_NANPROP = 500102;
-constexpr uint64_t SIMT_NCHW_TILING_KEY_INT64_NANPROP = 500111;
-constexpr uint64_t SIMT_NHWC_TILING_KEY_INT64_NANPROP = 500112;
 constexpr int64_t MAX_THREAD_NUM = 256;
 
-BEGIN_TILING_DATA_DEF(MaxPoolWithArgmaxSimtTilingData)
-TILING_DATA_FIELD_DEF(int64_t, threadNums);
-TILING_DATA_FIELD_DEF(int64_t, blockNums);
-TILING_DATA_FIELD_DEF(int64_t, nDim);
-TILING_DATA_FIELD_DEF(int64_t, cDim);
-TILING_DATA_FIELD_DEF(int64_t, hInDim);
-TILING_DATA_FIELD_DEF(int64_t, wInDim);
-TILING_DATA_FIELD_DEF(int64_t, hOutDim);
-TILING_DATA_FIELD_DEF(int64_t, wOutDim);
-TILING_DATA_FIELD_DEF(int64_t, kSizeH);
-TILING_DATA_FIELD_DEF(int64_t, kSizeW);
-TILING_DATA_FIELD_DEF(int64_t, stridesH);
-TILING_DATA_FIELD_DEF(int64_t, stridesW);
-TILING_DATA_FIELD_DEF(int64_t, padH);
-TILING_DATA_FIELD_DEF(int64_t, padW);
-TILING_DATA_FIELD_DEF(int64_t, includeBatchInIndex);
-END_TILING_DATA_DEF;
-// 500001 for NCHW 500002
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500001, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500002, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500011, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500012, MaxPoolWithArgmaxSimtTilingData);
-
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500101, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500102, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500111, MaxPoolWithArgmaxSimtTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_500112, MaxPoolWithArgmaxSimtTilingData);
 class MaxPoolWithArgmaxTilingSIMT : public MaxPoolWithArgmaxBaseTiling
 {
 public:
@@ -80,7 +50,6 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
-    MaxPoolWithArgmaxSimtTilingData tiling;
     int64_t outputDataCount = 0;
 };
 

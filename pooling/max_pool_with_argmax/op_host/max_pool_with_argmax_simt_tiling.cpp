@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "tiling_base/tiling_templates_registry.h"
 #include "max_pool_with_argmax_simt_tiling.h"
+#include "../op_kernel/arch35/max_pool_with_argmax_struct_common.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -24,27 +25,28 @@ static constexpr int64_t NAN_BASE = 100;
 
 ge::graphStatus MaxPoolWithArgmaxTilingSIMT::DoOpTiling()
 {
-    tiling.set_nDim(inputData.nInput);
-    tiling.set_cDim(inputData.cInput);
-    tiling.set_hInDim(inputData.inputShape[H_IDX_]);
-    tiling.set_wInDim(inputData.inputShape[W_IDX_]);
-    tiling.set_hOutDim(inputData.outShape[H_IDX_]);
-    tiling.set_wOutDim(inputData.outShape[W_IDX_]);
-    tiling.set_kSizeH(inputData.kernelSize[H_IDX_]);
-    tiling.set_kSizeW(inputData.kernelSize[W_IDX_]);
-    tiling.set_stridesH(inputData.stride[H_IDX_]);
-    tiling.set_stridesW(inputData.stride[W_IDX_]);
-    tiling.set_padH(inputData.pad[H_IDX_]);
-    tiling.set_padW(inputData.pad[W_IDX_]);
-    tiling.set_includeBatchInIndex(inputData.includeBatchInIndex);
+    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData>();
+    tilingData->nDim = inputData.nInput;
+    tilingData->cDim = inputData.cInput;
+    tilingData->hInDim = inputData.inputShape[H_IDX_];
+    tilingData->wInDim = inputData.inputShape[W_IDX_];
+    tilingData->hOutDim = inputData.outShape[H_IDX_];
+    tilingData->wOutDim = inputData.outShape[W_IDX_];
+    tilingData->kSizeH = inputData.kernelSize[H_IDX_];
+    tilingData->kSizeW = inputData.kernelSize[W_IDX_];
+    tilingData->stridesH = inputData.stride[H_IDX_];
+    tilingData->stridesW = inputData.stride[W_IDX_];
+    tilingData->padH = inputData.pad[H_IDX_];
+    tilingData->padW = inputData.pad[W_IDX_];
+    tilingData->includeBatchInIndex = inputData.includeBatchInIndex;
 
-    outputDataCount = tiling.get_nDim() * tiling.get_cDim() * tiling.get_hOutDim() * tiling.get_wOutDim();
+    outputDataCount = tilingData->nDim * tilingData->cDim * tilingData->hOutDim * tilingData->wOutDim;
     int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
-    context_->SetBlockDim(blockNum);
-    tiling.set_threadNums(threads);
-    tiling.set_blockNums(blockNum);
+    tilingData->threadNums = threads;
+    tilingData->blockNums = blockNum;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -60,40 +62,37 @@ uint64_t MaxPoolWithArgmaxTilingSIMT::GetTilingKey() const
         tilingKey = SIMT_NHWC_TILING_KEY_INT64; // 500012
     } else if (inputData.inputFormat == ge::Format::FORMAT_NCHW && outputDataCount > MAX_INT32) {
         tilingKey = SIMT_NCHW_TILING_KEY_INT64; // 500011
-    } 
+    }
 
     return tilingKey + NAN_BASE * static_cast<uint64_t>(inputData.nanProp);
 }
 
 ge::graphStatus MaxPoolWithArgmaxTilingSIMT::PostTiling()
 {
-    OP_CHECK_IF(
-        context_->GetRawTilingData()->GetCapacity() < tiling.GetDataSize(),
-        OP_LOGE(
-            context_, "tiling data's[%zu] is larger than capacity[%zu].", tiling.GetDataSize(),
-            context_->GetRawTilingData()->GetCapacity()),
-        return ge::GRAPH_FAILED);
-    tiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData>();
+    context_->SetBlockDim(tilingData->blockNums);
     return ge::GRAPH_SUCCESS;
 }
 
 void MaxPoolWithArgmaxTilingSIMT::DumpTilingInfo()
 {
+    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData>();
     std::ostringstream info;
-    info << "nDim: " << tiling.get_nDim();
-    info << ", hInDim: " << tiling.get_hInDim();
-    info << ", wInDim: " << tiling.get_wInDim();
-    info << ", cDim: " << tiling.get_cDim();
-    info << ", hOutDim: " << tiling.get_hOutDim();
-    info << ", wOutDim: " << tiling.get_wOutDim();
-    info << ", kSizeH: " << tiling.get_kSizeH();
-    info << ", kSizeW: " << tiling.get_kSizeW();
-    info << ", stridesH: " << tiling.get_stridesH();
-    info << ", stridesW: " << tiling.get_stridesW();
-    info << ", padH: " << tiling.get_padH();
-    info << ", padW: " << tiling.get_padH();
-    info << ", includeBatchInIndex: " << tiling.get_includeBatchInIndex();
+    info << "nDim: " << tilingData->nDim;
+    info << ", hInDim: " << tilingData->hInDim;
+    info << ", wInDim: " << tilingData->wInDim;
+    info << ", cDim: " << tilingData->cDim;
+    info << ", hOutDim: " << tilingData->hOutDim;
+    info << ", wOutDim: " << tilingData->wOutDim;
+    info << ", kSizeH: " << tilingData->kSizeH;
+    info << ", kSizeW: " << tilingData->kSizeW;
+    info << ", stridesH: " << tilingData->stridesH;
+    info << ", stridesW: " << tilingData->stridesW;
+    info << ", padH: " << tilingData->padH;
+    info << ", padW: " << tilingData->padH;
+    info << ", includeBatchInIndex: " << tilingData->includeBatchInIndex;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

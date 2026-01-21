@@ -333,45 +333,46 @@ void MaxPoolWithArgmaxNhwcTiling::RerouteTemplateBySplit()
 
 void MaxPoolWithArgmaxNhwcTiling::SetTilingData()
 {
-    tilingData_.set_cInput(baseData_.cInput);
-    tilingData_.set_hInput(baseData_.hInput);
-    tilingData_.set_wInput(baseData_.wInput);
-    tilingData_.set_hOutput(baseData_.hOutput);
-    tilingData_.set_wOutput(baseData_.wOutput);
-    tilingData_.set_hKernel(baseData_.hKernel);
-    tilingData_.set_wKernel(baseData_.wKernel);
-    tilingData_.set_hStride(baseData_.hStride);
-    tilingData_.set_wStride(baseData_.wStride);
-    tilingData_.set_padTop(baseData_.padTop);
-    tilingData_.set_padLeft(baseData_.padLeft);
-    tilingData_.set_nOutputInner(splitData_.nOutputInner);
-    tilingData_.set_nOutputTail(splitData_.nOutputTail);
-    tilingData_.set_nOutputOuter(splitData_.nOutputOuter);
-    tilingData_.set_hOutputInner(splitData_.hOutputInner);
-    tilingData_.set_hOutputTail(splitData_.hOutputTail);
-    tilingData_.set_hOutputOuter(splitData_.hOutputOuter);
-    tilingData_.set_wOutputInner(splitData_.wOutputInner);
-    tilingData_.set_wOutputTail(splitData_.wOutputTail);
-    tilingData_.set_wOutputOuter(splitData_.wOutputOuter);
-    tilingData_.set_cOutputInner(splitData_.cOutputInner);
-    tilingData_.set_cOutputTail(splitData_.cOutputTail);
-    tilingData_.set_cOutputOuter(splitData_.cOutputOuter);
-    tilingData_.set_normalCoreProcessNum(splitData_.normalCoreProcessNum);
-    tilingData_.set_tailCoreProcessNum(splitData_.tailCoreProcessNum);
-    tilingData_.set_usedCoreNum(splitData_.usedCoreNum);
-    tilingData_.set_inputBufferSize(splitData_.inputBufferSize);
-    tilingData_.set_maxValueBufferSize(splitData_.maxValueBufferSize);
-    tilingData_.set_argmaxBufferSize(splitData_.argmaxBufferSize);
-    tilingData_.set_isPad(baseData_.isPad);
-    tilingData_.set_isSplitKernel(splitData_.isSplitKernel);
-    tilingData_.set_hKernelInner(splitData_.hKernelInner);
-    tilingData_.set_hKernelTail(splitData_.hKernelTail);
-    tilingData_.set_hKernelOuter(splitData_.hKernelOuter);
-    tilingData_.set_wKernelInner(splitData_.wKernelInner);
-    tilingData_.set_wKernelTail(splitData_.wKernelTail);
-    tilingData_.set_wKernelOuter(splitData_.wKernelOuter);
-    tilingData_.set_wKernelOuter(splitData_.wKernelOuter);
-    tilingData_.set_tilingKey(GetTilingKey());
+    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData>();
+    tilingData->cInput = baseData_.cInput;
+    tilingData->hInput = baseData_.hInput;
+    tilingData->wInput = baseData_.wInput;
+    tilingData->hOutput = baseData_.hOutput;
+    tilingData->wOutput = baseData_.wOutput;
+    tilingData->hKernel = baseData_.hKernel;
+    tilingData->wKernel = baseData_.wKernel;
+    tilingData->hStride = baseData_.hStride;
+    tilingData->wStride = baseData_.wStride;
+    tilingData->padTop = baseData_.padTop;
+    tilingData->padLeft = baseData_.padLeft;
+    tilingData->nOutputInner = splitData_.nOutputInner;
+    tilingData->nOutputTail = splitData_.nOutputTail;
+    tilingData->nOutputOuter = splitData_.nOutputOuter;
+    tilingData->hOutputInner = splitData_.hOutputInner;
+    tilingData->hOutputTail = splitData_.hOutputTail;
+    tilingData->hOutputOuter = splitData_.hOutputOuter;
+    tilingData->wOutputInner = splitData_.wOutputInner;
+    tilingData->wOutputTail = splitData_.wOutputTail;
+    tilingData->wOutputOuter = splitData_.wOutputOuter;
+    tilingData->cOutputInner = splitData_.cOutputInner;
+    tilingData->cOutputTail = splitData_.cOutputTail;
+    tilingData->cOutputOuter = splitData_.cOutputOuter;
+    tilingData->normalCoreProcessNum = splitData_.normalCoreProcessNum;
+    tilingData->tailCoreProcessNum = splitData_.tailCoreProcessNum;
+    tilingData->usedCoreNum = splitData_.usedCoreNum;
+    tilingData->inputBufferSize = splitData_.inputBufferSize;
+    tilingData->maxValueBufferSize = splitData_.maxValueBufferSize;
+    tilingData->argmaxBufferSize = splitData_.argmaxBufferSize;
+    tilingData->isPad = baseData_.isPad;
+    tilingData->isSplitKernel = splitData_.isSplitKernel;
+    tilingData->hKernelInner = splitData_.hKernelInner;
+    tilingData->hKernelTail = splitData_.hKernelTail;
+    tilingData->hKernelOuter = splitData_.hKernelOuter;
+    tilingData->wKernelInner = splitData_.wKernelInner;
+    tilingData->wKernelTail = splitData_.wKernelTail;
+    tilingData->wKernelOuter = splitData_.wKernelOuter;
+    tilingData->tilingKey = GetTilingKey();
 }
 
 ge::graphStatus MaxPoolWithArgmaxNhwcTiling::DoOpTiling()
@@ -387,13 +388,9 @@ ge::graphStatus MaxPoolWithArgmaxNhwcTiling::DoOpTiling()
 
 ge::graphStatus MaxPoolWithArgmaxNhwcTiling::PostTiling()
 {
-    context_->SetBlockDim(tilingData_.get_usedCoreNum());
-    if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tilingData =
+        context_->GetTilingData<MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData>();
+    context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 

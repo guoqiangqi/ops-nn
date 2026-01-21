@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_base.h"
+#include "max_pool_with_argmax_struct_common.h"
 
 namespace MaxPoolWithArgmaxNHWC
 {
@@ -36,12 +37,14 @@ template <typename T1, typename T2, uint32_t IS_PAD = 0, uint32_t NANPROP = 0>
 class MaxPoolWithArgmaxNhwCKernel
 {
 public:
-    __aicore__ inline MaxPoolWithArgmaxNhwCKernel(TPipe* pipe,
-                                                    const MaxPoolWithArgmaxNhwcTilingData* __restrict tiling)
+    __aicore__ inline MaxPoolWithArgmaxNhwCKernel(
+        TPipe* pipe,
+        const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
-    __aicore__ inline void ParseTilingData(const MaxPoolWithArgmaxNhwcTilingData& tilingData);
+    __aicore__ inline void ParseTilingData(
+        const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData& tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyIn();
@@ -69,7 +72,7 @@ public:
     GlobalTensor<T1> yGm_;
     GlobalTensor<T2> argmaxGm_;
 
-    const MaxPoolWithArgmaxNhwcTilingData* tilingData_;
+    const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tilingData_;
     uint32_t blockIdx_ = 0;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -169,7 +172,7 @@ public:
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::ParseTilingData(
-    const MaxPoolWithArgmaxNhwcTilingData& tilingData)
+    const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData& tilingData)
 {
     cInput_ = tilingData.cInput;
     hInput_ = tilingData.hInput;

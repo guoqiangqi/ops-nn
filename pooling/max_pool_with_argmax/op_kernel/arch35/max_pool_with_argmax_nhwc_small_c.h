@@ -18,8 +18,6 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "op_kernel/platform_util.h"
-#include "op_kernel/math_util.h"
 #include "max_pool_with_argmax_base.h"
 #include "max_pool_with_argmax_nhwc_big_c.h"
 
@@ -168,7 +166,9 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
 template <typename T1, typename T2, const uint32_t IS_PAD = 0, const uint32_t NANPROP = 0>
 class MaxPoolWithArgmaxSmallC : public MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP> {
 public:
-    __aicore__ inline MaxPoolWithArgmaxSmallC(TPipe* pipe, const MaxPoolWithArgmaxNhwcTilingData* tiling)
+    __aicore__ inline MaxPoolWithArgmaxSmallC(
+        TPipe* pipe,
+        const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tiling)
         : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>(pipe, tiling){};
     __aicore__ inline void MaxPoolWithArgmaxSmallCProcess();
     __aicore__ inline void MaxPoolWithArgmaxSmallCCompute();
@@ -186,7 +186,7 @@ public:
         __local_mem__ uint32_t* helpAddr);
 
 public:
-    constexpr static uint32_t V_REG_SIZE = Ops::Base::GetVRegSize();
+    constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
 };
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>

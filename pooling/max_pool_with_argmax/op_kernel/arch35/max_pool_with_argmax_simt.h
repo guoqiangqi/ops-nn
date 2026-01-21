@@ -19,6 +19,8 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
+#include "max_pool_with_argmax_struct_common.h"
+
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
 #endif
@@ -51,7 +53,8 @@ namespace MaxPoolWithArgmaxSimtNamespace {
 template <typename VALUE_T, typename INDICES_T, const uint32_t FORMAT_T, const bool ISINT64INDEX, const uint32_t NANPROP_T>
 class MaxPoolWithArgmaxSimt {
 public:
-    __aicore__ inline MaxPoolWithArgmaxSimt(const MaxPoolWithArgmaxSimtTilingData* __restrict tilingData)
+    __aicore__ inline MaxPoolWithArgmaxSimt(
+        const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData* __restrict tilingData)
         : tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum())
     {}
 
@@ -72,7 +75,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> x_;
     AscendC::GlobalTensor<VALUE_T> y_;
     AscendC::GlobalTensor<INDICES_T> argmax_;
-    const MaxPoolWithArgmaxSimtTilingData* tilingData_;
+    const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxSimtTilingCommonData* tilingData_;
     uint32_t blockIdx_ = 0;
     uint32_t blockNum_ = 1;
 };

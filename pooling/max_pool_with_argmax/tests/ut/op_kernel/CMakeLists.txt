@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(max_pool_with_argmax "ascend910B1" "")
+    AddOpTestCase(max_pool_with_argmax  "ascend910_9599" "-DDTYPE_X=float -DDTYPE_ARGMAX=int32_t -DDTYPE_Y=float")
 endif()

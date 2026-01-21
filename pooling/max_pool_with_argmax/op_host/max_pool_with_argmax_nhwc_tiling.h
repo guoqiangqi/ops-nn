@@ -17,61 +17,10 @@
 #define MAX_POOL_WITH_AGRMAX_NHWC_TILING_H_
 
 #include "max_pool_with_argmax_tiling.h"
+#include "../op_kernel/arch35/max_pool_with_argmax_struct_common.h"
 
 namespace optiling
 {
-
-BEGIN_TILING_DATA_DEF(MaxPoolWithArgmaxNhwcTilingData)
-TILING_DATA_FIELD_DEF(int64_t, cInput);
-TILING_DATA_FIELD_DEF(int64_t, hInput);
-TILING_DATA_FIELD_DEF(int64_t, wInput);
-TILING_DATA_FIELD_DEF(int64_t, hOutput);
-TILING_DATA_FIELD_DEF(int64_t, wOutput);
-TILING_DATA_FIELD_DEF(int64_t, hKernel);
-TILING_DATA_FIELD_DEF(int64_t, wKernel);
-TILING_DATA_FIELD_DEF(int64_t, hStride);
-TILING_DATA_FIELD_DEF(int64_t, wStride);
-TILING_DATA_FIELD_DEF(int64_t, padLeft);
-TILING_DATA_FIELD_DEF(int64_t, padTop);
-TILING_DATA_FIELD_DEF(int64_t, nOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, nOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, nOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, hOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, hOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, hOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, wOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, wOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, wOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, cOutputInner);
-TILING_DATA_FIELD_DEF(int64_t, cOutputTail);
-TILING_DATA_FIELD_DEF(int64_t, cOutputOuter);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreProcessNum);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreProcessNum);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, inputBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, maxValueBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, argmaxBufferSize);
-TILING_DATA_FIELD_DEF(int64_t, isPad);
-TILING_DATA_FIELD_DEF(int64_t, isSplitKernel);
-TILING_DATA_FIELD_DEF(int64_t, hKernelInner);
-TILING_DATA_FIELD_DEF(int64_t, hKernelTail);
-TILING_DATA_FIELD_DEF(int64_t, hKernelOuter);
-TILING_DATA_FIELD_DEF(int64_t, wKernelInner);
-TILING_DATA_FIELD_DEF(int64_t, wKernelTail);
-TILING_DATA_FIELD_DEF(int64_t, wKernelOuter);
-TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-END_TILING_DATA_DEF;
-
-// small c  700001 - no padding, 700002 - padding
-// large c  800001 - no padding, 800002 - padding
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_700001, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_700002, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_700011, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_700012, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_800001, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_800002, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_800011, MaxPoolWithArgmaxNhwcTilingData);
-REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax_800012, MaxPoolWithArgmaxNhwcTilingData);
 
 struct MaxPoolWithArgmaxNhwcBaseInfo {
     int64_t inputBytes{0};
@@ -211,7 +160,6 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
-    MaxPoolWithArgmaxNhwcTilingData tilingData_;
     MaxPoolWithArgmaxNhwcBaseInfo baseData_;
     MaxPoolWithArgmaxNhwcSplitInfo splitData_;
 };
