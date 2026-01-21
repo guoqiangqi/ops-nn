@@ -46,7 +46,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("clip_ratio").AttrType(OPTIONAL).Float(1.0);
-        this->Attr("dst_dtype").AttrType(OPTIONAL).Int(ge::DT_INT32);
+        this->Attr("dst_dtype").AttrType(OPTIONAL).Int(ge::DT_INT4);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
