@@ -28,6 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "aclnn_norm.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -252,7 +253,7 @@ aclnnStatus aclnnNormGetWorkspaceSize(
     }
 
     // 获取attr p的值
-    auto p = CalculateValP(pScalar);
+    float p = Ops::NN::AclnnUtil::IsRegbase() ? pScalar->ToFloat() : CalculateValP(pScalar);
     // 设置评价精度误差(精度为0)
     auto ops = static_cast<float>(0);
 
