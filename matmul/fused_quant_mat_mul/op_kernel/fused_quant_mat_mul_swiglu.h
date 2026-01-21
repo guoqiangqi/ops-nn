@@ -31,7 +31,7 @@ namespace AscendC {
 constexpr MatmulConfigMode cfgMode = MatmulConfigMode::CONFIG_NORM;
 constexpr MatmulBatchParams cfgParams{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig SWIGLU_MM_CFG = GetMMConfig<cfgMode>(cfgParams);
-
+// test
 FUSED_SWIGLU_TEMPLATE_CLASS_PARAMS
 class FusedQuantMatmulSwiglu {
 public:

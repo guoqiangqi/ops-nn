@@ -19,7 +19,7 @@
 #ifndef __CCE_AICORE__
 #include <cstdint>
 #endif
-
+// test
 #pragma pack(push, 8)
 struct FusedQuantMatmulSwigluBaseParams {
     uint8_t isDeqQuant;

@@ -17,7 +17,7 @@
 #define ARCH35_QUANT_BATCH_MATMUL_V4_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-
+// test
 #define QBMMV4_NOT_TRANS 0
 #define QBMMV4_B_TRANS 1
 #define QBMMV4_A_TRANS 2

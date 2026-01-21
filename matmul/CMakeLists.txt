@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 set(OPTEST_NAME optest_${PKG_NAME})
-
+# test
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 foreach(SUB_DIR ${CURRENT_DIRS})
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
