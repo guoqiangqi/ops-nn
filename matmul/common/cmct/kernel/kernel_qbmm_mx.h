@@ -18,7 +18,7 @@
 #include "kernel_basic_intf.h"
 #include "../utils/common_utils.h"
 #include "../utils/fill_utils.h"
-#include "../utils/grouped_matmul_constant.h"
+#include "../utils/quant_batch_matmul_constant.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../utils/coord_utils.h"
@@ -266,12 +266,13 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
     while (bs.GetTileIdx(blockIdx)) {
-        BlockShape singleShape = bs.GetBlockShape(blockIdx);
+        BlockShape singleShape = bs.template GetBlockShape<
+            QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE>(blockIdx);
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
         AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
-        blockOffset_ = coord.template GetQuantOffset<Cmct::Gemm::GroupedMatmul::QuantMode::MX_PERGROUP_MODE, true>(
+        blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, true>(
             Get<IDX_M_TILEIDX>(blockIdx), Get<IDX_N_TILEIDX>(blockIdx), Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
 

@@ -496,7 +496,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     gert::StorageShape pertokenShape;
     gert::StorageShape biasShape;
     gert::StorageShape outputShape;
-    cout<<"run case "<<prefix<<std::endl;
+    cout << "run case " << prefix << std::endl;
     if (yDim == 6) {
         outputShape.MutableOriginShape() = gert::Shape({batchC, batchC, batchC, batchC, m, n});
     } else if (yDim == 3) {
@@ -676,14 +676,18 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_NE(tilingFunc, nullptr) << "socVersion is: " << socVersion << ", caseName is: " << caseName
+                                   << ", prefix is: " << prefix;
     if (result) {
-        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         if (tilingStub) {
             return;
         }
-        ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), blockDim);
+        ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
+        ASSERT_EQ(tilingContext->GetBlockDim(), blockDim)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
 
         std::vector<std::string> tilingDataStrs;
         SplitStr2Vec(tilingData, " ", tilingDataStrs);
@@ -693,7 +697,8 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             tilingDataInt.push_back(atoi(tilingValue.c_str()));
         }
 
-        if (quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) && (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2) && !weightNz) {
+        if (quantMode == 3 || quantMode == 4 || (quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || 
+            x1Dtype == ge::DT_FLOAT8_E5M2) && (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2) && !weightNz)) {
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& actualTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingContext->GetRawTilingData()->GetData());
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& expectTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingDataInt.data());
             // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
@@ -703,7 +708,8 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                         tilingContext->GetRawTilingData()->GetDataSize());
             string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
-            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr);
+            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr)
+                << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         } else {
             QuantBatchMatmulV3TilingData& actualTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingContext->GetRawTilingData()->GetData());
             QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingDataInt.data());
@@ -716,10 +722,12 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                         tilingContext->GetRawTilingData()->GetDataSize());
             string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
-            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr);
+            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr)
+                << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         }
     } else {
-        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
     }
 }
 
