@@ -186,9 +186,9 @@ namespace op {
 
 static bool IsSupportND()
 {
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    return socVersion == SocVersion::ASCEND910_95;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
 }
+
 static const aclTensor* L0FuncWarperByOpType(
     std::map<std::string, L0FUNCTION> l0Functions, std::string functionType, const aclTensor* input,
     const aclTensor* weight, const aclTensor* bias, op::DataType outputDtype, const aclIntArray* stride,
@@ -1314,7 +1314,7 @@ private:
 
     static aclnnStatus CheckEmptyTensorTransposed(ConvEngine& engine)
     {
-        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
             return ACLNN_SUCCESS;
         }
 
@@ -1600,7 +1600,7 @@ private:
                     inputShapeSpace);
                 return ACLNN_ERR_PARAM_INVALID;
             }
-            if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && transposed &&
+            if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && transposed &&
                 weight.IsZeroTensor()) {
                 continue;
             }
@@ -1930,6 +1930,10 @@ public:
     aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
+        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+            OP_LOGD("Get Current NpuArch: DAV_3510.");
+            return ACLNN_SUCCESS;
+        }
         // 除了910A 910B 310P，其余暂不支持
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         switch (socVersion) {
@@ -1937,7 +1941,6 @@ public:
             case SocVersion::ASCEND910B:
             case SocVersion::ASCEND910_93:
             case SocVersion::ASCEND310P:
-            case SocVersion::ASCEND910_95:
                 break;
             case SocVersion::ASCEND310B: {
                 if (engine.params.transposed || inputDim != CONV_2D_DIM_SIZE) {
@@ -1964,6 +1967,10 @@ public:
     ~TemporarySoftwareLimitCheckerTbc() override = default;
     aclnnStatus Check([[maybe_unused]] ConvEngine& engine) override
     { // 3D暂不支持
+        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+            OP_LOGD("Get Current NpuArch: DAV_3510.");
+            return ACLNN_SUCCESS;
+        }
         // 除了910A 910B 310P，其余暂不支持
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         switch (socVersion) {
@@ -1971,7 +1978,6 @@ public:
             case SocVersion::ASCEND910B:
             case SocVersion::ASCEND910_93:
             case SocVersion::ASCEND310P:
-            case SocVersion::ASCEND910_95:
                 break;
             default: {
                 OP_LOGE(
@@ -2427,8 +2433,9 @@ static void UpdateInputDtype(
     opInfo.weightDtype = upperDtype;
     if (bias != nullptr) {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
         if (transposed && (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-                           socVersion == SocVersion::ASCEND910_95)) {
+                           isDAV3510)) {
             upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
         }
         opInfo.biasDtype = upperDtype;
@@ -3042,8 +3049,7 @@ static aclnnStatus GenInOutByConvTranspose1DToBmm(
 
 static bool IsSupportConvTranspose1DToBmm(ConvEngine engine)
 {
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
     if (engine.meta.input.format != op::Format::FORMAT_NCL) {
@@ -3077,8 +3083,9 @@ static ConvTranspose1DToBmmMode GetConvTranspose1DToBmmMode(ConvEngine engine)
 static bool IsSupportConvToBmm(ConvEngine engine)
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    bool isNotDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510;
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        socVersion != SocVersion::ASCEND910_95) {
+        isNotDAV3510) {
         return false;
     }
 
@@ -4418,7 +4425,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         ret = CheckParamsEmpty(output, bias);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }

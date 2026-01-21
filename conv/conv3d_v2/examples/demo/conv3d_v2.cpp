@@ -281,7 +281,7 @@ static int32_t InitPlatformInfo(optiling::conv_ops_tiling::ConvAscendcPlatformIn
     uint64_t bwSize = 0;
     ascendcPlatform->GetCoreMemBw(platform_ascendc::CoreMemType::L2, bwSize);
     platformInfo.l2Rate = bwSize;
-    platformInfo.socVersion = "ASCEND910_95";
+    platformInfo.npuArch = NpuArch::DAV_3510;
 
     return DEMO_RET_SUC;
 }
@@ -449,7 +449,7 @@ int32_t main(int argc, char* argv[])
     InitTilingData(testcase, tilingData, tilingInfo);
 
     conv_tiling::PlatformInfo platform;
-    platform.socVersion = platform_ascendc::SocVersion::ASCEND910_95;
+    platform.npuArch = NpuArch::DAV_3510;
     platform.l1Size = tilingInfo.platformInfo.l1Size;
     platform.l0ASize = tilingInfo.platformInfo.l0aSize;
     platform.l0BSize = tilingInfo.platformInfo.l0bSize;

@@ -147,7 +147,6 @@ private:
     bool CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo);
     void PrintConv2DBasicBlockInfoPhase1(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     void PrintConv2DBasicBlockInfoPhase2(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
-    uint32_t GetVecNumBySoc() const;
     bool CheckL1SizeLimitsKernelFullLoad();
 };
 } // namespace conv_tiling

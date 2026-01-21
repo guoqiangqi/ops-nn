@@ -280,7 +280,7 @@ ge::graphStatus Conv2dBaseTiling::CheckInputDesc()
     bool formatMatchTag = false;
     std::vector<std::vector<ge::Format>> supportFormats;
     std::stringstream ss;
-    convBase_.GetSupportedFormats(flagInfo_.quantFlag, true, apiInputPlatformInfo.socVersion, ss, supportFormats);
+    convBase_.GetSupportedFormats(flagInfo_.quantFlag, true, ss, supportFormats);
     for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
         if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
             formatMatchTag = true;
@@ -310,7 +310,7 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
     }
 
     std::vector<std::vector<ConvDtype>> supportedTypesList;
-    GetSupportedDataTypes(apiInputPlatformInfo.socVersion, flagInfo_.quantFlag,
+    GetSupportedDataTypes(apiInputPlatformInfo.npuArch, flagInfo_.quantFlag,
                           descInfo_.fMapFormat, flagInfo_.extendConvFlag, supportedTypesList);
     OP_TILING_CHECK(supportedTypesList.size() == 0,
                     OP_LOGE(context_->GetNodeName(), "%s AscendC: Get supported types list fail.",

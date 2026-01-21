@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>昇腾950 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    √     |
@@ -66,7 +66,7 @@
     - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。
     - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
     - cubeMathType 为 3(USE_HF32) 时暂不支持。
-* <term>昇腾 910_95 AI 处理器</term>：
+* <term>昇腾950 AI 处理器</term>：
     - input、weight 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
     - transposed=true 时：input 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。
     - transposed=false 时：当 input 数据类型为 HIFLOAT8 时，weight 的数据类型必须与 input 一致。支持 N 维度大于等于0，支持 D、H、W 维度大于等于0（等于0的场景仅在 output 推导的 D、H、W 维度也等于0时支持），支持 C 维度大于等于0（等于0的场景仅在 output 推导的 N、C、D、H、W 其中某一维度等于0时支持）。
@@ -83,7 +83,7 @@
 * <term>Atlas 推理系列产品</term>：当前仅支持1D和2D卷积，暂不支持3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
 * <term>Atlas 训练系列产品</term>：支持1D和2D卷积，3D卷积仅支持transposed为false且输入数据类型为FLOAT16场景。input, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
 * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
-* <term>昇腾 910_95 AI处理器</term>：transposed 为 true 的场景，支持 1D、2D 和 3D 卷积，支持空 Tensor。
+* <term>昇腾950 AI处理器</term>：transposed 为 true 的场景，支持 1D、2D 和 3D 卷积，支持空 Tensor。
 * <term>Atlas 200I/500 A2 推理产品</term>：当前仅支持 2D 卷积，暂不支持 1D、3D 卷积。input, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 

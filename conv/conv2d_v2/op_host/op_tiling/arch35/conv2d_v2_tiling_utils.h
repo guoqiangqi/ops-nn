@@ -109,9 +109,9 @@ struct Conv2dOriginFormatAixsPosInfo {
 };
 
 // the function used by new MDC chip supporting fix-point operation
-inline bool IsMdcSoc(const platform_ascendc::SocVersion shortSoc)
+inline bool IsMdcSoc(const NpuArch shortSoc)
 {
-    return shortSoc == platform_ascendc::SocVersion::MC62CM12A;
+    return shortSoc == NpuArch::DAV_5102;
 }
 
 // the function used by judgeing operation type

@@ -239,12 +239,9 @@ void ConvTilingAlgorithmMmode::GetL1TilingRange()
     CalcCommFactor(multiMAL1Max, multiMAL1Max, this->l1TilingRange.mAL1ValueRange);
     VectorElementMultip(this->l1TilingRange.mAL1ValueRange, l0TilingParams.mL0);
     // load3d m start position <= LOAD3D_M_START_POS_LIMIT
-    if (tilingIns_->platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
-        tilingIns_->platformInfo.socVersion == platform_ascendc::SocVersion::MC62CM12A) {
-        auto mL1EffectiveCount = count_if(this->l1TilingRange.mAL1ValueRange.begin(),
-            this->l1TilingRange.mAL1ValueRange.end(), [](uint64_t x) { return x <= LOAD3D_M_START_POS_LIMIT; });
-        this->l1TilingRange.mAL1ValueRange.resize(mL1EffectiveCount);
-    }
+    auto mL1EffectiveCount = count_if(this->l1TilingRange.mAL1ValueRange.begin(),
+        this->l1TilingRange.mAL1ValueRange.end(), [](uint64_t x) { return x <= LOAD3D_M_START_POS_LIMIT; });
+    this->l1TilingRange.mAL1ValueRange.resize(mL1EffectiveCount);
 }
 
 void ConvTilingAlgorithmMmode::InitL1TiLing()
@@ -951,7 +948,7 @@ void ConvTilingAlgorithmMmode::ScaleBiasUbTilingDecision()
 
     // if mUb fullload mL0, split mL0 to use more vector
     if (mUb == l0TilingParams.mL0) {
-        mUb = CeilDiv(l0TilingParams.mL0, VEC_NUM_PER_CUBE_910D);
+        mUb = CeilDiv(l0TilingParams.mL0, tilingIns_->platformInfo.aivPerAic);
     }
     tilingIns_->ubTilingInfo.mUb = mUb;
     tilingIns_->ubTilingInfo.nUb = l0TilingParams.nL0; // nUb fullload nL0 by default;
