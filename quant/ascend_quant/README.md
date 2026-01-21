@@ -101,6 +101,4 @@
 
   ## 调用说明
 
-  | 调用方式   | 样例代码           | 说明                                         |
-  | ---------------- | --------------------------- | --------------------------------------------------- |
-  | aclnn接口  | [test_aclnn_ascend_quant](examples/test_aclnn_ascend_quant.cpp) | 通过[aclnnAscendQuant](docs/aclnnAscendQuant.md)接口方式调用AscendQuant算子。 |
+  无
