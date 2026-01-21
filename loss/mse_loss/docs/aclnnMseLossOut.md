@@ -6,21 +6,20 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
-- 算子功能：计算输入x和目标y中每个元素之间的均方误差。reduction指定要应用到输出的缩减，支持 'none'、'mean'、'sum'。'mean' 表示输出将被reduce 0轴求均值，'sum' 表示输出将被reduce 0轴求和。
+- 接口功能：计算输入x和目标y中每个元素之间的均方误差。reduction指定要应用到输出的缩减，支持'none'、'mean'、'sum'。'mean'表示输出将被reduce 0轴求均值，'sum'表示输出将被reduce 0轴求和。
 
 - 计算公式：
 
-  当`reduction`为`none`时，
+  当`reduction`为`none`时：
 
   $$
   \ell(x, y) = L = \{l_1,\dots,l_N\}^\top, \quad
@@ -39,72 +38,213 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMseLossOutGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMseLossOut”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnMseLossOutGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnMseLossOut"接口执行计算。
 
-  - `aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  - `aclnnStatus aclnnMseLossOut(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnMseLossOutGetWorkspaceSize(
+  const aclTensor *self,
+  const aclTensor *target,
+  int64_t          reduction,
+  aclTensor       *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```cpp
+aclnnStatus aclnnMseLossOut(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnMseLossOutGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
-  - self(aclTensor*, 计算输入)：公式中的输入`x`，Device侧的aclTensor，self与target的shape满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持0到8维。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
+  <table style="undefined;table-layout: fixed; width: 1547px"><colgroup>
+  <col style="width: 190px">
+  <col style="width: 120px">
+  <col style="width: 250px">
+  <col style="width: 300px">
+  <col style="width: 250px">
+  <col style="width: 100px">
+  <col style="width: 120px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>输入Tensor，对应公式中的x。</td>
+      <td>shape需要与target满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>target</td>
+      <td>输入</td>
+      <td>目标Tensor，对应公式中的y。</td>
+      <td>shape需要与self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
+      <td>数据类型与self保持一致。</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>reduction</td>
+      <td>输入</td>
+      <td>指定要应用到输出的缩减，对应公式中的reduction。</td>
+      <td><ul><li>支持0('none')、1('mean')、2('sum')。'none'表示不应用减少，'mean'表示输出将被reduce 0轴求均值，'sum'表示输出将被reduce 0轴求和。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>输出Tensor，对应公式中的输出。</td>
+      <td><ul><li>当reduction的值为0时，out与self、target做broadcast后的tensor的shape一致。</li><li>当reduction的值为1或2时，out与self、target做broadcast后，再reduce 0轴得到的tensor的shape一致。</li></ul></td>
+      <td>数据类型与self保持一致。</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - target(aclTensor*, 计算输入)：公式中的输入`y`，Device侧的aclTensor，self与target的shape满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持0到8维。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
+  - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
 
-  - reduction(int64_t, 计算输入)：公式中的参数`reduction`，指定要应用到输出的缩减，支持 0('none') | 1('mean') | 2('sum')。
-
-    'none' 表示不应用减少，'mean' 表示输出将被reduce 0轴求均值，'sum' 表示输出将被reduce 0轴求和。
-
-  - out(aclTensor*, 计算输出)：公式中的输出$\ell(x, y)$，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。当reduction的值为0时，out与self、target做broadcast后的tensor的shape一致；当reduction的值为1或2时，out与self、target做broadcast后，再reduce 0轴得到的tensor的shape一致。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
-
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
-
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
-  第一段接口完成入参校验，出现如下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的self、target或out是空指针时。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. self、target或out的数据类型不在支持的范围之内。
-                                        2. self和target的shape无法做broadcast。
-                                        3. self或target的shape超过8维。
-                                        4. reduction值不在0~2范围之内。
-                                        5. 当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。
-                                        6. 当reduction的值为1或2时，self和target做broadcast后，再reduce 0轴得到的shape与out的shape不一致。
-  ```
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1155px"><colgroup>
+  <col style="width: 280px">
+  <col style="width: 140px">
+  <col style="width: 735px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>self、target或out存在空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>self、target或out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>self和target的shape无法做broadcast。</td>
+    </tr>
+    <tr>
+      <td>self或target的shape超过8维。</td>
+    </tr>
+    <tr>
+      <td>reduction值不在0~2范围之内。</td>
+    </tr>
+    <tr>
+      <td>当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>当reduction的值为1或2时，self和target做broadcast后，再reduce 0轴得到的shape与out的shape不一致。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnMseLossOut
 
-- **参数说明：**
+- **参数说明**
 
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 190px">
+  <col style="width: 133px">
+  <col style="width: 826px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMseLossOutGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnMseLossOutGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
-
-
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-- 确定性计算： 
-    - aclnnMseLossOut默认确定性实现。
+- 确定性计算：
+  - aclnnMseLossOut默认确定性实现。
 
 ## 调用示例
 
