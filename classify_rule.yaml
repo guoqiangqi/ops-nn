@@ -322,6 +322,7 @@ ops-nn:
       - activation/softmax_v2/op_host/**/arch35
       - activation/softmax_v2/op_host/*.cpp
       - activation/softmax_v2/op_kernel
+      - activation/log_softmax_v2
       - activation/elu_grad_v2/op_host/**/arch35
       - activation/elu_grad_v2/op_host/*.cpp
       - activation/elu_grad_v2/op_kernel
@@ -598,8 +599,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/logsigmoid_grad/examples/
         - ops/ops-nn/activation/logsoftmax_grad/tests/
         - ops/ops-nn/activation/logsoftmax_grad/examples/
-        - ops/ops-nn/activation/logsoftmax_v2/tests/
-        - ops/ops-nn/activation/logsoftmax_v2/examples/
+        - ops/ops-nn/activation/log_softmax_v2/tests/
+        - ops/ops-nn/activation/log_softmax_v2/examples/
         - ops/ops-nn/activation/mish/tests/
         - ops/ops-nn/activation/mish/examples/
         - ops/ops-nn/activation/mish_grad/tests/
