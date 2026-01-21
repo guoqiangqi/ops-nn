@@ -847,7 +847,7 @@ ge::graphStatus ScatterAddTiling::DoOpTiling()
 
     if (!isSimt_) {
         templateKey_ = UPDATES_IN_SIMD;
-        if (!supportAtomicAdd || isUpdateScalar_) {  // simd UpdateScalar场景，走else分支两个模板有问题，先走老模板
+        if (!supportAtomicAdd) {
             isSort_ = 0;
             OP_CHECK_IF(TilingSimdNotSupportAtomicAddCompute(supportAtomicAdd) != ge::GRAPH_SUCCESS,
                             OP_LOGE(opName, "TilingSimdNotSupportAtomicAddCompute fail."),
@@ -885,7 +885,7 @@ uint64_t ScatterAddTiling::GetTilingKey() const
     if (varShape_[0] * varShape_[1] * indicesNum_ == 0) {
         return 0;
     }
-    uint32_t sizeAddrType = (varShape_[1] * indicesNum_ > INT32_MAX) ? 1 : 0;
+    uint32_t sizeAddrType = ((varShape_[1] * indicesNum_ > INT32_MAX) || (varSize_ > INT32_MAX)) ? 1 : 0;
     if (!isSimt_) {
         sizeAddrType = 0;
     }

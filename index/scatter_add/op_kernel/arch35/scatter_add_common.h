@@ -127,19 +127,14 @@ __aicore__ inline void IndicesSortCast(LocalTensor<IDX_T> indicesLocal, LocalTen
     }
 }
 
-template <typename T, uint64_t bufferNum, bool updatesIsScalar>
-__aicore__ inline void BroadcastUpdatesScalar(
-    TQue<QuePosition::VECIN, bufferNum> updatesQueue, GlobalTensor<T> updatesGm, int32_t count)
+template <typename T>
+__aicore__ inline void BroadcastUpdatesScalar(LocalTensor<T> updatesLocal, GlobalTensor<T> updatesGm, int32_t count)
 {
-    if constexpr (updatesIsScalar) {
-        T updatesValue = updatesGm.GetValue(0);
-        auto vWaitSEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(vWaitSEventID);
-        WaitFlag<HardEvent::S_V>(vWaitSEventID);
-        LocalTensor<T> updatesLocal = updatesQueue.template AllocTensor<T>();
-        Duplicate(updatesLocal, updatesValue, count);
-        updatesQueue.EnQue(updatesLocal);
-    }
+    T updatesValue = updatesGm.GetValue(0);
+    auto vWaitSEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(vWaitSEventID);
+    WaitFlag<HardEvent::S_V>(vWaitSEventID);
+    Duplicate(updatesLocal, updatesValue, count);
 }
 
 template<typename IDX_T>

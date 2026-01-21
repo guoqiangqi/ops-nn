@@ -317,7 +317,7 @@
     GET_TILING_DATA(tilingData, tiling);
     if constexpr (platform::IsSupportAtomicAddTypeSIMD<DTYPE_VAR>()) {
         if (tilingData.indicesCastMode == CAST_0) {
-            ScatterAddSIMDSortSupportAtomicAdd<DTYPE_VAR, DTYPE_INDICES, DTYPE_INDICES, true, CAST_1> op(tilingData, pipe);
+            ScatterAddSIMDSortSupportAtomicAdd<DTYPE_VAR, DTYPE_INDICES, DTYPE_INDICES, true, CAST_0> op(tilingData, pipe);
             op.Init(var, indices, updates, y, userWs);
             op.Process();
         } else if (tilingData.indicesCastMode == CAST_1) {
@@ -352,7 +352,7 @@
     GET_TILING_DATA(tilingData, tiling);
     if constexpr (platform::IsSupportAtomicAddTypeSIMD<DTYPE_VAR>()) {
         if (tilingData.indicesCastMode == CAST_0) {
-            ScatterAddSIMDSortSupportAtomicAdd<DTYPE_VAR, DTYPE_INDICES, DTYPE_INDICES, false, CAST_1> op(tilingData, pipe);
+            ScatterAddSIMDSortSupportAtomicAdd<DTYPE_VAR, DTYPE_INDICES, DTYPE_INDICES, false, CAST_0> op(tilingData, pipe);
             op.Init(var, indices, updates, y, userWs);
             op.Process();
         } else if (tilingData.indicesCastMode == CAST_1) {

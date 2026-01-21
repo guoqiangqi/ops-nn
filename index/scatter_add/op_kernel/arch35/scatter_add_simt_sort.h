@@ -115,7 +115,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_SORT) inline void ScatterAddSimtS
         VAR_T result = 0;
         for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
             int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
-            result += inputAddr[srcOffset];
+            if constexpr (isUpdateScalar) {
+                result += updateScalarValue;
+            } else {
+                result += inputAddr[srcOffset];
+            }
         }
         int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
         Simt::AtomicAdd(outputAddr + gmDstOffset, result);
@@ -133,10 +137,13 @@ __aicore__ inline void ScatterAddSimtSort<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdate
     DataCopyPadExtParams<IDX_T> indicesPadParams { false, 0, 0, 0 };
     DataCopyPad(indicesLocal, indices_[blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor],
                                                                     indicesCopyParams, indicesPadParams);
-    DataCopyExtParams updatesCopyParams { 1, (uint32_t)(indicesCount * td_.varShape[1] * sizeof(VAR_T)), 0, 0, 0 };
-    DataCopyPadExtParams<VAR_T> updatesPadParams { false, 0, 0, 0 };
-    DataCopyPad(updatesLocal, updates_[(blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor) * td_.varShape[1]],
-                                                                    updatesCopyParams, updatesPadParams);
+    
+    if constexpr (!isUpdateScalar) {
+        DataCopyExtParams updatesCopyParams { 1, (uint32_t)(indicesCount * td_.varShape[1] * sizeof(VAR_T)), 0, 0, 0 };
+        DataCopyPadExtParams<VAR_T> updatesPadParams { false, 0, 0, 0 };
+        DataCopyPad(updatesLocal, updates_[(blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor) * td_.varShape[1]],
+                                                                        updatesCopyParams, updatesPadParams);
+    }
     indicesInQueue_.EnQue<IDX_T>(indicesLocal);
     updatesInQueue_.EnQue<VAR_T>(updatesLocal);
 }

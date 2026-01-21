@@ -132,8 +132,12 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
         indicesOffset += uniqueTimes;
     }
 
-    updatesQueue_.FreeTensor<T>(updatesLocal);
     outQueueRes_.EnQue<T>(resLocal);
+    if constexpr (updatesIsScalar) {
+        updatesQueue_.EnQue<T>(updatesLocal);
+    } else {
+        updatesQueue_.FreeTensor<T>(updatesLocal);
+    }
 }
 
 template<typename T, typename U, typename CAST_T, bool updatesIsScalar, uint32_t castType>
@@ -169,7 +173,11 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
         return;
     }
 
-    BroadcastUpdatesScalar<T, static_cast<uint64_t>(1), updatesIsScalar>(updatesQueue_, updatesGm_, static_cast<int32_t>(tilingData_.ubFactorCol));
+    if constexpr (updatesIsScalar) {
+        LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
+        BroadcastUpdatesScalar<T>(updatesLocal, updatesGm_, static_cast<int32_t>(tilingData_.ubFactorCol));
+        updatesQueue_.EnQue<T>(updatesLocal);
+    }
     uint64_t rowIdx = GetBlockIdx() / tilingData_.colTileNum;   // 当前block在第几个分块行
     uint64_t colIdx = GetBlockIdx() % tilingData_.colTileNum;   // 当前block在第几个分块列
     uint64_t curCoreRows = rowIdx != (tilingData_.rowTileNum - 1) ? tilingData_.normBlockRow : tilingData_.tailBlockRow;  // 当前分块行数
@@ -198,6 +206,11 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
             uint64_t ubOffset = colIdx * tilingData_.normBlockCol + colLoop * tilingData_.ubFactorCol;
             CopyResToGm(cols, colsAlign, ubOffset, uniqueIdNum);
         }
+    }
+
+    if constexpr (updatesIsScalar) {
+        LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
+        updatesQueue_.FreeTensor<T>(updatesLocal);
     }
 }
 
