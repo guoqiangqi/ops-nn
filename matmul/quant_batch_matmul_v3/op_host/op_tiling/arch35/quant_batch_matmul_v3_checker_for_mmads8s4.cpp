@@ -107,17 +107,22 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInRangeForOptionalInputs(const gert::StorageShape *biasShape,
-                                                                            const gert::StorageShape *offsetShape) const
+bool QuantBatchMatmulV3Checker4MmadS8S4::CheckBias(const gert::StorageShape* biasShape) const
 {
     // bias维数只能是1维
     if (biasShape != nullptr) {
         auto biasDimNum = biasShape->GetStorageShape().GetDimNum();
-        OP_TILING_CHECK(biasDimNum != 1,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "The bias dimension should equal to 1, but it is %zu.", biasDimNum),
-                        return false);
+        OP_TILING_CHECK(
+            biasDimNum != 1,
+            CUBE_INNER_ERR_REPORT(
+                inputParams_.opName, "The bias dimension should equal to 1, but it is %zu.", biasDimNum),
+            return false);
     }
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker4MmadS8S4::CheckOffset(const gert::StorageShape *offsetShape) const
+{
     if (offsetShape != nullptr) {
         // 当outDtype不为INT8时，offset不存在
         OP_TILING_CHECK(inputParams_.cDtype != ge::DT_INT8,
@@ -129,6 +134,15 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInRangeForOptionalInputs(cons
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "The offset shape should be 1 dimension, but it is %zu",
                                   offsetShape->GetStorageShape().GetDimNum()),
             return false);
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInRangeForOptionalInputs(const gert::StorageShape *biasShape,
+                                                                            const gert::StorageShape *offsetShape) const
+{
+    if (!CheckBias(biasShape) || !CheckOffset(offsetShape)) {
+        return false;
     }
     return true;
 }

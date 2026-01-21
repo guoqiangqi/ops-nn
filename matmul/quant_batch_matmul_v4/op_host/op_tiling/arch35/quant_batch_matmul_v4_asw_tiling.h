@@ -77,7 +77,9 @@ protected:
     void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size) override;
     bool Is4BitInput(ge::DataType dtype, bool isLut = false) const;
     bool Is8BitInput(ge::DataType dtype, bool isLut = false) const;
+    // 根据size(字节数)和数据类型，计算得出shape(元素个数)
     uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype, bool isLut = false) const;
+    // 根据shape(元素个数)和数据类型，计算得出size(字节数)
     uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype, bool isLut = false) const;
     bool SetPlatformInfoForTiling() override;
 
