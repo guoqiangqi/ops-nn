@@ -8,11 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef _TEST_FUSED_QUANT_MAT_MUL_TILING_TILING_H_
-#define _TEST_FUSED_QUANT_MAT_MUL_TILING_TILING_H_
+#ifndef _FUSED_QUANT_MAT_MUL_TILING_DEF_H_
+#define _FUSED_QUANT_MAT_MUL_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_kernel_tiling_data.h"
+#include "arch35/fused_quant_mat_mul_tiling_data.h"
 
 #define __aicore__
 
@@ -27,4 +28,14 @@ inline void InitFusedQuantMatmulTilingData(uint8_t* tiling, QuantBatchMatmulV3Ti
 #define GET_TILING_DATA(tiling_data, tiling_arg)                                       \
     QuantBatchMatmulV3TilingData tiling_data;                                                 \
     InitFusedQuantMatmulTilingData(tiling_arg, &tiling_data)
-#endif  // _TEST_FUSED_QUANT_MAT_MUL_TILING_TILING_H_
+
+inline void InitFusedQuantMatmulTilingData4Swiglu(uint8_t* tiling, FusedQuantMatmulSwigluTilingData* const_data)
+{
+    memcpy(const_data, tiling, sizeof(FusedQuantMatmulSwigluTilingData));
+}
+
+#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg)                                       \
+    tiling_struct tiling_data;                                                 \
+    InitFusedQuantMatmulTilingData4Swiglu(tiling_arg, &tiling_data)
+
+#endif  // _FUSED_QUANT_MAT_MUL_TILING_DEF_H_
