@@ -24,21 +24,21 @@
   $$
   Gelu(x)=x \cdot \Phi(x)=x/2 \cdot [1+erf(x/\sqrt{2})]
   $$
-  
+
   其中erf的计算公式为：
-  
+
   $$
   erf(x)=\frac{2}{\sqrt \pi}\sum^{\infty}_{n=0}{\frac{(-1)^n \cdot x^{2n+1}}{n! \cdot (2n+1)}}
   $$
-  
+
   gradInput和gradOutput的关系可以表示为：
-  
+
   $$
   gradInput = gradOutput \cdot (\frac{1}{2}+\frac{1}{2} \cdot erf(\frac{x}{\sqrt2})+\frac{x}{\sqrt{2\pi}} \cdot e^{-\frac{x^2}{2}})
   $$
-  
+
   Gelu近似计算公式为：
-  
+
   $$
   Gelu(x)=0.5x(1+tanh(\sqrt{2/\pi}(x+0.044715x^3)))
   $$
@@ -50,7 +50,7 @@
 ```Cpp
 aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
-  const aclTensor *self, 
+  const aclTensor *self,
   const aclTensor *gradInput,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -114,7 +114,7 @@ aclnnStatus aclnnGeluBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>backward计算的输出，为GELU正向入参的梯度值，即对输入进行求导后的结果。</td>
-      <td><ul><li>dtype与self和gradOutput进行数据类型推导后的结果一致。</li><li>shape与gradOutput和self进行broadcast后的shape一致。</li></ul></td>
+      <td><ul><li>dtype与self和gradOutput进行数据类型推导后的可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）一致。</li><li>shape与gradOutput和self进行broadcast后的shape一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -142,10 +142,10 @@ aclnnStatus aclnnGeluBackward(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
- 
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
