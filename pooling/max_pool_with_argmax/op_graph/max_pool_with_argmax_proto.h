@@ -53,7 +53,7 @@ namespace ge {
 * @li "stride" is a list that has length 4: [NHWC] required strides[0] = 1 and strides[3] = 1,
 * [NCHW] required strides[0] = 1 and strides[1] = 1.
 * @li "padding" is either "SAME" or "VALID" .
-* @li Targmax: only is 7 and 9, int32 corresponds to 7, int64 corresponds to 9.
+* @li Targmax: only is 3 and 9, int32 corresponds to 3, int64 corresponds to 9.
 * @li include_batch_in_index: only support include_batch_in_index is false.
 
 * @par Third-party framework compatibility
