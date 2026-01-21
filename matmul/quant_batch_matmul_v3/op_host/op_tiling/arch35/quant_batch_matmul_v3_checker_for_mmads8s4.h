@@ -39,8 +39,10 @@ protected:
     virtual bool CheckDtypesInRange() const;
     virtual bool CheckABDtypes() const;
 
-    virtual bool CheckShapeInRangeForOptionalInputs(
-        const gert::StorageShape* biasShape, const gert::StorageShape* offsetShape) const;
+    bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape *biasShape,
+                                            const gert::StorageShape *offsetShape) const;
+    bool CheckBias(const gert::StorageShape* biasShape) const;
+    virtual bool CheckOffset(const gert::StorageShape* offsetShape) const;
     bool CheckDimValue(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
                        const gert::StorageShape *offsetShape, const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;

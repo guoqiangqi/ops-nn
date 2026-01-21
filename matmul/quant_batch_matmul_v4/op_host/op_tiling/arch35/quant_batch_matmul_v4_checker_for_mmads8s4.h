@@ -71,8 +71,7 @@ protected:
                        const gert::StorageShape *offsetShape,
                        const std::vector<int64_t> &dimValueOfMKN) const;
     bool ExtraInputCheck() const override;
-    bool CheckShapeInRangeForOptionalInputs(
-        const gert::StorageShape* biasShape, const gert::StorageShape* offsetShape) const override;
+    bool CheckOffset(const gert::StorageShape* offsetShape) const override;
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_CHECKER_FOR_MMADS8S4_H
