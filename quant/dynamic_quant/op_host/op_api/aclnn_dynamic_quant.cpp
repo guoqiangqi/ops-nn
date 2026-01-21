@@ -172,7 +172,7 @@ static aclnnStatus CheckInt32OutputShape(
                 ACLNN_ERR_PARAM_INVALID,
                 "The (%ld)-th dim of input must be the same as (%ld)-th dim of output, "
                 "where input is (%ld) and output is (%ld).",
-                i, i, dimInput, dimOutput);
+                i, i, shape1.GetDim(i), shape2.GetDim(i));
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
