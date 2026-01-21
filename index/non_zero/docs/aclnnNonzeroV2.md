@@ -108,6 +108,7 @@ aclnnStatus aclnnNonzeroV2(
   </table>
 
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：由于硬件资源限制，输出索引要求在int32精度范围内，所以输入的某一维度不能超过int32的表示范围。
 
 - **返回值**
   
@@ -137,7 +138,7 @@ aclnnStatus aclnnNonzeroV2(
       <td>self或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self的shape某一维超出int32表示范围。</td>
+      <td>self的shape某一维范围不满足要求。</td>
     </tr>
   </tbody>
   </table>
