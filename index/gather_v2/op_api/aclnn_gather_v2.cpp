@@ -11,7 +11,7 @@
 #include "aclnn_gather_v2.h"
 #include "gather_v2.h"
 #include "aclnn_kernels/cast.h"
-#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/contiguous.h"  
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
