@@ -1,11 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /* !
@@ -33,6 +34,7 @@ constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
 constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
+constexpr int64_t CONST_ONE = 1;
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
@@ -184,6 +186,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::PostTiling()
     uint64_t tilingKey = GetTilingKey();
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(usedCoreNum_);
+    context_->SetScheduleMode(CONST_ONE);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     PrintTilingData();

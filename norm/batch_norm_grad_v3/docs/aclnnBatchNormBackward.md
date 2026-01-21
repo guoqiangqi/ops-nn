@@ -1,11 +1,18 @@
 # aclnnBatchNormBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/batch_norm_grad_v3)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
+
 
 ## 功能说明
 
@@ -14,18 +21,19 @@
 - 计算公式：
 
   - 当training为true时：
-
+  
     $$
     gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{ {\sqrt{saveVar + eps}} }\sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ {\sqrt{saveVar + eps}} } ))
     $$
 
     $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ {\sqrt{saveVar + eps}} }
+    gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ {\sqrt{saveVar + eps}} } 
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut}
+    gradBias = \sum^m_{i=0}{gradOut} 
     $$
+
 
   - 当training为false时：
 
@@ -34,14 +42,14 @@
     $$
 
     $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ {\sqrt{runningVar + eps}} }
+    gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ {\sqrt{runningVar + eps}} } 
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut}
+    gradBias = \sum^m_{i=0}{gradOut} 
     $$
 
-
+  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchNormBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormBackward”接口执行计算。
@@ -153,7 +161,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>saveMean</td>
       <td>输入</td>
       <td>表示保存的均值，对应公式中的`saveMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -163,7 +171,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>saveInvstd</td>
       <td>输入</td>
       <td>表示保存的标准差的倒数，分别对应公式中的(Var(x) + eps)开平方的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -228,7 +236,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>
+    </tr>     
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -252,14 +260,28 @@ aclnnStatus aclnnBatchNormBackward(
   </tbody>
   </table>
 
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 参数`gradOut`、`input`、`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradInput`、`gradWeight`、`gradBias`的数据类型不支持BFLOAT16。
+    - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
+    - 参数`gradOut`、`input`、`gradInput`的数据格式不支持NHWC、NDHWC。
+
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
     - 参数`gradOut`、`input`、`gradInput`的数据格式不支持NHWC、NDHWC。
 
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - 当`gradOut`为FLOAT32，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT32。
+    - 当`gradOut`为FLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT16或FLOAT32。
+    - 当`gradOut`为BFLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为BFLOAT16或FLOAT32。
+    - 当`weight`为FLOAT32，`gradWeight`必须为FLOAT32；当`weight`为FLOAT16，`gradWeight`必须为FLOAT16或FLOAT32；当`weight`为BFLOAT16，`gradWeight`必须为BFLOAT16或FLOAT32。
+    - `runningVar`数据类型需要与`runningMean`的数据类型一致。
+    - `saveInvstd`数据类型需要与`saveMean`的数据类型一致。
+
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
