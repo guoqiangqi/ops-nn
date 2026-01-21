@@ -872,8 +872,8 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
     OP_TILING_CHECK(filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
         return false);
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
-    deterNotSupportFormat_ = fmapFormat != ge::FORMAT_NCDHW || filter_format != ge::FORMAT_NCDHW ||
-        dedyFormat != ge::FORMAT_NCDHW;
+    deterNotSupportFormat_ = (fmapFormat != ge::FORMAT_NCDHW && fmapFormat != ge::FORMAT_NDHWC) || filter_format != ge::FORMAT_NCDHW ||
+ 	         (dedyFormat != ge::FORMAT_NCDHW && dedyFormat != ge::FORMAT_NDHWC);
 
     enableSplitW = (fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW) ||
                     (fmapFormat == ge::FORMAT_NDHWC && dedyFormat == ge::FORMAT_NDHWC);

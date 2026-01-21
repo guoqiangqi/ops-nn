@@ -18,6 +18,7 @@
 #include "opdev/shape_utils.h"
 #include "op_api/aclnn_util.h"
 #include "runtime/context.h"
+#include "aclnn_kernels/transpose.h"
 
 using namespace op;
 
@@ -29,6 +30,8 @@ const int64_t DIM_1 = 1;
 const int64_t DIM_2 = 2;
 const int64_t DIM_3 = 3;
 const size_t CONV3D_BACKPROP_WHITE_LIST_CASE_SIZE = 26;
+const int64_t N_DIM_NCDHW_INDEX = 0;
+const int64_t C_DIM_NCDHW_INDEX = 1;
 const int64_t D_DIM_NCDHW_INDEX = 2;
 const int64_t H_DIM_NCDHW_INDEX = 3;
 const int64_t W_DIM_NCDHW_INDEX = 4;
@@ -1638,6 +1641,91 @@ bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
   return IsConv3DV2WhiteListCase(caseInfo, CONV3D_BACKPROP_FILTER_V2_TRANSDATA_MERGE_WHITE_LIST);
 }
 
+static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *outBackprop,const aclIntArray *stride5,
+ 	                                                 const aclIntArray *pad6, const aclIntArray *dilation5, int groups){
+  OP_LOGD("enter CheckPreNHTransposeEnable");
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  if (socVersion != SocVersion::ASCEND910_95) {
+    OP_LOGD("unsupported soc, NH transpose disable.");
+    return false;
+  }
+
+  if (groups > 1 || input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    OP_LOGD("groups > 1 or unsupported format , NH transpose disable.");
+    return false;
+  }
+
+  auto xDataType = input->GetDataType();
+  auto dedyDataType = outBackprop->GetDataType();
+  if (xDataType != op::DataType::DT_FLOAT) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
+    return false;
+  }
+
+  auto inputShape = input->GetOriginalShape();
+  auto dedyShape = outBackprop->GetOriginalShape();
+  uint64_t inputN = inputShape[N_DIM_NCDHW_INDEX];
+  uint64_t inputC = inputShape[C_DIM_NCDHW_INDEX];
+  uint64_t inputD = inputShape[D_DIM_NCDHW_INDEX];
+  uint64_t inputH = inputShape[H_DIM_NCDHW_INDEX];
+  uint64_t inputW = inputShape[W_DIM_NCDHW_INDEX];
+  uint64_t dedyW = dedyShape[W_DIM_NCDHW_INDEX];
+  uint64_t dedyC = dedyShape[C_DIM_NCDHW_INDEX];
+
+  if (dedyW == 0) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
+    return false;
+  }
+
+  // check input
+  if (inputD != 1 || inputH != 1) {
+    OP_LOGD("inputD or inputH is 1, NH transpose disable.");
+    return false;
+  }
+
+  // check stride,dilation,padding
+  if (stride5->Size() == CONV3D_DIM) {
+    auto strideData = stride5->GetData();
+    auto strideD = strideData[D_DIM_NCDHW_INDEX];
+    auto strideH = strideData[H_DIM_NCDHW_INDEX];
+    auto strideW = strideData[W_DIM_NCDHW_INDEX];
+    if (strideD != 1 || strideH != 1 || strideW >63) {
+      OP_LOGD("strideD=%d, strideH=%d, strideW=%d (max=63), NH transpose disable.", strideD, strideH, strideW);
+      return false;
+    }
+  }
+
+  if (dilation5->Size() == CONV3D_DIM) {
+    auto dilationData = dilation5->GetData();
+    auto dilationD = dilationData[D_DIM_NCDHW_INDEX];
+    auto dilationH = dilationData[H_DIM_NCDHW_INDEX];
+    auto dilationW = dilationData[W_DIM_NCDHW_INDEX];
+    if (dilationD != 1 || dilationH != 1 || dilationW >255) {
+      OP_LOGD("dilationD=%d, dilationH=%d, dilationW=%d (max=255), NH transpose disable.", dilationD, dilationH, dilationW);
+      return false;
+    }
+  }
+
+  auto padData = pad6->GetData();
+  for (int64_t i=0; i < pad6->Size(); i++) {
+    if (padData[i] != 0){
+      OP_LOGD("pad[%d]=[%d] (must equal to 0), NH transpose disable.", i, padData[i]);
+      return false;
+    }
+  }
+
+  // check input and output, prevent Transpose cost excessive time
+  if (inputN < 1500 || inputN > 4096 || dedyC > 128 || inputW > 128 || inputC > 128 || (inputW*inputC)>2000 || (inputN/dedyW < 65)) {
+    OP_LOGD(
+    "inputN=%d (max=4096,min=1500), dedyC=%d (max=128), inputW=%d (max=128), inputC=%d (max=128), inputW*inputC=%d (min=2000), "
+    "inputN/dedyW=%d (max=65), NH transpose disable.",
+    inputN, dedyC, inputW, inputC, inputW*inputC, inputN/dedyW);
+    return false;
+  }
+  OP_LOGD("NH transpose enable.");
+  return true;
+}
+
 static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const aclTensor *weight,
                                                 const aclTensor *outBackprop, const aclIntArray *stride,
                                                 const aclIntArray *padding, const aclIntArray *dilation, int groups,
@@ -1662,6 +1750,43 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
 
+  // check and permute(0, 2, 3, 4, 1) then permute(3, 2, 0, 4, 1)
+  if (CheckPreNHTransposeEnable(input,outBackprop,stride5,pad6,dilation5,groups)) {
+      FVector<int64_t> newShapeDims = {3, 2, 0, 4, 1};
+      auto permAfter = executor->AllocIntArray(newShapeDims.data(), newShapeDims.size());
+      OP_CHECK(permAfter != nullptr,  OP_LOGD("permAfter alloc failed."), return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
+  
+      // change input format
+      input = l0op::Transpose(input, permAfter, executor);
+      OP_CHECK(input != nullptr,  OP_LOGD("input transpose return null."), return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
+      const_cast<aclTensor*>(input)->SetOriginalFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(input)->SetStorageFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(input)->SetViewFormat(Format::FORMAT_NDHWC);
+  
+      // change output format
+      outBackprop = l0op::Transpose(outBackprop, permAfter, executor);
+      OP_CHECK(outBackprop != nullptr,  OP_LOGD("outBackprop transpose return null."), return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
+      const_cast<aclTensor*>(outBackprop)->SetOriginalFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(outBackprop)->SetStorageFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(outBackprop)->SetViewFormat(Format::FORMAT_NDHWC);
+  
+      // change stride
+      if (stride5->Size() == CONV3D_DIM) {
+        auto oriStrideData = stride5->GetData();
+        FVector<int64_t> newStrides = {oriStrideData[H_DIM_NCDHW_INDEX],oriStrideData[D_DIM_NCDHW_INDEX],
+        oriStrideData[N_DIM_NCDHW_INDEX],oriStrideData[W_DIM_NCDHW_INDEX],oriStrideData[C_DIM_NCDHW_INDEX]};
+        stride5 = executor->AllocIntArray(newStrides.data(),CONV3D_DIM);
+      }
+  
+      // change dilation
+      if (dilation5->Size() == CONV3D_DIM) {
+        auto oriDilationData = dilation5->GetData();
+        FVector<int64_t> newDilations = {oriDilationData[H_DIM_NCDHW_INDEX],oriDilationData[D_DIM_NCDHW_INDEX],
+        oriDilationData[N_DIM_NCDHW_INDEX],oriDilationData[W_DIM_NCDHW_INDEX],oriDilationData[C_DIM_NCDHW_INDEX]};
+        dilation5 = executor->AllocIntArray(newDilations.data(),CONV3D_DIM);
+      }
+    }
+
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
   bool useV2Flag = IsConv3DBackpropFilterV2(params);
   // useHf32Flag的值为0x40 : 表示HF32
@@ -1682,6 +1807,7 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
   }
   return ACLNN_SUCCESS;
 }
+
 // fp16输入fp32输出
 const aclTensor *Conv3DBackpropFilterFp162Fp32(const aclTensor *input, const aclTensor *weight,
                                                const aclTensor *outBackprop, const aclIntArray *stride,
