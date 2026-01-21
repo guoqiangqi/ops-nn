@@ -2959,6 +2959,8 @@ static aclnnStatus GetAndCastConvolutionOpDtype(ConvEngine& engine, aclOpExecuto
     GetConvolutionOpDtype(
         engine.params.input, engine.params.weight, engine.params.bias, engine.params.output, opInfo,
         engine.params.transposed, engine.params.cubeMathType);
+    opInfo.biasFormat = Format::FORMAT_ND;
+ 	OP_LOGD("Reset bias format=%s", op::ToString(opInfo.biasFormat).GetString());
     return CommonPreProcess(
         engine.params.input, engine.params.weight, engine.params.bias, engine.params.groups, engine.params.transposed,
         opInfo, false, true, executor);
