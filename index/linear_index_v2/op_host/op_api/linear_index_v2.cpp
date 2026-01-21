@@ -16,6 +16,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -29,11 +30,10 @@ const aclTensor* LinearIndexV2(
     const aclTensorList* indicesList, const aclTensor* stride, const aclTensor* valueSize, aclOpExecutor* executor)
 {
     L0_DFX(LinearIndexV2, indicesList, stride, valueSize);
-
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        socVersion != SocVersion::ASCEND910_95) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[LinearIndexV2] only support ASCEND910B and ASCEND910_95");
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_2201 &&
+        (!Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[LinearIndexV2] only support ASCEND910B and arch 3510");
         return nullptr;
     }
 
@@ -63,7 +63,7 @@ const aclTensor* LinearIndexV2(
     }
     outShape.SetDimNum(1);
     outShape.SetDim(0, outputSize);
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         auto index = executor->AllocTensor(
             outShape, (*indicesList)[validIdx]->GetDataType(), (*indicesList)[validIdx]->GetViewFormat());
         auto ret =

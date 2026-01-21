@@ -264,7 +264,7 @@ inline static aclnnStatus CheckParams(
     const char* approximate, const char* quantMode, const char* roundMode, int64_t dstType, const aclTensor* y,
     const aclTensor* outScaleOptional)
 {
-    // 当前仅支持910_95
+    // 当前仅支持arch3510
     CHECK_RET(CheckPlatform(), ACLNN_ERR_RUNTIME_ERROR);
 
     // 1. 检查参数 quantMode 是否合法

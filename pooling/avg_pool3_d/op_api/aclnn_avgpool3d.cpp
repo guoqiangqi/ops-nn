@@ -19,6 +19,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/framework_op.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 #include "avgpool3d.h"
@@ -70,8 +71,8 @@ static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST =
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<DataType>& GetDtypeSupportListV2(const std::initializer_list<op::DataType>& l1, const std::initializer_list<op::DataType>& l2) {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return l1;
   } else {
     return l2;
@@ -308,9 +309,9 @@ static bool IsEnableNCDHW(
     auto avgpoolInShape = avgpoolIn->GetViewShape();
     auto avgpoolInShapeNC = avgpoolInShape.GetDim(0) * avgpoolInShape.GetDim(1);
     auto enableNC = (avgpoolInShapeNC > 256) && (avgpoolInShapeNC < 960);
-    bool is910_95 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     bool isBigKernelFlag = CheckBigKernel(kernelSize, pad, avgpoolIn, out);
-    return (isCapable && isSamePoolSize && enableNC) || isBigKernelFlag || is910_95;
+    return (isCapable && isSamePoolSize && enableNC) || isBigKernelFlag || isRegbase;
 }
 
 // 构建averagepool3d计算图, 通过Vector实现
@@ -338,8 +339,8 @@ static aclnnStatus BuildAvgPool3dGraph(
         avgpoolIn = l0op::Reshape(avgpoolIn, shapeArray, uniqueExecutor.get());
         CHECK_RET(avgpoolIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-
-    bool is310pFlag = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool is310pFlag = curArch == NpuArch::DAV_2002;
 
     auto isEnableNCDHW = IsEnableNCDHW(kernelSize, divisorOverride, pad, countIncludePad, ceilMode, avgpoolIn, out);
     if ((!isDimDDownsamping && !isEnableNCDHW) or is310pFlag) {

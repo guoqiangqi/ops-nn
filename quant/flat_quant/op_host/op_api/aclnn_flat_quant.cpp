@@ -24,6 +24,7 @@
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -49,38 +50,35 @@ static const std::initializer_list<op::DataType> IN_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT4};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_ASCEND910_95 = {
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_REGBASE = {
     op::DataType::DT_INT32, op::DataType::DT_INT4, op::DataType::DT_FLOAT4_E2M1};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_ASCEND910_95 = {
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_REGBASE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT8_E8M0};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &IN_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &IN_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_95, &IN_DTYPE_SUPPORT_LIST}};
+static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
+    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &OUT_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &OUT_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_95, &OUT_DTYPE_SUPPORT_LIST_ASCEND910_95}};
+static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
+    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_REGBASE}};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &SCALE_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &SCALE_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_95, &SCALE_DTYPE_SUPPORT_LIST_ASCEND910_95}};
+static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
+    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_REGBASE}};
 
 static const std::initializer_list<op::DataType> &GetDtypeSupportList(
-    const std::map<op::SocVersion, const std::initializer_list<op::DataType> *> &socSupportDtypes)
+    const std::map<NpuArch, const std::initializer_list<op::DataType> *> &socSupportDtypes)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    auto found = socSupportDtypes.find(socVersion);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    auto found = socSupportDtypes.find(curArch);
     if (found != socSupportDtypes.end()) {
         return *(found->second);
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for arch %u is not implemented", static_cast<uint32_t>(curArch));
     return EMPTY_LIST;
 }
 

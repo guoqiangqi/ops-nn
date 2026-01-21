@@ -29,6 +29,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "index/gather_v2/op_host/op_api/gather_v2.h"
 
 /* AdvancedIndex operator's flow as:
@@ -89,7 +90,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BOOL,   op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16,
     op::DataType::DT_DOUBLE, op::DataType::DT_INT16};
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_REGBASE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64, op::DataType::DT_INT32,
     op::DataType::DT_BOOL,  op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16};
 
@@ -225,11 +226,12 @@ static aclIntArray* GetPermBack(int64_t maskZerosNum, int64_t indicesDimNum, int
     return perm;
 }
 
-static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList(SocVersion socVersion)
+static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList()
 {
-    if (socVersion == op::SocVersion::ASCEND910_95) {
-        return AICORE_DTYPE_SUPPORT_LIST_910_95;
-    } else if (socVersion >= op::SocVersion::ASCEND910B) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return AICORE_DTYPE_SUPPORT_LIST_REGBASE;
+    } else if (curArch == NpuArch::DAV_2201) {
         return AICORE_DTYPE_SUPPORT_LIST_910B;
     }
     return AICORE_DTYPE_SUPPORT_LIST;
@@ -251,26 +253,24 @@ bool check_index_aicore(
             return false;
         }
     }
-
-    auto socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
-    const auto& dTypeSupportList = GetAicoreSupportDtypeList(socVersion);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    const auto& dTypeSupportList = GetAicoreSupportDtypeList();
     if (!CheckType(self->GetDataType(), dTypeSupportList)) {
         return false;
     }
 
-    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
     // indices must be continuous
-    if (!is91095) {
+    if (!isRegbase) {
         for (size_t idx = 1; idx < masks.size(); idx++) {
             if (masks[idx] - masks[idx - 1] < 0) {
                 return false;
             }
         }
     }
-
     bool dataSizeInvalid =
-        ((socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-          socVersion != SocVersion::ASCEND910_95) &&
+        ((curArch != NpuArch::DAV_2201 &&
+          (!(Ops::NN::AclnnUtil::IsRegbase(curArch)))) &&
          self->GetViewShape().GetDimNum() == indices.size() &&
          indices[0]->GetViewShape().GetShapeSize() > DATA_LIMIT_MULTI_INDEX);
     if (dataSizeInvalid) {
@@ -298,8 +298,7 @@ static op::ShapeVector GetTransposedOutputShape(
 
 static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indices)
 {
-    auto socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != op::SocVersion::ASCEND910_95) {
+    if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
     size_t xDim = self->GetViewShape().GetDimNum();
@@ -383,8 +382,8 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
 
     chooseInfo.isAicore = check_index_aicore(self, indicesInfo.allDefinedIndices, indicesInfo.masks);
     // small tail size will use transpose
-    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
-    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum && chooseInfo.tailSize < TAIL_SIZE_LIMIT && !is91095;
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum && chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
     if (chooseInfo.isNeedTranspose) {
         indicesInfo.masks.clear();
         for (int64_t i = 0; i < indicesInfo.indicesNum; i++) {
@@ -423,9 +422,9 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         auto permBack = GetPermBack(indicesInfo.masksNum - indicesInfo.indicesNum, indicesDimNum, outDimNum, executor);
         opOut = l0op::Transpose(opOut, permBack, executor);
     } else if (aicoreNotNeedTranspose) {
-        bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
-        bool isOutEqualSelf = (!is91095) && (selfContiguous->GetViewShape().GetDimNum() == 0);
-        if (is91095 && indicesInfo.indicesNum == 1) {
+        bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+        bool isOutEqualSelf = (!isRegbase) && (selfContiguous->GetViewShape().GetDimNum() == 0);
+        if (isRegbase && indicesInfo.indicesNum == 1) {
             opOut = l0op::GatherV2(selfContiguous, indicesInfo.dim, indicesInfo.allDefinedIndices[0], executor, 0, true);
         } else if (isOutEqualSelf) {
             opOut = selfContiguous;

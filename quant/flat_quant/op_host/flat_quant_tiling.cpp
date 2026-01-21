@@ -16,10 +16,13 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "flat_quant_tiling.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 constexpr uint8_t INPUT_TENSOR_NUM = 3;
 constexpr uint8_t INDEX_TWO = 2;
 constexpr uint8_t INDEX_ONE = 1;
@@ -138,7 +141,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     // 使用soc和out_dtype区分 mxfp4和int的tiling
     if (outDtype == ge::DT_FLOAT4_E2M1) {
-        if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95) {
+        if (IsRegbaseSocVersion(tilingContext)) {
             mmMode = MM_HIGH_MODE;
             size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
             int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;

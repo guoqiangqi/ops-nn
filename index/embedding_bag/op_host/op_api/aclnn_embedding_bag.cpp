@@ -28,6 +28,8 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -46,8 +48,9 @@ static const std::initializer_list<op::DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 =
 
 static inline const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2002 ||
+        curArch == NpuArch::DAV_1001) {
         return WEIGHT_DTYPE_SUPPORT_LIST_910;
     } else {
         return WEIGHT_DTYPE_SUPPORT_LIST_910B;
@@ -145,7 +148,7 @@ static bool CheckDims(
     }
 
     if (indices != nullptr) {
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             OP_CHECK_MAX_DIM(indices, MAX_SUPPORT_DIM, return false);
         } else {
             OP_CHECK_MAX_DIM(indices, MIN_SUPPORT_DIM, return false);
@@ -157,7 +160,7 @@ static bool CheckDims(
     }
 
     if (perSampleWeights != nullptr) {
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95){
+        if (Ops::NN::AclnnUtil::IsRegbase()){
             OP_CHECK_MAX_DIM(perSampleWeights, MAX_SUPPORT_DIM, return false);
             OP_CHECK_MIN_DIM(perSampleWeights, MIN_SUPPORT_DIM, return false);
         } else {
@@ -180,7 +183,7 @@ static bool CheckDims(
     }
 
     if (maxIndices != nullptr) {
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95){
+        if (Ops::NN::AclnnUtil::IsRegbase()){
             OP_CHECK_MAX_DIM(maxIndices, MAX_SUPPORT_DIM, return false);
         } else {
             if (modeStr == "max") {
@@ -212,7 +215,7 @@ static bool CheckShape(
     const std::string& modeStr, bool includeLastOffset, const aclTensor* output, const aclTensor* offset2bag,
     const aclTensor* bagSize, const aclTensor* maxIndices)
 {   
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         if (modeStr != "sum" && perSampleWeights != nullptr) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "per_sample_weights only supported with mode='sum'");
             return false;
@@ -239,7 +242,7 @@ static bool CheckShape(
         return false;
     }   
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95){
+    if (Ops::NN::AclnnUtil::IsRegbase()){
         if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0)) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "bagSize shape size should be %ld,but got %ld.",
@@ -268,7 +271,7 @@ static bool CheckShape(
         auto maxIndicesShape = GetOutPutShape(weight, offsets, includeLastOffset);
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(maxIndices, maxIndicesShape, return false);
     } else {
-        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
             int64_t expectedSize = includeLastOffset ? offsets->GetViewShape().GetDim(0) - 1 : offsets->GetViewShape().GetDim(0);
             if (maxIndices->GetViewShape().GetShapeSize() != expectedSize) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxIndices shape size should be %ld, but got %ld.",expectedSize,

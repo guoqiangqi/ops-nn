@@ -25,6 +25,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "runtime/context.h"
 
 using namespace op;
@@ -60,17 +61,17 @@ static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32,
     op::DataType::DT_INT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_AICORE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> REGBASE_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32,
     op::DataType::DT_INT16, op::DataType::DT_BF16,    op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_INT64,   op::DataType::DT_BOOL};
 
 static bool IsAICoreSupport(const aclTensor *self) {
   // 根据芯片类型和输入self类型判断是否走aicore
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-    return CheckType(self->GetDataType(), ASCEND910_95_AICORE_DTYPE_SUPPORT_LIST);
-  } else if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-             GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    return CheckType(self->GetDataType(), REGBASE_AICORE_DTYPE_SUPPORT_LIST);
+  } else if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     if (CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST)) {
       return true;
     }
@@ -95,8 +96,8 @@ static bool CheckNotNull(const aclTensor * self, const aclTensor * index, const 
 static bool CheckDtypeValid(const op::DataType selfDtype, const op::DataType indexDtype,
                             const op::DataType sourceDtype, const op::DataType outDtype) {
   // 获取芯片支持的数据类型
-  bool isAscend910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-                                   GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E);
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  bool isAscend910BSocVersion = (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch));
   const std::initializer_list<op::DataType> dtypeSupportList =
       isAscend910BSocVersion ? ASCEND910B_DTYPE_SUPPORT_LIST : ASCEND910_DTYPE_SUPPORT_LIST;
 
@@ -241,8 +242,8 @@ static bool inplaceScatterAddSupport(const aclTensor * self, int64_t dim, const 
     OP_LOGD("InplaceScatterAdd Op not support deterministic compute!");
     return false;
   }
-  if (op::GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-      op::GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201) {
       OP_LOGD("InplaceScatterAdd Op not support this Soc Version!");
       return false;
   }
@@ -263,7 +264,7 @@ static bool inplaceScatterAddSupport(const aclTensor * self, int64_t dim, const 
 
 static bool IsIndicesNoContiguous(const aclTensor *self, const int64_t dim, const aclTensor *index)
 {
-  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+  if (!Ops::NN::AclnnUtil::IsRegbase()) {
     return false;
   }
 
@@ -338,12 +339,12 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
   auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
   CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* alphaTensor = nullptr;
-  bool is91095 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
-  bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-    GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) && dim == 0 &&
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  bool isRegbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
+  bool useNewOp = (curArch == NpuArch::DAV_2201) && dim == 0 &&
     self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM && self->GetDataType() == op::DataType::DT_BF16 &&
     (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
-  if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !is91095) {
+  if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !isRegbase) {
     selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     sourceContiguous = l0op::Cast(sourceContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
@@ -381,7 +382,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
     }
   }
   CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  if (self->GetDataType() == op::DataType::DT_BF16 && !is91095) {
+  if (self->GetDataType() == op::DataType::DT_BF16 && !isRegbase) {
     indexAddOut = l0op::Cast(indexAddOut, op::DataType::DT_BF16, uniqueExecutor.get());
   }
   CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

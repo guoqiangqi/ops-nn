@@ -22,6 +22,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "loss/common/level2_base_loss.h"
 
 using namespace op;
@@ -66,9 +67,9 @@ static bool CheckDtypeValid(
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType2, gradInput->GetDataType(), return false);
 
     // 检查promoteType的数据类型是否在支持列表内
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST =
-        (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ?
+        (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) ?
             ASCEND910B_DTYPE_SUPPORT_LIST :
             ASCEND910_DTYPE_SUPPORT_LIST;
     if (!CheckType(promoteType2, CURRENT_DTYPE_SUPPORT_LIST)) {
@@ -207,7 +208,7 @@ aclnnStatus aclnnL1LossBackwardGetWorkspaceSize(
     BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastShape1);
     BroadcastInferShape(target->GetViewShape(), broadcastShape1, broadcastShape2);
     auto gradOutputBroadcast = gradOutputContiguous;
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 ||
+    if (!Ops::NN::AclnnUtil::IsRegbase() ||
         !gradOutput->GetViewShape().IsScalar()) {
         // 判断gradOutput是否需要进行broadcast或者promote
         gradOutputBroadcast = BroadcastTensor(gradOutputContiguous, broadcastShape2, uniqueExecutor.get());

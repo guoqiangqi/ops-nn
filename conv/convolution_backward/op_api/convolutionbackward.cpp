@@ -16,6 +16,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "op_api/aclnn_util.h"
 #include "runtime/context.h"
 
 using namespace op;
@@ -1124,8 +1125,7 @@ static bool CheckV2Kernel(const ConvBackpropParams &params)
 
 static bool CheckV1Functionality()
 {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return false;
   }
 
@@ -1197,8 +1197,7 @@ static bool CheckV2Perf(const ConvBackpropParams &params)
 
 static bool IsConv3DBackpropInputUseV2(const ConvBackpropParams &params)
 {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return true;
   }
   // 1. 以下检查为V1功能上不支持的场景或规格，走V2
@@ -1223,8 +1222,7 @@ static bool IsConv3DBackpropInputUseV2(const ConvBackpropParams &params)
 bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return true;
   }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_V2_WHITE_LIST);
@@ -1233,8 +1231,7 @@ bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params) {
 bool IsConv2DBackpropInputToCastCase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return false;
   }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_CAST_WHITE_LIST);
@@ -1496,7 +1493,7 @@ static void GetConv3DBackpropAdapterParam(const aclTensor *input, const aclIntAr
   if (stride->Size() == DIM_3) {
     FVector<int64_t> newStrides {1, 1, 1, 1, 1};
     FVector<int64_t> newDilation {1, 1, 1, 1, 1};
-    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || socVersion != SocVersion::ASCEND910_95) {
+    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || (!Ops::NN::AclnnUtil::IsRegbase())) {
       newStrides = {1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
       newDilation = {1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
     } else {
@@ -1595,8 +1592,7 @@ static bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams
 }
 
 bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params) {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return true;
   }
   if (params.input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
@@ -1633,8 +1629,8 @@ bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params) {
 }
 
 bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return false;
   }
   vector<int64_t> caseInfo;
@@ -1755,7 +1751,7 @@ const aclTensor *Conv3DBackpropFilterBf162Fp32(const aclTensor *input, const acl
 }
 
 // 1971: 6HD->FZ
-// 910_95: 5HD->FZ
+// arch 3510: 5HD->FZ
 const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardParams &params,
                                     aclOpExecutor *executor, bool hf32Flag)
 {
@@ -1792,9 +1788,8 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   const char *paddingString = "";
 
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   bool useV2Flag = IsConv3DBackpropInputV2(params);
-  if (useV2Flag && !useHf32Flag && weight->GetDataType() != DataType::DT_FLOAT && socVersion != SocVersion::ASCEND910_95) {
+  if (useV2Flag && !useHf32Flag && weight->GetDataType() != DataType::DT_FLOAT && (!Ops::NN::AclnnUtil::IsRegbase())) {
     output->SetStorageFormat(op::Format::FORMAT_NCDHW);
   }
   auto inputSize = GetOutputSize(input, executor);

@@ -28,6 +28,7 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling_base/tiling_util.h"
 #include "pool_tiling_templates_registry.h"
 
 using optiling::PoolTilingRegistry;
@@ -169,29 +170,8 @@ static inline uint64_t FindDivisorWindowNum(uint64_t len, uint64_t initWindowNum
 
 namespace optiling {
 namespace avgPool3DTiling {
+using namespace Ops::NN::OpTiling;
 using namespace avgPool3DTilingCompileInfo;
-static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
-    };
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
-}
-
-bool IsRegbaseSocVersion(const gert::TilingContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
-}
 
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();

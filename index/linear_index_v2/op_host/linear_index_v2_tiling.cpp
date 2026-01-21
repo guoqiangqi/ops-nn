@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
+#include "tiling_base/tiling_util.h"
 #include "linear_index_v2_tiling.h"
 
 constexpr int64_t SCALE_SPACE = 20480;
@@ -31,6 +32,8 @@ constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 constexpr uint32_t REGBASE_CCEC_CACHE_SIZE = 8 * 1024;
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 struct computeParam {
     uint64_t formerTime = 0;
     uint64_t tailTime = 0;
@@ -115,7 +118,7 @@ ge::graphStatus LinearIndexV2Tiling::Init()
         tensorId_ == 0, OP_LOGE(tilingContext_, "indices can not be a empty tensor list"), return ge::GRAPH_FAILED);
     // for ascend910_95, indices can be [0], which means support non-continuous indices
     uint64_t validIdx = 0;
-    if (compileInfo->isAscend910_95) {
+    if (compileInfo->isRegbase) {
         for (uint64_t i = 0; i < tensorId_; i++) {
             auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(0, i);
             auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
@@ -129,10 +132,10 @@ ge::graphStatus LinearIndexV2Tiling::Init()
     }
     // 1. 取出tensorList中第一个tensor的shape, aclnn中保证了第一个tensor是非空的(For ascend910_95, need find a valid
     // shape)
-    auto idxTensorShapePtr = compileInfo->isAscend910_95 ? tilingContext_->GetDynamicInputShape(0, validIdx) :
+    auto idxTensorShapePtr = compileInfo->isRegbase ? tilingContext_->GetDynamicInputShape(0, validIdx) :
                                                            tilingContext_->GetDynamicInputShape(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
-    auto idxTensorDtypePtr = compileInfo->isAscend910_95 ? tilingContext_->GetDynamicInputDesc(0, validIdx) :
+    auto idxTensorDtypePtr = compileInfo->isRegbase ? tilingContext_->GetDynamicInputDesc(0, validIdx) :
                                                            tilingContext_->GetDynamicInputDesc(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
     auto idxDtype = idxTensorDtypePtr->GetDataType();
@@ -191,7 +194,7 @@ ge::graphStatus LinearIndexV2Tiling::RunKernelTiling()
     tilingContext_->SetBlockDim(usedCoreNum_);
     tilingContext_->SetScheduleMode(1);
     auto compileInfo = static_cast<const LinearIndexV2CompileInfo*>(tilingContext_->GetCompileInfo());
-    if (compileInfo->isAscend910_95) {
+    if (compileInfo->isRegbase) {
         tilingContext_->SetLocalMemorySize(compileInfo->ubSizePlatForm - DCACHE_SIZE - REGBASE_CCEC_CACHE_SIZE);
     }
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
@@ -243,8 +246,8 @@ ge::graphStatus TilingPrepareForLinearIndexV2(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    compileInfo->isAscend910_95 =
-        ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
+    compileInfo->isRegbase =
+        IsRegbaseSocVersion(context) ? true : false;
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;

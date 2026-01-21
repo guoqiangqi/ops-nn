@@ -39,6 +39,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -69,15 +70,14 @@ static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_FLOAT_LIST = 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
     op::DataType::DT_INT64, op::DataType::DT_INT32};
 
-static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_91095_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, 
     op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -505,18 +505,17 @@ static aclnnStatus ExecScatterBase(
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool aicoreSupport = true;
-    bool scatterAddAicore95Support = false;
+    bool scatterAddRegbaseSupport = false;
     bool flag910b = false;
-    bool flag910_95 = false;
+    bool flagRebase = false;
     auto selfType = selfContiguous->GetDataType();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-        socVersion == SocVersion::ASCEND910_95) {
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         aicoreSupport = CheckType(selfType, AICORE_910B_DTYPE_SUPPORT_LIST);
-        scatterAddAicore95Support = CheckType(selfType, SCATTER_ADD_AICORE_91095_DTYPE_SUPPORT_LIST);
-        flag910b = socVersion != SocVersion::ASCEND910_95;
-        flag910_95 = socVersion == SocVersion::ASCEND910_95;
+        scatterAddRegbaseSupport = CheckType(selfType, SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST);
+        flag910b = !(Ops::NN::AclnnUtil::IsRegbase(curArch));
+        flagRebase = Ops::NN::AclnnUtil::IsRegbase(curArch);
     } else {
         // 转换BF16数据类型为FP32，因算子暂不支持BF16
         if (selfType == op::DataType::DT_BF16 || srcContiguous->GetDataType() == op::DataType::DT_BF16) {
@@ -528,8 +527,8 @@ static aclnnStatus ExecScatterBase(
         aicoreSupport = CheckType(selfContiguous->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     }
 
-    aicoreSupport = aicoreSupport && (reduction != REDUCTION_MUL) && (socVersion != SocVersion::ASCEND310P);
-    scatterAddAicore95Support = scatterAddAicore95Support && (reduction == REDUCTION_ADD) && flag910_95;
+    aicoreSupport = aicoreSupport && (reduction != REDUCTION_MUL) && (curArch != NpuArch::DAV_2002);
+    scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
     int64_t dimFinal = GetFinalDim(dim, selfDimNum);
@@ -561,9 +560,9 @@ static aclnnStatus ExecScatterBase(
         return ACLNN_SUCCESS;
     }
     
-    bool expandFlag95 = scatterAddAicore95Support && selfDimNum == TWO_DIM && dimFinal != 1 &&
+    bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
         strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
-    if (expandFlag95 && IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
+    if (expandFlagRegbase && IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
         OP_LOGD("Use AICORE for ScatterAdd.");
         op::Shape newViewShape;
         newViewShape.SetDimNum(dimFinal + 1);
@@ -591,7 +590,7 @@ static aclnnStatus ExecScatterBase(
     bool idxNeedBoardCast = false;
     size_t boardCastIdx = strides.size() - 1;
     idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(), boardCastIdx);
-    if (idxNeedBoardCast && aicoreSupport && socVersion == SocVersion::ASCEND910_95 && dim == 0 && reduction == REDUCTION_NONE) {
+    if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 && reduction == REDUCTION_NONE) {
         op::Shape newViewShape;
         newViewShape.SetDimNum(boardCastIdx + 1);
         newViewShape[0] = indexShape[0];
@@ -628,7 +627,7 @@ static aclnnStatus ExecScatterBase(
 
     int64_t dimInput = dimFinal;
     // 310P统一走aicpu,无需Transpose
-    bool needTranspose = (dimFinal != (selfDimNum - 1)) && aicoreSupport && socVersion != SocVersion::ASCEND910_95;
+    bool needTranspose = (dimFinal != (selfDimNum - 1)) && aicoreSupport && (!Ops::NN::AclnnUtil::IsRegbase(curArch));
     if (needTranspose) {
         selfContiguous = l0op::Transpose(selfContiguous, valuePerm, executor);
         CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "transpose self failed!");
@@ -645,7 +644,7 @@ static aclnnStatus ExecScatterBase(
         CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!");
     }
 
-    bool isCopy = (flag910_95 || aicore910b) && self->GetData() != out->GetData();
+    bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes =
         DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy, reduction, executor);
     CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!");

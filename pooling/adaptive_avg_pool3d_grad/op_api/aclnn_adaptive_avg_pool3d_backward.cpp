@@ -28,6 +28,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/op_log.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/transpose.h"
 
 using namespace op;
@@ -118,9 +119,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList(const aclTenso
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
     int64_t hValue = gradOutputShape.GetDim(gradOutputDimNum - H_DIM_INDEX_FROM_LAST);
     int64_t wValue = gradOutputShape.GetDim(gradOutputDimNum - W_DIM_INDEX_FROM_LAST);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || 
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         if (dValue == 1 && hValue == 1 && wValue == 1) {
             return ASCEND910B_ALLONE_DTYPE_DTYPE_SUPPORT_LIST;
         } else {
@@ -176,7 +176,8 @@ static aclnnStatus CheckParamsLogic(const aclTensor* gradOutput)
     auto gradOutputShapes = gradOutput->GetViewShape();
     auto gradOutputDim = gradOutputShapes.GetDimNum();
     // 输入参数gradOutput的shape最后三个的大小必须为[1, 1, 1]
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910 &&
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_1001 &&
         !(gradOutputShapes.GetDim(gradOutputDim - D_DIM_INDEX_FROM_LAST) == 1 &&
           gradOutputShapes.GetDim(gradOutputDim - H_DIM_INDEX_FROM_LAST) == 1 &&
           gradOutputShapes.GetDim(gradOutputDim - W_DIM_INDEX_FROM_LAST) == 1)) {

@@ -17,9 +17,12 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
+#include "tiling_base/tiling_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 std::tuple<int64_t, int64_t, int64_t, int64_t> QkvRmsNormRopeCacheTilingBase::GetShapeTuple(
     const gert::TilingContext* context, const int64_t index)
 {
@@ -63,7 +66,7 @@ ge::graphStatus QkvRmsNormRopeCacheTilingBase::GetPlatformInfo()
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = ubSizePlatForm;
-        isRegbase_ = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95;
+        isRegbase_ = IsRegbaseSocVersion(context_);
         OP_LOGD(context_->GetNodeName(), "GetPlatformInfo : platformInfo != nullptr");
     }
     return ge::GRAPH_SUCCESS;

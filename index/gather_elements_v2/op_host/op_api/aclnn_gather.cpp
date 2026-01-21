@@ -31,6 +31,7 @@
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_gather.h"
 
 using namespace op;
@@ -83,10 +84,9 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* index, const ac
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const aclTensor* out)
 {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool is910bSocVersion =
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+        (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch));
     const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST =
         is910bSocVersion ? DTYPE_SUPPORT_910B_LIST : DTYPE_SUPPORT_LIST;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, CURRENT_DTYPE_SUPPORT_LIST, return false);
@@ -177,7 +177,8 @@ static aclnnStatus CheckParams(const aclTensor* self, const int64_t dim, const a
 static bool SpecialCheck(const aclTensor* selfContiguous, const aclTensor* indexContiguous, int64_t dimSize)
 {
     // special scenario check
-    bool socVersionCheck = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool socVersionCheck = curArch == NpuArch::DAV_2002;
     auto indexShape = indexContiguous->GetViewShape();
     int64_t indexShapeProduct = 1;
 
@@ -239,9 +240,9 @@ static bool IfUseGatherElementsV2(
     bool& dtypeAndSocCheckFlag)
 {
     // soc检查
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool socVersionCheck =
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+        (curArch == NpuArch::DAV_2201);
     // self数据类型约束
     bool selfDTypeCheck = CheckType(selfContiguous->GetDataType(), GATHER_ELEMENTS_V2_DTYPE_SUPPORT_LIST);
     dtypeAndSocCheckFlag = socVersionCheck && selfDTypeCheck;
@@ -319,11 +320,11 @@ static const aclTensor* CalGather(
     std::swap(perm[dimFinal], perm[dimSize - 1]);
     auto valuePerm = executor->AllocIntArray(perm.data(), dimSize);
     CHECK_RET(valuePerm != nullptr, nullptr);
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool dtypeAndSocCheckFlag = false;
     bool needTranspose =
         !IfUseGatherElementsV2(selfContiguous, indexContiguous, dimFinal, dimSize, dtypeAndSocCheckFlag);
-    if (dimFinal != dimSize - 1 && needTranspose && socVersion != SocVersion::ASCEND910_95) {
+    if (dimFinal != dimSize - 1 && needTranspose && (!(Ops::NN::AclnnUtil::IsRegbase(curArch)))) {
         selfContiguous = l0op::Transpose(selfContiguous, valuePerm, executor);
         CHECK_RET(selfContiguous != nullptr, nullptr);
         indexContiguous = l0op::Transpose(indexContiguous, valuePerm, executor);
@@ -344,12 +345,12 @@ static const aclTensor* CalGather(
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElementsV2(selfContiguous, indexContiguousCasted, dimSize - 1, executor);
     } else {
-        int64_t dim = socVersion == SocVersion::ASCEND910_95 ? dimFinal : dimSize - 1;
+        int64_t dim = Ops::NN::AclnnUtil::IsRegbase(curArch) ? dimFinal : dimSize - 1;
         gatherElementsResult = l0op::GatherElements(selfContiguous, dim, indexContiguous, executor);
     }
     CHECK_RET(gatherElementsResult != nullptr, nullptr);
 
-    if (dimFinal != dimSize - 1 && needTranspose && socVersion != SocVersion::ASCEND910_95) {
+    if (dimFinal != dimSize - 1 && needTranspose && (!(Ops::NN::AclnnUtil::IsRegbase(curArch)))) {
         gatherElementsResult = l0op::Transpose(gatherElementsResult, valuePerm, executor);
         CHECK_RET(gatherElementsResult != nullptr, nullptr);
     }
@@ -424,7 +425,7 @@ static bool IsLastLargePackerOrPureSmallPacket(const aclTensor* x)
 
 static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 || self->GetDataType() == DataType::DT_DOUBLE) {
+    if ((!(Ops::NN::AclnnUtil::IsRegbase())) || self->GetDataType() == DataType::DT_DOUBLE) {
         return false;
     }
     auto selfDimNum = self->GetViewShape().GetDimNum();
@@ -464,7 +465,7 @@ static const aclTensor* CalGatherV2(
     // calculation by GatherV2
     const aclTensor* gatherElementsResult = nullptr;
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         op::Shape newViewShape;
         newViewShape.SetDimNum(1);
         auto indexShape = index->GetViewShape();

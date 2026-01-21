@@ -15,9 +15,12 @@
 #include "register/op_def_registry.h"
 #include "log/log.h"
 #include "error_util.h"
+#include "tiling_base/tiling_util.h"
 #include "ada_layer_norm_tiling.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 constexpr int32_t INPUT_TENSOR_NUM = 3;
 constexpr int32_t INDEX_ZERO = 0;
 constexpr int32_t INDEX_ONE = 1;
@@ -257,7 +260,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
-    compileInfo->isRegBase = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95;
+    compileInfo->isRegBase = IsRegbaseSocVersion(context);
 
     OP_TILING_CHECK(
         compileInfo->coreNum <= 0,

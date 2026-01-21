@@ -38,7 +38,7 @@ struct GeGluGradV2CompileInfo {
     int32_t totalCoreNum = 0;
     uint64_t ubSizePlatForm = 0;
     NpuArch curSocVersion = NpuArch::DAV_2201;
-    bool isAscend910_95{false};
+    bool isRegbase{false};
 };
 
 enum class GeGluGradV2TilingKey : uint64_t

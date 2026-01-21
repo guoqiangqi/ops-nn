@@ -27,6 +27,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -50,9 +51,8 @@ static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
     return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -258,9 +258,9 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     op::DataType promoteType;
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         promoteType = self->GetDataType();
     } else {
         promoteType = self->GetDataType() == op::DataType::DT_BF16 ? op::DataType::DT_BF16 : op::DataType::DT_FLOAT;
@@ -290,7 +290,7 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
     const aclTensor* totalWeight;
 
     // [permute] 完成4维矩阵的维度转换
-    if (socVersion != SocVersion::ASCEND910_95) {
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         // [ReFormat] 类型转换
         auto selfFormat = l0op::ReFormat(selfCast, static_cast<op::Format>(ACL_FORMAT_ND));
         const aclTensor* selfPermute;

@@ -21,6 +21,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -64,13 +65,12 @@ static inline bool ForeachAddcdivScalarV2CheckFormat(
 }
 
 static const std::initializer_list<DataType>& ForeachAddcdivScalarV2GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return FOREACH_ADDCDIV_SCALAR_V2_ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
   } else {
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for npuArch %u is not implemented",
+            static_cast<uint32_t>(curArch));
     return EMPTY_LIST;
   }
 }
@@ -78,9 +78,10 @@ static const std::initializer_list<DataType>& ForeachAddcdivScalarV2GetDtypeSupp
 static inline bool ForeachAddcdivScalarV2CheckDtypeValid(const aclTensorList* self, const aclTensorList* x2, const aclTensorList* x3,
                                    const aclScalar* scalar, const aclTensorList* out) {
     const auto& dtypeSupportList = ForeachAddcdivScalarV2GetDtypeSupportList();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npuArch %u is not implemented",
+            static_cast<uint32_t>(curArch));
         return false;
     }
 
