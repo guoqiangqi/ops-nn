@@ -17,9 +17,9 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "layer_norm_v3_tiling.h"
-#include "../../../../matmul/common/op_host/op_tiling/tiling_cache.h"
+#include "op_host/tiling_cache.h"
 #include "common/runtime2_util.h"
-#include "../../../../matmul/common/op_host/op_tiling/hash.h"
+#include "op_host/hash.h"
 #include "op_host/cache_runinfo.h"
 #include <nlohmann/json.hpp>
 
@@ -38,7 +38,7 @@ struct LayerNormV3CacheKeyWord {
     float epsilon;
 };
 
-static Ops::NN::TilingCache<
+static Ops::NN::HostTiling::TilingCache<
     OpHashInput<LayerNormV3CacheKeyWord>, GenericHashItem<OpHashInput<LayerNormV3CacheKeyWord>>>
     op_tiling_cache;
 
@@ -92,7 +92,7 @@ static ge::graphStatus LayerNormV3UnknowAxisTiling(gert::TilingContext* context,
     const float* epsilon_ptr = attrs->GetAttrPointer<float>(ATTR_EPSILON_IDX);
     key_word.epsilon = (epsilon_ptr == nullptr) ? 0.0 : *epsilon_ptr;
     OpHashInput<LayerNormV3CacheKeyWord> hash_input(key_word);
-    uint32_t hash_key = Ops::NN::MurmurHash(&hash_input, sizeof(hash_input));
+    uint32_t hash_key = Ops::NN::HostTiling::MurmurHash(&hash_input, sizeof(hash_input));
     GenericHashItem<OpHashInput<LayerNormV3CacheKeyWord>> hash_item;
     if (op_tiling_cache.Get(hash_key, hash_input, hash_item)) {
         hash_item.GetContext(*context);
