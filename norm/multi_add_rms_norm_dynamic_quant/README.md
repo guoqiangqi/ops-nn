@@ -18,7 +18,7 @@
 - 计算公式：
 
   $$
-  x=x_{1}+x_{aOptional}+x_{bOptional}+x_{cOptional}+x_{dOptional} (x_{a}、x_{b}、x_{c}、x_{d}为可选输入)
+  x_{1}=x_{1a}+x_{1bOptional}+x_{1cOptional}+x_{1dOptional}+x_{1eOptional} (x_{1}为长度为1到5的listOfTensor)
   $$
   
   $$
@@ -94,7 +94,7 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，对应公式中的`x1`。</td>
+      <td>表示标准化过程中的源数据张量列表，为长度为1~5的listOfTensor，对应公式中的`x1`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -129,7 +129,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
+      <td>用于防止除0错误，对应公式中的`epsilon`。默认值为1e-6。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
