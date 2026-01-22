@@ -413,7 +413,6 @@ bool CheckTransNonContiguousShapeSupport(
  	if (bias || aicoreNum == 0) {
         return false;
     }
-    uint64_t aicoreNum = static_cast<uint64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
     uint64_t dtypeSize = static_cast<uint64_t>(op::TypeSize(self->GetDataType()));
     constexpr uint64_t floatSize = 4UL;
     constexpr uint64_t pingPong = 2UL;
