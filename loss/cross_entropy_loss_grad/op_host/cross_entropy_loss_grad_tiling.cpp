@@ -24,6 +24,7 @@
 
 using namespace std;
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 constexpr uint64_t INPUT_GRAD_LOSS_IDX = 0;
 constexpr uint64_t INPUT_LOG_PROB_IDX = 1;
 constexpr uint64_t INPUT_TARGET_IDX = 2;
@@ -48,6 +49,8 @@ constexpr uint64_t TILING_KEY_FLOAT32 = 3;
 constexpr uint64_t TILING_KEY_NONE = 0;
 constexpr uint64_t TILING_KEY_MEAN = 1;
 constexpr uint64_t TILING_KEY_SUM = 2;
+
+constexpr uint32_t BATCH_MODE = 1;
 
 uint64_t maxUbSize;
 uint64_t coreNum;
@@ -87,26 +90,6 @@ inline int64_t GetCeilAlign(const int64_t value1, const int64_t value2) {
     return value2;
   }
   return (value1 + value2 - 1) / value2 * value2;
-}
-
-static bool IsRegbaseSocVersion4CELOSSGrad(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
-    };
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-bool IsRegbaseSocVersion4CELOSSGrad(const gert::TilingContext* context)
-{
-    if (context == nullptr) {
-      OP_LOGE("CrossEntropyLossGrad", "Tiling context is nullptr");
-      return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion4CELOSSGrad(socVersion);
 }
 
 static void PrintInfo(gert::TilingContext* context) {
@@ -280,6 +263,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
   } else if (strcmp(reduction, "mean") == 0) {
     OP_LOGD(nodeName, "Attr reduction is mean.");
     reductionKey = TILING_KEY_MEAN;
+    context->SetScheduleMode(BATCH_MODE);
   } else if (strcmp(reduction, "sum") == 0) {
     OP_LOGD(nodeName, "Attr reduction is sum.");
     reductionKey = TILING_KEY_SUM;
@@ -300,19 +284,19 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
     return ge::GRAPH_FAILED;
   }
   auto nodeName = context;
-  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling start");
-  if (IsRegbaseSocVersion4CELOSSGrad(context)) {
+  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling is start");
+  if (IsRegbaseSocVersion(context)) {
     CrossEntropyLossGradRegbaseTiling regbaseTiling(context);
     return regbaseTiling.RunTiling();
   }
   uint64_t weightKey = 0;
   OP_CHECK_IF(GetTilingInput(context, weightKey) != ge::GRAPH_SUCCESS,
-      OP_LOGE(nodeName, "GetTilingInput failed."),
+      OP_LOGE(nodeName, "GetTilingInput is failed"),
       return ge::GRAPH_FAILED);
 
   uint64_t reductionKey = 0;
   OP_CHECK_IF(GetTilingAttr(context, reductionKey) != ge::GRAPH_SUCCESS,
-                  OP_LOGE(nodeName, "GetTilingAttr failed."),
+                  OP_LOGE(nodeName, "GetTilingAttr is failed."),
                   return ge::GRAPH_FAILED);
 
   uint64_t dtypeSize = 0;
@@ -335,10 +319,10 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
 
   // 核间切分
   InitSplitInfo(context);
-  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling InitSplitInfo finished");
+  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling InitSplitInfo is finished");
   // 核内切分
   CELossGradCoreSplitInfo(context, dtypeSize, reductionKey);
-  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling CELossGradCoreSplitInfo finished");
+  OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling CELossGradCoreSplitInfo is finished");
 
   ceLossGradTiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
   context->GetRawTilingData()->SetDataSize(ceLossGradTiling.GetDataSize());
@@ -349,7 +333,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
   currentWorkspace[0] = usrSize + sysWorkspaceSize;
 
   PrintInfo(context);
-  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling end");
+  OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling is end");
   return ge::GRAPH_SUCCESS;
 }
 
