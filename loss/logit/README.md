@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -22,8 +22,8 @@
   其中：
 
   $$
-  z_i = 
-  \begin{cases} 
+  z_i =
+  \begin{cases}
   \text{eps}, & \text{if } x_i < \text{eps} \\
   x_i, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
   1 - \text{eps}, & \text{if } x_i > 1 - \text{eps}
@@ -58,7 +58,7 @@
     <tr>
       <td>eps</td>
       <td>属性</td>
-      <td><ul><li>输入x的epsilon限制边界，防止除0错误。</li><li>建议值-1。</li></ul></td>
+      <td><ul><li>输入x的eps限制边界，防止除0错误。</li><li>建议值-1。</li></ul></td>
       <td>DOUBLE</td>
       <td>-</td>
     </tr>

@@ -2,15 +2,15 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
-- 算子功能：GLU是一个门控线性单元函数，它将输入张量沿着指定的维度dim平均分成两个张量，并将其前部分张量与后部分张量的Sigmoid函数输出的结果逐元素相乘。
+- 接口功能：GLU是一个门控线性单元函数，它将输入张量沿着指定的维度dim平均分成两个张量，并将其前部分张量与后部分张量的Sigmoid函数输出的结果逐元素相乘。
 - 计算公式：
 
   $$
@@ -21,7 +21,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGlu”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGlu”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnGluGetWorkspaceSize(
@@ -44,12 +44,12 @@ aclnnStatus aclnnGlu(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1303px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 200px">
-  <col style="width: 200px">
+  <col style="width: 260px">
+  <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
   <col style="width: 145px">
@@ -66,34 +66,34 @@ aclnnStatus aclnnGlu(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self</td>
       <td>输入</td>
-      <td>待进行Glu计算的入参，将该输入张量沿着指定的维度dim平均分成公式中的两个张量`a,b`。</td>
-      <td><ul><li>支持空Tensor。</li><li>tensor的维度必须大于0，且shape必须在入参dim对应的维度上可以整除2，shape表示为$(*_1,N,*_2)$其中$*$表示任何数量的附加维，$N$表示dim指定的维度大小。</li></ul></td>
+      <td>待进行Glu计算的入参，将该输入张量沿着指定的维度dim平均分成公式中的两个张量a,b。</td>
+      <td><ul><li>支持空Tensor。</li><li>Tensor的维度必须大于0，且shape必须在入参dim对应的维度上可以整除2，shape表示为$(*_1,N,*_2)$其中$*$表示任何数量的附加维，$N$表示dim指定的维度大小。</li></ul></td>
       <td>DOUBLE、FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
       <tr>
       <td>dim</td>
-      <td>输入</td>
+      <td>输出</td>
       <td>表示要拆分输入self的维度。</td>
       <td>取值范围[-self.dim，self.dim-1]。</td>
-      <td>INT</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
-    <tr>
+     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>计算的出参。</td>
-      <td><ul><li>数据类型必须可以由self cast得到。</li><li>shape为$(*_1,M,*_2)$其中$*$表示self中对应维度，$M = N /2$。</li></ul></td>
+      <td>计算出参。</td>
+      <td>数据类型必须可以由self cast得到，shape为$(*_1,M,*_2)$其中$*$表示self中对应维度，$M = N /2$。</td>
       <td>DOUBLE、FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
       <tr>
@@ -118,12 +118,12 @@ aclnnStatus aclnnGlu(
     </tr>
   </tbody>
   </table>
-
   
+
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -154,10 +154,10 @@ aclnnStatus aclnnGlu(
     <tr>
       <td>入参self根据指定的dim所对应的维度不能整除2。</td>
     </tr>
-    <tr>
+      <tr>
       <td>out的shape不等于self根据dim拆分后的shape。</td>
     </tr>
-    <tr>
+      <tr>
       <td>out的dtype不可以由self cast得到。</td>
     </tr>
       <tr>
@@ -208,18 +208,18 @@ aclnnStatus aclnnGlu(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnGlu默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

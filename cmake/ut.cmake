@@ -113,6 +113,7 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
     add_dependencies(${OP_API_MODULE_NAME}_cases_obj json)
     target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
                     ${UT_PATH}/op_api/stub/opdev/platform.cpp
+                    ${UT_PATH}/op_api/stub/opdev/op_executor.cpp
                     )
     target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
             ${JSON_INCLUDE}
@@ -124,7 +125,6 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
             ${ASCEND_DIR}/include/aclnn
             ${ASCEND_DIR}/include/aclnnop
             )
-    set_source_files_properties(${ASCEND_DIR}/include/aclnn/opdev/make_op_executor.h PROPERTIES HEAD_FILE_ONLY TRUE)
     target_link_libraries(${OP_API_MODULE_NAME}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
             $<BUILD_INTERFACE:dlog_headers>
@@ -335,6 +335,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/pooling/pool_3d_common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
         )
         ## kernel src copy
         kernel_src_copy(
@@ -755,6 +757,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             ${OPBASE_INC_DIRS}
             ${AICPU_INC_DIRS}
             ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_aicpu
+            ${ASCEND_DIR}/pkg_inc/base
             )
     target_link_libraries(${opName}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>

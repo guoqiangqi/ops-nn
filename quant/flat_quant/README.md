@@ -5,34 +5,34 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
 - 算子功能：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
 
 - 计算公式：
-  
-  1.输入x右乘kroneckerP2: 
-  
+
+  1.输入x右乘kroneckerP2：
+
     $$
     x' = x @ kroneckerP2
     $$
 
-  2.kroneckerP1左乘x':
-    
+  2.kroneckerP1左乘x'：
+
     $$
     x'' = kroneckerP1@x'
     $$
-  
+
   3.沿着x''的0维计算最大绝对值并除以(7 / clipRatio)以计算需量化为INT4格式的量化因子：
 
     $$
     quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[K,:,:]))]/(7 / clipRatio)
     $$
-  
+
   4.计算输出的out：
-  
+
     $$
     out = x'' / quantScale
     $$
@@ -109,5 +109,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_flat_quant](examples/test_aclnn_flat_quant.cpp) | 通过[aclnnFlatQuant](docs/aclnnFlatQuant.md)接口方式调用FlatQuant算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/flat_quant_proto.h)构图方式调用FlatQuant算子。         |
-
-<!--[test_geir_flat_quant](examples/test_geir_flat_quant.cpp)-->

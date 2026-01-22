@@ -5,12 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能: aclnnCelu对输入张量self中的每个元素x调用连续可微指数线性单元激活函数CELU，并将得到的结果存入输出张量out中。aclnnInplaceCelu对输入张量selfRef中的每个元素x调用连续可微指数线性单元激活函数CELU，并将得到的结果存入输入张量selfRef中。
+- 接口功能: aclnnCelu对输入张量self中的每个元素x调用连续可微指数线性单元激活函数CELU，并将得到的结果存入输出张量out中。aclnnInplaceCelu对输入张量selfRef中的每个元素x调用连续可微指数线性单元激活函数CELU，并将得到的结果存入输入张量selfRef中。
 
 - 计算公式：
 
@@ -25,7 +24,7 @@ $$
   - aclnnCelu：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceCelu：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnCeluGetWorkspaceSize”或者“aclnnInplaceCeluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCelu”或者“aclnnInplaceCelu”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCeluGetWorkspaceSize”或者“aclnnInplaceCeluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCelu”或者“aclnnInplaceCelu”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnCeluGetWorkspaceSize(
@@ -60,13 +59,12 @@ aclnnStatus aclnnInplaceCelu(
   aclrtStream     stream)
 ```
 
-
 ## aclnnCeluGetWorkspaceSize
 
 - **参数说明：**
-  
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -101,7 +99,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>alpha</td>
       <td>输入</td>
       <td>表示CELU激活函数的激活系数，公式中的\alpha。</td>
-      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>alpha不能为0。</li></ul></td>
+      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>alpha不能为0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -111,7 +109,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>out</td>
       <td>输出</td>
       <td>表示CELU激活函数的输出。</td>
-      <td><ul><li>数据类型需要是self可转换的数据类型（参见<a href="../../../docs/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>shape需要与self一致。</li></ul></td>
+      <td><ul><li>数据类型需要是self可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>shape需要与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -139,11 +137,10 @@ aclnnStatus aclnnInplaceCelu(
     </tr>
   </tbody>
   </table>
-  
-  
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -185,7 +182,6 @@ aclnnStatus aclnnInplaceCelu(
     </tr>
   </tbody></table>
 
-
 ## aclnnCelu
 
 - **参数说明：**
@@ -225,10 +221,9 @@ aclnnStatus aclnnInplaceCelu(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceCeluGetWorkspaceSize
 
@@ -270,7 +265,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>alpha</td>
       <td>输入</td>
       <td>表示CELU激活函数的激活系数，公式中的\alpha。</td>
-      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>alpha不能为0。</li></ul></td>
+      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>alpha不能为0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -298,11 +293,10 @@ aclnnStatus aclnnInplaceCelu(
     </tr>
   </tbody>
   </table>
-  
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -337,7 +331,6 @@ aclnnStatus aclnnInplaceCelu(
       <td>alpha等于0。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceCelu
 
@@ -377,18 +370,19 @@ aclnnStatus aclnnInplaceCelu(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnCelu&aclnnInplaceCelu默认确定性实现。
 
 ## 调用示例
 
-以下示例代码仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+以下示例代码仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 **aclnnCelu接口示例代码：**
 
@@ -611,8 +605,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建alpha aclScalar
   alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);    
-    
+  CHECK_RET(alpha != nullptr, return ret);
+
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -643,7 +637,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-    
+
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(selfRef);
   aclDestroyScalar(alpha);

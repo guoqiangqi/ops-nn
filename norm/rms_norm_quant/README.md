@@ -2,10 +2,10 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品 | 是否支持 |
+| :---------------------- | :------: |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                        |    √    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 
 ## 功能说明
 
@@ -15,7 +15,7 @@
   $$
   quant\_in_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i + b_i, \quad \text { where }   \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
   $$
-  
+
   $$
   y=round((quant\_in*scale)+offset)
   $$
@@ -48,7 +48,7 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的缩放张量，公式中的`g`。shape支持1-2维。数据类型需要与`x`保持一致。</td><!--待确认是否适用-->
+      <td>表示标准化过程中的缩放张量，公式中的`g`。shape支持1-2维。数据类型需要与`x`保持一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -103,17 +103,10 @@
     </tr>
   </tbody></table>
 
-
-
 ## 约束说明
-
-无
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_rms_norm_quant](examples/test_aclnn_rms_norm_quant.cpp) | 通过[aclnnRmsNormQuant](docs/aclnnRmsNormQuant.md)接口方式调用RmsNormQuant算子。 |
-<!--
-| 图模式 | [test_geir_rms_norm_quant](examples/test_geir_rms_norm_quant.cpp)  | 通过[算子IR](op_graph/rms_norm_quant_proto.h)构图方式调用RmsNormQuant算子。         |
--->

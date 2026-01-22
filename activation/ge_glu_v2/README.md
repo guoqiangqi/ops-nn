@@ -4,8 +4,9 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>|√|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -24,7 +25,7 @@
     $$
 
   其中，$A$表示$self$的左半部分，$B$表示$self$的右半部分。
-
+  
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 919px"><colgroup>
@@ -88,7 +89,6 @@
   </tbody></table>
 
 - GeGlu不包含activateLeft参数。
-
 ## 约束说明
 
 无
@@ -99,6 +99,4 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_ge_glu](./examples/test_aclnn_ge_glu.cpp) | 通过[aclnnGeGlu](./docs/aclnnGeGlu.md)接口方式调用GeGluV2算子。    |
 | aclnn调用 | [test_aclnn_ge_glu_v3](./examples/test_aclnn_ge_glu_v3.cpp) | 通过[aclnnGeGluV3](./docs/aclnnGeGluV3.md)接口方式调用GeGluV2算子。    |
-| 图模式调用 | -   | 通过[算子IR](./op_graph/ge_glu_v2_proto.h)构图方式调用GeGluV2算子。 |
-
-
+| 图模式调用 | -  | 通过[算子IR](./op_graph/ge_glu_v2_proto.h)构图方式调用GeGluV2算子。 |
