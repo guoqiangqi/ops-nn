@@ -101,7 +101,7 @@
 
 ### ops-nn静态库
 
-> 说明：Ascend 950PR/Ascend 950DT暂不支持使用静态库。experimental算子暂不支持使用静态库。
+> 说明：静态库仅支持Atlas A2、Atlas A3系列产品。experimental算子暂不支持使用静态库。
 
 1. **编译ops-nn静态库**
 
@@ -139,19 +139,58 @@
     |       ├── ...                                 # aclnn接口头文件
     ```
    
-3. **静态库使用方法**
+3. **算子使用静态库编译和运行**
+    
+    3.1. **前提条件**
+
+    ops-nn静态库依赖于ops-legacy静态库和ops-math静态库，将上述静态库准备好，解压并将所有lib64、include目录移动至统一目录\$\{static\_lib\_path\}下。
+
+    3.2. **编译与运行脚本准备**
+
+    在test\_aclnn\_\$\{op\_name\}.cpp同级目录下创建run.sh文件，以`AddExample`算子为例，示例如下，请根据实际情况自行修改。
    
     使用示例如下，仅供参考：
     
     ```bash
-    g++ ${file} -I ${TEST_PATH}/include -L ${TEST_PATH} -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
+    if [ -n "$ASCEND_INSTALL_PATH" ]; then
+        _ASCEND_INSTALL_PATH=$ASCEND_INSTALL_PATH
+    elif [ -n "$ASCEND_HOME_PATH" ]; then
+        _ASCEND_INSTALL_PATH=$ASCEND_HOME_PATH
+    else
+        _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
+    fi
+
+    source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
+
+    # 编译可执行文件
+    g++ test_aclnn_add_example.cpp -I ${static_lib_path}/include -L ${static_lib_path}/lib64 -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
     -Wl,--start-group -lcann_nn_static -lcann_math_static -lcann_legacy_static -Wl,--end-group -lgraph -lgraph_base \
    -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
-   -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o ${exec_name}
+   -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o test_aclnn_add_example   # 替换为实际算子可执行文件名
+
+   # 执行程序
+   ./test_aclnn_add_example
    ```
-   \$\{file\}表示aclnn测试代码源文件；\$\{TEST\_PATH\}表示静态库解压路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；\$\{exec\_name\}表示最终可执行文件的名字。
+
+   test_aclnn_add_example.cpp为直接调用AddExample的aclnn接口的测试代码文件；\$\{static\_lib\_path}表示静态库统一放置路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；最终可执行文件的名字可以自行设定，此处设为test_aclnn_add_example。
    
-   其中lcann\_nn\_static、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
+   其中lcann\_nn\_static、lcann\_math\_static、lcann\_legacy\_static表示算子依赖的静态库文件，从静态库统一放置路径\$\{static\_lib\_path\}中获取；lgraph、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
+
+   3.3. **执行run.sh**
+
+   在run.sh文件所在路径执行如下命令：
+
+   ```bash
+   bash run.sh
+   ```
+
+   默认在当前执行路径下生成可执行文件test\_aclnn\_add\_example，运行结果如下：
+
+   ```
+   mean result[2046] is 2.000000
+   mean result[2047] is 2.000000
+   ```
+
 
 ## 本地验证 
 
