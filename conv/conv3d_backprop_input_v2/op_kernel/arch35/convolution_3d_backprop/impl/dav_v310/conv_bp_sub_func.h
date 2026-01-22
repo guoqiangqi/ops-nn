@@ -444,7 +444,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
     fixPipeParams.mSize = self->ctx.baseUseM_; // M: hi&wi
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
 
-    // loop1_src_stride, c0_size, cin1
+    // loop1_src_stride, c0_size,cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     // loop2_dst_stride, element, c
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)

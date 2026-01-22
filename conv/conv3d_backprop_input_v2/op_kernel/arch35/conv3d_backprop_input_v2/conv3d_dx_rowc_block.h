@@ -40,7 +40,7 @@ public:
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
-        if constexpr (!enableC04Flag) {
+        if constexpr (!enableC04Flag && !groupMode) {
             if ASCEND_IS_AIV {
                 return;
             }
@@ -58,7 +58,7 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if constexpr (!enableC04Flag) {
+        if constexpr (!enableC04Flag && !groupMode) {
             if ASCEND_IS_AIV {
                 return;
             }
@@ -79,8 +79,10 @@ protected:
     uint64_t mCoreTail_ = 0;
     uint64_t nCnt_ = 0;
     uint64_t nCoreTail_ = 0;
+    uint64_t nGroupCoreTail_ = 0;
     uint64_t dinCnt_ = 0;
     uint64_t dinCoreTail_ = 0;
+    uint64_t coutGroupTail_ = 0;
     uint64_t totalCnt_ = 0;
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
@@ -106,9 +108,19 @@ protected:
         this->mCnt_ = DivCeil(m, this->singleShapeM_);
         this->mCoreTail_ = m - (this->mCnt_ - 1) * this->singleShapeM_;
 
-        uint64_t n = this->tiling_->cin;
+        uint64_t n = this->tiling_->cinG;
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
+        this->nGroupCoreTail_ = (this->tiling_->cin - this->tiling_->group * n) % this->singleShapeN_;
+
+        uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
+        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            k = static_cast<uint64_t>(this->tiling_->cout);
+        }
+        // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
+        this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
 
         if (this->singleShapeDin_ > 1) {
             this->dinCnt_ = DivCeil(this->tiling_->di, this->singleShapeDin_);
@@ -119,7 +131,7 @@ protected:
         }
 
         // 记录基本块的位置
-        this->totalCnt_ = static_cast<uint64_t>(this->tiling_->batch) * this->dinCnt_ * this->mCnt_ * this->nCnt_;
+        this->totalCnt_ = static_cast<uint64_t>(this->tiling_->batch) * static_cast<uint64_t>(this->tiling_->group) * this->dinCnt_ * this->mCnt_ * this->nCnt_;
 
         uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
@@ -149,8 +161,17 @@ protected:
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx) {
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
-        this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-        basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+        if(unlikely(this->tiling_->group > 1)) {
+            uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+            this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
+            this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
+            basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
+        } else {
+            this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+        }
+
         if (this->loopDirect_ == LOOP_MDN) {
             uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
             this->mCoreIdx_ = basicBlockIdx / depthNcnt;
@@ -171,19 +192,28 @@ protected:
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
         }
-        this->groupCoreIdx_ = 0;
     }
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
         Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
             b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag>::InitTilingData(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
-        if constexpr (b1Condition == TPL_GM_TO_L1) {
-            this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-            this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-            this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
+        if(unlikely(this->tiling_->group > 1)) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG);
+            }
+        } else {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
+            }
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
@@ -205,8 +235,14 @@ protected:
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
-
-            this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
+            uint64_t coutCoreUse = this->singleShapeK_;
+            if (this->tiling_->group > 1) {
+                coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1) && this->nCoreIdx_ == (this->nCnt_ - 1))) {
+                    nCoreUse = this->nGroupCoreTail_;
+                }
+            }
+            this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
                 this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
             this->CalBasicBlockOffset();

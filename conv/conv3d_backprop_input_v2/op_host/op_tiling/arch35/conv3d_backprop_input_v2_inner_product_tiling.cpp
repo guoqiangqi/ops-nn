@@ -59,10 +59,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         return ge::GRAPH_SUCCESS;
     }
 
-    if (runInfo_.groups != 1) {
-        return ge::GRAPH_FAILED; // 切hk wk不支持上述规格
-    }
-
     runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
     minB1Size /= runInfo_.kernel_h;
     curHo = CalFmapH(minBaseM, true);
@@ -147,6 +143,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
     if (GetLargeHkWkTilingMode() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    SetGroupConvMode(tilingData_.conv3DDxTiling);
 
     tilingRunInfo_.enableC04Flag = CheckC04Enable();
     if (tilingRunInfo_.enableC04Flag) {
@@ -179,9 +176,9 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
         runInfo_.yFormat != ge::FORMAT_NCDHW || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK ||
         static_cast<int32_t>(dtypeByteL0b_) != ge::GetSizeByDataType(ge::DT_BF16) ||
         static_cast<uint32_t>(runInfo_.dedy_cout) > C04_COUT_SIZE ||
-        (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) || runInfo_.groups != 1 || runInfo_.stride_h != 1 ||
+        (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) || runInfo_.stride_h != 1 ||
         runInfo_.stride_w != 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 ||
-        (runInfo_.dedy_h == 1 && runInfo_.dedy_w == 1)) { // 先不让 ASKJ_float16_net_ID_0001 走进来
+        (runInfo_.dedy_h == 1 && runInfo_.dedy_w == 1) || groupConvMode_ == TILING_GROUP_MODE_ENLARGE) { // 先不让 ASKJ_float16_net_ID_0001 走进来
         return false;
     }
 
@@ -207,7 +204,7 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
         return false;
     }
 
-    return runInfo_.groups == 1;
+    return true;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoOpTiling()
@@ -252,9 +249,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(
 bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    if (runInfo_.filterFormat != ge::FORMAT_NCDHW) {
-        return false; // 只支持Filter NCDHW
-    }
+    if ((unlikely(runInfo_.groups) > 1) || (runInfo_.filterFormat != ge::FORMAT_NCDHW)) {
+ 	    return false;
+ 	}
     if (tilingRunInfo_.enableC04Flag || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
         return false; // 与C04特性及切hkwk互斥
     }
@@ -343,7 +340,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 
     uint32_t kernelHW = runInfo_.kernel_h * runInfo_.kernel_w;
     uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * kernelHW;
-    if (kernelDHW == ONE_U64 && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK) {
+    if (kernelDHW == ONE_U64 && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK && groupConvMode_ == TILING_GROUP_MODE_ORIGIN) {
         loadB2Condition_ = B2_TRANSPOSE_ONLY; // kernel为1, 不需要逆序，DHWCN除外
         return;
     }
@@ -408,7 +405,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = 0;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
+    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                         Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
                         Ops::Base::CeilDiv(hwI, coreParams.singleCoreM) *
                         Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
@@ -478,7 +475,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, 0, true, loadB1Condition_);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, loadB1Condition_);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_ is: [%u, %u]", loadB2Condition_, loadB1Condition_);
     return tilingKey;
 }
@@ -965,9 +962,10 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(
     CoreTilingParams& coreParams, L0TilingParams& l0Params, uint64_t hwI, uint32_t kernelDHW, uint64_t kSCnt)
 {
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    uint64_t groupCnt = static_cast<uint64_t>(runInfo_.real_g);
     uint64_t mCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM));
     uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
-    uint64_t totalCnt = batchDepth * mCnt * nCnt * kSCnt;
+    uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt * kSCnt;
 
     // 负载均衡微调场景一：分不满核或者分核时是核数因子，防止沿着N方向做顺序分核有AIC永远分到尾块
     // 负载均衡微调场景一：baseN大于最优基本块说明m很小，防止baseN膨胀后核间严重不均衡
