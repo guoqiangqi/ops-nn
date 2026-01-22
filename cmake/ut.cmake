@@ -564,6 +564,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     endforeach()
 endfunction()
 
+<<<<<<< HEAD
 function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS ${ARGN})
 
@@ -734,6 +735,8 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
     endforeach()
 endfunction()
 
+=======
+>>>>>>> 9a3eecd1... fix
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
   function(AddAicpuOpTestCase opName)
     get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
