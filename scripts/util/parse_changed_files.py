@@ -66,10 +66,11 @@ class OpKernelUt(UtMatcher):
 
 class OpGraphUt(UtMatcher):
     def _ut_match(self, changed_file):
-        return changed_file.find('op_graph') != -1
+        return changed_file.find('op_graph') != -1 and changed_file.find('_proto.h') == -1 and \
+ 	             changed_file.find('_infer.cpp') == -1
 
 
-UT_MATCHERS = {'op_api_ut': OpApiUt(), 'op_host_ut': OpHostUt()}
+UT_MATCHERS = {'op_api_ut': OpApiUt(), 'op_host_ut': OpHostUt(), 'op_graph_ut': OpGraphUt()}
 
 
 if __name__ == '__main__':
