@@ -137,22 +137,22 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/gelu/README.md">gelu</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>高斯误差线性单元激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
     <td><a href="../../activation/gelu_grad/README.md">gelu_grad</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>激活函数的反向传播算子，用于计算Gelu激活函数的梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
