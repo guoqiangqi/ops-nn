@@ -39,6 +39,7 @@ uint64_t n0 = 16;
 uint64_t mAL1_min = 16;
 uint64_t m0 = 16;
 uint64_t C0_SIZE = 32;
+bool dma_flag = false;
 
 class Conv2dv2Tiling : public testing::Test {
     protected:
@@ -610,7 +611,7 @@ void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t m0, u
         // woL0 does not reach the upper limit, thus hoL0 must be 1.
         EXPECT_EQ(tilingData.hoL0, 1);
     }
-    if (tilingData.hoL0 > 1) {
+    if (tilingData.hoL0 > 1 && !(dma_flag && tilingData.groups > 1)) {
         EXPECT_EQ(tilingData.woL0, tilingData.orgWo);
         EXPECT_EQ(tilingData.woL1, tilingData.orgWo);
     }
@@ -636,6 +637,9 @@ void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t m0, u
         // if tilingData.orgHi == 1, process is same as NO_C04_SITUATION
         // fmap fullload in L1, woL1 == AlignB(tilingIns_->shapeInfo.singleWo, tilingIns_->cubeInfo.m0)
         // woL1 may not be able to divide woL0 exactly
+    } else if (dma_flag && tilingData.groups > 1) {
+        EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
+        EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
     } else {
         EXPECT_LE(tilingData.kAL1, ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW);
         // Mmode KBL1 iter when Cin is Max, will multi kd in some case. This is a loose validation condition.
@@ -692,8 +696,12 @@ void CheckValidTilingData(TilingParam &tilingData,
                           uint64_t aicoreNum)
 {
     bool isC04Flag = (tilingData.bUbNStep > 0 && tilingData.bUbKStep == 0) ? true : false;
+    dma_flag = (tilingKey & 0x4000) >> 14;
     if (tilingData.groups > 1) {
         CheckGroupsTiling(tilingData, n0, tilingKey);
+        if (dma_flag) {
+          EXPECT_TRUE((tilingKey & 0x400) >> 10);
+        }
     }
     uint64_t pBuffer = tilingData.pBufferFlag;
     int8_t pbAL0 = pBuffer & 0x01;
@@ -2550,4 +2558,64 @@ TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_case_padMode_sameLower) {
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_exceed_fixpipe_instr_limit) {
    Conv2DTestCase({1,2,3,180000}, {160000,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_1) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_2) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_3) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_4) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_5) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_6) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_7) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_1) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_2) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_3) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_4) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_5) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_6) {
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_7) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_8) {
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
 }

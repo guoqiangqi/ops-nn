@@ -236,11 +236,6 @@ bool ConvTilingBase::CheckLoad3DLimits()
  
 bool ConvTilingBase::CheckDmaLimits()
 {
-    if (attrInfo.groups != 1) {
-        TILING_LOG_ERROR("DMA only support groups=1, actual groups=%u.", attrInfo.groups);
-        return false;
-    }
-
     uint64_t woAL1Min = cubeInfo.m0;
     uint64_t hoAL1Min = 1;
  

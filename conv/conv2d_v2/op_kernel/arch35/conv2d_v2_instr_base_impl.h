@@ -312,8 +312,9 @@ private:
     {
         uint64_t bL1GmOffset = self_->ctx.cinBL1Iter * self_->ctx.cinBL1 * self_->ctx.orgCo +
                                self_->ctx.khBL1Iter * self_->ctx.convTiling->khL1 * self_->ctx.convTiling->kernelW *
-                               self_->ctx.orgCi * self_->ctx.orgCo +
-                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.orgCi * self_->ctx.orgCo;
+                               self_->ctx.orgCi / self_->ctx.convTiling->groups * self_->ctx.orgCo +
+                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.orgCi /
+                               self_->ctx.convTiling->groups * self_->ctx.orgCo;
         if constexpr (Intf::hasNL1IterFlag) {
             bL1GmOffset += nBL1Iter * self_->ctx.convTiling->nBL1;
             self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ?
@@ -335,7 +336,8 @@ private:
         for (uint16_t khIterIdx = 0; khIterIdx < self_->ctx.convTiling->khL1; khIterIdx++) {
             bl1DstOffset = khIterIdx * self_->ctx.convTiling->kwL1 * self_->ctx.convTiling->nBL1 * Intf::k0;
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1[bl1DstOffset], self_->ctx.bgm[bL1GmOffset], intriParams);
-            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.orgCi * self_->ctx.orgCo;
+            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.orgCi / self_->ctx.convTiling->groups *
+                           self_->ctx.orgCo;
         }
     }
 

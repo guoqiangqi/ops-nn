@@ -432,6 +432,9 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
             return ge::GRAPH_FAILED;
         }
         featureFlagInfo_ = ConvAscendcFeatureFlag::IS_DMA_FLAG;
+        if (attrInfo_.groups > 1) {
+            flagInfo_.convGroupType = ConvGroupType::ORI_GROUP_CONV;
+        }
         return ge::GRAPH_SUCCESS;
     }
 

@@ -64,12 +64,6 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
 
 ge::graphStatus Conv2dBaseTiling::CheckDmaLimits()
 {
-    if (attrInfo_.groups != 1) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: DMA only support groups=1, actual groups=%u.", paramInfo_.nodeType.c_str(), attrInfo_.groups);
-        return ge::GRAPH_FAILED;
-    }
-
     uint64_t woAL1Min = convOpsConstParams_.m0;
     uint64_t hoAL1Min = 1;
  
