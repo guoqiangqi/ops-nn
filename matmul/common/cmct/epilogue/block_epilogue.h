@@ -114,11 +114,13 @@ public:
             int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
+            // do add or mul in ub
             fusionOp_(inLocal_[stageOffset], outputLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             if (sizeof(DataTypeIn) >= sizeof(DataTypeOut)) {
                 Cast(outputLocal_, outputLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
                 AscendC::PipeBarrier<PIPE_V>();
             }
+            // copy result from ub to gm
             TPipeSetWaitFlag<AscendC::HardEvent::V_MTE3>();
             AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / blockShapeNAlign),
                                          static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
