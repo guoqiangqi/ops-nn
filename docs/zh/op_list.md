@@ -2386,6 +2386,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/group_norm_v2/README.md">group_norm_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算输入x的组归一化结果out，均值meanOut，以及标准差的倒数rstdOut。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/inplace_add_layer_norm/README.md">inplace_add_layer_norm</a></td>
     <td>✓</td>
     <td>✓</td>

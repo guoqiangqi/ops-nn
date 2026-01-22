@@ -329,6 +329,9 @@ ops-nn:
       - norm/lp_norm_v2/op_host/**/arch35
       - norm/lp_norm_v2/op_host/*.cpp
       - norm/lp_norm_v2/op_kernel
+      - norm/group_norm_v2/op_host/**/arch35
+      - norm/group_norm_v2/op_host/*.cpp
+      - norm/group_norm_v2/op_kernel
       - index/map_index
       - norm/group_norm_grad/op_host/group_norm_grad_empty_tiling_arch35.cpp
       - activation/leaky_relu/op_host/**/arch35
