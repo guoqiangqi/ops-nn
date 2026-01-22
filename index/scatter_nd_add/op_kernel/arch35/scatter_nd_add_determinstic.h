@@ -531,9 +531,9 @@ __aicore__ void ScatterNdAddDeterministic<T, U>::CopyInverseQuantizedValueOutOpt
     for (uint64_t i = 0; i < this->uniqueSumIdNum_; i++) {
         int64_t sumIdx = sumIdxLocal(i);                            
         int64_t rowOfset = sumIdx * tilingData_.afterAxis;
-        event_t eventIdSToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
-        SetFlag<HardEvent::S_MTE2>(eventIdSToMte2);
-        WaitFlag<HardEvent::S_MTE2>(eventIdSToMte2);
+        event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
         this->template CopyOut<T>(yGm_[rowOfset], inverseQuantData[i * afterAxisAlignSize_], colLen);
     }
     SetAtomicNone();
