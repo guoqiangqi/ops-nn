@@ -24,6 +24,7 @@
 
 using namespace std;
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 constexpr uint64_t INPUT_GRAD_LOSS_IDX = 0;
 constexpr uint64_t INPUT_LOG_PROB_IDX = 1;
 constexpr uint64_t INPUT_TARGET_IDX = 2;
@@ -48,6 +49,8 @@ constexpr uint64_t TILING_KEY_FLOAT32 = 3;
 constexpr uint64_t TILING_KEY_NONE = 0;
 constexpr uint64_t TILING_KEY_MEAN = 1;
 constexpr uint64_t TILING_KEY_SUM = 2;
+
+constexpr uint32_t BATCH_MODE = 1;
 
 uint64_t maxUbSize;
 uint64_t coreNum;
@@ -280,6 +283,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
   } else if (strcmp(reduction, "mean") == 0) {
     OP_LOGD(nodeName, "Attr reduction is mean.");
     reductionKey = TILING_KEY_MEAN;
+    context->SetScheduleMode(BATCH_MODE);
   } else if (strcmp(reduction, "sum") == 0) {
     OP_LOGD(nodeName, "Attr reduction is sum.");
     reductionKey = TILING_KEY_SUM;
