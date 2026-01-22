@@ -428,6 +428,22 @@ static aclnnStatus OutputPostProcess(const aclTensor *&outputTensor, const aclTe
 static aclnnStatus OutputPostProcessWithoutTransdata(const aclTensor *&outputTensor, const aclTensor *&l0ResultTensor,
                                      const string &tensorName, aclOpExecutor *executor) {
   OP_LOGD("Output process without transdata.");
+
+  auto storageFormat = const_cast<aclTensor*>(l0ResultTensor)->GetStorageFormat();
+  auto viewFormat = const_cast<aclTensor*>(l0ResultTensor)->GetViewFormat();
+  // enable N2H optimize
+  if (storageFormat == op::Format::FORMAT_NDHWC && viewFormat == op::Format::FORMAT_NCDHW) {
+      // HDNWC -> NCDHW
+      FVector<int64_t> n2hDims = {2, 4, 1, 0, 3};
+      auto permN2H = executor->AllocIntArray(n2hDims.data(), n2hDims.size());
+      CHECK_RET(permN2H != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      l0ResultTensor = l0op::Transpose(l0ResultTensor, permN2H, executor);
+      CHECK_RET(l0ResultTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      // change output format
+      const_cast<aclTensor*>(l0ResultTensor)->SetOriginalFormat(Format::FORMAT_NCDHW);
+      const_cast<aclTensor*>(l0ResultTensor)->SetStorageFormat(Format::FORMAT_NCDHW);
+      const_cast<aclTensor*>(l0ResultTensor)->SetViewFormat(Format::FORMAT_NCDHW);
+  }
   OP_LOGD("%s l0ResultTensor is: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
   outputTensor = l0op::Cast(l0ResultTensor, outputTensor->GetDataType(), executor);
   OP_CHECK(outputTensor != nullptr,

@@ -10,6 +10,7 @@
 
 #include "convolutionbackward.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/transpose.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -35,6 +36,8 @@ const int64_t C_DIM_NCDHW_INDEX = 1;
 const int64_t D_DIM_NCDHW_INDEX = 2;
 const int64_t H_DIM_NCDHW_INDEX = 3;
 const int64_t W_DIM_NCDHW_INDEX = 4;
+const FVector<int64_t> OUTPUT_BACKPROP_N2H_SHAPE_DIMS = {3, 2, 0, 4, 1};
+const FVector<int64_t> WEIGHT_N2H_SHAPE_DIMS = {0, 2, 3, 4, 1};
 constexpr int64_t C1_DIM_NDC1HWC0_INDEX = 2;
 constexpr int64_t C0_DIM_NDC1HWC0_INDEX = 5;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
@@ -45,6 +48,8 @@ constexpr int32_t FORMAT_6HD_DIM = 6;
 constexpr uint64_t DETERMINISTIC_FILTER_V2_STRIDE_MAX_VALUE = 7;
 constexpr uint64_t DETERMINISTIC_PADDING_COEF = 2;
 constexpr uint64_t DETERMINISTIC_CHANNEL_16 = 16;
+constexpr int64_t WEIGHT_TRANSPOSE_N_LIMIT = 64;
+constexpr int64_t WEIGHT_TRANSPOSE_C_LIMIT = 128;
 
 const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_CAST_WHITE_LIST =
 {
@@ -1899,6 +1904,123 @@ const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTenso
 OP_TYPE_REGISTER(Conv3DBackpropInput);
 OP_TYPE_REGISTER(Conv3DBackpropInputV2);
 
+static bool CheckN2HAttrAvailable(aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad6) {
+    if (stride5->Size() == CONV3D_DIM) {
+        auto strideData = stride5->GetData();
+        auto strideD = strideData[D_DIM_NCDHW_INDEX];
+        auto strideH = strideData[H_DIM_NCDHW_INDEX];
+        auto strideW = strideData[W_DIM_NCDHW_INDEX];
+        if (strideD != 1 || strideH != 1 || strideW < 1 || strideW > 63) {
+            return false;
+        }
+    }
+    auto padData = pad6->GetData();
+    for (int64_t i = 0; i < pad6->Size(); i++) {
+        if (padData[i] != 0) {
+            return false;
+        }
+    }
+    auto dilationData = dilation5->GetData();
+    for (int64_t i = 0; i < dilation5->Size(); i++) {
+        if (dilationData[i] != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckN2HEnable(const aclTensor *weight, aclTensor *&output,
+                           aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad6, int groups) {
+    OP_LOGD("Check N2H attribute.");
+    if (groups != 1) {
+        return false;
+    }
+    if (!CheckN2HAttrAvailable(stride5, dilation5, pad6)) {
+        return false;
+    }
+    auto outputShape = output->GetStorageShape();
+    auto batch = outputShape[N_DIM_NCDHW_INDEX];
+    // batch足够大才有效
+    if (batch < 1500 || batch > 4096) {
+        return false;
+    }
+
+    auto hi = outputShape[H_DIM_NCDHW_INDEX];
+    auto wi = outputShape[W_DIM_NCDHW_INDEX];
+    auto di = outputShape[D_DIM_NCDHW_INDEX];
+    auto weightShape = weight->GetStorageShape();
+    auto hk = weightShape[H_DIM_NCDHW_INDEX];
+    auto wk = weightShape[W_DIM_NCDHW_INDEX];
+    auto dk = weightShape[D_DIM_NCDHW_INDEX];
+    // 实际转换需要为一维卷积形式
+    if (di != 1 || dk != 1 || hi != 1 || hk != 1 || wi < 1 || wi > 64 || wk < 1 || wk > 10) {
+        return false;
+    }
+
+    auto cout = weightShape[N_DIM_NCDHW_INDEX];
+    auto cin = weightShape[C_DIM_NCDHW_INDEX];
+    if (cout < 1 || cout > 128 || cin < 1 || cin > 128) {
+        return false;
+    }
+    if (wi >= 60 && ((wi > cin && wi < 2 * cin) || (wi < cin && cin < 1.5f * wi))) {
+        return false;
+    }
+    if (wi >= 40 && wi < 60 && wi > cin && (wi < 2 * cin || wi >= 3.5f * cin)) {
+        return false;
+    }
+    return true;
+}
+
+static aclnnStatus N2HOptimize(const aclTensor *&weight, const aclTensor *&outBackprop,
+                               aclTensor *&output, aclIntArray *&stride5, aclOpExecutor *executor) {
+    OP_LOGD("Enable N2H optimize.");
+    auto permOutputBackprop = executor->AllocIntArray(OUTPUT_BACKPROP_N2H_SHAPE_DIMS.data(), OUTPUT_BACKPROP_N2H_SHAPE_DIMS.size());
+    CHECK_RET(permOutputBackprop != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    outBackprop = l0op::Transpose(outBackprop, permOutputBackprop, executor);
+    // change outBackprop format
+    CHECK_RET(outBackprop != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(outBackprop)->SetOriginalFormat(Format::FORMAT_NDHWC);
+    const_cast<aclTensor*>(outBackprop)->SetStorageFormat(Format::FORMAT_NDHWC);
+    const_cast<aclTensor*>(outBackprop)->SetViewFormat(Format::FORMAT_NDHWC);
+    // change weight format
+    auto weightShape = weight->GetStorageShape();
+    if (weightShape[N_DIM_NCDHW_INDEX] >= WEIGHT_TRANSPOSE_N_LIMIT && weightShape[C_DIM_NCDHW_INDEX] >= WEIGHT_TRANSPOSE_C_LIMIT) {
+        auto permWeight = executor->AllocIntArray(WEIGHT_N2H_SHAPE_DIMS.data(), WEIGHT_N2H_SHAPE_DIMS.size());
+        CHECK_RET(permWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weight = l0op::Transpose(weight, permWeight, executor);
+        // change outBackprop format
+        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+        const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+        const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
+    }
+    // change stride pos
+    if (stride5->Size() == CONV3D_DIM) {
+        auto oriStrideData = stride5->GetData();
+        FVector<int64_t> newStrides = {oriStrideData[H_DIM_NCDHW_INDEX], oriStrideData[D_DIM_NCDHW_INDEX],
+                                       oriStrideData[N_DIM_NCDHW_INDEX], oriStrideData[W_DIM_NCDHW_INDEX],
+                                       oriStrideData[C_DIM_NCDHW_INDEX]};
+        stride5 = executor->AllocIntArray(newStrides.data(), CONV3D_DIM);
+    }
+    // change output shape and format
+    auto oriShape = output->GetStorageShape();
+    auto outShape = output->GetStorageShape();
+    outShape[N_DIM_NCDHW_INDEX] = oriShape[H_DIM_NCDHW_INDEX];
+    outShape[C_DIM_NCDHW_INDEX] = oriShape[D_DIM_NCDHW_INDEX];
+    outShape[D_DIM_NCDHW_INDEX] = oriShape[N_DIM_NCDHW_INDEX];
+    outShape[H_DIM_NCDHW_INDEX] = oriShape[W_DIM_NCDHW_INDEX];
+    outShape[W_DIM_NCDHW_INDEX] = oriShape[C_DIM_NCDHW_INDEX];
+    output->SetStorageShape(outShape);
+    output->SetOriginalShape(outShape);
+    output->SetOriginalFormat(Format::FORMAT_NDHWC);
+    output->SetStorageFormat(Format::FORMAT_NDHWC);
+    // ViewFormat does not affect downstream operations; it serves as a flag to check if N2H optimization was applied.
+    // Note: Format consistency must be maintained prior to using ViewCopy.
+    output->SetViewFormat(Format::FORMAT_NCDHW);
+
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const aclTensor *weight,
                                               const aclTensor *outBackprop, const aclIntArray *stride,
                                               const aclIntArray *padding, const aclIntArray *dilation, int groups,
@@ -1928,8 +2050,17 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
     output = nullptr;
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
-    // useHf32Flag的值为0x40 : 表示HF32
-    uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+  // useHf32Flag的值为0x40 : 表示HF32
+  uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+
+  if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(weight, output, stride5, dilation5, pad6, groups)) {
+      ret = N2HOptimize(weight, outBackprop, output, stride5, executor);
+      if (ret != ACLNN_SUCCESS) {
+          OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInput N2HOptimize failed.");
+          output = nullptr;
+          return ACLNN_ERR_INNER_NULLPTR;
+      }
+  }
   if (useV2Flag) {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropInputV2, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),

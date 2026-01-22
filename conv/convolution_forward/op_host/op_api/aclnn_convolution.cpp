@@ -4094,6 +4094,25 @@ public:
         return ACLNN_SUCCESS;
     }
 
+    aclnnStatus ProcessResult() {
+        OP_LOGD("Check N2H available.");
+        auto storageFormat = convOut->GetStorageFormat();
+        auto viewFormat = convOut->GetViewFormat();
+        if (storageFormat == op::Format::FORMAT_NDHWC && viewFormat == op::Format::FORMAT_NCDHW) {
+            OP_LOGD("Start N2H optimize.");
+            FVector<int64_t> shapeDims = {2, 4, 1, 0, 3};
+            auto perm = executor->AllocIntArray(shapeDims.data(), shapeDims.size());
+            CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = l0op::Transpose(convOut, perm, executor);
+            // change output format
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const_cast<aclTensor *>(convOut)->SetOriginalFormat(Format::FORMAT_NCDHW);
+            const_cast<aclTensor *>(convOut)->SetStorageFormat(Format::FORMAT_NCDHW);
+            const_cast<aclTensor *>(convOut)->SetViewFormat(Format::FORMAT_NCDHW);
+        }
+        return ACLNN_SUCCESS;
+    }
+
     virtual aclnnStatus ProcessConvOut()
     {
         return ProcessBias(output->GetStorageFormat());
@@ -4101,6 +4120,9 @@ public:
 
     aclnnStatus PostProcess() override
     {
+        auto n2h = ProcessResult();
+        CHECK_RET(n2h == ACLNN_SUCCESS, n2h);
+
         auto res = ProcessConvOut();
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
