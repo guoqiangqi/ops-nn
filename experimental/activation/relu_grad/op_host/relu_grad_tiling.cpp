@@ -46,10 +46,10 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     // 获取ubsize coreNum
+    OP_CHECK_IF(context->GetPlatformInfo() == nullptr, OP_LOGE(context, "context->GetPlatformInfo() is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNum();
-    OP_CHECK_IF(ascendcPlatform == nullptr, OP_LOGE(context, "ascendcPlatform is nullptr"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
