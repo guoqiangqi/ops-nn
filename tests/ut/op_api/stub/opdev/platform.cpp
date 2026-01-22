@@ -13,6 +13,7 @@
 namespace op {
 
 thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
