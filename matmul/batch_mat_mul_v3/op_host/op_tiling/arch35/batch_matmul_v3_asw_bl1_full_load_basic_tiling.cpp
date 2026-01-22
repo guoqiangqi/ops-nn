@@ -89,5 +89,6 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingData(TilingResu
 {
     return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
 }
+
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling
