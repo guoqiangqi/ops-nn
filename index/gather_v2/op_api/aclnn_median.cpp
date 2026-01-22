@@ -460,7 +460,12 @@ aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *values
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
   // 空Tensor处理
-  if (self->IsEmpty() || valuesOut->IsEmpty()) {
+  if (valuesOut->IsEmpty()) {
+    *workspaceSize = 0;
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+  }
+  if (self->IsEmpty()) {
     ret = DealMedianEmptyTensor(self, valuesOut, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

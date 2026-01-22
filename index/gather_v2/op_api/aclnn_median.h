@@ -45,7 +45,7 @@ ACLNN_API aclnnStatus aclnnMedian(void* workspace, uint64_t workspaceSize, aclOp
 /**
  * @brief aclnnMedianDim的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_math
- * @param [in] self: self：npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64。
+ * @param [in] self: self：npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64、 BFLOAT16。
  * 支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND。
  * @param [in] dim：指定的维度，数据类型支持INT64
  * @param [in] keepDim：reduce轴的维度是否保留，数据类型支持BOOL
@@ -75,7 +75,7 @@ ACLNN_API aclnnStatus aclnnMedianDim(void* workspace, uint64_t workspaceSize, ac
 /**
  * @brief aclnnNanMedian的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_math
- * @param [in] self: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，
+ * @param [in] self: npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，BFLOAT16,
  * 且数据类型与valuesOut相同。支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND（[参考](#参考)）。
  * @param [in] out: device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64，
  * 且数据类型与self相同，out为一维Tensor，shape为(1,)。支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND（[参考](#参考)）。
@@ -100,7 +100,7 @@ ACLNN_API aclnnStatus aclnnNanMedian(void* workspace, uint64_t workspaceSize, ac
 /**
  * @brief aclnnNanMedianDim的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_math
- * @param [in] self: self：npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64。
+ * @param [in] self: self：npu device侧的aclTensor，数据类型支持FLOAT、FLOAT16、UINT8、INT8、INT16、INT32、INT64、 BFLOAT16。
  * 支持[非连续的Tensor](#非连续Tensor说明)，数据格式支持ND。
  * @param [in] dim：指定的维度，数据类型支持INT64
  * @param [in] keepDim：reduce轴的维度是否保留，数据类型支持BOOL
