@@ -423,7 +423,7 @@ static bool CheckAscendCScenario(
 {
     if (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
         mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
-        OP_LOGI("Hit batch_mat_mul_v3 weightnz.");
+        OP_LOGI("Hit batch_mat_mul_v3 weightNz.");
         return true;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
@@ -443,7 +443,7 @@ static bool CheckAscendCScenario(
         return false;
     }
     if (bias != nullptr) {
-        OP_LOGI("Batch_mat_mul_v3 case does not support bias yet.");
+        OP_LOGI("batch_mat_mul_v3 case does not support bias yet.");
         return false;
     }
 
@@ -564,7 +564,7 @@ bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat
     bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
     bool lessThanL0c = (alignMValue * alignNValue * floatSize * pingPong <= l0cSize);
     bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
-    OP_LOGI("Checking If IterBatch Template in this socversion: %ld.", static_cast<int64_t>(batchEqual &&
+    OP_LOGI("Checking If IterBatch Template in this SOC version: %ld.", static_cast<int64_t>(batchEqual &&
             batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1));
     bool fitIterBatch = batchEqual && batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1;
     bool fitBatchMatMulToMul = CheckShapeEqualToMul(mDim, nDim, batchNum, dtypeSize, c0);
