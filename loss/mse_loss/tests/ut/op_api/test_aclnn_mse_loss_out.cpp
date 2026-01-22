@@ -12,7 +12,7 @@
 #include <array>
 #include <vector>
 
-#include "../../../op_api/aclnn_mse_loss_out.h"
+#include "../../../op_api/aclnn_mse_loss_out.h" 
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
