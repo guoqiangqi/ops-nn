@@ -582,7 +582,7 @@ void Conv3dBaseTiling::GetDescInfo()
               (GetPrimaryFormat(context_->GetInputDesc(INPUT_WEIGHT_INDEX)->GetStorageFormat()));
     descInfo_.weightDtype = context_->GetInputDesc(INPUT_WEIGHT_INDEX)->GetDataType();
     descInfo_.outFormat = static_cast<ge::Format>
-              (GetPrimaryFormat(context_->GetInputDesc(OUTPUT_INDEX)->GetStorageFormat()));
+              (GetPrimaryFormat(context_->GetOutputDesc(OUTPUT_INDEX)->GetStorageFormat()));
     descInfo_.outDtype = context_->GetOutputDesc(OUTPUT_INDEX)->GetDataType();
 
     if (flagInfo_.hasBias) {
@@ -720,7 +720,7 @@ ge::graphStatus Conv3dBaseTiling::CheckOutputNCDHWShape()
 
 ge::graphStatus Conv3dBaseTiling::CheckOutputShape()
 {
-    if (isPointWise) {
+    if (isPointWise || flagInfo_.hasScale) {
         return CheckOutputNCDHWShape();
     }
 
@@ -1106,10 +1106,14 @@ ge::graphStatus Conv3dBaseTiling::CheckInputDesc()
                          storageWeightFormat == ge::Format::FORMAT_FRACTAL_Z_3D) ||
                          (storageOutputFormat == ge::Format::FORMAT_NCDHW &&
                          storageFmapFormat == ge::Format::FORMAT_NCDHW &&
-                         storageWeightFormat == ge::Format::FORMAT_NCDHW);
+                         storageWeightFormat == ge::Format::FORMAT_NCDHW) ||
+                         (storageOutputFormat == ge::Format::FORMAT_NCDHW &&
+                         storageFmapFormat == ge::Format::FORMAT_NDC1HWC0 &&
+                         storageWeightFormat == ge::Format::FORMAT_FRACTAL_Z_3D);
     if (!isFormatValid) {
         OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: [output, feature map, weight] format only support \
-                [NDC1HWC0, NDC1HWC0, FRACTAL_Z_3D] or [NCDHW, NCDHW, NCDHW], current format: [%s, %s, %s].",
+                [NDC1HWC0, NDC1HWC0, FRACTAL_Z_3D] or [NCDHW, NCDHW, NCDHW] or [NCDHW, NDC1HWC0, FRACTAL_Z_3D],\
+                current format: [%s, %s, %s].",
                 g_formatToStrTab[storageOutputFormat].c_str(), g_formatToStrTab[storageFmapFormat].c_str(),
                 g_formatToStrTab[storageWeightFormat].c_str());
         return ge::GRAPH_FAILED;
@@ -1186,8 +1190,8 @@ ge::graphStatus Conv3dBaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     if (CheckFmapShape() != ge::GRAPH_SUCCESS || CheckWeightShape() != ge::GRAPH_SUCCESS ||
-        CheckBiasShape() != ge::GRAPH_SUCCESS || CheckOutputShape() != ge::GRAPH_SUCCESS ||
-        CheckScaleShape() != ge::GRAPH_SUCCESS) {
+        CheckBiasShape() != ge::GRAPH_SUCCESS || CheckScaleShape() != ge::GRAPH_SUCCESS ||
+        CheckOutputShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckStrideLegal() != ge::GRAPH_SUCCESS || CheckDilationLegal() != ge::GRAPH_SUCCESS ||

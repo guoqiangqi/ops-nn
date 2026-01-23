@@ -120,7 +120,7 @@ const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DEFAULT = {
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_FLOAT16}
 };
 
-const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_910_95 = {
+const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DAV = {
     // input, weight, output, bias
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_INT32},
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_BF16, DataType::DT_FLOAT},
@@ -148,14 +148,14 @@ namespace {
 
 static bool IsSocSupportND()
 {
-    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
 }
 
 }
 
 static std::vector<std::vector<DataType>> GetSupportedDtypesBySoc()
 {
-    return IsSocSupportND() ? SUPPORTED_DTYPES_GROUPS_910_95 : SUPPORTED_DTYPES_GROUPS_DEFAULT;
+    return IsSocSupportND() ? SUPPORTED_DTYPES_GROUPS_DAV : SUPPORTED_DTYPES_GROUPS_DEFAULT;
 }
 
 static FVector<int64_t> ConstructV2Padding(const FVector<int64_t> &oldPad, const FVector<int64_t> &inputShape)
@@ -914,12 +914,14 @@ public:
     aclnnStatus Check([[maybe_unused]] QuantConvEngine &engine) override
     {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+            OP_LOGD("Get Current NpuArch: DAV_3510.");
+            return ACLNN_SUCCESS;
+        }
         switch (socVersion) {
             case SocVersion::ASCEND910B:
                 break;
             case SocVersion::ASCEND910_93:
-                break;
-            case SocVersion::ASCEND910_95:
                 break;
             default:
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -1114,8 +1116,8 @@ public:
             return PreProcessV2();
         }
 
-        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8To6HdBf16, "QuantConv3d6HdInt8To6HdBf16");
-        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8To6HdFp16, "QuantConv3d6HdInt8To6HdFp16");
+        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8ToNCDHWBf16, "QuantConv3d6HdInt8ToNCDHWBf16");
+        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8ToNCDHWFp16, "QuantConv3d6HdInt8ToNCDHWFp16");
         outputDtype = output->GetDataType();
         auto retContiguous = ContiguousPreProcess(input, weight, scale, bias, executor);
         if (retContiguous != ACLNN_SUCCESS) {
@@ -1151,11 +1153,11 @@ public:
             }
         } else {
             if (outputDtype == DataType::DT_FLOAT16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdFp16", input, weight, bias,
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8ToNCDHWFp16", input, weight, bias,
                     scale, offset, stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
                     outputFormat, executor);
             } else if (outputDtype == DataType::DT_BF16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight, bias,
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8ToNCDHWBf16", input, weight, bias,
                     scale, offset, stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
                     outputFormat, executor);
             }
@@ -1171,10 +1173,7 @@ public:
     aclnnStatus PostProcess() override
     {
         const aclTensor* resConvOut = quantConvOut;
-        if (!IsSocSupportND()) {
-            resConvOut = l0op::TransData(quantConvOut, output->GetStorageFormat(), groups, executor);
-            CHECK_RET(resConvOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        } else {
+        if (IsSocSupportND()) {
             bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
                                  input->GetDataType() == DataType::DT_INT8 &&
                                  scale->GetDataType() == DataType::DT_FLOAT;
