@@ -152,9 +152,9 @@
 - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term> ：
   - 输入`x`：数据类型仅支持FLOAT16。
   - 输出`y`：数据类型仅支持INT8。
-  - 输入`smooth_scales`、`group_index`：只能为nullptr。
+  - 输入`smooth_scales`、`group_index`为预留参数，当前版本不参与计算。
   - 输入`dst_type`：只支持配置为2。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品：输出`y`的数据类型仅支持INT8、INT4。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：输出`y`的数据类型仅支持INT8、INT4。
 
 ## 约束说明
 

@@ -158,10 +158,11 @@ aclnnStatus aclnnDynamicQuant(
   
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
-    出参`yOut`的数据类型仅支持INT4、INT8。
+    出参`yOut`的数据类型仅支持INT4、INT8、INT32。
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
     - 入参`x`、`smoothScalesOptional`的数据类型仅支持FLOAT16。
     - 出参`yOut`的数据类型仅支持INT8。
+    - 入参`smoothScalesOptional`为预留参数，当前版本不参与计算。
   
 - **返回值：**
 

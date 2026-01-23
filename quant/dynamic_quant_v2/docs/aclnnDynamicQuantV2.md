@@ -77,7 +77,7 @@
         yOut=round(input/scaleOut+offset)
       $$
 
-  其中row\_max代表每行求最大值，row_min代表每行求最小值。当输出yOut类型为INT8时，scale_opt为255.0，offset_opt为127.0；yOut类型为INT4时，scale_opt为15.0，offset_opt为7.0。
+  其中row\_max代表每行求最大值，row_min代表每行求最小值。当输出yOut类型为INT8时，scale_opt为255.0，offset_opt为127.0；yOut类型为INT4或INT32时，scale_opt为15.0，offset_opt为7.0。
 
 ## 函数原型
 
@@ -164,7 +164,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>dstType</td>
       <td>输入</td>
       <td>输出y的类型对应的枚举值。</td>
-      <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29。</li></ul></td>
+      <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29；y类型为INT32时，则为3。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -174,8 +174,8 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>yOut</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度和x保持一致。</li></ul></td>
-      <td>INT4、INT8</td>
+      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致。其他类型时，shape与x一致。</li></ul></td>
+      <td>INT4、INT8、INT32</td>
       <td>ND</td>
       <td>大于1维</td>
       <td>-</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnDynamicQuantV2(
 
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
     - 入参`x`仅支持FLOAT16。
-    - 入参`smoothScalesOptional`、`groupIndexOptional`只支持为nullptr。
+    - 入参`smoothScalesOptional`、`groupIndexOptional`为预留参数，当前版本不参与计算。
     - 入参`dstType`只支持配置为2。
     - 出参`yOut`只支持INT8。
   
