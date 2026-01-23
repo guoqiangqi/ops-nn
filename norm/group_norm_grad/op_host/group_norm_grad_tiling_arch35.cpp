@@ -542,6 +542,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::PostTiling()
     } else {
         context_->SetBlockDim(std::max(std::max(this->stage1CoreUsed_, this->clrBlockNum_), this->stage2CoreUsed_));
     }
+    context_->SetScheduleMode(1); // set batch mode 1, kernel run with all cores
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
