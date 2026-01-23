@@ -105,8 +105,8 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(THIRD_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(FIRST_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(ZERO_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(FIRST_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SEVENTH_FLAG);
         }
     }
 
@@ -119,8 +119,8 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(THIRD_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(FIRST_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(FIRST_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SEVENTH_FLAG);
         }
     }
 
@@ -381,14 +381,14 @@ public:
 
     // fixpipe CopyOut实现c01拷贝到UB
     __aicore__ inline void CopyOut(
-        const AscendC::LocalTensor<C_T> &dstLocal, AscendC::LocalTensor<float> &c1Local, uint64_t baseM, uint64_t baseN)
+        const AscendC::LocalTensor<C_T>& dstLocal, AscendC::LocalTensor<float>& c1Local, uint64_t baseM, uint64_t baseN)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;  // ROW_MAJOR默认使能NZ2ND
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
-        fixpipeParams.mSize = splitM_ ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM;  // 切m需要m是2对齐
+        fixpipeParams.mSize = splitM_ ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM; // 切m需要m是2对齐
         fixpipeParams.dstStride = fixpipeParams.nSize;
-        fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);  // 单位CO_SIZE (16*sizeof(C_T))
+        fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE); // 单位CO_SIZE (16*sizeof(C_T))
 
         if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
             fixpipeParams.quantPre = QuantMode_t::F322BF16;
@@ -399,10 +399,10 @@ public:
         }
         // set cvRatio=1:2 默认splitM
         fixpipeParams.dualDstCtl = splitM_ ? static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M) : 0;
-        fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION;  // 3 unitflag
-        fixpipeParams.params.ndNum = 1;                                        // ndNum
-        fixpipeParams.params.srcNdStride = 1;                                  // srcNdStride
-        fixpipeParams.params.dstNdStride = 1;                                  // dstNdStride
+        fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
+        fixpipeParams.params.ndNum = 1;                                       // ndNum
+        fixpipeParams.params.srcNdStride = 1;                                 // srcNdStride
+        fixpipeParams.params.dstNdStride = 1;                                 // dstNdStride
         AscendC::Fixpipe<C_T, float, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
     }
     
@@ -655,7 +655,8 @@ public:
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 // 搬运数据到L0 开启DB
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
-                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+                uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 CopyInA2(l0aLocal_[l0Offset], l1Local_[offsetAl1], curML1, curKL1, curML0, curK0);
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
                 // copy bias to bt
@@ -671,8 +672,8 @@ public:
                 }
                 CopyInB2(l0bLocal_[l0Offset], bl1Local[offsetBl1], curNL1, kbL1Size, curNL0, curK0);
 
-                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
+                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 mmadParams.k = curK0;
                 mmadParams.unitFlag = enableL0cPingPong_ ?
                                           0 :
@@ -680,7 +681,7 @@ public:
                                                                                                NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId, NeedBias(iter0, iter1));
-                AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
@@ -751,7 +752,8 @@ public:
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 // 搬运数据到L0 开启DB
-                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+                uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
 
                 CopyInB2(l0bLocal_[l0Offset], l1Local_[offsetBl1], curNL1, curKL1, curNL0, curK0);
@@ -772,8 +774,8 @@ public:
 
                 CopyInA2(l0aLocal_[l0Offset], aL1Local[offsetAl1], curML1, kaL1Size, curML0, curK0);
 
-                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
+                AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
 
                 mmadParams.k = curK0;
                 // 进行mad计算, 设置unitflag状态，3表示最后一次累加，2表示非最后一次累加
@@ -786,7 +788,7 @@ public:
                 // mmad
                 Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * (abL1LoopCnt_ & 0x1), NeedBias(iter0, iter1));
 
-                AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
