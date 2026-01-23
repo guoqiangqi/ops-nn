@@ -34,7 +34,7 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    uint64_t GetBlockDim() const override;
+    uint64_t GetNumBlocks() const override;
 };
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

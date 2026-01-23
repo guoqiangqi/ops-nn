@@ -29,8 +29,8 @@ struct TailResplitIterator {
     DEVICE
     TailResplitIterator(
         Index mainBlockCount, Index firstTailBlockCount, Index secondTailBlockCount, Index mainBlockSize,
-        Index firstTailBlockSize, Index secondTailBlockSize, Index blockDim, Index stop)
-        : blockDim(blockDim), stop(stop)
+        Index firstTailBlockSize, Index secondTailBlockSize, Index numBlocks, Index stop)
+        : numBlocks(numBlocks), stop(stop)
     {
         sizes[STAGE_ONE] = mainBlockSize;
         sizes[STAGE_TWO] = firstTailBlockSize;
@@ -45,7 +45,7 @@ struct TailResplitIterator {
     {
         isAiv_ = isAiv;
         subBlockIdx_ = subBlockIdx;
-        nBlockIdx_ = blockIdx % blockDim;
+        nBlockIdx_ = blockIdx % numBlocks;
 
         Reset();
     }
@@ -62,7 +62,7 @@ struct TailResplitIterator {
     DEVICE
     void operator++()
     {
-        idx += blockDim;
+        idx += numBlocks;
 
         Update();
     }
@@ -154,7 +154,7 @@ private:
     Index stage;
     Index curr;
     Index nBlockIdx_;
-    Index blockDim;
+    Index numBlocks;
     Index sizes[STAGE_END];
     Index counts[STAGE_END];
     Index prevHalfSize;

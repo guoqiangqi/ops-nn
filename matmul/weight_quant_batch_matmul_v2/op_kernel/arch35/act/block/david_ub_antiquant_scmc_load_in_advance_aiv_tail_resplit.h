@@ -135,8 +135,8 @@ public:
         uint32_t firstTailBlockSize;
         uint32_t secondTailBlockSize;
 
-        uint32_t cubeBlockDimM;
-        uint32_t cubeBlockDimN;
+        uint32_t cubeNumBlocksM;
+        uint32_t cubeNumBlocksN;
     };
 
 public:
@@ -243,8 +243,8 @@ public:
             .mainBlockSize = tiling.mainBlockL1Size,
             .firstTailBlockSize = tiling.firstTailBlockL1Size,
             .secondTailBlockSize = tiling.secondTailBlockL1Size,
-            .cubeBlockDimM = tiling.cubeBlockDimM,
-            .cubeBlockDimN = tiling.cubeBlockDimN,
+            .cubeNumBlocksM = tiling.cubeNumBlocksM,
+            .cubeNumBlocksN = tiling.cubeNumBlocksN,
         };
     }
 

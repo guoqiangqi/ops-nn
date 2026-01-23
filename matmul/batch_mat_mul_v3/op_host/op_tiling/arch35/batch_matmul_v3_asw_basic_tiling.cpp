@@ -62,7 +62,7 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3AswBasicTiling::GetBlockDim() const
+uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }

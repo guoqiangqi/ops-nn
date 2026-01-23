@@ -113,8 +113,8 @@ public:
         uint32_t firstTailBlockSize;
         uint32_t secondTailBlockSize;
 
-        uint32_t cubeBlockDimM;
-        uint32_t cubeBlockDimN;
+        uint32_t cubeNumBlocksM;
+        uint32_t cubeNumBlocksN;
 
         uint32_t hasBias;
 
@@ -186,12 +186,12 @@ public:
             .mainBlockSize = tiling.mainBlockL1Size,
             .firstTailBlockSize = tiling.firstTailBlockL1Size,
             .secondTailBlockSize = tiling.secondTailBlockL1Size,
-            .cubeBlockDimM = tiling.cubeBlockDimM,
-            .cubeBlockDimN = tiling.cubeBlockDimN,
+            .cubeNumBlocksM = tiling.cubeNumBlocksM,
+            .cubeNumBlocksN = tiling.cubeNumBlocksN,
             // NOTE non-constant-expression cannot be narrowed from uint32_t to bool in initializaer list
             .hasBias = tiling.hasBias,
-            .fullloadA = sizeK <= kaL1 && CeilDiv(sizeM, static_cast<uint64_t>(tiling.cubeBlockDimM)) <= mL1,
-            .fullloadBias = (AscendC::GetSubBlockIdx() % tiling.cubeBlockDimN + tiling.cubeBlockDimN) >=
+            .fullloadA = sizeK <= kaL1 && CeilDiv(sizeM, static_cast<uint64_t>(tiling.cubeNumBlocksM)) <= mL1,
+            .fullloadBias = (AscendC::GetSubBlockIdx() % tiling.cubeNumBlocksN + tiling.cubeNumBlocksN) >=
                             (tiling.mainBlockCount + tiling.firstTailBlockCount + tiling.secondTailBlockCount),
         };
     }

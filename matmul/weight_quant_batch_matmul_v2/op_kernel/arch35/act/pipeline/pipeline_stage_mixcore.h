@@ -38,7 +38,7 @@ DEVICE void CrossCoreSetFlag(uint16_t flagId)
 #endif
 
 template <
-    pipe_t ProducerPipeline, pipe_t ConsumerPipeline, int32_t SubBlockDim, uint8_t SyncMode = 4, uint16_t FlagId = 1>
+    pipe_t ProducerPipeline, pipe_t ConsumerPipeline, int32_t SubNumBlocks, uint8_t SyncMode = 4, uint16_t FlagId = 1>
 struct PipelineStageMixCore {
     static constexpr uint64_t FLAG_ID_MAX = 16;
 
@@ -59,7 +59,7 @@ struct PipelineStageMixCore {
     DEVICE
     static void ConsumerWait()
     {
-        if constexpr (SubBlockDim == 2) {
+        if constexpr (SubNumBlocks == 2) {
             CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(FlagId + FLAG_ID_MAX);
         }
         CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(FlagId);
@@ -68,7 +68,7 @@ struct PipelineStageMixCore {
     DEVICE
     static void ConsumerRelease()
     {
-        if constexpr (SubBlockDim == 2) {
+        if constexpr (SubNumBlocks == 2) {
             CrossCoreSetFlag<SyncMode, ConsumerPipeline>(FlagId + FLAG_ID_MAX);
         }
         CrossCoreSetFlag<SyncMode, ConsumerPipeline>(FlagId);
