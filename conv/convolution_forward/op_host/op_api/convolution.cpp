@@ -676,7 +676,7 @@ static aclIntArray* ConstructConv3DNewPad(const aclIntArray *padding, aclOpExecu
 
 static aclnnStatus ResetStorageShape(const aclTensor *input, aclTensor *&output)
 {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();	 
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if (socVersion == SocVersion::ASCEND910_95) {
     return ACLNN_SUCCESS;
   }
