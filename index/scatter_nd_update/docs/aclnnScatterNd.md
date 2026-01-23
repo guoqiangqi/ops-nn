@@ -81,7 +81,7 @@ aclnnStatus aclnnScatterNd(
       <td>indices</td>
       <td>输入</td>
       <td>-</td>
-      <td>indices.shape[-1] &lt;= rank(data)，且1&lt;=rank(indices)&lt;=8。仅支持非负索引。indices中的索引数据不支持越界。</td>
+      <td>indices.shape[-1] &lt;= rank(data)，且1&lt;=rank(indices)&lt;=8。当indices有重复索引值的时候，结果不保序。仅支持非负索引。indices中的索引数据不支持越界。</td>
       <td>INT32、INT64。</td>
       <td>ND</td>
       <td>-</td>

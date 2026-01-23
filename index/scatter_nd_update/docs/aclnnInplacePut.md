@@ -36,7 +36,7 @@
       * <term>昇腾910_95 AI处理器</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持BOOL、FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、COMPLEX64、COMPLEX128
   - index(aclTensor*, 计算输入)：Device侧的aclTensor，数据类型支持INT32、INT64，元素个数要求和source保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。index中的索引数据不支持越界。
   - source(aclTensor*, 计算输入): Device侧的aclTensor，数据类型和selfRef一致，元素个数和index一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - accumulate(bool, 计算输入)：Host侧的布尔类型。
+  - accumulate(bool, 计算输入)：Host侧的布尔类型(True:累加, False:更新)。当accumulate为False时，且当前参数中index有重复索引值的时候，结果不保序。
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
 

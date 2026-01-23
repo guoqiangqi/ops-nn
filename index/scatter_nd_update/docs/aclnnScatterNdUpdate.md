@@ -79,7 +79,7 @@ aclnnStatus aclnnScatterNdUpdate(
       <td>indices</td>
       <td>输入</td>
       <td>-</td>
-      <td>indices中的索引数据不支持越界。</td>
+      <td>indices中的索引数据不支持越界。当indices有重复索引值的时候，结果不保序。</td>
       <td>INT32、INT64。</td>
       <td>ND</td>
       <td>-</td>
