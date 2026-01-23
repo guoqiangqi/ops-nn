@@ -2305,6 +2305,16 @@
     <td>DeepNorm的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。</td>
   </tr>
   <tr>
+ 	     <td>norm</td>
+ 	     <td><a href="../../norm/qkv_rms_norm_rope_cache/README.md">qkv_rms_norm_rope_cache</a></td>
+ 	     <td>✓</td>
+ 	     <td>✓</td>
+ 	     <td>✓</td>
+ 	     <td>✓</td>
+ 	     <td>AI Core</td>
+ 	     <td>输入 qkv 融合张量，通过 SplitVD 拆分Q、K、V 张量，执行RmsNorm、ApplyRotaryPosEmb、Quant、Scatter融合操作，输出 qOut、kCache、vCache、qBeforeQuant(可选)、kBeforeQuant(可选)、vBeforeQuant(可选)。</td>
+ 	   </tr>
+  <tr>
     <td>norm</td>
     <td><a href="../../norm/dua_quantize_add_layer_norm/README.md">dua_quantize_add_layer_norm</a></td>
     <td>✓</td>
