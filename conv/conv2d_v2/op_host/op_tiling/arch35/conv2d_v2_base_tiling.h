@@ -60,6 +60,8 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
+    ge::graphStatus GetAndCheckInfo();
+    ge::graphStatus ParseAndCheckInfo();
     ge::graphStatus Conv2DInfoInitAndCheck();
 
     void SetBlockDimRes();
@@ -156,6 +158,7 @@ private:
     ge::graphStatus CheckL1SizeLimitsKernelFullLoad();
     ge::graphStatus CheckL1SizeLimitsKernelSplit();
     ge::graphStatus CheckInstructionLimits();
+    ge::graphStatus CheckDisContinuousInstrLimits();
     ge::graphStatus CheckQuantDescLegal();
     ge::graphStatus CheckQuantScaleLegal();
     ge::graphStatus CheckRoundModeLegal();
@@ -216,6 +219,7 @@ private:
     void SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
     uint64_t GetC04UbLoadMaxNsize();
     ge::graphStatus PrepareTiling();
+    ge::graphStatus GetDisContinuousFlag();
     ge::graphStatus ParseFmapShape();
     ge::graphStatus ParseWeightShape();
     ge::graphStatus ParseBiasShape();

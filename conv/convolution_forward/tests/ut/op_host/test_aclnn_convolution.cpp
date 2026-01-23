@@ -4076,3 +4076,88 @@ TEST_F(convolution_test, ascend310B_test_conv2D_NCHW) {
     // ut.TestPrecision();
   }
 }
+
+TEST_F(convolution_test, ascend910_9589_test_conv2D_HWNC) {
+  vector<aclDataType> ValidList = {ACL_FLOAT16, ACL_FLOAT, ACL_BF16};
+  int length = ValidList.size();
+
+  const int64_t groups = 1;
+  bool transposed = false;
+  vector<int64_t> storage_dims = {5, 340, 1, 128};
+  vector<int64_t> view_dims = {1, 128, 5, 340};
+  vector<int64_t> view_stride = {128, 1, 43520, 128};
+
+  vector<int64_t> weight_dims = {128, 128 / groups, 1, 1};
+  vector<int64_t> bias_dims = {128};
+  vector<int64_t> output_dims = {1, 128, 5, 114};
+  vector<int64_t> strides_dims = {1, 3};
+  vector<int64_t> padding_dims = {0, 0};
+  vector<int64_t> dilation_dims = {1, 1};
+  vector<int64_t> output_padding_dims = {0, 0};
+
+  for (int i = 0; i < length; i++) {
+    auto inp_desc = aclCreateTensor(view_dims.data(), view_dims.size(), ValidList[i], view_stride.data(), 0,
+        ACL_FORMAT_NCHW, storage_dims.data(), storage_dims.size(), nullptr);
+    auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    auto output_desc = TensorDesc(output_dims, ValidList[i], ACL_FORMAT_NCHW).Precision(0.01, 0.01);
+    // auto groups_desc = ScalarDesc(groups);
+    // auto tranposed_desc = ScalarDesc(transposed);
+
+    auto ut = OP_API_UT(aclnnConvolution,  // host api第二段接口名称
+                        INPUT(inp_desc, weight_desc, bias_desc, strides_desc, padding_desc, dilation_desc, transposed,
+                              output_padding_desc, groups),  // host api输入
+                        OUTPUT(output_desc), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);  // check op graph
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    // ut.TestPrecision();
+  }
+}
+
+TEST_F(convolution_test, ascend910_9589_test_conv1D_LNC) {
+  vector<aclDataType> ValidList = {ACL_FLOAT16, ACL_FLOAT, ACL_BF16};
+  int length = ValidList.size();
+
+  const int64_t groups = 1;
+  bool transposed = false;
+  vector<int64_t> storage_dims = {150, 128, 32};
+  vector<int64_t> view_dims = {128, 32, 150};
+  vector<int64_t> view_stride = {32, 1, 4096};
+
+  vector<int64_t> weight_dims = {32, 32, 1};
+  vector<int64_t> output_dims = {128, 32, 150};
+  vector<int64_t> strides_dims = {1};
+  vector<int64_t> padding_dims = {0};
+  vector<int64_t> dilation_dims = {1};
+  vector<int64_t> output_padding_dims = {0};
+
+  for (int i = 0; i < length; i++) {
+    auto inp_desc = aclCreateTensor(view_dims.data(), view_dims.size(), ValidList[i], view_stride.data(), 0,
+        ACL_FORMAT_NCL, storage_dims.data(), storage_dims.size(), nullptr);
+    auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCL).ValueRange(0, 2);
+    auto bias_desc = nullptr;
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    auto output_desc = TensorDesc(output_dims, ValidList[i], ACL_FORMAT_NCL).Precision(0.01, 0.01);
+    // auto groups_desc = ScalarDesc(groups);
+    // auto tranposed_desc = ScalarDesc(transposed);
+
+    auto ut = OP_API_UT(aclnnConvolution,  // host api第二段接口名称
+                        INPUT(inp_desc, weight_desc, bias_desc, strides_desc, padding_desc, dilation_desc, transposed,
+                              output_padding_desc, groups),  // host api输入
+                        OUTPUT(output_desc), cubeMathType);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);  // check op graph
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    // ut.TestPrecision();
+  }
+}

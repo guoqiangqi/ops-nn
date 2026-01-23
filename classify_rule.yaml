@@ -497,6 +497,7 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv2d_v2/op_host/conv2d_v2_def.cpp
         - ops/ops-nn/conv/conv2d_v2/op_kernel/arch35/conv2d_v2_tilingkey.h
         - ops/ops-nn/conv/conv2d_v2/op_kernel/arch35/conv2d_v2_inner_batch_tilingkey.h
+        - ops/ops-nn/conv/conv2d_v2/op_kernel/arch35/conv2d_v2_input_hwnc_tilingkey.h
         - ops/ops-nn/conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
         - ops/ops-nn/conv/extend_conv2d/op_host/op_tiling/extend_conv2d_tiling.cpp
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_tiling.h

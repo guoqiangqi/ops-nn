@@ -856,6 +856,9 @@ void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
         tilingIns_->descInfo.fMapType.format == ConvFormat::NDHWC) {
         return;
     }
+    if (tilingIns_->isC04Flag && tilingIns_->disContinuousFlag) {
+        return;
+    }
     uint64_t mDim = CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.orgWo * tilingIns_->shapeInfo.orgHo),
         static_cast<uint64_t>(tilingIns_->shapeInfo.singleM));
     if (tilingIns_->shapeInfo.singleBatch == static_cast<int64_t>(1) || mDim != static_cast<uint64_t>(1)) {

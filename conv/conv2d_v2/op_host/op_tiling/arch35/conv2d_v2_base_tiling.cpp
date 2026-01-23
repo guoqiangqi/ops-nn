@@ -123,7 +123,7 @@ bool Conv2dBaseTiling::EnableOptGroup()
     if (descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z) {
         return true;
     }
-    
+
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
     auto n0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX);
     return ConvAlignB(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw *
@@ -284,7 +284,7 @@ bool Conv2dBaseTiling::IsEnableC04()
                 paramInfo_.nodeType.c_str());
         return false;
     }
- 
+
     return true;
 }
 
@@ -329,7 +329,7 @@ ge::graphStatus Conv2dBaseTiling::GetConv2DAxisPosInfo()
 {
     auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
-    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());    
+    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());
     OP_TILING_CHECK(fmapOriFormat != "NCHW" && fmapOriFormat != "NHWC",
                     OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported fmapOriFormat %s.",
                             paramInfo_.nodeType.c_str(), fmapOriFormat.c_str()),
@@ -342,8 +342,7 @@ ge::graphStatus Conv2dBaseTiling::GetConv2DAxisPosInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-
-ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
+ge::graphStatus Conv2dBaseTiling::GetAndCheckInfo()
 {
     if (GetNodeType() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -357,12 +356,16 @@ ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
     if (GetConv2DAxisPosInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    SetQuantFlag();
-    SetHasBias();
-    GetDescInfo();
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus Conv2dBaseTiling::ParseAndCheckInfo()
+{
     if (!GetConvParamsIdx(paramInfo_.paramsFormat, paramInfo_.paramsIdxVec)) {
         OP_LOGE(context_->GetNodeName(), "%s AscendC: conv2d get param Index failed.", paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (GetDisContinuousFlag() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (ParseFmapShape() != ge::GRAPH_SUCCESS || ParseWeightShape() != ge::GRAPH_SUCCESS ||
@@ -378,6 +381,22 @@ ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
     if (ParseExtendDualOutputShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
+{
+    if (GetAndCheckInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    SetQuantFlag();
+    SetHasBias();
+    GetDescInfo();
+
+    if (ParseAndCheckInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    
     GetShapeInfo();
     GetAttrsInfo(); // include flagInfo update
     InitblockDimConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
@@ -431,6 +450,11 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
         if (CheckDmaLimits() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
+        if (flagInfo_.disContinuousFlag) {
+            OP_LOGE(context_->GetNodeName(), "%s AscendC: DMA not support disContinuous input.",
+                paramInfo_.nodeType.c_str());
+            return ge::GRAPH_FAILED;
+        }
         featureFlagInfo_ = ConvAscendcFeatureFlag::IS_DMA_FLAG;
         if (attrInfo_.groups > 1) {
             flagInfo_.convGroupType = ConvGroupType::ORI_GROUP_CONV;
@@ -477,7 +501,7 @@ ge::graphStatus Conv2dBaseTiling::DoLibApiTiling()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add fast tiling to cache",
                 paramInfo_.nodeType.c_str());
     }
- 
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -496,6 +520,9 @@ ge::graphStatus Conv2dBaseTiling::DoOpTiling()
         if (AddTilingToCache()) {
             OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache", paramInfo_.nodeType.c_str());
         }
+    }
+    if (CheckDisContinuousInstrLimits() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
         SetBlockDimRes();

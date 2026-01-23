@@ -225,6 +225,7 @@ public:
     bool optGroupFlag = false;
     bool enableInnerBatch = false;
     uint32_t innerBatch = 1;
+    bool disContinuousFlag = false;
 
     // used for extendconv2d
     bool extendConvFlag = false;

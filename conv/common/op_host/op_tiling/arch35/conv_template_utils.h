@@ -344,6 +344,7 @@ struct ConvAscendcTilingFlag {
     bool useTilingRepo = false;
     bool useTilingCache = false;
     bool isConv3dDequant = false;
+    bool disContinuousFlag = false;
     ge::Format scaleFormat = ge::FORMAT_ND;
 };
 
@@ -423,6 +424,7 @@ struct ConvTilingKeyPara {
     uint64_t weightUbTrans = 0;
     uint64_t fmapCppyMode = 0;
     uint64_t innerBatch = 0;
+    uint64_t disContinuous = 0;
 };
 
 static std::map<ge::DataType, uint32_t> dtypeSizeTab = {

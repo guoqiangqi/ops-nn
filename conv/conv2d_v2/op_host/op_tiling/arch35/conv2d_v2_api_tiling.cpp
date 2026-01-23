@@ -674,6 +674,11 @@ void Conv2dTiling::SetRoundMode(int8_t roundMode)
     attrInfo.roundMode = roundMode;
 }
 
+void Conv2dTiling::SetDisContinuousFlag(bool disContinuousFlag)
+{
+    this->disContinuousFlag = disContinuousFlag;
+}
+
 void Conv2dTiling::SetGroups(int32_t groups)
 {
     attrInfo.groups = groups;
