@@ -13,16 +13,15 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
-#define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
+#ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
+#define QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
 
-#include "act/matmul/kernel/kernel_matmul_mix_with_weight_prologue.h"
+#include "cmct/kernel/kernel_matmul_mix_with_weight_prologue.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 
-namespace Act {
-namespace Gemm {
+namespace QuantBatchMatmulV4 {
 namespace Kernel {
-
+using Cmct::Gemm::Kernel::KernelMatmulMixWeightPrologue;
 template <class ProblemShape_, class BlockMmad_, class BlockScheduler_, class BlockPrologue_>
 class KernelMatmulMixWeightPrologueNN
     : public KernelMatmulMixWeightPrologue<ProblemShape_, BlockMmad_, BlockScheduler_, BlockPrologue_> {
@@ -30,12 +29,12 @@ public:
     using BlockMmad = BlockMmad_;
     using BlockScheduler = BlockScheduler_;
     using BlockPrologue = BlockPrologue_;
-    using KernelAct = KernelMatmulMixWeightPrologue<ProblemShape_, BlockMmad_, BlockScheduler_, BlockPrologue_>;
-    using Arguments = typename KernelAct::Arguments;
-    using Params = typename KernelAct::Params;
+    using KernelCmct = KernelMatmulMixWeightPrologue<ProblemShape_, BlockMmad_, BlockScheduler_, BlockPrologue_>;
+    using Arguments = typename KernelCmct::Arguments;
+    using Params = typename KernelCmct::Params;
 
     __aicore__ inline KernelMatmulMixWeightPrologueNN() = default;
-    __aicore__ inline KernelMatmulMixWeightPrologueNN(const Params &params) : KernelAct(params) {}
+    __aicore__ inline KernelMatmulMixWeightPrologueNN(const Params &params) : KernelCmct(params) {}
     __host_aicore__ static Params ToUnderlyingArguments(
         Arguments const& args, const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tiling)
     {
@@ -46,6 +45,5 @@ public:
     }
 };
 }  // namespace Kernel
-}  // namespace Gemm
-}  // namespace Act
+}  // namespace QuantBatchMatmulV4
 #endif

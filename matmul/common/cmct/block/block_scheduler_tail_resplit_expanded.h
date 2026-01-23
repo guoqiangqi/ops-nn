@@ -7,11 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef TILE_SCHEDULER_TAIL_RESPLIT_EXPANDED_H
-#define TILE_SCHEDULER_TAIL_RESPLIT_EXPANDED_H
+#ifndef BLOCK_SCHEDULER_TAIL_RESPLIT_EXPANDED_H
+#define BLOCK_SCHEDULER_TAIL_RESPLIT_EXPANDED_H
 
-namespace WeightQuantBatchMatmulV2::Arch35::Act::Scheduler {
-class TileSchedulerTailResplitExpanded {
+#include "../utils/tuple_utils.h"
+#include "../utils/device_utils.h"
+
+namespace Cmct::Gemm::Block {
+class BlockSchedulerTailResplitExpanded {
 public:
     struct Arguments {};
 
@@ -46,10 +49,10 @@ public:
     template <
         typename ProblemShape, typename Params,
         AscendC::Std::enable_if_t<!AscendC::Std::is_tuple_v<Params>, bool> = true>
-    DEVICE TileSchedulerTailResplitExpanded(const ProblemShape& problemShape, const Params& params)
+    __aicore__ inline BlockSchedulerTailResplitExpanded(const ProblemShape& problemShape, const Params& params)
     {
-        auto mSize = get<0>(problemShape);
-        auto nSize = get<1>(problemShape);
+        auto mSize = Cmct::Gemm::Get<0>(problemShape);
+        auto nSize = Cmct::Gemm::Get<1>(problemShape);
         decltype(AscendC::GetBlockIdx()) blockIdx;
         if ASCEND_IS_AIC {
             blockIdx = AscendC::GetBlockIdx();
@@ -77,7 +80,7 @@ public:
         n1Stop = Min(params.mainBlockCount * params.mainBlockSize + params.firstTailBlockCount * n1Tile, nSize);
 
         n2Tile = params.secondTailBlockSize;
-        auto x = Act::CeilAlign(params.firstTailBlockCount - nDimIdx, params.cubeBlockDimN);
+        auto x = Cmct::CeilAlign(params.firstTailBlockCount - nDimIdx, params.cubeBlockDimN);
         n2Start = params.mainBlockCount * n0Tile + params.firstTailBlockCount * n1Tile +
                   (x + nDimIdx - params.firstTailBlockCount) * params.secondTailBlockSize;
         n2Step = params.cubeBlockDimN * n2Tile;
@@ -104,5 +107,5 @@ public:
     uint64_t n2Stop;
     uint64_t n2Tile;
 };
-} // namespace WeightQuantBatchMatmulV2::Arch35::Act::Scheduler
+} // namespace Cmct::Gemm::Block
 #endif

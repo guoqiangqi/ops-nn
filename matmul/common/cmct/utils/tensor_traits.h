@@ -7,26 +7,12 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef ARCH35_ACT_UTILS_TENSOR_TRAITS_H
-#define ARCH35_ACT_UTILS_TENSOR_TRAITS_H
+#ifndef UTILS_TENSOR_TRAITS_H
+#define UTILS_TENSOR_TRAITS_H
+#include "kernel_operator.h"
+#include "integral_constant.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35::Act {
-
-template <class T>
-struct is_static : AscendC::Std::bool_constant<std::is_empty<T>::value> {};
-
-template <class T>
-constexpr bool is_static_v = is_static<AscendC::Std::remove_cvref_t<T>>::value;
-
-template <class T>
-struct all_static : AscendC::Std::bool_constant<is_static_v<T>> {};
-
-template <class... Ts>
-struct all_static<AscendC::Std::tuple<Ts...>> : AscendC::Std::bool_constant<(all_static<Ts>::value && ...)> {};
-
-template <class T>
-constexpr bool all_static_v = all_static<AscendC::Std::remove_cvref_t<T>>::value;
-
+namespace Cmct::Gemm {
 template <typename TensorTrait>
 constexpr bool in_gm = TensorTrait::tPos == AscendC::TPosition::GM;
 
@@ -60,9 +46,9 @@ struct TensorTraitL1<true, T, TPos> {
     using Type = AscendC::TensorTrait<
         T, TPos,
         AscendC::Layout<
-            AscendC::Shape<AscendC::Shape<::Act::Gemm::_16, uint64_t>, AscendC::Shape<::Act::Gemm::_16, uint64_t>>,
+            AscendC::Shape<AscendC::Shape<Cmct::Gemm::_16, uint64_t>, AscendC::Shape<Cmct::Gemm::_16, uint64_t>>,
             AscendC::Stride<
-                AscendC::Stride<::Act::Gemm::_1, uint64_t>, AscendC::Stride<::Act::Gemm::_16, ::Act::Gemm::_256>>>>;
+                AscendC::Stride<Cmct::Gemm::_1, uint64_t>, AscendC::Stride<Cmct::Gemm::_16, Cmct::Gemm::_256>>>>;
 };
 
 template <typename T, AscendC::TPosition TPos>
@@ -71,9 +57,9 @@ struct TensorTraitL1<false, T, TPos> {
     using Type = AscendC::TensorTrait<
         T, TPos,
         AscendC::Layout<
-            AscendC::Shape<AscendC::Shape<::Act::Gemm::_16, uint64_t>, AscendC::Shape<::Act::Gemm::_16, uint64_t>>,
+            AscendC::Shape<AscendC::Shape<Cmct::Gemm::_16, uint64_t>, AscendC::Shape<Cmct::Gemm::_16, uint64_t>>,
             AscendC::Stride<
-                AscendC::Stride<::Act::Gemm::_16, ::Act::Gemm::_256>, AscendC::Stride<::Act::Gemm::_1, uint64_t>>>>;
+                AscendC::Stride<Cmct::Gemm::_16, Cmct::Gemm::_256>, AscendC::Stride<Cmct::Gemm::_1, uint64_t>>>>;
 };
-} // namespace WeightQuantBatchMatmulV2::Arch35::Act
+} // namespace Cmct::Gemm
 #endif

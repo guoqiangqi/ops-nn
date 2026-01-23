@@ -13,9 +13,9 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
-#define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
-#include "act/matmul/block/block_scheduler_swizzle_in_mn_core.h"
+#ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
+#define QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
+#include "cmct/block/block_scheduler_swizzle_in_mn_core.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 /*
 iterateOrder = 0
@@ -33,20 +33,19 @@ iterateOrder = 1
 ------------------------------------
 | c1b0 | c1b1 | c1b2 | c3b0 | c3b1 |
 */
-namespace Act {
-namespace Gemm {
+namespace QuantBatchMatmulV4 {
 namespace Block {
-
+using Cmct::Gemm::Block::BlockSchedulerSwizzleInMnCore;
 template <class ProblemShape_, class TileShape_, class BlockShape_>
 class BlockSchedulerSwizzleInMnCoreNN : public BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_> {
 public:
     using ProblemShape = ProblemShape_;
-    using KernelAct = BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_>;
-    using Arguments = typename KernelAct::Arguments;
-    using Params = typename KernelAct::Params;
-    using BlockSchedulerSwizzleInMnCoreAct = BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_>;
+    using KernelCmct = BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_>;
+    using Arguments = typename KernelCmct::Arguments;
+    using Params = typename KernelCmct::Params;
+    using BlockSchedulerSwizzleInMnCoreCmct = BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_>;
     __aicore__ inline BlockSchedulerSwizzleInMnCoreNN() = delete;
-    __aicore__ inline BlockSchedulerSwizzleInMnCoreNN(const Params &params) : BlockSchedulerSwizzleInMnCoreAct(params)
+    __aicore__ inline BlockSchedulerSwizzleInMnCoreNN(const Params &params) : BlockSchedulerSwizzleInMnCoreCmct(params)
     {
     }
 
@@ -63,6 +62,5 @@ public:
     }
 };
 }  // namespace Block
-}  // namespace Gemm
-}  // namespace Act
+}  // namespace QuantBatchMatmulV4
 #endif
