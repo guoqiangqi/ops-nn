@@ -468,6 +468,9 @@ static __aicore__ inline void CalcCutInWIndexForOnlyH(Intf *self)
     uint32_t mSize = self->ctx.curML0Idx_ * self->ctx.tiling_->baseM + self->ctx.curMStartIdx_;
     uint32_t curWiPos = self->ctx.tiling_->wi - (mSize % self->ctx.tiling_->wi);
     self->ctx.headWi_ = (curWiPos == self->ctx.tiling_->wi) ? 0 : curWiPos;
+    if (self->ctx.headWi_ > self->ctx.baseUseM_) {
+        self->ctx.headWi_ = self->ctx.baseUseM_;
+    }
     int32_t leftBaseUseM = self->ctx.baseUseM_ - self->ctx.headWi_;
     if (leftBaseUseM < 0) {
         leftBaseUseM = 0;
