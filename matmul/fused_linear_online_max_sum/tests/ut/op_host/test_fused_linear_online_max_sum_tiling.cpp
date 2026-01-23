@@ -45,7 +45,7 @@ struct FusedLinearOnlineMaxSumTilingTestParam {
     int64_t vocab_end_index;
     bool vocab_parallel_logits_out_flag;
     ge::graphStatus status;
-    uint32_t expected_block_dim;
+    uint32_t expected_num_Blocks;
     uint64_t expected_tiling_key;
     string expected_tiling_data;
 };
@@ -175,8 +175,8 @@ TEST_P(FusedLinearOnlineMaxSumTilingTest, test_case_fused_linear_online_max_sum_
         // check tiling result
         auto tiling_key = tiling_context->GetTilingKey();
         ASSERT_EQ(tiling_key, param.expected_tiling_key);
-        auto block_dim = tiling_context->GetBlockDim();
-        ASSERT_EQ(block_dim, param.expected_block_dim);
+        auto num_Blocks = tiling_context->GetBlockDim();
+        ASSERT_EQ(num_Blocks, param.expected_num_Blocks);
         auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
         ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
     }
