@@ -18,7 +18,6 @@
 
 #include "integral_constant.h"
 #include "kernel_operator.h"
-#include "std/algorithm.h"
 #include "lib/matmul_intf.h"
 namespace Act {
 namespace Gemm {
