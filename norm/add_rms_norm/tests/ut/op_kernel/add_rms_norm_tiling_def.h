@@ -68,6 +68,37 @@ struct AddRMSNormRegbaseRFullLoadTilingData {
 };
 #pragma pack()
 
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
+     __ubuf__ tilingStruct* tilingDataPointer =                              \
+         reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+
+#define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
+     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
+
+#define GET_TILING_DATA(tilingData, tilingPointer)                            \
+    AddRMSNormTilingData tilingData;                                          \
+    INIT_TILING_DATA(AddRMSNormTilingData, tilingDataPointer, tilingPointer); \
+    (tilingData).num_row = tilingDataPointer->num_row;                        \
+    (tilingData).num_col = tilingDataPointer->num_col;                        \
+    (tilingData).block_factor = tilingDataPointer->block_factor;              \
+    (tilingData).row_factor = tilingDataPointer->row_factor;                  \
+    (tilingData).ub_factor = tilingDataPointer->ub_factor;                    \
+    (tilingData).epsilon = tilingDataPointer->epsilon;                        \
+    (tilingData).avg_factor = tilingDataPointer->avg_factor;            \
+    (tilingData).num_col_align = tilingDataPointer->num_col_align;            \
+    (tilingData).last_block_factor = tilingDataPointer->last_block_factor;            \
+    (tilingData).row_loop = tilingDataPointer->row_loop;            \
+    (tilingData).last_block_row_loop = tilingDataPointer->last_block_row_loop;            \
+    (tilingData).row_tail = tilingDataPointer->row_tail;            \
+    (tilingData).last_block_row_tail = tilingDataPointer->last_block_row_tail;            \
+    (tilingData).mul_loop_fp32 = tilingDataPointer->mul_loop_fp32;            \
+    (tilingData).mul_tail_fp32 = tilingDataPointer->mul_tail_fp32;            \
+    (tilingData).dst_rep_stride_fp32 = tilingDataPointer->dst_rep_stride_fp32;            \
+    (tilingData).mul_loop_fp16 = tilingDataPointer->mul_loop_fp16;            \
+    (tilingData).mul_tail_fp16 = tilingDataPointer->mul_tail_fp16;            \
+    (tilingData).dst_rep_stride_fp16 = tilingDataPointer->dst_rep_stride_fp16;            \
+    (tilingData).is_performance = tilingDataPointer->is_performance;
+
 template <typename T>
 inline void InitTilingData(uint8_t* tiling, T* const_data)
 {
