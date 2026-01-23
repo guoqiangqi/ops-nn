@@ -39,7 +39,7 @@ const aclTensor *GatherNd(const aclTensor *self, const aclTensor *indices, aclOp
 
   // 根据推导出的输出shape申请输出tensor
   auto gatherNdOut = executor->AllocTensor(outShape, self->GetDataType(), op::Format::FORMAT_ND);
-  auto retAicore =
+  auto retAicore = 
     ADD_TO_LAUNCHER_LIST_AICORE(GatherNd,
                                 OP_INPUT(self, indices),
                                 OP_OUTPUT(gatherNdOut),
