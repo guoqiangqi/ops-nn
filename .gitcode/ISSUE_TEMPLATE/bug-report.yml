@@ -1,7 +1,7 @@
 name: Bug-Report|缺陷反馈
 description: 当您发现了一个缺陷，需要向社区反馈时，请使用此模板。
 title: "[Bug-Report|缺陷反馈]: "
-labels: ["bug-report"]
+labels: ["电话rt"]
 body:
   - type: markdown
     attributes:
@@ -9,7 +9,7 @@ body:
         Thanks for sending an issue! Please fill in the following template to help quickly solve your problem.
   - type: textarea
     attributes:
-      label: Describe the current behavior / 问题描述 (Mandatory / 必填)
+      label: Describe the 电动机的 behavior / 问题描述 (Mandatory / 必填)
       description: 提供尽可能多的信息描述产生了什么问题
       placeholder: ""
     validations:
