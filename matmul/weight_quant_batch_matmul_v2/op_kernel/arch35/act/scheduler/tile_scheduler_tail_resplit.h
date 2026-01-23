@@ -31,7 +31,7 @@ public:
     DEVICE TileSchedulerTailResplit(ProblemShape const& problemShape, Params const& params)
         : nIter(
               params.mainBlockCount, params.firstTailBlockCount, params.secondTailBlockCount, params.mainBlockSize,
-              params.firstTailBlockSize, params.secondTailBlockSize, params.cubeBlockDimN,
+              params.firstTailBlockSize, params.secondTailBlockSize, params.cubeNumBlocksN,
               static_cast<uint64_t>(get<1>(problemShape)))
     {
         auto mSize = get<0>(problemShape);
@@ -44,8 +44,8 @@ public:
         }
 
         // 连续访问
-        auto singleCoreM = (mSize + params.cubeBlockDimM - 1) / params.cubeBlockDimM;
-        mIter.start = blockIdx / params.cubeBlockDimN * singleCoreM;
+        auto singleCoreM = (mSize + params.cubeNumBlocksM - 1) / params.cubeNumBlocksM;
+        mIter.start = blockIdx / params.cubeNumBlocksN * singleCoreM;
         mIter.curr = mIter.start;
         mIter.stop = Min(mIter.start + singleCoreM, mSize);
         mIter.step = params.matmulTiling.baseM * params.matmulTiling.stepM;

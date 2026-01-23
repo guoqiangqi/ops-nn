@@ -18,7 +18,7 @@
 namespace WeightQuantBatchMatmulV2::Arch35::Act {
 
 template <
-    int Stages, typename TileShapeUb, typename TileShapeReg, int32_t CoreType, int32_t SubBlockDim,
+    int Stages, typename TileShapeUb, typename TileShapeReg, int32_t CoreType, int32_t SubNumBlocks,
     uint8_t StageWeightIn_, uint8_t StageVfOut_, int32_t Kub_, typename KernelSchedule, typename TileShapeL1_,
     typename TileShapeL0, typename DtypeA, typename StrideA, typename DtypeB, typename StrideBOptionalTuple,
     typename DtypeBias, typename StrideBias, typename DtypeC, typename StrideC>
@@ -36,7 +36,7 @@ public:
 private:
     using Subclass = BlockMmad<
         MainloopDavidWqbmmUbAntiquantScmc<
-            Stages, TileShapeUb, TileShapeReg, CoreType, SubBlockDim, StageWeightIn_, StageVfOut_, Kub_,
+            Stages, TileShapeUb, TileShapeReg, CoreType, SubNumBlocks, StageWeightIn_, StageVfOut_, Kub_,
             KernelSchedule>,
         TileShapeL1, TileShapeL0, DtypeA, StrideA, DtypeB, StrideBOptionalTuple, DtypeBias, StrideBias, DtypeC,
         StrideC>;
