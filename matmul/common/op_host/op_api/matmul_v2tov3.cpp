@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -40,7 +40,8 @@ bool MmCheckHitV3Shape(
     const char* symbolName = "LegacyMmCheckHitV3Shape";
     static FuncType func = Ops::NN::LegacyCommonMgr::GetInstance().GetFunc<FuncType>(symbolName);
     if (func == nullptr) {
-        OP_LOGW("dest func %s pointer is null.", symbolName);
+        // 本日志宏由legacy_common_manager.h引入，用的时base仓的log.h，跟其他opapi的代码不同
+        OP_LOGW("LegacyCommonMgr", "dest func %s pointer is null.", symbolName);
         return false;
     } else {
         gert::Tensor x1Tensor;
@@ -66,7 +67,8 @@ bool BmmCheckHitV3Shape(
     const char* symbolName = "LegacyBmmCheckHitV3Shape";
     static FuncType func = Ops::NN::LegacyCommonMgr::GetInstance().GetFunc<FuncType>(symbolName);
     if (func == nullptr) {
-        OP_LOGW("dest func %s pointer is null.", symbolName);
+        // 本日志宏由legacy_common_manager.h引入，用的时base仓的log.h，跟其他opapi的代码不同
+        OP_LOGW("LegacyCommonMgr", "dest func %s pointer is null.", symbolName);
         return false;
     } else {
         gert::Tensor x1Tensor;

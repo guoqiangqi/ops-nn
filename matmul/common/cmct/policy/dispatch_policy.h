@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -31,6 +31,7 @@ struct KernelMergeBatch {};         // Multi-tile pipelined transfer with batch 
 struct KernelMmadWithScale {};     // Multi-block with scale
 struct KernelMultiBlockStreamK {}; // Multi-tile transfer with K-axis spliting and caching
 struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
+struct KernelMixWithWeightPrologue {};
 
 enum class MatMulL0C2Out : std::uint8_t {
     ON_THE_FLY = 0,
@@ -43,10 +44,6 @@ enum class MatMulL0C2Out : std::uint8_t {
  * @brief Define a template struct GMMPerTile for configuring block matrix multiplication policies
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
-struct KernelMixWithWeightPrologue {};
-//
-// block matmul policies
-//
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct GMMPerTile {
     using ScheduleType = KernelMmadPerBaseK;
@@ -80,6 +77,18 @@ struct MatmulNaivePipelineWithLayout {
 
     constexpr static int l0CStages = 1;
     constexpr static bool enalbeL0CUnitFlag = false;
+};
+
+/**
+ * @struct MatmulWithScale
+ * @brief Matrix multiplication with scaleA and scaleB
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0>
+struct MatmulWithScale {
+    using ScheduleType = KernelMmadWithScale;
+    using SingleShape = SingleCoreShape;
+    constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;
 };
 
 /**
@@ -132,29 +141,33 @@ struct MatmulMultiBlock {
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
  */
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0,
-    bool ENABLE_RELU_ = false>
+    uint64_t FUSED_OP_TYPE_ = 0>
 struct MatmulMultiBlockWithOutQue {
     using ScheduleType = KernelMultiBlockOnKAxis;
     using SingleShape = SingleCoreShape;
     constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;
-    constexpr static bool enableRelu = ENABLE_RELU_;
+    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
+    constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
 };
 
 /**
  * @struct MatmulMultiBlockWithStreamK
  * @brief Matrix multiplication split k axis processing structure, no quant, no bias, implemented base on layout
- * @param [in] fixpOpti: enum, judge if enabling fixp align optimize, default is ON_THE_FLY
+ * @param [in] FixpOpti: enum, judge if enabling fixp align optimize, default is ON_THE_FLY
  * @param [in] ENABLE_RELU: execute relu after mmad , default is false
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
-template <MatMulL0C2Out fixpOpti = MatMulL0C2Out::ON_THE_FLY, bool ENABLE_RELU = false,
+template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
     class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulMultiBlockWithStreamK {
     using ScheduleType = KernelMultiBlockStreamK;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
-    constexpr static bool enableRelu = ENABLE_RELU;
-    constexpr static MatMulL0C2Out fixpOpti_ = fixpOpti;
+    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
+    constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
+    constexpr static MatMulL0C2Out fixpOpti_ = FixpOpti;
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
@@ -166,13 +179,15 @@ struct BatchMatmulToMul {
 /**
  * @struct MatmulIterBatch
  * @brief Matrix multiplication iteration batch processing structure, no quant, no bias, implemented base on layout
+ * @param [in] ENABLE_SYNC: judge if enabling synchronization between AIV and AIC
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
-template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+template <MatMulL0C2Out EnableSync = MatMulL0C2Out::ON_THE_FLY, class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulIterBatch {
     using ScheduleType = KernelIterBatch;
     using SingleShape = SingleCoreShape;
     constexpr static bool ENABLE_INTRINSICS_CHECK = false;
+    constexpr static MatMulL0C2Out enableSync = EnableSync;
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,24 +17,38 @@
 #define UTILS_COMMON_UTILS_H
 
 #include "integral_constant.h"
+#include "kernel_operator.h"
+#include "lib/matmul_intf.h"
 namespace Cmct {
 namespace Gemm {
-constexpr int64_t MATRIX_INNER_DIM_LIMIT_SIZE = 65536;
+constexpr int64_t MATRIX_INNER_DIM_LIMIT_SIZE = 65536LL;
 constexpr int32_t MATMUL_MNK_ALIGN = 16;
 constexpr int32_t MATMUL_MNK_ALIGN_INT8 = 32;
-constexpr int64_t DOUBLE_BUFFER_COUNT = 2;
-constexpr int64_t UB_FLOAT_ALIGN_NUM = 8;
-constexpr int64_t L1_EVENT_ID_OFFSET = 2;
-constexpr uint32_t UB_ALIGN_SIZE = 32;
+constexpr int64_t DOUBLE_BUFFER_COUNT = 2LL;
+constexpr int64_t UB_FLOAT_ALIGN_NUM = 8LL;
+constexpr int64_t L1_EVENT_ID_OFFSET = 2LL;
+constexpr uint32_t UB_ALIGN_SIZE = 32U;
+constexpr uint32_t UB_SUB_BANK_LEN = 256U; // SUB0: 256, SUB1: 256B
+constexpr uint32_t UB_TWO_BANK_ELEMS_B32 = 128U;
+constexpr uint32_t UB_SUB_BANK_ELEMS_B32 = 64U; // SUB0: 64, SUB1: 64
+constexpr uint32_t UB_SUB_BANK_NUM = 2U;
 constexpr int MNK_M = 0;
 constexpr int MNK_N = 1;
 constexpr int MNK_K = 2;
 constexpr int MNK_B = 3;
 constexpr int MNK_M0 = 4;
 constexpr int MNK_N0 = 5;
-constexpr static uint64_t B_FULL_LOAD_MODE = 2UL;
 constexpr static uint64_t A_FULL_LOAD_MODE = 1UL;
-constexpr static int64_t PER_BLOCK_SIZE = 128L;
+constexpr static uint64_t B_FULL_LOAD_MODE = 2UL;
+constexpr static int64_t PER_BLOCK_SIZE = 128LL;
+constexpr int32_t MXFP_DIVISOR_SIZE = 64;
+constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
+constexpr static uint64_t NONE_FULL_LOAD_MODE = 0UL;
+// FusedMatMul OpType
+constexpr static uint64_t OP_TYPE_EMPTY = 0UL;
+constexpr static uint64_t OP_TYPE_ADD = 1UL;
+constexpr static uint64_t OP_TYPE_MUL = 2UL;
+constexpr static uint64_t OP_TYPE_RELU = 5UL;
 
 struct MatmulShape {
     int64_t m;
@@ -97,6 +111,31 @@ __aicore__ inline uint32_t GetAicAivTaskRation()
 #else
     return 1U;
 #endif
+}
+
+template <typename CType, typename AType>
+__aicore__ inline constexpr static bool IsQuantSenario()
+{
+    using L0cT = typename AscendC::GetMmDstType<AType>::Type;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3101)
+    if constexpr (!AscendC::IsTypeOneOfV<AType, int8_t, hifloat8_t, fp8_e4m3fn_t, fp8_e5m2_t, fp4x2_e2m1_t, fp4x2_e1m2_t> &&
+                  AscendC::IsTypeOneOfV<CType, half, bfloat16_t>) {
+        return false;
+    }
+    if constexpr (AscendC::IsTypeOneOfV<AType, hifloat8_t, fp8_e4m3fn_t, fp8_e5m2_t, fp4x2_e2m1_t, fp4x2_e1m2_t> &&
+                  AscendC::IsTypeOneOfV<CType, hifloat8_t, fp8_e4m3fn_t, fp8_e5m2_t, half, bfloat16_t, float, fp4x2_e2m1_t, fp4x2_e1m2_t>) {
+        return true;
+    }
+    if constexpr (AscendC::IsSameTypeV<L0cT, int32_t> && AscendC::IsSameTypeV<CType, bfloat16_t>) {
+        return true;
+    }
+#endif
+    if constexpr (AscendC::IsSameTypeV<L0cT, int32_t> && AscendC::IsTypeOneOfV<CType, half, int8_t, uint8_t>) {
+        return true;
+    } else if constexpr (AscendC::IsSameTypeV<L0cT, float> && AscendC::IsTypeOneOfV<CType, int8_t, uint8_t>) {
+        return true;
+    }
+    return false;
 }
 
 template <class T>

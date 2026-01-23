@@ -4,24 +4,26 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file index_put.h
+ * \file hash.h
  * \brief
  */
+#ifndef OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_HASH_H_
+#define OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_HASH_H_
 
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
+#include <cstdint>
 
-#include "opdev/op_executor.h"
+namespace Ops {
+namespace NN {
+namespace HostTiling {
 
-namespace l0op {
-const aclTensor *IndexPut(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
-                          const aclTensor *masks, const bool accumulate, aclTensor *out, aclOpExecutor *executor);
-
-}
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
-
+constexpr uint32_t kHashSeed = 271828;
+uint32_t MurmurHash(const void *src, uint32_t len, uint32_t seed = kHashSeed);
+}  // namespace HostTiling
+}  // namespace NN
+}  // namespace Ops
+#endif  // OPS_BUILT_IN_OP_TILING_CUBE_ALGORITHM_HASH_HASH_H_

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -267,18 +267,6 @@ template <AscendC::TPosition pos>
 __aicore__ inline constexpr bool PosIsL0C()
 {
     return AscendC::PhyPosIsL0C(pos);
-}
-
-/**
- * @brief Check if is quantization scenario
- * @param [in] OutType: data type of output
- * @param [in] InType: data type of input
- * @return Return true if is quantization scenario
- */
-template <class OutType, class InType>
-__aicore__ inline constexpr bool IsQuantSenario()
-{
-    return AscendC::Impl::Detail::IsQuantSenario<OutType, InType>();
 }
 
 } // namespace Gemm
