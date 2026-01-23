@@ -364,6 +364,13 @@ Conv3DBpFilterV2TilingTestParam cases_params_910_95[] = {
     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
     true, true, 36, 1, "1 0 1 1 1 1 1 524288 32 1024 1024 1024 1024 1 14 14 1 14 14 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 1 2 2 256 32 256 16 8 16 1 1 3 3 0 28672 24576 0 1 1 256 14 14 0 1 0 256 0 16 0 1 36 256 256 196 0 "},
+
+    {"aclnnConvolutionBackward_2DDW_SplitKernelOnKStartPtExceedLimit", "Ascend910_95", "Ascend910_95", COMPILE_INFO_STR_910_95,
+    {1, 1, 1, 625, 1}, {1, 1, 1, 625, 1}, {1, 1, 1, 172, 142}, {1, 1, 1, 172, 142}, {1, 1, 1, 192, 43},{1, 1, 1, 192, 43},
+ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
+{1, 1, 1, 3, 3}, {0, 0, 60, 60, 134, 134}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
+true, true, 32, 1, "1 0 1 1 1 1 1 524288 1 1 1 1 1 1 192 43 1 625 1 1 172 142 1 1 1 3 3 0 0 60 60 134 134 1 1 1 8 2 2 2 2 2 16 32 256 16 8 16 1 1 8 8 0 4816 4096 0 1 1 16 6 43 1 1 0 16 0 1 0 2 32 16 390784 258 0 "},
+
 };
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,
