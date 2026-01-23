@@ -1,6 +1,6 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -41,5 +41,18 @@ while true; do
         ;;
     esac
 done
+get_version_dir "opp_kernel_version_dir" "$install_path/$version_dir/opp_kernel/version.info"
 
-get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/share/info/ops_nn/version.info"
+if [ -z "$opp_kernel_version_dir" ]; then
+    # create op_api soft link
+    logandprint "[INFO]: Start create opapi softlinks."
+    createOpapiSoftlink "${install_path}/${version_dir}"
+    return_code=$?
+    if [ ${return_code} -eq 0 ]; then
+        logandprint "[INFO]: Create opapi softlinks successfully!"
+    elif [ ${return_code} -eq 3 ]; then
+        logandprint "[WARNING]: opapi source file does not exist!"
+    else
+        logandprint "[ERROR]: Create opapi softlinks failed!"
+    fi
+fi
