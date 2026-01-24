@@ -134,7 +134,8 @@ void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
     g_socVersion = socVersion;
 }
 
-NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){
+NpuArchManager::NpuArchManager(NpuArch newArch) : originalArch_(GetCurrentPlatformInfo().GetCurNpuArch())
+{
     SetPlatformNpuArch(newArch);
 }
 
@@ -152,5 +153,6 @@ void SetCubeCoreNum(uint32_t coreNum)
 {
     GetCurrentPlatformInfoMock().coreNum_ = coreNum;
 }
+
 
 } // namespace op

@@ -25,7 +25,7 @@ namespace Tile {
  * @struct Copy
  * @brief Structure for copying data from local tensor to UB with split M dimension
  *
- * This struct implements data copy operations in the Arch::DAV_3510 architecture using the CopyOutSplitMWithParams mode
+ * This struct implements data copy operations in the DAV_3510 architecture using the CopyOutSplitMWithParams mode
  *
  * @param [in] OutputType: the type of the output tensor
  * @param [in] InputType: the type of the input tensor
@@ -100,7 +100,7 @@ public:
  * @struct Copy
  * @brief Template struct Copy, used to implement data copy operations
  *
- * This struct implements data copy operations for Arch::DAV_3510 platform when the output is positioned in UB
+ * This struct implements data copy operations for DAV_3510 platform when the output is positioned in UB
  * The format is CubeFormat::NZ, and the scenario is not quantized
  *
  * @param [in] OutputType: the type of the output tensor

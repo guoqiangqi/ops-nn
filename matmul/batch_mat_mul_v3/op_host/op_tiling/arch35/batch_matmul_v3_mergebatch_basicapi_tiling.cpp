@@ -22,7 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, ASCEND910_95, MERGE_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, DAV_3510, MERGE_BATCH_BASICAPI);
 
 ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
 {
