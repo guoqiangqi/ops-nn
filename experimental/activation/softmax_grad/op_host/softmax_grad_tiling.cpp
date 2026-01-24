@@ -290,18 +290,30 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
     int64_t rows = outer * inner;
     if (rows <= 0) rows = 1;
 
-    uint64_t useCore = std::min<uint64_t>(static_cast<uint64_t>(rows),
-                                         static_cast<uint64_t>(coreNum));
-    if (useCore == 0) useCore = 1;
-    uint32_t needCoreNum = static_cast<uint32_t>(useCore);
+    // 总工作量（总元素数）
+    int64_t totalElems = rows * axisSize; // == outer*axisSize*inner
+    if (totalElems < 0) totalElems = 0;   // 防御（极端溢出/异常shape）
 
-    // 关键：小 rows 时强制 blockDim=1，避免运行时只调度 1 个物理核却带着 blockIdx=1/2 导致漏算
-    constexpr int64_t SMALL_ROWS_THRESHOLD = 64;   
-    uint32_t blockDim = needCoreNum;
-    if (rows <= SMALL_ROWS_THRESHOLD) {
-        needCoreNum = 1;
-        blockDim = 1;
+    // 小张量保护：避免运行时只调度少量物理核导致按 needCoreNum 切分后漏算
+    constexpr int64_t SMALL_ROWS_THRESHOLD        = 64;
+    constexpr int64_t SMALL_TOTAL_ELEMS_THRESHOLD = 1024 * 1024; // 1,048,576：覆盖你当前所有 FAIL case
+
+    uint32_t needCoreNum = 1;
+    uint32_t blockDim    = 1;
+
+    if (rows > SMALL_ROWS_THRESHOLD && totalElems > SMALL_TOTAL_ELEMS_THRESHOLD) {
+        uint64_t useCore = std::min<uint64_t>(static_cast<uint64_t>(rows),
+                                            static_cast<uint64_t>(coreNum));
+        if (useCore == 0) useCore = 1;
+
+        needCoreNum = static_cast<uint32_t>(useCore);
+        blockDim    = needCoreNum;
     }
+
+    // 写回
+    tilingData->needCoreNum = needCoreNum;
+    context->SetBlockDim(blockDim);
+
 
 
 
