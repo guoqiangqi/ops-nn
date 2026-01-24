@@ -100,7 +100,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>normalizedShape（aclIntArray*）</td>
       <td>输入</td>
       <td>表示需要进行norm计算的维度。</td>
-      <td>值为[R1,...,Rj]，长度小于等于输入input的shape长度，不支持为空。</td>
+      <td>值为[R1,...,Rj]，长度小于等于输入input的shape长度，不支持为空。且R1*R2*...*Rj小于等于1100000000。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -215,9 +215,12 @@ aclnnStatus aclnnFastLayerNorm(
       <td>传入的input、normalizedShape或out为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>input、normalizedShape、weightOptional（非空时）、biasOptional（非空时）、out、meanOutOptional（非空时）、rstdOutOptional（非空时），shape的维度超过8维。</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
+      <td>input、weightOptional（非空时）、biasOptional（非空时）、out、meanOutOptional（非空时）、rstdOutOptional（非空时），shape的维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>normalizedShape的元素个数超过8。</td>
     </tr>
     <tr>
       <td>input、weightOptional（非空时）、biasOptional（非空时）、out、meanOutOptional（非空时）、rstdOutOptional（非空时），数据类型不在支持的范围内。</td>
