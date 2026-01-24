@@ -314,7 +314,9 @@ ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST,                        
 ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                                                              \
     CONV_FMAP_DMA_MODE),                                                                                             \
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
-    CONV_INNER_BATCH_SINGLE)
+    CONV_INNER_BATCH_SINGLE),                                                                                        \
+ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV2D_DMA_L1_FULLLOAD_L0B_CLOSE_SEL()                                                                       \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
