@@ -69,7 +69,7 @@ protected:
     using bType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, wType, bTrans, LayoutMode::NORMAL>;
     using cType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, yType, false, LayoutMode::NORMAL>;
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
-    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_MULTI_BATCH_OPEN_UNIT_FLAG> mm_;
+    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_MULTI_BATCH_OPEN_UNIT_FLAG_NO_BATCH_OUT> mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -149,7 +149,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2IterBatchKernel<LOCAL_TEMPLATE_FU
         }
         mm_.SetTensorA(aGlobal_[block_.offset_.offsetA], aTrans);
         mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], bTrans);
-        mm_.SetNBatchOutNum(block_.params_.nBatchOutNum);
         mm_.SetBatchNum(block_.params_.batchANum, block_.params_.batchBNum);
         mm_.IterateBatch(cGlobal_[block_.offset_.offsetC], false, 0, false, block_.params_.singleASize,
                             block_.params_.singleBSize);
