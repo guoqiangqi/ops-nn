@@ -39,6 +39,7 @@ ops-nn:
       - "*/*/op_host/**/*.h"
       - "*/*/op_api/**/*.h"
       - "*/*/op_graph/**/*.h"
+      - "*/*/op_graph/**/*.cpp"      
       - "*/*/op_kernel_aicpu/**/*.h"
       - "matmul/common/cmct/**/*.h"
       - "hash/*"
