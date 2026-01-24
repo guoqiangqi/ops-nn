@@ -6,6 +6,40 @@
 
 算子运行过程中，如果出现算子执行失败、精度异常等问题，可以打印各阶段信息，如Kernel中间结果，进行问题分析和定位。
 
+### 1、host侧日志获取方式
+
+* **plog获取**
+
+程序执行结束后，默认可在"$HOME/ascendc/log"下查看，host日志文件存储路径如下：
+
+```
+$HOME/ascend/log/debug/plog/plog-pid_*.log
+```
+
+开启环境变量ASCEND_SLOG_PRINT_TO_STDOUT可以将log日志直接打屏显示，配置示例如下：
+
+```
+export ASCEND_SLOG_PRINT_TO_STDOUT=1
+```
+
+日志相关详细介绍见[《日志参考》](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/maintenref/logreference/logreference_0001.html)
+
+* **aclnn异常错误信息获取**
+
+acl提供[aclGetRecentErrMsg](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/API/appdevgapi/aclcppdevg_03_0028.html)接口获取acl接口调用异常时的错误描述，使用方法如下：
+
+```
+printf(aclGetRecentErrMsg());
+```
+
+打印错误信息样例日下：
+
+```
+[PID:646612] 2026-01-24-11:53:44.671.727 AclNN_Parameter_Error(EZ1001): Expected a proper Tensor but got null for argument addmmTennsor.self.
+```
+
+### 2、kernel调试
+
 常见调试方法如下：
 
 * **printf**
@@ -35,6 +69,12 @@
 ## 调试定位（AI CPU算子）
 
 算子运行过程中，如果出现算子执行失败、精度异常等问题，可以打印各阶段信息，如Kernel中间结果，进行问题分析和定位。
+
+### 1、host侧日志获取方式
+
+见AI Core算子[host侧日志获取方式](#1host侧日志获取方式)
+
+### 2、kernel调试
 
 常见调试方法如下：
 
