@@ -310,10 +310,6 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
         blockDim    = needCoreNum;
     }
 
-    // 写回
-    tilingData->needCoreNum = needCoreNum;
-    context->SetBlockDim(blockDim);
-
 
 
 
