@@ -24,6 +24,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "batch_norm_elemt_backward.h"
 #include "aclnn_batch_norm_elemt_backward.h"
@@ -217,7 +218,7 @@ static aclnnStatus CheckParams(
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || socVersion == SocVersion::ASCEND910_95) {
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_COND(
             Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
             "CheckDtypeValid failed!");

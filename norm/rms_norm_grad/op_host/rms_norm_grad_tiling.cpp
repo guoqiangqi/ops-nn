@@ -14,9 +14,12 @@
  */
 #include "rms_norm_grad_tiling.h"
 #include "register/op_def_registry.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/tiling_api.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 static const uint32_t ALIGN_32 = 8;
 static const uint32_t ALIGN_16 = 16;
 static const uint64_t DTYPE_FP32 = 1;
@@ -349,8 +352,8 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
     OP_CHECK_IF(
         curSocVersion == platform_ascendc::SocVersion::ASCEND910 && col_val % COL_VAL_MULTIPLE_910 != 0,
         OP_LOGE(context, "The input shape is not supported on the 910 chip."), return ge::GRAPH_FAILED);
-    bool isAscend910_95_ = curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
-    if (isAscend910_95_) {
+    bool isRegbase_ = IsRegbaseSocVersion(context) ? true : false;
+    if (isRegbase_) {
         if (isEmptyTensor) {
             OP_LOGD(context, "RmsNormGrad Empty tiling start");
             RmsNormGradEmptyTiling rmsNormGradTiling(context);

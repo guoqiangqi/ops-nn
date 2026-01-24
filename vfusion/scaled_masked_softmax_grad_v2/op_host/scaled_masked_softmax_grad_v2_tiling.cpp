@@ -17,6 +17,7 @@
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_def_registry.h"
+#include "tiling_base/tiling_util.h"
 #include "util/math_util.h"
 #include "error_util.h"
 
@@ -136,7 +137,7 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
     OP_CHECK_NULL_WITH_CONTEXT(context, PlatformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(PlatformInfo);
     uint64_t lastDimLimit = LAST_DIM_MAX_SIZE;
-    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         lastDimLimit = LAST_DIM_MAX_SIZE_D;
     }
 

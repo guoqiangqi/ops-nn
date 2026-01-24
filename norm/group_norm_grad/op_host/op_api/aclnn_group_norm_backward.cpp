@@ -66,10 +66,10 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_L
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_FP16_FP32_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> REGBASE_FP16_FP32_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_BF16_FP32_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> REGBASE_BF16_FP32_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd)
@@ -127,9 +127,9 @@ static bool CheckMixPrecisionDtype(
     if (gradOutDataType == DataType::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_MATCH(mean, gradOutDataType, return false);
     } else if (gradOutDataType == DataType::DT_FLOAT16) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND910_95_FP16_FP32_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(mean, REGBASE_FP16_FP32_SUPPORT_LIST, return false);
     } else if (gradOutDataType == DataType::DT_BF16) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND910_95_BF16_FP32_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(mean, REGBASE_BF16_FP32_SUPPORT_LIST, return false);
     }
     OP_CHECK_DTYPE_NOT_MATCH(rstd, mean->GetDataType(), return false);
     if (gamma != nullptr) {

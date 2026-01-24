@@ -25,6 +25,7 @@
 #include "platform/platform_ascendc.h"
 #include "register/op_def_registry.h"
 #include "platform/platform_info.h"
+#include "tiling_base/tiling_util.h"
 #include <iostream>
 namespace optiling
 {
@@ -102,8 +103,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND910_95){
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
         return ge::GRAPH_PARAM_INVALID;
     }
     

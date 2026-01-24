@@ -12,6 +12,8 @@
  * \file add_rms_norm_tiling.cpp
  * \brief
  */
+
+#include "tiling_base/tiling_util.h"
 #include "add_rms_norm_tiling.h"
 
 namespace optiling {
@@ -420,7 +422,7 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     uint64_t ub_size;
 
     GetCompileParameters(context, num_core, ub_size);
-    if (addRmsNormSocVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return optiling::addRmsNormRegbase::TilingAddRmsNormRegbase(context);
     }
 

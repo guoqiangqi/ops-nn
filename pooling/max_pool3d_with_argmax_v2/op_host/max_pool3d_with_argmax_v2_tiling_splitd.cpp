@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "tiling_base/tiling_util.h"
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 
 // 1, splitD=1, splitH=0, splitW=0, splitKernel = 0, dtype=float
@@ -30,8 +31,7 @@ bool MaxPool3DWithArgmaxV2SplitDTiling::IsCapable()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion == platform_ascendc::SocVersion::ASCEND910_95){
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
         return false;
     } 
     array<uint64_t, DHW_DIMS> parts{

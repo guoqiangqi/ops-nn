@@ -20,6 +20,7 @@
 #include "platform/platform_info.h"
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
 
@@ -213,21 +214,6 @@ void ModulateTilingOp::CalcTilingParam(int64_t TilingDim, int64_t totalElements,
     }
 }
 
-static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95};
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-static bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
-}
-
 static ge::graphStatus ModulateTilingFunc(gert::TilingContext* context)
 {
     const ModulateCompileInfo* compileInfo =
@@ -262,7 +248,7 @@ ge::graphStatus TilingPrepareForModulate(gert::TilingParseContext* context)
         OP_LOGE(context, "coreNum %lu", compileInfo->totalCoreNum);
         return ge::GRAPH_FAILED;
     }
-    compileInfo->isRegBase = IsRegbaseSocVersion(context);
+    compileInfo->isRegBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;

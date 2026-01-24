@@ -13,8 +13,10 @@
  * \brief
  */
 #include "add_rms_norm_dynamic_quant_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 
 constexpr int X1_IDX = 0;
 constexpr int X2_IDX = 1;
@@ -445,7 +447,7 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     platform_ascendc::SocVersion curSocVersion =
         (ptrCompileInfo) == nullptr ? ascendcPlatform.GetSocVersion() : ptrCompileInfo->curSocVersion;
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (IsRegbaseSocVersion(context)) {
         if (isEmptyTensor) {
             AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
             return emptyTiling.DoTiling();

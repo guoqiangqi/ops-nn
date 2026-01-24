@@ -116,7 +116,7 @@ ge::graphStatus LinearIndexV2Tiling::Init()
     tensorId_ = idxInstanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF(
         tensorId_ == 0, OP_LOGE(tilingContext_, "indices can not be a empty tensor list"), return ge::GRAPH_FAILED);
-    // for ascend910_95, indices can be [0], which means support non-continuous indices
+    // for npuarch 3510, indices can be [0], which means support non-continuous indices
     uint64_t validIdx = 0;
     if (compileInfo->isRegbase) {
         for (uint64_t i = 0; i < tensorId_; i++) {
@@ -130,7 +130,7 @@ ge::graphStatus LinearIndexV2Tiling::Init()
             validIdx = idxShape != 0 ? i : validIdx;
         }
     }
-    // 1. 取出tensorList中第一个tensor的shape, aclnn中保证了第一个tensor是非空的(For ascend910_95, need find a valid
+    // 1. 取出tensorList中第一个tensor的shape, aclnn中保证了第一个tensor是非空的(For npuarch 3510, need find a valid
     // shape)
     auto idxTensorShapePtr = compileInfo->isRegbase ? tilingContext_->GetDynamicInputShape(0, validIdx) :
                                                            tilingContext_->GetDynamicInputShape(0, 0);

@@ -22,6 +22,7 @@
 #include "opdev/data_type_utils.h"
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
+#include "op_api/aclnn_util.h"
 
 namespace l0op {
 
@@ -65,7 +66,7 @@ static aclTensor* AllocTensorForEmbeddingBag(
     op::SocVersion socVersion,
     aclOpExecutor* executor)
 {
-    if (socVersion == op::SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return executor->AllocTensor(shape910, dtype910, op::Format::FORMAT_ND);
     } else {
         return executor->AllocTensor(shapeOther, dtypeOther, op::Format::FORMAT_ND);

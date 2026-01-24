@@ -397,7 +397,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         }
     } else {
         if (castDtype != op::DataType::DT_INT32 && castDtype != op::DataType::DT_INT64) {
-            // 非910_95, indices如果非int32,int64类型，需要强转
+            // 非arch3510, indices如果非int32,int64类型，需要强转
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
             CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }

@@ -13,6 +13,7 @@
  * \brief big kernel imply for max_pool3d_with_argmax_v2
  */
 
+#include "tiling_base/tiling_util.h"
 #include "max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.h"
 #include "error_util.h"
 
@@ -33,8 +34,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND910_95){
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
         return ge::GRAPH_PARAM_INVALID;
     }
     auto inputX = context_->GetInputShape(0);
