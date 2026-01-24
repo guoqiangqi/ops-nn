@@ -507,7 +507,7 @@
     {"name":"ApplyAdamW", "compute_units": ["ascend910_95"], "auto_sync" : false,"impl_mode" : ""},
     {"name":"ApplyAdagradD", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
     {"name":"IouV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93"], "auto_sync" : true},
-    {"name":"GroupQuant", "compute_units": ["ascend910b", "ascend910_93", "kirinx90"], "auto_sync" : false},
+    {"name":"GroupQuant", "compute_units": ["ascend910b", "ascend910_93", "kirinx90", "ascend910_95"], "auto_sync" : false},
     {"name":"SwinTransformerLnQkvQuant", "compute_units": ["ascend310p"], "auto_sync" : false},
     {"name":"BidirectionLSTM", "compute_units": ["ascend310p"], "auto_sync" : false, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"]}},
     {"name":"BidirectionLSTMV2", "compute_units": ["ascend310p"], "auto_sync" : false, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"]}},
