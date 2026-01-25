@@ -278,6 +278,20 @@ static inline float Bf16ToFloat(uint16_t b)
     return U32AsFloat(x);
 }
 
+static inline float QuantizeRefToDtype(float x, aclDataType dtype)
+{
+    // Quantize float reference to the output dtype, then dequantize back to float for comparison.
+    // This avoids penalizing unavoidable output quantization (e.g., FP16 1-ULP differences).
+    if (dtype == aclDataType::ACL_FLOAT16) {
+        return HalfToFloat(FloatToHalfRN(x));
+    }
+    if (dtype == aclDataType::ACL_BF16) {
+        return Bf16ToFloat(FloatToBf16RN(x));
+    }
+    return x; // ACL_FLOAT
+}
+
+
 // -------------------- Host reference: softmax backward (float) --------------------
 
 static void SoftmaxBackwardHostRefFloat(const std::vector<float> &gradOutput,
@@ -583,7 +597,7 @@ static int RunOneCase(const CaseSpec &cs, aclrtStream stream, uint64_t maxBytesP
         float maxAbs = 0.0f;
         float maxRel = 0.0f;
         for (size_t i = 0; i < (size_t)elemCnt; ++i) {
-            float r = ref[i];
+            float r = QuantizeRefToDtype(ref[i], cs.dtype);
             float v = HalfToFloat(outHalf[i]);
             float d = std::fabs(v - r);
             maxAbs = std::max(maxAbs, d);
@@ -644,7 +658,7 @@ static int RunOneCase(const CaseSpec &cs, aclrtStream stream, uint64_t maxBytesP
         float maxAbs = 0.0f;
         float maxRel = 0.0f;
         for (size_t i = 0; i < (size_t)elemCnt; ++i) {
-            float r = ref[i];
+            float r = QuantizeRefToDtype(ref[i], cs.dtype);
             float v = Bf16ToFloat(outBf[i]);
             float d = std::fabs(v - r);
             maxAbs = std::max(maxAbs, d);
