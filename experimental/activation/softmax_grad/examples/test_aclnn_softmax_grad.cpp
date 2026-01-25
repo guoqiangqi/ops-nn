@@ -746,7 +746,7 @@ int main(int argc, char **argv)
 {
     std::string filter;
     uint64_t maxBytes = ReadEnvU64("ACLNN_TEST_MAX_BYTES_PER_TENSOR", 268435456ull);
-    uint64_t maxElems = ReadEnvU64("ACLNN_TEST_MAX_ELEMS", 20000000ull);
+    uint64_t maxElems = ReadEnvU64("ACLNN_TEST_MAX_ELEMS", 1000000000ull);
     bool listOnly = false;
 
     for (int i = 1; i < argc; ++i) {
