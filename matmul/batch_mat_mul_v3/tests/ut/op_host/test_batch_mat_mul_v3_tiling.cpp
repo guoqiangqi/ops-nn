@@ -962,7 +962,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases)
     uint32_t block_dim = tiling_context->GetBlockDim();
     string case_name = "BatchMatMulV3TilingRuntime_910d_transpose_non_contiguous_cases";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
-    auto golden_tiling_data = GenGoldenTilingData("150 32 150 512 4 1 0 96 32 160 512 ", case_name, tiling_key);
+    auto golden_tiling_data = GenGoldenTilingData("32 150 32 150 150 150 32 150 160 32 80 2 2 1 1 0 0 0 1 1 1 1 2 2 2 2 1 8 0 1 1 1 1 1 0 0 0 4 0 512 512 512 1 1 1 1 1 1 1 1 1 1 512 512 512 8 4 1 ", case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 256UL);
     ASSERT_EQ(block_dim, 32);
@@ -1051,7 +1051,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases1)
     uint32_t block_dim = tiling_context->GetBlockDim();
     string case_name = "BatchMatMulV3TilingRuntime_910d_transpose_non_contiguous_cases1";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
-    auto golden_tiling_data = GenGoldenTilingData("150 32 150 512 4 1 0 96 32 160 512 ", case_name, tiling_key);
+    auto golden_tiling_data = GenGoldenTilingData("32 150 32 150 150 150 32 150 160 32 80 2 2 1 1 0 0 0 1 1 1 1 2 2 2 2 1 8 0 1 1 1 1 1 0 0 0 4 0 512 512 512 1 1 1 1 1 1 1 1 1 1 512 512 512 8 4 1 ", case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 256UL);
     ASSERT_EQ(block_dim, 32);
