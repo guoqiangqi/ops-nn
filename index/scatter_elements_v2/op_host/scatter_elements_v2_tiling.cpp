@@ -244,6 +244,8 @@ public:
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
+    bool CacheOpSupport() const;
+    ge::graphStatus RunCacheOpTiling();
 
 private:
     ScatterElementsV2TilingData tilingData;
@@ -580,6 +582,170 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "max_ub: %lu.", max_ub);
 }
 
+bool ScatterElementsV2Tiling::CacheOpSupport() const {
+    if (tilingContext == nullptr) {
+        OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
+        return false;
+    }
+
+    auto attrs = tilingContext->GetAttrs();
+    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+    if (inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_BOOL) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support var float or bool.");
+        return false;
+    }
+
+    const int* dim = (attrs->GetAttrPointer<int>(0));
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
+    const char* reduce = attrs->GetAttrPointer<char>(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
+    auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
+    if (updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) {
+        OP_LOGD("ScatterElementsV2", "updates is scalar Tensor.");
+        updatesShape = indicesShape;
+    }
+    auto inputDimNum = inputShape.GetDimNum();
+    if (inputDimNum < 2) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support var dims >= 2.");
+        return false;
+    }
+    if (strcmp(reduce, "mul") == 0) {
+        OP_LOGD("ScatterElementsV2", "Low memory not reduce=mul.");
+        return false;
+    }
+    uint32_t realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
+    if (realDim != 0 && realDim != inputDimNum - 1) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support axis in first dim or last dim.");
+        return false;
+    }
+    // 首轴 要求后面维度完全相同
+    if (realDim == 0) {
+        for (size_t i = 1; i < inputDimNum; i++) {
+            auto varDimValue = inputShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(varDimValue == indicesDimValue && varDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2", "Low memory when realDim = 0, only support var、indices、updates dim equal.");
+                return false;
+            }
+        }
+    }
+    // 尾轴 要求前面维度除了第一维度外完全相同
+    if (realDim == inputDimNum - 1) {
+        for (size_t i = 1; i < inputDimNum - 1; i++) {
+            auto varDimValue = inputShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(varDimValue == indicesDimValue && varDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support var、indices、updates dim equal.");
+                return false;
+            }
+        }
+    }
+    // xDim < 256
+    if (inputShape.GetDim(realDim) > 256) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support var dim value in axis <= 256.");
+        return false;
+    }
+    return true;
+}
+
+ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
+    int32_t needTranspose = 1;
+    int32_t mode = 0;
+    int32_t updatesIsScalar = 0;
+    uint64_t xDim0 = 1;
+    uint64_t xDim1 = 1;
+    uint64_t indicesDim0 = 1;
+    uint64_t indicesDim1 = 1;
+    uint64_t updatesDim0 = 1;
+    uint64_t updatesDim1 = 1;
+
+    ScatterElementsV2TilingData tiling;
+    auto attrs = tilingContext->GetAttrs();
+    const int* dim = (attrs->GetAttrPointer<int>(0));
+    const char* reduce = attrs->GetAttrPointer<char>(1);
+    if (strcmp(reduce, "none") == 0) {
+        mode = 0;
+    } else {
+        mode = 1; // todo: 累加模式进来的条件放松些。
+    }
+
+    auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
+    if (updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) {
+        updatesIsScalar = 1;
+        updatesShape = indicesShape;
+    } else {
+        updatesIsScalar = 0;
+    }
+    auto inputDimNum = inputShape.GetDimNum();
+    uint32_t realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
+    if (realDim == 0) {
+        needTranspose = 1;
+    } else {
+        needTranspose = 0;
+    }
+
+    if (realDim == 0) {
+        xDim0 = inputShape.GetDim(0);
+        indicesDim0 = indicesShape.GetDim(0);
+        updatesDim0 = updatesShape.GetDim(0);
+        for (size_t i = 1; i < inputDimNum; i++) {
+            xDim1 *= inputShape.GetDim(i);
+            indicesDim1 *= indicesShape.GetDim(i);
+            updatesDim1 *= updatesShape.GetDim(i);
+        }
+    } else {
+        xDim1 = inputShape.GetDim(inputDimNum - 1);
+        indicesDim1 = indicesShape.GetDim(inputDimNum - 1);
+        updatesDim1 = updatesShape.GetDim(inputDimNum - 1);
+        for (size_t i = 0; i < inputDimNum - 1; i++) {
+            xDim0 *= inputShape.GetDim(i);
+            indicesDim0 *= indicesShape.GetDim(i);
+            updatesDim0 *= updatesShape.GetDim(i);
+        }
+    }
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    uint32_t coreNums = ascendcPlatform.GetCoreNumAiv();
+    OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", coreNums);
+
+    tiling.set_needTranspose(needTranspose);
+    tiling.set_mode(mode);
+    tiling.set_coreNums(coreNums);
+    tiling.set_updatesIsScalar(updatesIsScalar);
+    tiling.set_xDim0(xDim0);
+    tiling.set_xDim1(xDim1);
+    tiling.set_indicesDim0(indicesDim0);
+    tiling.set_indicesDim1(indicesDim1);
+    tiling.set_updatesDim0(updatesDim0);
+    tiling.set_updatesDim1(updatesDim1);
+    OP_LOGD(tilingContext, "needTranspose: %d.", needTranspose);
+    OP_LOGD(tilingContext, "mode: %d.", mode);
+    OP_LOGD(tilingContext, "coreNums: %d.", coreNums);
+    OP_LOGD(tilingContext, "updatesIsScalar: %d.", updatesIsScalar);
+    OP_LOGD(tilingContext, "xDim0: %lu.", xDim0);
+    OP_LOGD(tilingContext, "xDim1: %lu.", xDim1);
+    OP_LOGD(tilingContext, "indicesDim0: %lu.", indicesDim0);
+    OP_LOGD(tilingContext, "indicesDim1: %lu.", indicesDim1);
+    OP_LOGD(tilingContext, "updatesDim0: %lu.", updatesDim0);
+    OP_LOGD(tilingContext, "updatesDim1: %lu.", updatesDim1);
+
+    size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t *currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
+    currentWorkSpace[0] = workspaceSize;
+    tilingContext->SetBlockDim(coreNums);
+    tilingContext->SetTilingKey(0);
+    tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
 {
     auto compile_info = reinterpret_cast<const ScatterElementsV2CompileInfo*>(context->GetCompileInfo());
@@ -594,12 +760,16 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
     if (socVersion == platform_ascendc::SocVersion::ASCEND310P) {
         ScatterElementsV2Tiling310P tilingObject(context);
         return tilingObject.Init();
-    } else {
+    }  else {
         ScatterElementsV2Tiling tilingObject(context);
-        if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
+        if (tilingObject.CacheOpSupport()) {
+            return tilingObject.RunCacheOpTiling();
+        } else {
+            if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_FAILED;
+            }
+            return tilingObject.RunKernelTiling();
         }
-        return tilingObject.RunKernelTiling();
     }
 }
 
