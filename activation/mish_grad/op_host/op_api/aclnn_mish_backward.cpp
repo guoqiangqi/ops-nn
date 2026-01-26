@@ -24,6 +24,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -38,17 +39,12 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
                                                                                   op::DataType::DT_FLOAT16,
                                                                                   op::DataType::DT_BF16};
 
-static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion() {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910B:
-    case SocVersion::ASCEND910_93:
-    case SocVersion::ASCEND950: {
-      return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    default: {
-      return ASCEND910_DTYPE_SUPPORT_LIST;
-    }
+static const std::initializer_list<op::DataType>& GetDtypeSupportList() 
+{
+  if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    return ASCEND910B_DTYPE_SUPPORT_LIST;
+  } else {
+    return ASCEND910_DTYPE_SUPPORT_LIST;
   }
 }
 
@@ -62,7 +58,7 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput) {
   OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), gradInput->GetDataType(), return false);
 
-  std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST = GetDtypeSupportListBySocVersion();
+  std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST = GetDtypeSupportList();
 
   // 检查gradOutput的数据类型是否在支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, CURRENT_DTYPE_SUPPORT_LIST, return false);
@@ -175,8 +171,17 @@ aclnnStatus aclnnMishBackwardGetWorkspaceSize(const aclTensor* gradOutput, const
   CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 进行计算
-  auto grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
-  CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  const aclTensor* grad = nullptr;
+  if (curArch == NpuArch::DAV_3510) {
+        // 910_95 芯片版本的梯度计算逻辑
+      grad = l0op::MishGradWithTanhX(gradOutputCasted, selfCasted, nullptr, uniqueExecutor.get());
+      CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  } else {  
+        // 其他所有芯片版本的梯度计算逻辑
+      grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
+      CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
 
   auto castedRes = l0op::Cast(grad, gradInput->GetDataType(), uniqueExecutor.get());
   CHECK_RET(castedRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
