@@ -10,7 +10,7 @@
 #ifndef PROLOGUE_TILE_ANTIQUANT_ZN_H
 #define PROLOGUE_TILE_ANTIQUANT_ZN_H
 #include "../../utils/underscore.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile {
 using AscendC::MicroAPI::RegTensor;
 namespace MicroAPI = AscendC::MicroAPI;
