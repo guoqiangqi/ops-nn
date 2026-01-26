@@ -46,7 +46,7 @@ ge::graphStatus FusedQuantMatMulTilingFunc(gert::TilingContext *context) {
         std::vector<int32_t> registerList = {1, 0};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (compileInfoPtr->supportL0c2Out) {
-        std::vector<int32_t> registerList = {2};
+        std::vector<int32_t> registerList = {2}; 
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     }
 }

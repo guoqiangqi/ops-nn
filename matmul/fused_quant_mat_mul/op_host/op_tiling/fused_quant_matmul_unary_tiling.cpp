@@ -76,9 +76,10 @@ ge::graphStatus FusedQuantMatMulUnaryTiling::CheckContext()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, dtypeAttr);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+
     OP_TILING_CHECK(
         context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "chq context tiling data capacity %zu < actual tiling data size %zu.",
                               context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
