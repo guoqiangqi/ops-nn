@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -362,16 +362,16 @@ private:
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
-                uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
-                MaskReg pregLast = UpdateMask<float>(lastTailNum);
-                RegTensor<float> shlReg;
                 for (uint16_t a = 0; a < currentANum; a++) {
+                    uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
+                    MaskReg pregLast = UpdateMask<float>(lastTailNum);
+                    RegTensor<float> shlReg;
                     DataCopy(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                     DataCopy(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
-                    ShiftLefts((RegTensor<uint32_t> &)shlReg, (RegTensor<uint32_t> &)x2, static_cast<int16_t>(0), 
-                    pregLast);
+                    ShiftLefts((RegTensor<uint32_t> &)shlReg, (RegTensor<uint32_t> &)x2, static_cast<int16_t>(0),
+                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
- 	                ReduceSum(mean, x1, pregFull);
+                    ReduceSum(mean, x1, pregFull);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
@@ -471,8 +471,8 @@ private:
                 for (uint16_t a = 0; a < currentANum; a++) {
                     DataCopy(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                     DataCopy(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
-                    ShiftLefts((RegTensor<uint32_t> &)shlReg, (RegTensor<uint32_t> &)x2, static_cast<int16_t>(0), 
-                    pregLast);
+                    ShiftLefts((RegTensor <uint32_t> &)shlReg, (RegTensor <uint32_t> &)x2, static_cast<int16_t>(0),
+                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
                     ReduceSum(var, x1, pregFull);
                     Muls(var, var, nCorrectionFactor, pregOne);
