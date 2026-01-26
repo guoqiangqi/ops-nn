@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -15,6 +15,15 @@
 
 namespace RmsNorm {
 using namespace AscendC;
+
+
+/**
+ * Get the block size of unified buffer in bytes
+ */
+__aicore__ inline constexpr uint32_t GetUbBlockSize()
+{
+    return 32U;
+}
 
 /**
  * Get the size of vector registers in bytes
@@ -62,6 +71,9 @@ constexpr int32_t MOV_2 = 2;
 constexpr int32_t MOV_4 = 4;
 constexpr int32_t MOV_8 = 8;
 constexpr int32_t MOV_16 = 16;
+constexpr int32_t ADD_RMS_NORM_MODE = 1;
+constexpr int32_t PRE_RMS_NORM_MODE = 2;
+constexpr int32_t POST_RMS_NORM_MODE = 3;
 
 template <typename T>
 __aicore__ inline T CeilDiv(T x, T y)
