@@ -387,6 +387,30 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo &runInfoV2, const char *padding)
     }
 }
 
+bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    int64_t do_expect =
+        (runInfoV2.di + runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
+        runInfoV2.stride_d + 1;
+    int64_t ho_expect =
+        (runInfoV2.hi + runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
+        runInfoV2.stride_h + 1;
+    int64_t wo_expect =
+        (runInfoV2.wi + runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
+        runInfoV2.stride_w + 1;
+    OP_CHECK_IF(
+        do_expect != runInfoV2.dout, OP_LOGE(op_name,
+            "out_backprop's D = %ld is not equal with inferred D = %ld", runInfoV2.dout, do_expect), return false);
+    OP_CHECK_IF(
+        ho_expect != runInfoV2.ho, OP_LOGE(op_name,
+            "out_backprop's H = %ld is not equal with inferred H = %ld", runInfoV2.ho, ho_expect), return false);
+    OP_CHECK_IF(
+        wo_expect != runInfoV2.wo, OP_LOGE(op_name,
+            "out_backprop's W = %ld is not equal with inferred W = %ld", runInfoV2.wo, ho_expect), return false);
+    return true;
+}
+
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -428,7 +452,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         "pad_l is invalid, current is %d, pad_l support range is [%d, %d]", runInfoV2.pad_l, PAD_LOWWER, PAD_UPPER), return false);
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
         "pad_r is invalid, current is %d, pad_r support range is [%d, %d]", runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER), return false);
-    return true;
+    return CheckGradOutputShape(context, runInfoV2);
 }
 }
 
