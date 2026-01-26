@@ -287,6 +287,7 @@ ops-nn:
       - optim/apply_adam_w/op_kernel
       - optim/apply_gradient_descent
       - norm/layer_norm_v3
+      - norm/inplace_add_rms_norm/op_kernel
       - index/gather_v2/op_host/**/arch35
       - index/gather_v2/op_host/*.cpp
       - index/gather_v2/op_kernel
