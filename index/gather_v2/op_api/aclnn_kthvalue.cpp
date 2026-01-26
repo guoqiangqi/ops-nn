@@ -120,6 +120,18 @@ static bool CheckShape(const aclTensor *self) {
   return true;
 }
 
+static DataType GetSortIndicesType(const aclTensor *self) {
+  if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    // arch3510之前仅支持DT_INT32
+    return op::DataType::DT_INT32;
+  }
+  int64_t int32Max = static_cast<int64_t>(std::numeric_limits<int32_t>::max());
+  auto sortShape = self->GetViewShape();
+  auto dimSize = static_cast<int64_t>(sortShape.GetDimNum());
+  auto lastDimSize = sortShape[dimSize - 1];
+  return lastDimSize > int32Max ? op::DataType::DT_INT64 : op::DataType::DT_INT32;
+}
+
 static aclnnStatus CheckParams(const aclTensor *self, int64_t k, int64_t dim,
                                const aclTensor *values, const aclTensor *indices) {
   // 1. 检查参数是否为空指针
@@ -219,7 +231,7 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor *self, int64_t k, int6
     if (Ops::NN::AclnnUtil::IsRegbase()) {
       lastDim = -1;
     }
-    auto sortOut = l0op::Sort(selfTranspose, lastDim, descending, stable, op::DataType::DT_INT32, uniqueExecutor.get());
+    auto sortOut = l0op::Sort(selfTranspose, lastDim, descending, stable, GetSortIndicesType(selfTranspose), uniqueExecutor.get());
     auto valuesSortOutNoTrans = std::get<0>(sortOut);
     auto indicesSortOutNoTrans = std::get<1>(sortOut);
     CHECK_RET(valuesSortOutNoTrans != nullptr && indicesSortOutNoTrans != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -235,7 +247,7 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor *self, int64_t k, int6
     if (Ops::NN::AclnnUtil::IsRegbase()) {
       positiveDim = -1;
     }
-    auto sortOut = l0op::Sort(selfReshape, positiveDim, descending, stable, op::DataType::DT_INT32, uniqueExecutor.get());
+    auto sortOut = l0op::Sort(selfReshape, positiveDim, descending, stable, GetSortIndicesType(selfReshape), uniqueExecutor.get());
     valuesSortOut = std::get<0>(sortOut);
     indicesSortOut = std::get<1>(sortOut);
     CHECK_RET(valuesSortOut != nullptr && indicesSortOut!= nullptr, ACLNN_ERR_INNER_NULLPTR);
