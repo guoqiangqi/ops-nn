@@ -24,6 +24,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -43,7 +44,7 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySo
   switch (socVersion) {
     case SocVersion::ASCEND910B:
     case SocVersion::ASCEND910_93:
-    case SocVersion::ASCEND950: {
+    case SocVersion::ASCEND910: {
       return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
     default: {
@@ -175,8 +176,17 @@ aclnnStatus aclnnMishBackwardGetWorkspaceSize(const aclTensor* gradOutput, const
   CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 进行计算
-  auto grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
-  CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  const aclTensor* grad = nullptr;
+  if (curArch == NpuArch::DAV_3510) {
+        // 910_95 芯片版本的梯度计算逻辑
+      grad = l0op::MishGradWithTanhX(gradOutputCasted, selfCasted, nullptr, uniqueExecutor.get());
+      CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  } else {  
+        // 其他所有芯片版本的梯度计算逻辑
+      grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
+      CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
 
   auto castedRes = l0op::Cast(grad, gradInput->GetDataType(), uniqueExecutor.get());
   CHECK_RET(castedRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
