@@ -37,7 +37,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
  	                const std::vector<float>& selfXHostData, const std::vector<float>& selfYHostData)
 {
-    auto size = GetShapeSize(shape);
+    auto size = 10; //If you want to print all the data, you can use the GetShapeSize(shape) function to get the data size.
     std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
