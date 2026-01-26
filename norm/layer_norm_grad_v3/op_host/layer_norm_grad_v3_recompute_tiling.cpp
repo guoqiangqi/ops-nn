@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -107,7 +107,7 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::BackwardKernelTiling()
 {
     int64_t backwardMfactor = DEFAULT_BACKWARD_M_FACTOR;
     int64_t backwardNfactor = DEFAULT_BACKWARD_N_FACTOR;
-    if (commonParams.colSize < static_cast<uint64_t>(backwardNfactor)) {
+    if (commonParams.colSize < backwardNfactor) {
         backwardNfactor = ops::CeilAlign(static_cast<int64_t>(commonParams.colSize),
             static_cast<int64_t>(commonParams.vlFp32));
     }
@@ -220,7 +220,7 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::DoOpTiling()
 
 ge::graphStatus LayerNormGradV3RecomputeTiling::GetWorkspaceSize()
 {
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 32 * 1024 * 1024;
+    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
