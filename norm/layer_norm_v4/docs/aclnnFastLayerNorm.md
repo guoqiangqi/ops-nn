@@ -100,7 +100,7 @@ aclnnStatus aclnnFastLayerNorm(
       <td>normalizedShape（aclIntArray*）</td>
       <td>输入</td>
       <td>表示需要进行norm计算的维度。</td>
-      <td>值为[R1,...,Rj]，长度小于等于输入input的shape长度，不支持为空。且R1*R2*...*Rj小于等于1100000000。</td>
+      <td>值为[R1,...,Rj]，长度小于等于输入input的shape长度，不支持为空。且R1*R2*...*Rj小于等于583705600。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -242,6 +242,11 @@ aclnnStatus aclnnFastLayerNorm(
     </tr>
     <tr>
       <td>input和out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>normalizedShape的值为[R1,...,Rj]时，R1*R2*...*Rj的值大于583705600。</td>
     </tr>
   </tbody></table>
 
