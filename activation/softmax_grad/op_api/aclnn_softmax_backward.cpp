@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -99,7 +99,7 @@ static aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *out
     // 3. 检查指定dim是否在grad_output的维度范围内
     CHECK_RET(CheckDim(gradOutput, dim), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入shape和输出shape是否一致
+    // 4. 检查输入shape和输出shape是否一致PReluGrad
     CHECK_RET(CheckShape(gradOutput, output, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }

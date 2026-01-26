@@ -1,11 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /* !
@@ -25,8 +26,8 @@ namespace optiling {
 using namespace ge;
 
 // 按照 dy、weight、var 数据类型区分模板
-constexpr int64_t TILINGKEY_INFER_CHANNEL_LAST_BASE = 900001;
-constexpr int64_t TILINGKEY_INFER_BASE = 910001;
+constexpr int64_t TILINGKEY_INFER_CHANNEL_LAST_BASE = 900000;
+constexpr int64_t TILINGKEY_INFER_BASE = 910000;
 constexpr int64_t DTYPE_CHECK_NUM = 3;
 constexpr int64_t DTYPE_DX_OFFSET = 0;
 constexpr int64_t DTYPE_WEIGHT_OFFSET = 1;
@@ -145,8 +146,6 @@ protected:
 
     int64_t weightDimLen_;
     int64_t runningVarDimLen_;
-
-    int64_t tilingKeyOffset_;
 
     float epsilon_;
 
