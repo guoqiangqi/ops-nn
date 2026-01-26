@@ -111,18 +111,10 @@ __aicore__ inline void ModulateBaseKernel<T, isScale, isShift>::InitBuffers()
     tpipe_.InitBuffer(xQue_, DOUBLE_BUFFER, maxCopyRows_ * maxCalcNumAlign * sizeof(T));
     tpipe_.InitBuffer(yQue_, DOUBLE_BUFFER, maxCopyRows_ * maxCalcNumAlign * sizeof(T));
     if constexpr (isScale) {
-        if (maxCopyRows_ == 1) {
-            tpipe_.InitBuffer(scaleQue_, DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
-        } else {
-            tpipe_.InitBuffer(scaleQue_, NO_DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
-        }
+        tpipe_.InitBuffer(scaleQue_, NO_DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
     }
     if constexpr (isShift) {
-        if (maxCopyRows_ == 1) {
-            tpipe_.InitBuffer(shiftQue_, DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
-        } else {
-            tpipe_.InitBuffer(shiftQue_, NO_DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
-        }
+        tpipe_.InitBuffer(shiftQue_, NO_DOUBLE_BUFFER, maxCalcNumAlign * sizeof(T));
     }
 }
 

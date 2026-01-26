@@ -23,9 +23,7 @@
 #include "../op_kernel/arch35/modulate_struct.h"
 
 namespace optiling {
-static constexpr uint64_t REGBASE_MIN_TILE_SIZE = 16 * 1024;
 static constexpr uint64_t SECTOR_LINE = 128;
-static constexpr uint64_t BASE_UB_PART = 3; // x, y, scale/shift
 static constexpr uint64_t BLOCK_SIZE = 32;
 static constexpr uint64_t MIN_MULTI_ROWS = 2;
 static constexpr uint64_t X_Y_BUFFER_NUM = 2;
@@ -140,7 +138,6 @@ ge::graphStatus ModulateTilingForRegbase::PostTiling()
     auto res = context_->SetBlockDim(static_cast<uint32_t>(blockDim_));
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetBlockDim failed."), return ge::GRAPH_FAILED);
 
-    context_->SetScheduleMode(1);
     res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize failed."), return ge::GRAPH_FAILED);
 
@@ -183,8 +180,7 @@ void ModulateTilingForRegbase::CalcTilingParamL(const uint64_t &dataNum)
     } else {
         // 仅处理1行
         tilingData_.maxCopyRows = 1;
-        uint64_t bufferCount = BASE_UB_PART + hasScaleShift;
-        tilingData_.maxDInUB = ubSize_ / DOUBLE_BUFFER / bufferCount;
+        tilingData_.maxDInUB = ubSize_ / (X_Y_BUFFER_NUM * DOUBLE_BUFFER + 1 + hasScaleShift);
         tilingData_.maxDInUB = Ops::Base::FloorAlign(tilingData_.maxDInUB, BLOCK_SIZE) / xDtypeSize_;
         tilingData_.maxCalcNum = tilingData_.inputD < tilingData_.maxDInUB ? tilingData_.inputD : tilingData_.maxDInUB;
     }
@@ -201,8 +197,7 @@ void ModulateTilingForRegbase::CalcTilingParamD(const uint64_t &dataNum)
     uint64_t hasScaleShift = static_cast<uint64_t>(isScale_ && isShift_);
     // 仅处理1行
     tilingData_.maxCopyRows = 1;
-    uint64_t bufferCount = BASE_UB_PART + hasScaleShift;
-    tilingData_.maxDInUB = ubSize_ / DOUBLE_BUFFER / bufferCount;
+    tilingData_.maxDInUB = ubSize_ / (X_Y_BUFFER_NUM * DOUBLE_BUFFER + 1 + hasScaleShift);
     tilingData_.maxDInUB = Ops::Base::FloorAlign(tilingData_.maxDInUB, BLOCK_SIZE) / xDtypeSize_;
     tilingData_.maxCalcNum = tilingData_.formerDataNum < tilingData_.maxDInUB ? tilingData_.formerDataNum : tilingData_.maxDInUB;
 }
