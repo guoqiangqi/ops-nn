@@ -1,83 +1,272 @@
 # aclnnFusedCrossEntropyLossWithMaxSum
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/fused_cross_entropy_loss_with_max_sum)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
+| <term>昇腾910_95 AI处理器</term>                             |    ×     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
-## 功能说明
+## 功能说明 
 
-- 算子功能：本算子是词汇表并行场景下交叉熵计算模块的一部分，解决超大规模词汇表下的显存和计算效率问题，当前部分为计算loss与softMax的结果。
+- 接口功能：本算子是词汇表并行场景下交叉熵计算模块的一部分，解决超大规模词汇表下的显存和计算效率问题，当前部分为计算loss与softMax的结果。
 - 计算公式：
 
-          $$
-          lossOut = log(sum_exp_logits) - predicted_logits
-          $$
-
-          $$
-          softMaxOutOptional = exp(vocab_parallel_logits -logits_max.unsqueeze(dim = -1)) \ sum_exp_logits.unsqueeze(dim = -1)
-          $$
-
+  $$ 
+  lossOut = log(sum_exp_logits) - predicted_logits
+  $$
+  
+  $$
+  softMaxOutOptional = exp(vocab_parallel_logits -logits_max.unsqueeze(dim = -1)) \ sum_exp_logits.unsqueeze(dim = -1)
+  $$
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedCrossEntropyLossWithMaxSum”接口执行计算。
 
-- `aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(const aclTensor* logitsMax, const aclTensor* sumExpLogits, const aclTensor* predictedLogits, float labelSmoothing, const aclTensor* inputOptional, const aclTensor* weightOptional, const aclTensor* vocabParallelLogitsOptional, aclTensor* lossOut, aclTensor* softMaxOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor);`
-- `aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
+  const aclTensor   *logitsMax,
+  const aclTensor   *sumExpLogits,
+  const aclTensor   *predictedLogits,
+  float              labelSmoothing,
+  const aclTensor   *inputOptional,
+  const aclTensor   *weightOptional,
+  const aclTensor   *vocabParallelLogitsOptional,
+  aclTensor         *lossOut,
+  aclTensor         *softMaxOutOptional,
+  uint64_t          *workspaceSize,
+  aclOpExecutor     **executor)
+```
+```Cpp
+aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize
 
 - **参数说明：**
 
-  - logitsMax(aclTensor*，计算输入)：matmul计算后各行的最大值，公式中的logitsMax。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据维度支持1维，数据类型支持FLOAT。
-
-  - sumExpLogits(aclTensor*，计算输入)：matmul计算结果与其各行的最大值作差后exp的结果。公式中的sumExpLogits。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据维度支持1维，shape与logitsMax一致，数据类型支持FLOAT。
-
-  - predictedLogits(aclTensor*，计算输入)：表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。公式中的predictedLogits。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据维度支持1维，shape与logitsMax一致，数据类型支持FLOAT。
-
-  - labelSmoothing(float，计算输入)：标签平滑系数，用于缓解过拟合，当前只支持0。
-
-  - inputOptional(aclTensor*，计算输入)：matmul输入左矩阵。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，当前只支持输入空指针。
-
-  - weightOptional(aclTensor*，计算输入)：matmul输入右矩阵。权重矩阵。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，当前只支持输入空指针。
-
-  - vocabParallelLogitsOptional(aclTensor*，计算输入)：matmul计算结果。公式中的vocabParallelLogits。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据维度支持2维，shape第1维需要与logitsMax第1维一致。数据类型支持FLOAT16，BFLOAT16。
-
-  - lossOut(aclTensor*，计算输出)：中间变量。公式中的loss，Device侧的aclTensor，shape与logitsMax一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据类型支持FLOAT。
-
-  - softMaxOutOptional(aclTensor*，计算输出)：中间变量。公式中的vocabParallelLogits，Device侧的aclTensor，shape与vocabParallelLogitsOptional一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据类型支持FLOAT。
-
-  - workspaceSize(uint64_t*，出参)：返回需要在Device侧申请的workspace大小。
-
-  - executor(aclOpExecutor**，出参)：返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
+    <col style="width: 149px">
+    <col style="width: 121px">
+    <col style="width: 304px">
+    <col style="width: 253px">
+    <col style="width: 222px">
+    <col style="width: 148px">
+    <col style="width: 135px">
+    <col style="width: 146px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>logitsMax</td>
+        <td>输入</td>
+        <td>公式中的logitsMax。</td>
+        <td>matmul计算后各行的最大值。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>sumExpLogits</td>
+        <td>输入</td>
+        <td>公式中的sumExpLogits，matmul计算结果与其各行的最大值作差后exp的结果。</td>
+        <td>shape与logitsMax一致。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>predictedLogits</td>
+        <td>输入</td>
+        <td>公式中的predictedLogits，表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。</td>
+        <td>shape与logitsMax一致。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>labelSmoothing</td>
+        <td>输入</td>
+        <td>标签平滑系数，用于缓解过拟合。</td>
+        <td>当前只支持0。</td>
+        <td>FLOAT32</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>inputOptional</td>
+        <td>输入</td>
+        <td>matmul输入左矩阵。</td>
+        <td>当前只支持输入空指针。</td>
+        <td>-</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>weightOptional</td>
+        <td>输入</td>
+        <td>matmul输入右矩阵。</td>
+        <td>当前只支持输入空指针。</td>
+        <td>-</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>vocabParallelLogitsOptional</td>
+        <td>输入</td>
+        <td>公式中的vocabParallelLogits，matmul计算结果。</td>
+        <td>shape第1维需要与logitsMax第1维一致。</td>
+        <td>FLOAT16，BFLOAT16</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>lossOut</td>
+        <td>输出</td>
+        <td>公式中的loss，中间变量。</td>
+        <td>shape需要和`logitsMax`一致。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>softMaxOutOptional</td>
+        <td>输出</td>
+        <td>公式中的vocabParallelLogits，中间变量。</td>
+        <td>shape与`vocabParallelLogitsOptional`一致。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 参数self、index、out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. 输入，输出参数的数据类型不在支持的范围内。
-                                   2. 输入，输出参数的维度不在支持的范围内。
-                                   3. 输入，输出参数的shape不满足约束。
-                                   4. labelSmoothing不等于0。
-```
+
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+    <col style="width: 267px">
+    <col style="width: 124px">
+    <col style="width: 775px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回码</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>参数self、index、out是空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>输入，输出参数的数据类型不在支持的范围内。</td>
+      </tr>
+      <tr>
+        <td>输入，输出参数的维度不在支持的范围内。</td>
+      </tr>
+      <tr>
+        <td>输入，输出参数的shape不满足约束。</td>
+      </tr>
+      <tr>
+        <td>labelSmoothing不等于0。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnFusedCrossEntropyLossWithMaxSum
 
 - **参数说明：**
 
-  - workspace(void*，入参)：在Device侧申请的workspace内存地址。
-
-  - workspaceSize(uint64_t，入参)：在Device侧申请的workspace大小，由第一段接口aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*，入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream，入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+    <col style="width: 173px">
+    <col style="width: 133px">
+    <col style="width: 860px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>workspace</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream</td>
+        <td>输入</td>
+        <td>指定执行任务的Stream。</td>
+      </tr>
+    </tbody>
+    </table>
 
 - **返回值：**
 
@@ -85,8 +274,8 @@
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
+- 确定性计算： 
+    - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
 
 ## 调用示例
 
