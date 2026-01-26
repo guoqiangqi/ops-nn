@@ -18,9 +18,25 @@
 
 #include "runtime/tiling_context.h"
 #include "matmul_v3_common_advanced.h"
+#include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
+
+const std::vector<std::vector<ge::DataType>> DEFAULT_DTYPE_SUPPORT_LIST = {
+    // x1,              x2,             y,              bias
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
+    {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16} // david supports bias-bf16
+};
+
+const std::vector<std::vector<ge::DataType>> RESERVED_VERSION_DTYPE_SUPPORT_LIST = {
+    // x1,              x2,             y,              bias
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}
+};
+
 class MatMulV3Tiling {
 public:
     explicit MatMulV3Tiling(gert::TilingContext *context) : context_(context){};
