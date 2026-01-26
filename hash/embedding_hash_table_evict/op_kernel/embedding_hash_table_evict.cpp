@@ -16,21 +16,25 @@
 #include "./arch35/embedding_hash_table_evict.h"
 
 extern "C" __global__ __aicore__ void embedding_hash_table_evict(
-    GM_ADDR tableHandle, GM_ADDR keys, GM_ADDR sampledValues, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR tableHandle,
+    GM_ADDR keys,
+    GM_ADDR sampledValues,
+    GM_ADDR workspace,
+    GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (workspace == nullptr) {
         return;
     }
-    SetSysWorkspace(workspace);
-    GM_ADDR userWS = GetUserWorkspace(workspace);
+    AscendC::SetSysWorkspace(workspace);
+
+    GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
     if (userWS == nullptr) {
         return;
     }
 
     GET_TILING_DATA(tilingData, tiling);
 
-    Hashtbl::KernelEvict op;
+    auto op = Hashtbl::KernelEvict();
     op.Init(tableHandle, keys, sampledValues, tilingData);
     op.Process();
 }

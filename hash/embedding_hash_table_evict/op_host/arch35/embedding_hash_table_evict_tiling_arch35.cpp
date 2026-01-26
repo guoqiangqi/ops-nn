@@ -29,68 +29,69 @@ constexpr int64_t INIT_MODE_CONST = 0;
 constexpr int64_t INIT_MODE_RANDOM = 1;
 
 constexpr uint32_t INPUT_TABLE_HANDLE_IDX = 0;
-constexpr uint32_t INPUT_KEYS_IDX = 1;
-constexpr uint32_t INPUT_SAMPLED_VALUES_IDX = 2;
+enum class INPUT_INDEX : uint32_t {
+    TABLE_HANDLE = 0,
+    KEYS = 1,
+    SAMPLED_VALUES = 2,
+};
 
-constexpr uint32_t ATTR_TABLE_CAP_IDX = 0;
-constexpr uint32_t ATTR_EMBEDDING_DIM_IDX = 1;
-constexpr uint32_t ATTR_INIT_MODE_IDX = 2;
-constexpr uint32_t ATTR_CONST_VAL_IDX = 3;
+enum class ATTR_INDEX : uint32_t {
+    TABLE_CAP = 0,
+    EMBEDDING_DIM = 1,
+    INIT_MODE = 2,
+    CONST_VAL = 3,
+};
 
 ge::graphStatus TilingForEmbeddingHashTableEvict(gert::TilingContext *context)
 {
-    const auto *compileInfo = reinterpret_cast<const EmbeddingHashTableEvictCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    const auto *compile_info = reinterpret_cast<const EmbeddingHashTableEvictCompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
     EmbeddingHashTableEvictTilingData tiling;
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    auto tableCap = attrs->GetAttrPointer<int64_t>(ATTR_TABLE_CAP_IDX);
+    auto tableCap = attrs->GetAttrPointer<int64_t>(static_cast<uint32_t>(ATTR_INDEX::TABLE_CAP));
     OP_CHECK_NULL_WITH_CONTEXT(context, tableCap);
     tiling.set_tableCap(static_cast<int64_t>(*tableCap));
 
-    auto embeddingDim = attrs->GetAttrPointer<int64_t>(ATTR_EMBEDDING_DIM_IDX);
+    auto embeddingDim = attrs->GetAttrPointer<int64_t>(static_cast<uint32_t>(ATTR_INDEX::EMBEDDING_DIM));
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDim);
     tiling.set_embeddingDim(static_cast<int64_t>(*embeddingDim));
 
-    auto constVal = attrs->GetAttrPointer<float>(ATTR_CONST_VAL_IDX);
+    auto constVal = attrs->GetAttrPointer<float>(static_cast<uint32_t>(ATTR_INDEX::CONST_VAL));
     tiling.set_constVal(constVal == nullptr ? 0.0f : static_cast<float>(*constVal));
 
-    auto initMode = attrs->GetAttrPointer<char>(ATTR_INIT_MODE_IDX);
-    if (initMode != nullptr && std::strcmp(initMode, "constant") == 0) {
-        tiling.set_initMode(INIT_MODE_CONST);
-    } else {
-        tiling.set_initMode(INIT_MODE_RANDOM);
-    }
+    auto initMode = attrs->GetAttrPointer<char>(static_cast<uint32_t>(ATTR_INDEX::INIT_MODE));
+    tiling.set_initMode(initMode == nullptr ? INIT_MODE_CONST : ((std::strcmp(initMode, "constant") == 0) ? INIT_MODE_CONST : INIT_MODE_RANDOM));
 
-    const auto keyShape = context->GetInputShape(INPUT_KEYS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, keyShape);
-    int64_t keyNum = keyShape->GetStorageShape().GetShapeSize();
+    const auto keyTensorShape = context->GetInputShape(static_cast<uint32_t>(INPUT_INDEX::KEYS));
+    OP_CHECK_NULL_WITH_CONTEXT(context, keyTensorShape);
+    int64_t keyNum = keyTensorShape->GetStorageShape().GetShapeSize();
     tiling.set_keyNum(keyNum);
 
-    uint32_t usedThreadNum = std::min(compileInfo->maxThreadNum, MAX_THREAD_NUM);
+    int64_t usedThreadNum = std::min(compile_info->maxThreadNum, MAX_THREAD_NUM);
     tiling.set_usedThreadNum(usedThreadNum);
 
-    auto keysDesc = context->GetInputDesc(INPUT_KEYS_IDX);
+    auto keysDesc = context->GetInputDesc(static_cast<uint32_t>(INPUT_INDEX::KEYS));
     OP_CHECK_NULL_WITH_CONTEXT(context, keysDesc);
     auto keyDataType = keysDesc->GetDataType();
-    OP_CHECK_IF(keyDataType != ge::DT_INT64,
-        OP_LOGE(context->GetNodeName(), "Invalid data type of keys, only int64_t available."),
-        return ge::GRAPH_FAILED);
+    if (keyDataType != ge::DT_INT64) {
+        OP_LOGE(context->GetNodeName(), "Invalid data type of keys, only int64_t available.");
+        return ge::GRAPH_FAILED;
 
-    auto sampledValuesDesc = context->GetOptionalInputDesc(INPUT_SAMPLED_VALUES_IDX);
+    auto sampledValuesDesc = context->GetOptionalInputDesc(static_cast<uint32_t>(INPUT_INDEX::SAMPLED_VALUES));
     if (sampledValuesDesc != nullptr) {
         auto sampledValuesDataType = sampledValuesDesc->GetDataType();
-        OP_CHECK_IF(sampledValuesDataType != ge::DT_FLOAT,
-            OP_LOGE(context->GetNodeName(), "Invalid data type of sampled values, only float available."),
-            return ge::GRAPH_FAILED);
+        if (sampledValuesDataType != ge::DT_FLOAT) {
+            OP_LOGE(context->GetNodeName(), "Invalid data type of sampled values, only float available.");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     context->SetTilingKey(0);
-    context->SetBlockDim(std::min(static_cast<uint32_t>(CeilDiv(keyNum, static_cast<int64_t>(usedThreadNum))),
-                                  compileInfo->coreNum));
+    context->SetBlockDim(std::min(static_cast<uint32_t>(CeilDiv(keyNum, usedThreadNum)), compile_info->coreNum));
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 

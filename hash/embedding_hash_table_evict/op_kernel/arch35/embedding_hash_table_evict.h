@@ -13,8 +13,7 @@
  * \brief embedding_hash_table_evict
  */
 
-#ifndef ASCENDC_EMBEDDING_HASH_TABLE_EVICT_H_
-#define ASCENDC_EMBEDDING_HASH_TABLE_EVICT_H_
+#pragma once
 
 #include "kernel_operator.h"
 #include "../../inc/hashtable_common.h"
@@ -108,7 +107,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCo
     __gm__ int64_t *tableHandleAddr, __gm__ int8_t *table, __gm__ int64_t *keys, __gm__ float *sampledValues)
 {
     for (auto i = blockId * AscendC::Simt::GetThreadNum() + AscendC::Simt::GetThreadIdx(); i < keyNum;
-         i += blockNum * AscendC::Simt::GetThreadNum()) {
+            i += blockNum * AscendC::Simt::GetThreadNum()) {
         int64_t key = keys[i];
         uint32_t hashValue = MurmurHash3(keys + i, INT64_TYPE_BYTES, 0);
 
@@ -132,16 +131,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCo
             continue;
         }
 
-        *reinterpret_cast<__gm__ volatile int32_t*>(table + tableOffset + BUCKET_FLAG_OFFSET) =
-            bucketFlag ^ EVICTED_FLAG_MASK;
+        *reinterpret_cast<__gm__ volatile int32_t*>(table + tableOffset + BUCKET_FLAG_OFFSET) = bucketFlag ^ EVICTED_FLAG_MASK;
         *reinterpret_cast<__gm__ volatile int64_t*>(table + tableOffset + BUCKET_COUNT_OFFSET) = 0;
 
         AscendC::Simt::AtomicSub(tableHandleAddr + HANDLE_SIZE_ALL_OFFSET, static_cast<int64_t>(1));
         AscendC::Simt::AtomicSub(tableHandleAddr + HANDLE_SIZE_ALL_NOEXPORT_OFFSET, static_cast<int64_t>(1));
 
         for (auto j = 0; j < embeddingDim; j++) {
-            auto valPtr = reinterpret_cast<__gm__ volatile float*>(table + tableOffset + BUCKET_VALUE_OFFSET +
-                                                                  j * FLOAT_TYPE_BYTES);
+            auto valPtr = reinterpret_cast<__gm__ volatile float*>(table + tableOffset + BUCKET_VALUE_OFFSET + j * FLOAT_TYPE_BYTES);
             if (initMode == INIT_MODE_CONST) {
                 *valPtr = constVal;
             } else {
@@ -153,9 +150,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void EvictCo
 
 __aicore__ inline void KernelEvict::Process()
 {
-    AscendC::Simt::VF_CALL<EvictCompute>(AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_NUM)},
-        blockId_, blockNum_, tableCap_, embeddingDim_, initMode_, constVal_, keyNum_, bucketSize_,
-        tableHandleAddr_, table_.GetPhyAddr(0), keys_.GetPhyAddr(0), sampledValues_.GetPhyAddr(0));
+    AscendC::Simt::VF_CALL<EvictCompute>(AscendC::Simt::Dim3{
+        static_cast<uint32_t>(THREAD_NUM)},
+        blockId_, blockNum_, tableCap_, embeddingDim_, initMode_,
+        constVal_, keyNum_, bucketSize_,
+        tableHandleAddr_,
+        table_.GetPhyAddr(0),
+        keys_.GetPhyAddr(0),
+        sampledValues_.GetPhyAddr(0)
+    );
 }
+
 } // namespace Hashtbl
-#endif // ASCENDC_EMBEDDING_HASH_TABLE_EVICT_H_

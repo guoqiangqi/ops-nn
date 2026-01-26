@@ -13,8 +13,6 @@
  * \brief embedding_hash_table_evict tiling
  */
 
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_EMBEDDING_HASH_TABLE_EVICT_TILING_H_
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_EMBEDDING_HASH_TABLE_EVICT_TILING_H_
 #pragma once
 
 #include "register/op_impl_registry.h"
@@ -39,4 +37,3 @@ struct EmbeddingHashTableEvictCompileInfo {
     uint32_t coreNum;
 };
 } // namespace optiling
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_EMBEDDING_HASH_TABLE_EVICT_TILING_H_

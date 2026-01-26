@@ -18,8 +18,7 @@
 namespace ops {
 class EmbeddingHashTableEvict : public OpDef {
 public:
-    explicit EmbeddingHashTableEvict(const char *name) : OpDef(name)
-    {
+    explicit EmbeddingHashTableEvict(const char *name) : OpDef(name) {
         this->Input("table_handle")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT64})

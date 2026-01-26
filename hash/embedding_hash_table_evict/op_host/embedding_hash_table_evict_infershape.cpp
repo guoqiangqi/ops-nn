@@ -20,43 +20,40 @@ using namespace ge;
 
 namespace ops {
 namespace {
-constexpr int64_t INPUT_TABLE_HANDLE_IDX = 0;
-constexpr int64_t INPUT_KEYS_IDX = 1;
-constexpr int64_t INPUT_SAMPLED_VALUES_IDX = 2;
+ enum class INPUT_INDEX: uint32_t {
+     TABLE_HANDLE = 0,
+     KEYS = 1,
+     SAMPLED_VALUES = 2,
+ };
+
+ enum class OUTPUT_INDEX: uint32_t {
+     TABLE_HANDLE = 0,
+ };
+
+ enum class ATTR_INDEX: uint32_t {
+     TABLE_CAP = 0,
+     EMBEDDING_DIM = 1,
+     INIT_MODE = 2,
+     CONST_VAL = 3,
+ };
 } // namespace
 
-ge::graphStatus InferShape4EmbeddingHashTableEvict([[maybe_unused]] gert::InferShapeContext *context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus InferDataType4EmbeddingHashTableEvict(gert::InferDataTypeContext *context)
+ge::graphStatus InferDataTypeForEmbeddingHashTableEvict(gert::InferDataTypeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to infer data type for EmbeddingHashTableEvict.");
 
-    auto tableHandleType = context->GetInputDataType(INPUT_TABLE_HANDLE_IDX);
-    OP_CHECK_IF(tableHandleType != DT_INT64,
-        OP_LOGE(context->GetNodeName(), "table_handle dtype[%d] is not int64.", tableHandleType),
-        return ge::GRAPH_FAILED);
+    auto handleInDataType = context->GetInputDataType(static_cast<uint32_t>(INPUT_INDEX::TABLE_HANDLE));
+    OP_CHECK_IF(handleInDataType != DT_INT64, OP_LOGE(context->GetNodeName(),
+        "table_handle dtype[%d] is not int64.", handleInDataType), return ge::GRAPH_FAILED);
 
-    auto keysType = context->GetInputDataType(INPUT_KEYS_IDX);
-    OP_CHECK_IF(keysType != DT_INT64,
-        OP_LOGE(context->GetNodeName(), "keys dtype[%d] is not int64.", keysType),
-        return ge::GRAPH_FAILED);
-
-    auto sampledValuesType = context->GetOptionalInputDataType(INPUT_SAMPLED_VALUES_IDX);
-    bool hasSampledValues = ((sampledValuesType != ge::DT_UNDEFINED) && (sampledValuesType != ge::DT_MAX));
-    if (hasSampledValues) {
-        OP_CHECK_IF(sampledValuesType != DT_FLOAT,
-            OP_LOGE(context->GetNodeName(), "sampled_values dtype[%d] is not float.", sampledValuesType),
-            return ge::GRAPH_FAILED);
-    }
+    auto keysDataType = context->GetInputDataType(static_cast<uint32_t>(INPUT_INDEX::KEYS));
+    OP_CHECK_IF(keysDataType != DT_INT64, OP_LOGE(context->GetNodeName(),
+        "keys dtype[%d] is not int64.", keysDataType), return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "End to infer data type for EmbeddingHashTableEvict.");
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(EmbeddingHashTableEvict)
-    .InferShape(InferShape4EmbeddingHashTableEvict)
-    .InferDataType(InferDataType4EmbeddingHashTableEvict);
+    .InferDataType(InferDataTypeForEmbeddingHashTableEvict);
 } // namespace ops

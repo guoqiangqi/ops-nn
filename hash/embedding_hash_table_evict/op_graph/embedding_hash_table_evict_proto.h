@@ -21,21 +21,19 @@
 namespace ge {
 
 /**
-* @brief Evict keys from embedding hash table.
+*@brief Evict keys and reinitialize embedding values in NPU hashtable.
 *
-* @par Inputs:
-* @li table_handle: A Tensor, dtype is DT_INT64. Table handle address.
-* @li keys: A Tensor, dtype is DT_INT64. Keys to evict.
-* @li sampled_values: An optional Tensor, dtype is DT_FLOAT. Sampled values to fill.
+*@par Inputs:
+* @li table_handle: A 1-D tensor of DT_INT64, which contains tables' starting addrs.
+* @li keys: A 1-D tensor of DT_INT64, which represents keys to be evicted.
+* @li sampled_values: A 1-D tensor of DT_FLOAT, used for reinitializing embeddings of evicted keys. \n
 *
-* @par Attributes:
-* @li table_cap: A required Int. Table capacity.
-* @li embedding_dim: A required Int. Embedding dimension.
-* @li init_mode: An optional String. "random" or "constant". Defaults to "random".
-* @li const_val: An optional Float. Constant value when init_mode is "constant". Defaults to 0.
-*
-* @attention Constraints:
-* Only support keys dtype int64 and sampled_values dtype float32 when provided.
+*@par Attributes:
+* @li table_cap: A required int attr, which indicates the capacity of table.
+* @li embedding_dim: A required int attr, which indicates dimension of embedding value.
+* @li init_mode: An optional string attr. which indicates reinitializing modes. Mode "random"
+      or "constant" are available, defaults to "constant".
+* @li const_val: An optional float attr, which indicates the constant value in initialization. \n
 */
 REG_OP(EmbeddingHashTableEvict)
     .INPUT(table_handle, TensorType({DT_INT64}))
@@ -43,7 +41,7 @@ REG_OP(EmbeddingHashTableEvict)
     .OPTIONAL_INPUT(sampled_values, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(table_cap, Int)
     .REQUIRED_ATTR(embedding_dim, Int)
-    .ATTR(init_mode, String, "random")
+    .ATTR(init_mode, String, "constant")
     .ATTR(const_val, Float, 0.0)
     .OP_END_FACTORY_REG(EmbeddingHashTableEvict)
 
