@@ -334,6 +334,101 @@ bool UseScatterElements(
     }
 }
 
+bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
+                        int64_t axis, const std::string& reduction) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_2201) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
+        return false;
+    }
+    if (reduction != "none" && reduction != "add") {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for none and add");
+        return false;
+    }
+
+    if (data->IsEmpty() || indices->IsEmpty() || updates->IsEmpty()) {
+        OP_LOGD("ScatterElementsV2 No Transpose not support Empty Tensor");
+        return false;
+    }
+
+    auto inputDtype = data->GetDataType();
+    if (inputDtype != op::DataType::DT_FLOAT && inputDtype != op::DataType::DT_BOOL) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for var float or bool.");
+        return false;
+    }
+
+    auto dataShape = data->GetViewShape();
+    auto indicesShape = indices->GetViewShape();
+    auto updatesShape = updates->GetViewShape();
+    if (updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) {
+        OP_LOGD("ScatterElementsV2 updates is scalar Tensor.");
+        updatesShape = indicesShape;
+    }
+
+    auto dataDimNum = dataShape.GetDimNum();
+    axis = axis >= 0 ? axis : axis + dataDimNum;
+    if (dataDimNum < 2) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for var dims >= 2.");
+        return false;
+    }
+    if (axis != 0 && axis != dataDimNum - 1) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for axis in first dim or last dim.");
+        return false;
+    }
+    // 首轴 要求后面维度完全相同
+    size_t dataDimTail = 1;
+    if (axis == 0) {
+        for (size_t i = 1; i < dataDimNum; i++) {
+            auto dataDimValue = dataShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
+                return false;
+            }
+            dataDimTail *= dataDimValue;
+        }
+    }
+
+    // 尾轴 要求前面维度除了第一维度外完全相同
+    if (axis == dataDimNum - 1) {
+        for (size_t i = 1; i < dataDimNum - 1; i++) {
+            auto dataDimValue = dataShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2 No Transpose when realDim = -1, only support var、indices、updates dim equal.");
+                return false;
+            }
+        }
+    }
+    // xDim < 256
+    if (dataShape.GetDim(axis) > 256) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support var dim value in axis <= 256.");
+        return false;
+    }
+
+    if (axis == 0 && dataDimTail < 768) { // todo先按照这个验证功能，后续细化性能拦截
+        OP_LOGD("ScatterElementsV2 Transpose performance is better than no Transpose.");
+        return false;
+    }
+
+    auto strides = indices->GetViewStrides();
+    auto indexShape = indices->GetViewShape();
+    auto shape = indices->GetStorageShape();
+    bool expandFlag = ((dataDimNum == 2 && axis != 1) ||
+         (dataDimNum == 3 && indexShape[0] * indexShape[1] < 16777216 && axis != 2)) &&
+        strides[dataDimNum - 2] == 1 && strides[dataDimNum - 1] == 0 && shape.GetDimNum() == 1;
+    if (dataDimNum == 3) {
+        expandFlag = expandFlag && (strides[0] != 0);
+    }
+    if (expandFlag) {
+        OP_LOGD("Should use ScatterAddWithSorted.");
+        return false;
+    }
+    return true;
+}
+
 const aclTensor* ScatterElements(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
     const std::string& reduction, aclOpExecutor* executor)
@@ -380,5 +475,20 @@ const aclTensor* ScatterElements(
     }
 
     return out;
+}
+
+const aclTensor* ScatterElementsNoTranspose(
+    const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
+    const std::string& reduction, aclOpExecutor* executor)
+{
+    OP_LOGD("Use AICORE for ScatterElementsV2 with No Transpose.");
+    auto selfOut = const_cast<aclTensor*>(data);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction));
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+        return nullptr);
+    return selfOut;
 }
 } // namespace l0op

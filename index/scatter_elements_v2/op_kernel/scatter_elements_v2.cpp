@@ -16,6 +16,7 @@
 #include "scatter_elements_v2_310p.h"
 #else
 #include "scatter_elements_v2.h"
+#include "scatter_elements_v2_cache_op.h"
 #endif
 
 #define CALL_OP_IMPL(...)                                    \
@@ -44,6 +45,11 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     }
 #endif
 #else
+    if (TILING_KEY_IS(0)) {
+        ScatterElementsV2NS::ScatterElementsTwoDims<DTYPE_VAR, DTYPE_INDICES> op;
+        op.Init(var, indices, updates, &tiling_data, &pipe);
+        op.Process();
+    }
     if (TILING_KEY_IS(111)) {
         CALL_OP_IMPL(float, int, 1);
     } else if (TILING_KEY_IS(112)) {
