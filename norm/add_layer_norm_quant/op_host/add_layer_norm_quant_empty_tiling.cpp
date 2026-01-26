@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -113,7 +113,6 @@ ge::graphStatus AddLayerNormQuantEmptyTiling::CheckInputsShape()
 
     const gert::StorageShape* x2Shape = this->context_->GetInputShape(X2_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, x2Shape);
-    auto x2StorageShape = x2Shape->GetStorageShape();
 
     const gert::StorageShape* gammaShape = this->context_->GetInputShape(GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, gammaShape);
@@ -121,11 +120,9 @@ ge::graphStatus AddLayerNormQuantEmptyTiling::CheckInputsShape()
    
     const gert::StorageShape* betaShape = this->context_->GetInputShape(BETA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, betaShape);
-    auto betaStorageShape = betaShape->GetStorageShape();
  
     const gert::StorageShape* y1Shape = this->context_->GetOutputShape(Y1_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, y1Shape);
-    auto y1StorageShape = y1Shape->GetStorageShape();
 
     const gert::StorageShape* xShape = this->context_->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, xShape);

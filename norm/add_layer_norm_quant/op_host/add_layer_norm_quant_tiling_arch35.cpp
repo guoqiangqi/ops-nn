@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,7 +27,7 @@ constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint64_t UB_RESERVED_BYTE = 256;
 constexpr int32_t MAX_ROW_STEP = 255;
 
-constexpr uint32_t TILING_910_95_PREFIX = 8000;
+constexpr uint32_t TILING_REGBASE_PREFIX = 8000;
 // full-load: 000, welford: 100
 constexpr uint32_t TILING_WELFORD = 100;
 // no bias: 0, bias elewise: 1, bias brc: 2
@@ -111,7 +111,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     tiling->set_eps(this->eps_);
     tiling->set_outputX(this->needOutputX_);
 
-    uint32_t tilingKey = TILING_910_95_PREFIX;
+    uint32_t tilingKey = TILING_REGBASE_PREFIX;
     if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
         tilingKey += TILING_WELFORD;
     }

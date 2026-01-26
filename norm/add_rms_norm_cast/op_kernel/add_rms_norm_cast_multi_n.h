@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -94,7 +94,7 @@ public:
 
     __aicore__ inline void SubProcess(uint32_t i_o, uint32_t calc_row_num, LocalTensor<T>& gammaLocal)
     {
-        uint64_t gm_bias = static_cast<uint64_t>(i_o) * static_cast<uint64_t>(rowFactor) * static_cast<uint64_t>(numCol);
+        uint32_t gm_bias = i_o * rowFactor * numCol;
         CopyInX(gm_bias, calc_row_num);
         LocalTensor<T> xLocal = ComputeX(calc_row_num);
         CopyOutX(gm_bias, calc_row_num);
@@ -112,7 +112,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInX(uint64_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyInX(uint32_t gm_bias, uint32_t calc_row_num)
     {
         LocalTensor<T> x1Local = inQueueX.AllocTensor<T>();
         DataCopyCustom<T>(x1Local, x1Gm[gm_bias], calc_row_num * numCol);
@@ -136,7 +136,7 @@ private:
         return xLocal;
     }
 
-    __aicore__ inline void CopyOutX(uint64_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutX(uint32_t gm_bias, uint32_t calc_row_num)
     {
         // CopyOut x1 + x2
         auto x_out = outQueueY.DeQue<T>();
@@ -192,7 +192,7 @@ private:
 
     __aicore__ inline void ComputeY(
         LocalTensor<T> xLocal, LocalTensor<T> gammaLocal, LocalTensor<float> rstdLocal, uint32_t calc_row_num,
-        uint64_t gm_bias)
+        uint32_t gm_bias)
     {
         LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
         LocalTensor<uint32_t> offsetLocal = offsetBuf.Get<uint32_t>();
@@ -233,7 +233,7 @@ private:
         outQueueY.EnQue<T>(yLocal);
     }
 
-    __aicore__ inline void CopyOutY(uint64_t progress, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutY(uint32_t progress, uint32_t calc_row_num)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         DataCopyCustom<T>(y2Gm[progress], yLocal, calc_row_num * numCol);
