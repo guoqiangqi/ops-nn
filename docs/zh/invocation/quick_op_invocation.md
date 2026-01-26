@@ -145,6 +145,8 @@
 
     ops-nn静态库依赖于ops-legacy静态库和ops-math静态库，将上述静态库准备好，解压并将所有lib64、include目录移动至统一目录\$\{static\_lib\_path\}下。
 
+    > 软件获取说明：ops-legacy静态库根据实际产品型号和环境架构，获取`cann-${soc_name}-ops-legacy-static_${cann_version}_linux-${arch}.tar.gz`。单击[下载链接](https://mirror-centralrepo.devcloud.cn-north-4.huaweicloud.com/artifactory/cann-run-release/software/9.0.0/)获取软件包。 ops-nn静态库、ops-math静态库暂未提供软件包，请通过本地编译的方式获取。
+
     3.2. **编译与运行脚本准备**
 
     在test\_aclnn\_\$\{op\_name\}.cpp同级目录下创建run.sh文件，以`AddExample`算子为例，示例如下，请根据实际情况自行修改。
