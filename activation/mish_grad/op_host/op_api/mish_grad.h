@@ -19,6 +19,7 @@
 
 namespace l0op {
 const aclTensor* MishGrad(const aclTensor* gradOutput, const aclTensor* self, aclOpExecutor* executor);
+const aclTensor* MishGradWithTanhX(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* tanhx, aclOpExecutor* executor);
 }
 
 #endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_MISH_GRAD_OP_H_
