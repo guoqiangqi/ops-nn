@@ -47,29 +47,24 @@ protected:
     GlobalTensor<uint64_t> deQuantScaleGm;
     GlobalTensor<float> quantScaleGm;
     GlobalTensor<yType> yGm;
-
     const FusedQuantMatmulSwigluTilingData* __restrict tilingData;
-
     TQue<QuePosition::A1, 1> l1AQueue;
     TQue<QuePosition::VECIN, 1> matmulLeftOutQueue;
     TQue<QuePosition::VECIN, 1> matmulRightOutQueue;
     TQue<QuePosition::VECIN, 1> quantScaleQueue;
     TBuf<TPosition::VECCALC> outBuf;
-
     constexpr static AscendC::MicroAPI::CastTrait castTraitHalf2Float = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::UNKNOWN,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT,
     };
-
     constexpr static AscendC::MicroAPI::CastTrait castTraitFloat2Half = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT,
     };
-
     constexpr static AscendC::MicroAPI::CastTrait castTraitHalf2Int8 = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::NO_SAT,
@@ -270,7 +265,7 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 
                 AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg1, vreg3, preg0);
 
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg5, scaleAddr + i * calSize);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg5, scaleAddr + i * calSize + 0);
                 AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg6, vreg4, vreg5, preg0);
 
                 AscendC::MicroAPI::Cast<half, float, castTraitFloat2Half>(vreg7, vreg6, preg0);

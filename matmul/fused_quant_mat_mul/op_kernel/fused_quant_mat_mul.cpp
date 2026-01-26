@@ -151,4 +151,12 @@ using epilogueClass = typename EpilogueTypeTraits<fusedOpType>::Type;
     }
 #endif // ORIG_DTYPE_Y
 #endif
+
+#if (ORIG_DTYPE_Y == DT_FLOAT)  // ORIG_DTYPE_Y = fp16
+    if constexpr (
+        TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {  // false false
+        INVOKE_FUSED_QUANT_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false, epilogueClass);
+    } 
+#endif
 }
