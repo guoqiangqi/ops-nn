@@ -410,7 +410,7 @@ bool FastBatchNormBackwardProcTransposeCalc(
         hwShape *= gradOutShape[i];
     }
     if (static_cast<size_t>(gradOutShape[0]) > BN_TRANSPOSE_N_LIMIT && gradOutShape[1] > 1 &&
- 	    hwShape <= BN_TRANSPOSE_HW_LIMIT) {
+        hwShape <= BN_TRANSPOSE_HW_LIMIT) {
         *gradOutContiguous = Transpose(*gradOutContiguous, executor);
         CHECK_RET(*gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
