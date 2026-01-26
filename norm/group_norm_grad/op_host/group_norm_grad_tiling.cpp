@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -15,6 +15,7 @@
 #include "group_norm_grad_tiling_arch35.h"
 #include "group_norm_grad_empty_tiling_arch35.h"
 #include "group_norm_grad_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 namespace {
 constexpr int64_t FP32_MODE = 0;
@@ -58,6 +59,7 @@ constexpr uint8_t SCHEDULE_MODE = 1;
 } // namespace
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 
 class GroupNormGradTiling {
 public:
@@ -617,8 +619,7 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
         (compileInfo->sysWorkspaceSize < 0),
         OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
         return ge::GRAPH_FAILED);
-    compileInfo->isRegBase =
-        ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
+    compileInfo->isRegBase = IsRegbaseSocVersion(context);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

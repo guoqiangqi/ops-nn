@@ -1,11 +1,18 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+ *
+ *
+ *
+ *
+ *
+ *
+ *
  */
 
 /*!
@@ -34,7 +41,6 @@ TILING_DATA_FIELD_DEF(uint32_t, rowSize);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormV4, LayerNormV4TilingData)
-REGISTER_TILING_DATA_CLASS(LayerNormV3, LayerNormV4TilingData)
 
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataSingleRead)
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
@@ -108,12 +114,6 @@ REGISTER_TILING_DATA_CLASS(LayerNormV4_311, LayerNormV4TilingDataRegBaseTwoPass)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_320, LayerNormV4TilingDataRegBaseTwoPass)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_322, LayerNormV4TilingDataRegBaseTwoPass)
 
-REGISTER_TILING_DATA_CLASS(LayerNormV3_300, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_310, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_311, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_320, LayerNormV4TilingDataRegBaseTwoPass)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_322, LayerNormV4TilingDataRegBaseTwoPass)
-
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataWelford)
 TILING_DATA_FIELD_DEF(int64_t, M);                  // 输入tensor的行
 TILING_DATA_FIELD_DEF(int64_t, N);                  // 输入tensor的列，即reduce的轴
@@ -137,12 +137,6 @@ REGISTER_TILING_DATA_CLASS(LayerNormV4_410, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_411, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_420, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV4_422, LayerNormV4TilingDataWelford)
-
-REGISTER_TILING_DATA_CLASS(LayerNormV3_400, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_410, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_411, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_420, LayerNormV4TilingDataWelford)
-REGISTER_TILING_DATA_CLASS(LayerNormV3_422, LayerNormV4TilingDataWelford)
 
 BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataRegBaseTwoPassPerf)
 TILING_DATA_FIELD_DEF(int64_t, a);
