@@ -350,11 +350,11 @@ int main() {
   // check根据自己的需要处理
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {1, 2, 2, 2};    // 主输入
+  std::vector<int64_t> selfShape = {1, 2, 4, 4};    // 主输入
   std::vector<int64_t> gammaShape = {2};      // gamma参数
   std::vector<int64_t> betaShape = {2};       // beta参数  
   std::vector<int64_t> quantScaleShape = {1}; // 量化缩放因子 
-  std::vector<int64_t> outShape = {1, 2, 2, 2};     // 量化输出
+  std::vector<int64_t> outShape = {1, 2, 4, 4};     // 量化输出
   std::vector<int64_t> meanOutShape = {1, 2};  // 均值输出 [N, G]
   std::vector<int64_t> rstdOutShape = {1, 2};   // 倒数标准差输出 [N, G]
 
@@ -388,11 +388,10 @@ int main() {
   std::vector<float> quantScaleHostData = {1.0};
   std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
                                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; // 初始化为0，实际由算子填充
-
   // 统计量输出也使用半精度格式
   std::vector<uint16_t> meanOutHostData = {0x0000, 0x0000}; // 初始化为0
   std::vector<uint16_t> rstdOutHostData = {0x0000, 0x0000}; // 初始化为0
-  
+
   int64_t group = 2;
   double eps = 0.00001;
   bool activateSilu = true;
@@ -468,14 +467,14 @@ int main() {
   // 打印结果（转换为float便于阅读）
   for (int64_t i = 0; i < meanResultData.size(); i++) {
     // 简单转换：将FP16位模式转换为float
-    __fp16 fp16_val = reinterpret_cast<__fp16>(&meanResultData[i]);
-    float fp32_val = static_cast(fp16_val);
+    __fp16 fp16_val = *reinterpret_cast<__fp16*>(&meanResultData[i]);
+    float fp32_val = static_cast<float>(fp16_val);
     LOG_PRINT("meanResultData[%ld] is: %f\n", i, fp32_val);
   }
 
   for (int64_t i = 0; i < rstdResultData.size(); i++) {
-    __fp16 fp16_val = reinterpret_cast<__fp16>(&rstdResultData[i]);
-    float fp32_val = static_cast(fp16_val);
+    __fp16 fp16_val = *reinterpret_cast<__fp16*>(&rstdResultData[i]);
+    float fp32_val = static_cast<float>(fp16_val);
     LOG_PRINT("rstdResultData[%ld] is: %f\n", i, fp32_val);
   }
 
