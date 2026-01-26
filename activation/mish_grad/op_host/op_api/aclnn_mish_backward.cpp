@@ -24,6 +24,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -39,11 +40,18 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
                                                                                   op::DataType::DT_BF16};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion() {
+<<<<<<< HEAD
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
   switch (socVersion) {
     case SocVersion::ASCEND910B:
     case SocVersion::ASCEND910_93:
     case SocVersion::ASCEND950: {
+=======
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  switch (curArch) {
+    case NpuArch::DAV_2201:
+    case NpuArch::DAV_3510: {
+>>>>>>> 8cdc113b (mish_grad)
       return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
     default: {
@@ -175,8 +183,17 @@ aclnnStatus aclnnMishBackwardGetWorkspaceSize(const aclTensor* gradOutput, const
   CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 进行计算
-  auto grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
-  CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  const aclTensor* grad = nullptr;
+  if (socVersion == SocVersion::ASCEND910_95) {
+        // 910_95 芯片版本的梯度计算逻辑
+        grad = l0op::MishGradWithTanhX(gradOutputCasted, selfCasted, nullptr, uniqueExecutor.get());
+        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        // 其他所有芯片版本的梯度计算逻辑
+        grad = l0op::MishGrad(gradOutputCasted, selfCasted, uniqueExecutor.get());
+        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
   auto castedRes = l0op::Cast(grad, gradInput->GetDataType(), uniqueExecutor.get());
   CHECK_RET(castedRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -201,3 +218,4 @@ aclnnStatus aclnnMishBackward(void* workspace, uint64_t workspaceSize, aclOpExec
 #ifdef __cplusplus
 }
 #endif
+
