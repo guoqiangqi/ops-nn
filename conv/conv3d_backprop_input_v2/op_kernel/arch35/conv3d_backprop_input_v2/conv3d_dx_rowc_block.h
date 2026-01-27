@@ -78,6 +78,7 @@ protected:
     uint64_t mCnt_ = 0;
     uint64_t mCoreTail_ = 0;
     uint64_t nCnt_ = 0;
+    uint64_t nTailCnt_ = 0;
     uint64_t nCoreTail_ = 0;
     uint64_t nGroupCoreTail_ = 0;
     uint64_t dinCnt_ = 0;
@@ -109,9 +110,11 @@ protected:
         this->mCoreTail_ = m - (this->mCnt_ - 1) * this->singleShapeM_;
 
         uint64_t n = this->tiling_->cinG;
+        uint64_t tailN =  this->tiling_->cin - n * (this->tiling_->group - 1);
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
+        this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
-        this->nGroupCoreTail_ = (this->tiling_->cin - this->tiling_->group * n) % this->singleShapeN_;
+        this->nGroupCoreTail_ = tailN % this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
         if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -238,7 +241,7 @@ protected:
             uint64_t coutCoreUse = this->singleShapeK_;
             if (this->tiling_->group > 1) {
                 coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
-                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1) && this->nCoreIdx_ == (this->nCnt_ - 1))) {
+                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1) && this->nCoreIdx_ >= (this->nTailCnt_ - 1))) {
                     nCoreUse = this->nGroupCoreTail_;
                 }
             }
