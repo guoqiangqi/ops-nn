@@ -11,6 +11,7 @@
 #include "aclnn_fused_matmul.h"
 #include <cstdio>
 #include <cstring>
+
 #include "fusedmatmul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -76,7 +77,8 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
-    } 
+        return false;
+    }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
@@ -230,7 +232,6 @@ static const aclTensor* BuildFusedMatMulGraph(
     const aclTensor* mmOut = l0op::FusedMatMulNd(
         selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
         mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, executor);
-
     CHECK_RET(mmOut != nullptr, nullptr);
     // output cast
     auto castOut = l0op::Cast(mmOut, mmOpInfo.ori_info.output_dtype, executor);
