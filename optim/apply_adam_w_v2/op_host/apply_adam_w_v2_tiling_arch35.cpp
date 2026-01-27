@@ -78,7 +78,7 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::CheckScalarInput() {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape);
     auto storageShape = inputShape->GetStorageShape();
     OP_CHECK_IF((!storageShape.IsScalar() && storageShape.GetShapeSize() != 1),
-                OP_LOGE(tilingContext_, "input step must be scalar."), return ge::GRAPH_FAILED);
+                OP_LOGE(tilingContext_, "input step must be scalar and contiguous tensor."), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
