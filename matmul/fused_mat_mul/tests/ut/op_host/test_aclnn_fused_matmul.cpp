@@ -86,7 +86,7 @@ TEST_F(l2_fusedmatmul_test, ascend910_95_test_f32_relu)
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_fusedmatmul_test, ascend910_95_test_bias_f16_f32)
