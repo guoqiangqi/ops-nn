@@ -240,8 +240,8 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     OP_CHECK_MIN_DIM(out, MIN_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
-    if (x1Scale != nullptr && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 &&	 
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&	 
+    if (x1Scale != nullptr && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 &&
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
         OP_CHECK_WRONG_DIMENSION(x2Scale, 1, return false);
     }
