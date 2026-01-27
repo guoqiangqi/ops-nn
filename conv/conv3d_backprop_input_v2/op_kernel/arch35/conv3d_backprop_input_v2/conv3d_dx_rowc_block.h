@@ -258,8 +258,13 @@ protected:
             uint64_t coutCoreUse = this->singleShapeK_;
             if (this->tiling_->group > 1) {
                 coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
-                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1) && this->nCoreIdx_ >= (this->nTailCnt_ - 1))) {
-                    nCoreUse = this->nGroupCoreTail_;
+                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (this->tiling_->group - 1))) {
+                    if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
+                        nCoreUse = this->nGroupCoreTail_;
+                    } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                        return;
+                    }
+
                 }
             }
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
