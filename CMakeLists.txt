@@ -55,7 +55,12 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 
-set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+message("111111111111111111111CANN_3RD_LIB_PATH : ${CANN_3RD_LIB_PATH}")
+message("111111111111111111: ENABLE_VALGRIND: ${ENABLE_VALGRIND}, OP_API_UT: ${OP_API_UT}")
+if(NOT CANN_3RD_LIB_PATH)
+    set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+    message("111111111111111111111set CANN_3RD_LIB_PATH to new: ${CANN_3RD_LIB_PATH}")
+endif()
 
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
