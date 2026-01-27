@@ -16,6 +16,7 @@
 #define DYNAMIC_QUANT_REGBASE_RECOMPUTE_H
 
 #include "dynamic_quant_regbase_perchannel_base.h"
+#include "dynamic_quant_regbase_base.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
@@ -45,6 +46,7 @@ public:
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
         const DynamicQuantTilingData* __restrict tilingData)
     {
+        DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         coreIndex_ = GetBlockIdx();
         ParseTilingData(*tilingData);
         if (coreIndex_ >= coreNum_)

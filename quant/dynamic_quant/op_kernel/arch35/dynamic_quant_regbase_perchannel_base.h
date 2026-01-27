@@ -36,9 +36,9 @@ inline  constexpr MicroAPI::CastTrait castTraitF16ToI8 = {MicroAPI::RegLayout::Z
     MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC};
 inline  constexpr MicroAPI::CastTrait castTraitF32tofp8 = {
-    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 inline  constexpr MicroAPI::CastTrait castTraitF32toh8 = {
-    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
 
 constexpr float FP8_E5M2_MAX_VALUE = 57344.0f;
 constexpr float FP8_E4M3FN_MAX_VALUE = 448.0f;

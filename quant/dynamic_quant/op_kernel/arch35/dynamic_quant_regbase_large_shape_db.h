@@ -15,6 +15,7 @@
 #ifndef DYNAMIC_QUANT_REGBASE_LARGE_SHAPE_DB_H
 #define DYNAMIC_QUANT_REGBASE_LARGE_SHAPE_DB_H
 
+#include "dynamic_quant_regbase_base.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 
@@ -141,12 +142,12 @@ private:
         RoundMode::CAST_TRUNC};
     constexpr static AscendC::MicroAPI::CastTrait castTrait32tofp8 = {
         AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTrait32toh8 = {
         AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         RoundMode::CAST_ROUND};
 };
@@ -156,6 +157,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
     GM_ADDR workSpace, const DynamicQuantTilingData& tilingData)
 {
+    DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
     blockIdx = GetBlockIdx();
 
     ParseTilingData(tilingData);

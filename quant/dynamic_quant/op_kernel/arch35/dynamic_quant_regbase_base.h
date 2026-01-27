@@ -17,6 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 namespace DynamicQuantNDOpt {
 using namespace AscendC;
@@ -43,6 +44,18 @@ constexpr float DYNAMIC_QUANT_INT4_OFFSET = 7.0;
 constexpr float DYNAMIC_QUANT_EPSINON = 1e-12;
 constexpr float MIN_FLOAT_VALUE = -3.4028235e+38f;
 constexpr float MAX_FLOAT_VALUE = 3.402823466e+38f;
+
+template <typename yDtype>
+__aicore__ inline void SetFloatOverflowModeForRegbase()
+{
+  #if (__NPU_ARCH__ == 3101)
+      if constexpr (
+          IsSameType<yDtype, hifloat8_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value 
+          || IsSameType<yDtype, fp8_e4m3fn_t>::value) {
+          AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+      }
+  #endif
+}
 
 class DynamicQuantBase {
  public:

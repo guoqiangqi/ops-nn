@@ -14,9 +14,8 @@
  */
 #ifndef DYNAMIC_QUANT_REGBASE_FULL_LOAD_PERTENSOR_H
 #define DYNAMIC_QUANT_REGBASE_FULL_LOAD_PERTENSOR_H
-
-#include <cmath>
 #include "dynamic_quant_regbase_base.h"
+#include <cmath>
 
 namespace DynamicQuantNDPerTensorOpt {
 using namespace AscendC;
@@ -50,6 +49,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
                                 GM_ADDR workSpace, const DynamicQuantTilingData* __restrict tilingData) {
+        DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         ParseTilingData(tilingData);
         InitParams(offset);
         InitAndSetBuffer(x, smooth_scales, y, scale, offset,workSpace);
@@ -856,10 +856,10 @@ private:
         AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC
     };
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32tofp8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     constexpr static AscendC::MicroAPI::CastTrait castTraitF32toh8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
 };
 }  // namespace DynamicQuantNDOpt
