@@ -1,18 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- *
- * @file test_foreach_non_finite_check_and_unscale_tiling.cpp
- *
- * @brief
- *
- * @Version 2.0
- *
  */
 
 #include <iostream>
@@ -121,7 +114,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_1)
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -213,7 +206,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float16_1)
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -305,7 +298,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_bfloat16_1)
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -339,6 +332,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_regbase)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
 
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -385,6 +379,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_regbase)
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -399,7 +394,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_regbase)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("ForeachNonFiniteCheckAndUnscale")
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -418,6 +413,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_regbase)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
@@ -433,6 +429,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_zero_size)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
 
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -479,6 +476,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_zero_size)
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -493,7 +491,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_zero_size)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("ForeachNonFiniteCheckAndUnscale")
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -512,6 +510,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_zero_size)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
@@ -527,6 +526,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_invalid_shape)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> npu_arch_infos = { { "NpuArch", "3510" } };
 
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -573,8 +573,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_invalid_shape)
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -589,7 +588,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_invalid_shape)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("ForeachNonFiniteCheckAndUnscale")
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&scaledGradsShapes, &foundInfShape, &invScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -608,6 +607,7 @@ TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_invalid_shape)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);

@@ -90,6 +90,7 @@ extern "C" __global__ __aicore__ void foreach_addcmul_scalar(
     GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
     GM_ADDR tiling)
 {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
@@ -104,15 +105,17 @@ extern "C" __global__ __aicore__ void foreach_addcmul_scalar(
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
         ForeachOneScalarQuaternaryImplictOutput<int, AddcMulScalarAdapterForInt<int>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     } else if (TILING_KEY_IS(4)) {
         ForeachOneScalarQuaternaryImplictOutput<bfloat16_t, AddcMulScalarAdapter<bfloat16_t>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
+#endif
     }
 #endif
 }

@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -24,7 +24,7 @@ constexpr uint32_t TWO_BYTES = 2u;
 constexpr const char* REDUCTION_MEAN = "mean";
 constexpr const char* REDUCTION_SUM = "sum";
 constexpr const char* REDUCTION_NONE = "none";
-
+constexpr uint32_t BATCH_MODE = 1;
 // tiling key
 constexpr uint64_t TILING_KEY_DTYPE_FLOAT32 = 1ULL;
 constexpr uint64_t TILING_KEY_DTYPE_FLOAT16 = 2ULL;
@@ -107,6 +107,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
         optiling::tilingKey += TILING_KEY_ATTR_NONE;
     } else if (optiling::reduction == optiling::REDUCTION_SUM) {
         optiling::tilingKey += TILING_KEY_ATTR_SUM;
+        context->SetScheduleMode(BATCH_MODE);
     } else if (optiling::reduction == optiling::REDUCTION_MEAN) {
         optiling::tilingKey += TILING_KEY_ATTR_MEAN;
     } else {

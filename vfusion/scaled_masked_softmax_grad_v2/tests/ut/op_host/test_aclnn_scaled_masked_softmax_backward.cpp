@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file test_aclnn_scaled_masked_softmax_backward.cpp
@@ -125,10 +125,10 @@ TEST_F(l2_scaled_masked_softmax_backward_v2_test, test_scaled_masked_softmax_bac
 
 TEST_F(l2_scaled_masked_softmax_backward_v2_test, test_scaled_masked_softmax_backward_wrong_format)
 {
-    TensorDesc yGradDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    TensorDesc yDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    TensorDesc maskDesc = TensorDesc({1, 2, 4, 128}, ACL_BOOL, ACL_FORMAT_NCHW);
-    TensorDesc outDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    TensorDesc yGradDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc yDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc maskDesc = TensorDesc({1, 2, 4, 128}, ACL_BOOL, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc outDesc = TensorDesc({1, 2, 4, 128}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
 
     auto ut =
         OP_API_UT(aclnnScaledMaskedSoftmaxBackward, INPUT(yGradDesc, yDesc, maskDesc, 1.0, false), OUTPUT(outDesc));

@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -127,6 +127,8 @@ constexpr uint8_t UB_DIVIDER_FOR_TEMP_CASTING = 10;
 
 constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
+constexpr uint32_t BUFFER_ATTENUATION = 2;
+
 enum class ForeachInputType : uint8_t
 {
     TYPE_TENSORS = 0,        // only tensor type
@@ -213,6 +215,7 @@ public:
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
 
         uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
+        needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);
         FillTilingData();
@@ -248,6 +251,7 @@ public:
             ubSizePlatForm = compileInfoPtr->ubSize;
             needCoreNum = GetNeedCoreNum(compileInfoPtr->aivCoreNum);
         }
+        needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);
@@ -858,6 +862,9 @@ private:
                 calcPro = TAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * TAN_BASIC_BLOCK_SIZE * 8U;
+            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+                extraBuffer = extraBuffer / BUFFER_ATTENUATION;
+            }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
             if (dataType == ge::DT_BF16) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
@@ -908,6 +915,9 @@ private:
                 calcPro = ATAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * ATAN_BASIC_BLOCK_SIZE * 8U;
+            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+                extraBuffer = extraBuffer / BUFFER_ATTENUATION;
+            }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
             if (dataType == ge::DT_BF16) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;

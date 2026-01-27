@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,6 +18,9 @@
 #include "op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
+#include "platform/platform_infos_def.h"
+
+using Ops::NN::TilingPrepareForOpCache;
 
 namespace optiling {
 
@@ -29,6 +32,14 @@ constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
 constexpr uint64_t MAX_INT32 = 2147483647UL;
 constexpr uint64_t INT4_IN_INT32_NUMS = 8UL;
+constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+constexpr size_t LAST_BATCH_DIM_INDEX = 3;
+constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+constexpr int32_t IDX_K_LOW = 2;
+constexpr int32_t IDX_K_HIGH = 3;
+constexpr int32_t IDX_N_LOW = 4;
+constexpr int32_t IDX_N_HIGH = 5;
+constexpr int32_t IDX_B_LOW = 6;
 static const std::initializer_list<ge::DataType> WEIGHT_DTYPE_LIST = {
     ge::DT_INT32, ge::DT_INT8,        ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8,
     ge::DT_INT4,  ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT};
@@ -77,6 +88,58 @@ void GetAttrs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext*
     matmulInfo.transB = transposeWeight != nullptr && *transposeWeight;
 }
 
+uint64_t GetBatchSize(const gert::Shape& shape)
+{
+    uint64_t batch = 1;
+    auto shapeLen = shape.GetDimNum();
+    for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
+        batch = batch * shape.GetDim(shapeLen - i);
+    }
+    return batch;
+}
+
+uint64_t InferOutBatchSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape)
+{
+    uint64_t batchC = 1U;
+    auto x1DimNum = x1Shape.GetDimNum();
+    auto x2DimNum = x2Shape.GetDimNum();
+    auto outDimNum = std::max(x1DimNum, x2DimNum);
+    const gert::Shape& shapeLong = x1DimNum > x2DimNum ? x1Shape : x2Shape;
+    const gert::Shape& shapeShort = x1DimNum > x2DimNum ? x2Shape : x1Shape;
+    size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
+    for (size_t i = 0; i < outDimNum - LAST_SECOND_DIM_INDEX; i++) {
+        auto shortDim = i < validOffset ? 1 : shapeShort.GetDim(i - validOffset);
+        auto longDim = shapeLong.GetDim(i);
+        batchC = batchC * static_cast<uint64_t>(std::max(shortDim, longDim));
+    }
+    return batchC;
+}
+
+void GetBatchInfo(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context)
+{
+    auto oriShapeA = context->GetInputShape(0)->GetOriginShape();
+    auto oriShapeB = context->GetInputShape(1)->GetOriginShape();
+    int32_t numDimA = static_cast<int32_t>(oriShapeA.GetDimNum());
+    int32_t numDimB = static_cast<int32_t>(oriShapeB.GetDimNum());
+    matmulInfo.batchX3 = numDimA > IDX_K_LOW ? oriShapeA.GetDim(numDimA - IDX_K_HIGH) : 1;
+    matmulInfo.batchX2 = numDimA > IDX_K_HIGH ? oriShapeA.GetDim(numDimA - IDX_N_LOW) : 1;
+    matmulInfo.batchX1 = numDimA > IDX_N_LOW ? oriShapeA.GetDim(numDimA - IDX_N_HIGH) : 1;
+    matmulInfo.batchX0 = numDimA > IDX_N_HIGH ? oriShapeA.GetDim(numDimA - IDX_B_LOW) : 1;
+    matmulInfo.batchX = GetBatchSize(oriShapeA);
+    matmulInfo.batchWeight3 = numDimB > IDX_K_LOW ? oriShapeB.GetDim(numDimB - IDX_K_HIGH) : 1;
+    matmulInfo.batchWeight2 = numDimB > IDX_K_HIGH ? oriShapeB.GetDim(numDimB - IDX_N_LOW) : 1;
+    matmulInfo.batchWeight1 = numDimB > IDX_N_LOW ? oriShapeB.GetDim(numDimB - IDX_N_HIGH) : 1;
+    matmulInfo.batchWeight0 = numDimB > IDX_N_HIGH ? oriShapeB.GetDim(numDimB - IDX_B_LOW) : 1;
+    matmulInfo.batchWeight = GetBatchSize(oriShapeB);
+    auto outShape = context->GetOutputShape(0)->GetStorageShape();
+    int32_t numDimC = static_cast<int32_t>(outShape.GetDimNum());
+    matmulInfo.batchY3 = numDimC > IDX_K_LOW ? outShape.GetDim(numDimC - IDX_K_HIGH) : 1UL;
+    matmulInfo.batchY2 = numDimC > IDX_K_HIGH ? outShape.GetDim(numDimC - IDX_N_LOW) : 1UL;
+    matmulInfo.batchY1 = numDimC > IDX_N_LOW ? outShape.GetDim(numDimC - IDX_N_HIGH) : 1UL;
+    matmulInfo.batchY0 = numDimC > IDX_N_HIGH ? outShape.GetDim(numDimC - IDX_B_LOW) : 1UL;
+    matmulInfo.batchY = InferOutBatchSize(oriShapeA, oriShapeB);
+}
+
 void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context)
 {
     size_t idx = 0;
@@ -87,17 +150,20 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     auto quantScaleShape = context->GetOptionalInputShape(idx++);
     auto biasShape = context->GetOptionalInputShape(BIAS_INDEX);
     matmulInfo.bFormat = GetInputStorageFormat(context, 1);
-    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(1);
+    auto xShapeLen = xShape->GetOriginShape().GetDimNum();
+    auto weightShapeLen = weightShape->GetOriginShape().GetDimNum();
+    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_FIRST_DIM_INDEX);
+    uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_SECOND_DIM_INDEX);
     if (matmulInfo.bDtype == ge::DT_INT32 || matmulInfo.bDtype == ge::DT_FLOAT) {
         weightLastDim *= INT4_IN_INT32_NUMS;
     }
+    uint64_t xFirstDim = xShape->GetOriginShape().GetDim(xShapeLen - LAST_SECOND_DIM_INDEX);
+    uint64_t xLastDim = xShape->GetOriginShape().GetDim(xShapeLen - LAST_FIRST_DIM_INDEX);
     matmulInfo.hasBias = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
-    matmulInfo.mSize = static_cast<uint64_t>(
-        matmulInfo.transA ? xShape->GetOriginShape().GetDim(1) : xShape->GetOriginShape().GetDim(0));
-    matmulInfo.kSize = static_cast<uint64_t>(
-        matmulInfo.transA ? xShape->GetOriginShape().GetDim(0) : xShape->GetOriginShape().GetDim(1));
-    matmulInfo.nSize =
-        static_cast<uint64_t>(matmulInfo.transB ? weightShape->GetOriginShape().GetDim(0) : weightLastDim);
+    matmulInfo.biasWithBatch = matmulInfo.hasBias && biasShape->GetStorageShape().GetDimNum() > 1;
+    matmulInfo.mSize = static_cast<uint64_t>(matmulInfo.transA ? xLastDim : xFirstDim);
+    matmulInfo.kSize = static_cast<uint64_t>(matmulInfo.transA ? xFirstDim : xLastDim);
+    matmulInfo.nSize = static_cast<uint64_t>(matmulInfo.transB ? weightFirstDim : weightLastDim);
 
     if (CheckOptionalInputByShape(antiQuantOffsetShape)) {
         matmulInfo.hasAntiQuantOffset = true;
@@ -126,6 +192,28 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     }
 }
 
+void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios() {
+    // A16F8场景per-tensor复用per-channel逻辑
+    if ((matmulInfoPtr_->bDtype == ge::DT_FLOAT8_E4M3FN || matmulInfoPtr_->bDtype == ge::DT_HIFLOAT8) &&
+        matmulInfoPtr_->antiQuantType == QuantType::PER_TENSOR) {
+        matmulInfoPtr_->antiQuantType = QuantType::PER_CHANNEL;
+    }
+    // int4pack输入场景修正dtype为int4
+    if (matmulInfoPtr_->bDtype == ge::DT_INT32) {
+        matmulInfoPtr_->bDtype = ge::DT_INT4;
+        OP_LOGI(opName_, "The conversion of weight from int32 to int4 is completed.");
+    }
+    // A16MxF4-NZ场景，PTA图模式下走入在线编译流程，在tiling侧将weight dtype修正为fp4
+    if (matmulInfoPtr_->bDtype == ge::DT_FLOAT) {
+        matmulInfoPtr_->bDtype = ge::DT_FLOAT4_E2M1;
+        OP_LOGI(opName_, "The conversion of weight from fp32 to fp4 is completed.");
+    }
+    if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
+        matmulInfoPtr_->bFormat = ge::FORMAT_FRACTAL_NZ;
+        OP_LOGI(opName_, "The conversion of weight format from fractal_nz_c0_2 to fractal_nz is completed.");
+    }
+}
+
 ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
 {
     try {
@@ -138,24 +226,16 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     GetDtype(*matmulInfoPtr_, context_);
     GetAttrs(*matmulInfoPtr_, context_);
     GetInputs(*matmulInfoPtr_, context_);
+    GetBatchInfo(*matmulInfoPtr_, context_);
     opName_ = context_->GetNodeName();
-    // int4pack输入场景修正dtype为int4
-    if (matmulInfoPtr_->bDtype == ge::DT_INT32) {
-        matmulInfoPtr_->bDtype = ge::DT_INT4;
-        OP_LOGI(opName_, "The conversion of weight from int32 to int4 is completed.");
-    }
-    // A16MxF4-NZ场景，PTA图模式下走入在线编译流程，在tiling侧将weight dtype修正为fp4
-    if (matmulInfoPtr_->bDtype == ge::DT_FLOAT) {
-        matmulInfoPtr_->bDtype = ge::DT_FLOAT4_E2M1;
-        OP_LOGI(opName_, "The conversion of weight from fp32 to fp4 is completed.");
-    }
+    ConfigureReuseScenarios();
     OP_LOGD(
         opName_,
         "input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], "
-        "group size[%lu]",
+        "group size[%lu], bformat[%s]",
         matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize, matmulInfoPtr_->transA ? "true" : "false",
         matmulInfoPtr_->transB ? "true" : "false", matmulInfoPtr_->hasBias ? "true" : "false",
-        matmulInfoPtr_->groupSize);
+        matmulInfoPtr_->groupSize, ge::TypeUtils::FormatToAscendString(matmulInfoPtr_->bFormat).GetString());
     return ge::GRAPH_SUCCESS;
 }
 
@@ -183,6 +263,9 @@ void WeightQuantBatchMatmulV2Tiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr_->ubSize);
     compileInfoPtr_->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr_->socVersion = ascendcPlatform.GetSocVersion();
+    std::string mmad;
+    bool res = platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
+    compileInfoPtr_->supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
 
     TilingPrepareForOpCache(context_);
     OP_LOGD(context_->GetNodeName(), "MatmulAllReduce Init Quant Tiling Compile Info Success");
@@ -222,6 +305,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
         compileInfoPtr_->aivNum = compileInfoPtr->aivNum;
         compileInfoPtr_->aicNum = compileInfoPtr->aicNum;
         compileInfoPtr_->socVersion = compileInfoPtr->socVersion;
+        compileInfoPtr_->supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
 
     aicoreParams_.blockDim = 0;
@@ -312,8 +396,7 @@ bool CheckInputShape(
     return true;
 }
 
-bool CheckAntiQuantScaleShape(
-    WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape)
+bool CheckAntiQuantScaleShape(WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape)
 {
     size_t antiQuantScaleDimNum = antiQuantScaleShape->GetStorageShape().GetDimNum();
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
@@ -486,17 +569,18 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storage
     return true;
 }
 
-bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams)
+bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
 {
     OP_TILING_CHECK(
-        inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM,
+        socVersion != platform_ascendc::SocVersion::ASCEND910_95 &&
+            (inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM),
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams->opName, "Dim of k or n should not more than 65535, but they are [%lu] and [%lu]",
             inputParams->kSize, inputParams->nSize),
         return false);
     uint64_t batchMax = inputParams->transA ? MAX_SHAPE_DIM : MAX_INT32;
     OP_TILING_CHECK(
-        inputParams->mSize > batchMax,
+        socVersion != platform_ascendc::SocVersion::ASCEND910_95 && (inputParams->mSize > batchMax),
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams->opName, "Dim of m should not more than [%lu], but is [%lu]", batchMax, inputParams->mSize),
         return false);
@@ -531,7 +615,8 @@ The function is check the shape limit:
     6. nk must <= 65535, m <= 65535(trans_a) or int32_max(not trans_a);
     7. group_size < k, align to 32
 */
-bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams)
+bool CheckShape(
+    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
 {
     size_t idx = 0;
     auto xShape = context->GetInputShape(idx++);
@@ -553,6 +638,9 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
             antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
+    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
+        inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
     OP_TILING_CHECK(
         inputParams->bFormat == ge::FORMAT_NULL,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Input weight format is null"), return false);
@@ -569,9 +657,56 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
         !CheckBiasShape(inputParams, biasShape),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check bias shape failed"), return false);
     OP_TILING_CHECK(
-        !CheckShapeDims(inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check shape dims failed"),
-        return false);
+        !CheckShapeDims(inputParams, socVersion),
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check shape dims failed"), return false);
     return true;
+}
+
+bool CheckBiasDtype(
+    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
+{
+    // the bias is the 6th input
+    auto biasDesc = context->GetOptionalInputDesc(6);
+    if (biasDesc == nullptr) {
+        return true;
+    }
+    auto biasDtype = biasDesc->GetDataType();
+    if (inputParams->aDtype == ge::DT_BF16) {
+        if (socVersion == platform_ascendc::SocVersion::ASCEND910B) {
+            OP_TILING_CHECK(
+                biasDtype != ge::DT_FLOAT,
+                VECTOR_INNER_ERR_REPORT_TILIING(
+                    inputParams->opName, "Bias dtype must be fp32 when x is bf16, but is [%s]",
+                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+                return false);
+        } else {
+            if (socVersion == platform_ascendc::SocVersion::ASCEND910_95 && 
+                (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
+                OP_TILING_CHECK(
+                    biasDtype != inputParams->aDtype,
+                    VECTOR_INNER_ERR_REPORT_TILIING(
+                        inputParams->opName, "Bias dtype must be bf16 when x dtype is bf16, but is [%s]",
+                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+                    return false);
+            } else {
+                OP_TILING_CHECK(
+                    biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
+                    VECTOR_INNER_ERR_REPORT_TILIING(
+                        inputParams->opName, "Bias dtype must be fp32 or bf16 when x is bf16, but is [%s]",
+                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+                    return false);
+            }
+        }
+    } else {
+        OP_TILING_CHECK(
+            biasDtype != inputParams->aDtype,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams->opName, "Bias dtype must be fp16 when x dtype is fp16, but is [%s]",
+                ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
+            return false);
+    }
+
+    return true;    
 }
 
 bool CheckInputDtype(
@@ -591,36 +726,8 @@ bool CheckInputDtype(
             "float4_e2m1, float4_e1m2, but is [%s]",
             ge::TypeUtils::DataTypeToAscendString(inputParams->bDtype).GetString()),
         return false);
-    // the bias is the 6th input
-    auto biasDesc = context->GetOptionalInputDesc(6);
-    if (biasDesc != nullptr) {
-        auto biasDtype = biasDesc->GetDataType();
-        if (inputParams->aDtype == ge::DT_BF16) {
-            if (socVersion == platform_ascendc::SocVersion::ASCEND910B) {
-                OP_TILING_CHECK(
-                    biasDtype != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams->opName, "Bias dtype must be fp32 when x is bf16, but is [%s]",
-                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
-                    return false);
-            } else {
-                OP_TILING_CHECK(
-                    biasDtype != ge::DT_FLOAT && biasDtype != ge::DT_BF16,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams->opName, "Bias dtype must be fp32 or bf16 when x is bf16, but is [%s]",
-                        ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
-                    return false);
-            }
-        } else {
-            OP_TILING_CHECK(
-                biasDtype != inputParams->aDtype,
-                VECTOR_INNER_ERR_REPORT_TILIING(
-                    inputParams->opName, "Bias dtype must be fp16 when x dtype is fp16, but is [%s]",
-                    ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
-                return false);
-        }
-    }
-    return true;
+
+    return CheckBiasDtype(context, inputParams, socVersion);
 }
 
 bool CheckAntiQuantDtype(
@@ -780,31 +887,13 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams)
     OP_TILING_CHECK(
         inputParams->cDtype == ge::DT_INT8,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not support Output dtype int8"), return false);
-    // shape dim of n and k must align to 32B
-    int32_t alignDim = 32;
-    if (std::find(BIT8_WEIGHT_DTYPE_LIST.begin(), BIT8_WEIGHT_DTYPE_LIST.end(), inputParams->bDtype) ==
-        BIT8_WEIGHT_DTYPE_LIST.end()) {
-        // when dtype is int4, 64 means 32B
-        alignDim = 64;
-    }
-    // k, n not align to 32B, only not support A16W8/W4/F8/F4 pergroup
-    if (inputParams->kSize % alignDim != 0 || inputParams->nSize % alignDim != 0) {
-        OP_TILING_CHECK(
-            inputParams->antiQuantType == QuantType::PER_GROUP,
-            VECTOR_INNER_ERR_REPORT_TILIING(
-                inputParams->opName,
-                "In A16F4/W4/W8/F8 pergroup, K and N dim must align to 32B, "
-                "which are [%lu] and [%lu].",
-                inputParams->kSize, inputParams->nSize),
-            return false);
-    }
 
-    // A16F8 only support perchannel
+    // A16F8 only support perchannel(include n=1)
     if (std::find(BIT8_WEIGHT_DTYPE_LIST.begin(), BIT8_WEIGHT_DTYPE_LIST.end(), inputParams->bDtype) !=
             BIT8_WEIGHT_DTYPE_LIST.end() &&
         inputParams->bDtype != ge::DT_INT8) {
         OP_TILING_CHECK(
-            inputParams->antiQuantType != QuantType::PER_CHANNEL,
+            inputParams->antiQuantType != QuantType::PER_CHANNEL && inputParams->antiQuantType != QuantType::PER_TENSOR,
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "A16F8 only support perchannel"), return false);
     }
     // A16F4 support Mx and pergroup
@@ -885,8 +974,8 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
         !CheckAttr(context, &inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check attr failed"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !CheckShape(context, &inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check shape failed"),
-        return ge::GRAPH_FAILED);
+        !CheckShape(context, &inputParams, socVersion),
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check shape failed"), return ge::GRAPH_FAILED);
     if (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_TILING_CHECK(
             !CheckNzSupportedScenarios(&inputParams, socVersion),

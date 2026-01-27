@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #include "aclnn_group_quant.h"
 #include "group_quant.h"
@@ -40,17 +40,20 @@ static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {
 
 static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_X_SUPPORT_DTYPES = {
     {SocVersion::ASCEND910B, &X_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &X_DTYPE_SUPPORT_LIST}
+    {SocVersion::ASCEND910_93, &X_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &X_DTYPE_SUPPORT_LIST}
 };
 
 static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_GROUP_INDEX_SUPPORT_DTYPES = {
     {SocVersion::ASCEND910B, &GROUP_INDEX_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &GROUP_INDEX_DTYPE_SUPPORT_LIST}
+    {SocVersion::ASCEND910_93, &GROUP_INDEX_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &GROUP_INDEX_DTYPE_SUPPORT_LIST}
 };
 
 static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_Y_SUPPORT_DTYPES = {
     {SocVersion::ASCEND910B, &Y_DTYPE_SUPPORT_LIST},
-    {SocVersion::ASCEND910_93, &Y_DTYPE_SUPPORT_LIST}
+    {SocVersion::ASCEND910_93, &Y_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &Y_DTYPE_SUPPORT_LIST}
 };
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList(

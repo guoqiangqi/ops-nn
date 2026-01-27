@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file group_norm_silu_tiling.h
@@ -110,15 +110,15 @@ enum class GroupNormSiluTilingKey : int64_t
     TILINGKEY_HW_ONE_MIXTYPE = 1072,        // H*W is 1 and mixed dtype
     TILINGKEY_HW_ONE_B32 = 108,             // H*W is 1 and dtype is b32
     TILINGKEY_SPECIAL_SHAPE_SD = 109,       // 310P and small shape and dtype is float16
-    TILINGKEY_EMPTY_TENSOR = 1000,          // 910_95 support empty tensor and mixed dtype
-    TILINGKEY_EMPTY_TENSOR_MIX_TYPE = 1001, // 910_95 support empty tensor and not mixed dtype
-    TILINGKEY_WELFORD_PERF = 1100,          // 910_95 use welford for mean/rstd, R is partial Load
+    TILINGKEY_EMPTY_TENSOR = 1000,          // arch3510 support empty tensor and mixed dtype
+    TILINGKEY_EMPTY_TENSOR_MIX_TYPE = 1001, // arch3510 support empty tensor and not mixed dtype
+    TILINGKEY_WELFORD_PERF = 1100,          // arch3510 use welford for mean/rstd, R is partial Load
     TILINGKEY_WELFORD_PERF_MIX_TYPE = 1101,
-    TILINGKEY_TWOPASS_PERF = 1110, // 910_95 use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_PERF = 1110, // arch3510 use twopass for mean/rstd, R is full Load
     TILINGKEY_TWOPASS_PERF_MIX_TYPE = 1111,
-    TILINGKEY_WELFORD_GENERALIZED = 1120, // 910_95 basic template and use welford for mean/rstd, R is partial Load
+    TILINGKEY_WELFORD_GENERALIZED = 1120, // arch3510 basic template and use welford for mean/rstd, R is partial Load
     TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE = 1121,
-    TILINGKEY_TWOPASS_GENERALIZED = 1130, // 910_95 basic template and use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_GENERALIZED = 1130, // arch3510 basic template and use twopass for mean/rstd, R is full Load
     TILINGKEY_TWOPASS_GENERALIZED_MIX_TYPE = 1131
 };
 ge::graphStatus Tiling4GroupNormSiluRegBase(gert::TilingContext* context);

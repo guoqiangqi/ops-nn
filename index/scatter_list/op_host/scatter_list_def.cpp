@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -99,6 +99,7 @@ public:
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend910b", config910b);
         this->AICore().AddConfig("ascend910_93", config910b);
+        this->AICore().AddConfig("ascend910_95", config910b);
 
         OpAICoreConfig config310p;
         config310p.Input("var")
@@ -134,6 +135,47 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend310p", config310p);
+
+        OpAICoreConfig config_kirin = GetKirinCoreConfig();
+        this->AICore().AddConfig("kirinx90", config_kirin);
+    }
+
+private:
+    OpAICoreConfig GetKirinCoreConfig() const
+    {
+        OpAICoreConfig config_kirin;
+        config_kirin.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        config_kirin.Input("var")
+            .ParamType(DYNAMIC)
+            .DataType(varDataType310p)
+            .Format(format310p)
+            .UnknownShapeFormat(format310p);
+        config_kirin.Input("indice")
+            .ParamType(REQUIRED)
+            .DataType(indiceDataType310p)
+            .Format(format310p)
+            .UnknownShapeFormat(format310p);
+        config_kirin.Input("updates")
+            .ParamType(REQUIRED)
+            .DataType(varDataType310p)
+            .Format(format310p)
+            .UnknownShapeFormat(format310p);
+        config_kirin.Input("mask")
+            .ParamType(OPTIONAL)
+            .DataType(maskDataType310p)
+            .Format(format310p)
+            .UnknownShapeFormat(format310p);
+        config_kirin.Output("var")
+            .ParamType(DYNAMIC)
+            .DataType(varDataType310p)
+            .Format(format310p)
+            .UnknownShapeFormat(format310p);
+        return config_kirin;
     }
 };
 

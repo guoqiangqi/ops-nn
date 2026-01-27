@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -28,8 +28,7 @@ public:
 
     ~MatMulV3AswFullLoadTiling() override {};
     bool CheckBL1FullLoadDefault(bool &isKFullLoad, uint64_t kAlignedValue, uint64_t nAlignedValue) const;
-    bool CheckBL1FullLoad91095(bool &isKFullLoad, uint64_t kAlignedValue, uint64_t nAlignedValue);
-    void AdjustTiling91095Basic(uint64_t biasBatchDimAll);
+    bool CheckAL1FullLoadDefault(bool &isKFullLoad, uint64_t kAlignedValue, uint64_t mAlignedValue) const;
 
 protected:
     ge::graphStatus DoOpTiling() override;
@@ -39,21 +38,20 @@ protected:
     void DoBL1FullLoad(bool isKFullLoad, uint64_t aBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
     void DoAL1FullLoad(bool isKFullLoad, uint64_t bBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
 
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+
 private:
     void FullLoadPre();
     bool CheckABL1FullLoad() const;
     void DoABL1FullLoad();
-    void CalcTailBasicBlockBL1Full();
     bool CheckBL1FullLoad(bool &isKFullLoad);
-    bool CheckAL1FullLoad(bool &isKFullLoad) const;
-    void AdjustTilingDefault(uint64_t biasBatchDimAll);
-    void AdjustTilingCommon(uint64_t aBatchDimAll);
+    bool CheckAL1FullLoad(bool &isKFullLoad);
+    void AdjustBL1TilingDefault(uint64_t biasBatchDimAll);
+    void AdjustAL1TilingDefault(uint64_t biasBatchDimAll);
     bool ABL1FullLoadExtraCond(uint64_t al1SingleCoreSize, uint64_t bl1SingleCoreSize) const;
-    uint64_t GetStepSmallK(bool isBL1FullLoad) const;
 
     MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
     MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
-    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::HIGH_LEVEL};
     uint64_t biasSize_ {0};
     bool isSingleRound_ {false};
 };

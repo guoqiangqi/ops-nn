@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #include "group_norm_silu.h"
 #include "opdev/aicpu/aicpu_task.h"
@@ -16,6 +16,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -31,8 +32,8 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormSilu(
     auto y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), x->GetViewFormat());
     auto nNum = (x->GetViewShape())[0];
     auto dtypeOut1 = x->GetDataType();
-    const static SocVersion SOC_VERSION = GetCurrentPlatformInfo().GetSocVersion();
-    if (SOC_VERSION == SocVersion::ASCEND910_95) {
+    const static NpuArch SOC_VERSION = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(SOC_VERSION)) {
         if (gamma != nullptr) {
             dtypeOut1 = gamma->GetDataType();
         } else if (beta != nullptr) {

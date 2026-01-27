@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,9 +17,10 @@
 
 #include "quant_batch_matmul_v3_block.h"
 #include "quant_batch_matmul_v3_update.h"
+#include "quant_batch_matmul_v3_basic_epilogue.h"
 
 namespace AscendC {
-template <TemplateBasicType>
+template <TemplateBasicTypeForClass>
 class BmmBasicDequantBf16 {
 public:
     __aicore__ inline BmmBasicDequantBf16() {}
@@ -348,11 +349,11 @@ private:
     {
         if ASCEND_IS_AIC {
             // AIC跳过前两次Wait，也就是一次ping一次pong，这里补上
-            if (loop_ > 2) {  // 大于2表示需要补上开头跳过的ping
+            if (loop_ > 0) {  // 大于0表示需要补上开头跳过的ping
                 WaitEvent(C2V_PING_FLAG);
             }
 
-            if (loop_ > 3) {  // 大于3表示需要补上开头跳过的pong
+            if (loop_ > 1) {  // 大于1表示需要补上开头跳过的pong
                 WaitEvent(C2V_PONG_FLAG);
             }
             mm_.End();

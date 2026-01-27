@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -31,8 +31,8 @@ class KernelForeachBase
 protected:
     __aicore__ inline KernelForeachBase(){};
 
-    __aicore__ inline void Init(const ForeachCommonTilingData* tilingData);
-    __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(const ForeachCommonTilingData* __restrict__ tilingData);
+    __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* __restrict__ tilingData);
     __aicore__ inline __gm__ T* GetTensorAddr(uint16_t index, GM_ADDR tensorPtr);
 
     template <typename T1, typename T2>
@@ -63,13 +63,13 @@ protected:
 };
 
 template <typename T>
-__aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData* tilingData)
+__aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData* __restrict__ tilingData)
 {
     blockIdx = GetBlockIdx();
 
     ParseTilingData(tilingData);
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003))
     if (std::is_same_v<T, bfloat16_t>) {
         totalTensorUbSize = inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         maxDataCount = totalTensorUbSize / sizeof(T);
@@ -83,7 +83,7 @@ __aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData*
 }
 
 template <typename T>
-__aicore__ inline void KernelForeachBase<T>::ParseTilingData(const ForeachCommonTilingData* tilingData)
+__aicore__ inline void KernelForeachBase<T>::ParseTilingData(const ForeachCommonTilingData* __restrict__ tilingData)
 {
     inputsTensorUbSize = tilingData->inputsTensorUbSize;
     tensorDataCountList = tilingData->tensorDataCountList;

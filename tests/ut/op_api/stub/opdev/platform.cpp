@@ -12,7 +12,8 @@
 
 namespace op {
 
-SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
@@ -43,6 +44,25 @@ SocVersion PlatformInfo::GetSocVersion() const
     return g_socVersion;
 }
 
+
+NpuArch PlatformInfo::GetCurNpuArch() const
+{
+    static const std::map<SocVersion, NpuArch> soc2ArchMap = {
+        {SocVersion::ASCEND910, NpuArch::DAV_1001},
+        {SocVersion::ASCEND910B, NpuArch::DAV_2201},
+        {SocVersion::ASCEND910_93, NpuArch::DAV_2201},
+        {SocVersion::ASCEND910_95, NpuArch::DAV_3510},
+        {SocVersion::ASCEND310P, NpuArch::DAV_2002},
+        {SocVersion::ASCEND310B, NpuArch::DAV_3002},
+        {SocVersion::ASCEND610LITE, NpuArch::DAV_3102}
+    };
+    const auto it = soc2ArchMap.find(g_socVersion);
+    if (it != soc2ArchMap.end()) {
+        return it->second;
+    }
+    return NpuArch::DAV_RESV;
+}
+
 const std::string PlatformInfo::GetSocLongVersion() const
 {
     return std::string(ToString(g_socVersion).GetString());
@@ -60,7 +80,7 @@ int64_t PlatformInfo::GetBlockSize() const
 
 uint32_t PlatformInfo::GetCubeCoreNum() const
 {
-    return 0;
+    return GetCurrentPlatformInfoMock().coreNum_;
 }
 
 uint32_t PlatformInfo::GetVectorCoreNum() const
@@ -83,6 +103,11 @@ const PlatformInfo& GetCurrentPlatformInfo()
     return *g_platformInfo;
 }
 
+PlatformInfo& GetCurrentPlatformInfoMock()
+{
+    return *g_platformInfo;
+}
+
 ge::AscendString ToString(SocVersion socVersion)
 {
     static const std::map<SocVersion, std::string> kSocVersionMap = {
@@ -96,6 +121,7 @@ ge::AscendString ToString(SocVersion socVersion)
         {SocVersion::ASCEND310B, "Ascend310B"},
         {SocVersion::ASCEND310C, "Ascend310C"},
         {SocVersion::ASCEND610LITE, "Ascend610LITE"},
+        {SocVersion::KIRINX90, "KirinX90"},
         {SocVersion::RESERVED_VERSION, "UnknowSocVersion"},
     };
     static const std::string reserved("UnknowSocVersion");
@@ -107,9 +133,38 @@ ge::AscendString ToString(SocVersion socVersion)
     }
 }
 
-void SetPlatformSocVersion(SocVersion socVersion)
+SocVersionManager::SocVersionManager(SocVersion newVersion) : originalVersion_(GetCurrentPlatformInfo().GetSocVersion())
+{
+    SetPlatformSocVersion(newVersion);
+}
+
+SocVersionManager::~SocVersionManager()
+{
+    SetPlatformSocVersion(originalVersion_);
+}
+
+void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+}
+
+NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){
+    SetPlatformNpuArch(newArch);
+}
+
+NpuArchManager::~NpuArchManager()
+{
+    SetPlatformNpuArch(originalArch_);
+}
+
+void NpuArchManager::SetPlatformNpuArch(NpuArch npuArch)
+{
+    g_npuArch = npuArch;
+}
+
+void SetCubeCoreNum(uint32_t coreNum)
+{
+    GetCurrentPlatformInfoMock().coreNum_ = coreNum;
 }
 
 } // namespace op

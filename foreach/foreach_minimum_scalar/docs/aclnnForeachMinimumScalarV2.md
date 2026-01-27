@@ -5,12 +5,12 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- **算子功能**：对张量列表x和标量值scalar执行逐元素比较，计算每个元素对应的最小值。本接口相较于[aclnnForeachMinimumScalar](aclnnForeachMinimumScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
-- **计算公式**：
+- 接口功能：对张量列表x和标量值scalar执行逐元素比较，计算每个元素对应的最小值。本接口相较于[aclnnForeachMinimumScalar](aclnnForeachMinimumScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
+- 计算公式：
 
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
@@ -23,22 +23,22 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnForeachMinimumScalarV2GetWorkspaceSize`接口获取入参并根据计算流程计算所需workspace大小，再调用`aclnnForeachMinimumScalarV2`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnForeachMinimumScalarV2GetWorkspaceSize`接口获取入参并根据计算流程计算所需workspace大小，再调用`aclnnForeachMinimumScalarV2`接口执行计算。
 
 ```cpp
 aclnnStatus aclnnForeachMinimumScalarV2GetWorkspaceSize(
-  const aclTensorList *x, 
-  const aclScalar      scalar, 
-  aclTensorList       *out, 
-  uint64_t            *workspaceSize, 
+  const aclTensorList *x,
+  const aclScalar     *scalar,
+  aclTensorList       *out,
+  uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnForeachMinimumScalarV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -46,14 +46,14 @@ aclnnStatus aclnnForeachMinimumScalarV2(
 
 - **参数说明**：
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -82,7 +82,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>scalar</td>
       <td>输入</td>
       <td>对应公式中的`scalar`，表示取最小值运算的输入标量。</td>
-      <td>数据类型与入参`x`的数据类型具有一定对应关系，且数值不超过入参`x`对应数据类型的数值范围：<ul><li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li><li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li><li>当`x`的数据类型为INT32时，数据类型支持INT32、INT64。</li></li></ul></td>
+      <td>数据类型与入参`x`的数据类型具有一定对应关系，且数值不超过入参`x`对应数据类型的数值范围：<ul><li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li><li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li><li>当`x`的数据类型为INT32时，数据类型支持INT32、INT64。</li></li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -123,11 +123,12 @@ aclnnStatus aclnnForeachMinimumScalarV2(
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -142,7 +143,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>如果传入参数是必选输入，输出或必选属性，且是空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -160,12 +161,11 @@ aclnnStatus aclnnForeachMinimumScalarV2(
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
-    </tr>            
-
+    </tr>
   </tbody></table>
 
-
 ## aclnnForeachMinimumScalarV2
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -203,18 +203,18 @@ aclnnStatus aclnnForeachMinimumScalarV2(
   </tbody>
   </table>
 
-
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnForeachMinimumScalarV2默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -292,7 +292,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;

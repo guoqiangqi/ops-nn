@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -15,7 +15,7 @@
 
 $$
 dx_i=
-\begin{cases} 
+\begin{cases}
 NaN, & \text{if } x < \text0 \text{ or } x > 1 ,eps <0 \\
 0, & \text{if } x < \text{eps} \text{ or } x > 1 - \text{eps},eps \geq 0 \\
 \frac{dy_i}{x_i \cdot (1 - x_i)}, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
@@ -24,10 +24,10 @@ $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 878px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 908px"><colgroup>
   <col style="width: 91px">
   <col style="width: 149px">
-  <col style="width: 266px">
+  <col style="width: 296px">
   <col style="width: 256px">
   <col style="width: 116px">
   </colgroup>

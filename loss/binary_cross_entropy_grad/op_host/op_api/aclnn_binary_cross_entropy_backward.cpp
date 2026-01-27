@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -38,12 +38,12 @@ enum Reduction {
   END
 };
 
-static const std::initializer_list<DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<DataType> DTYPE_DTYPE_SUPPORT_LIST = {
   DataType::DT_FLOAT16,
   DataType::DT_FLOAT
 };
 
-static const std::initializer_list<DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<DataType> DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16 = {
   DataType::DT_FLOAT16,
   DataType::DT_FLOAT,
   DataType::DT_BF16
@@ -108,7 +108,7 @@ static bool CheckPromoteType(const aclTensor *gradOutput, const aclTensor *self,
 
 static bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self,
     const aclTensor *target, const aclTensor *weightOptional, aclTensor *out) {
-  const auto& supportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_DTYPE_SUPPORT_LIST);
+  const auto& supportList = GetDtypeSupportListV2(DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16, DTYPE_DTYPE_SUPPORT_LIST);
   OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(target, supportList, return false);

@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #ifndef _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_
 #define _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_
 
@@ -67,8 +67,8 @@ inline void InitTilingData(uint8_t* tiling, AdaptiveMaxPool3DGradTilingData* con
     AdaptiveMaxPool3DGradTilingData tiling_data; \
     InitTilingData(tiling_arg, &tiling_data)
 
-#define DTYPE_X half
-#define DTYPE_GRAD half
+#define DTYPE_X float
+#define DTYPE_GRAD float
 #define DTYPE_ARGMAX int32_t
-#define DTYPE_Y half
+#define DTYPE_Y float
 #endif // _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_

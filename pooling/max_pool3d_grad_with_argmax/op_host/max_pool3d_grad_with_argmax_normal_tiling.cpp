@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /* !
  * \file max_pool3d_grad_with_argmax_normal_tiling.cpp
@@ -294,7 +294,8 @@ void MaxPool3DGradWithArgmaxNormalTiling::SetOtherTilingParams()
     maxPoolGradParams.totalCnt =
         maxPoolGradParams.ncCnt * maxPoolGradParams.doCnt * maxPoolGradParams.hoCnt * maxPoolGradParams.woCnt;
     maxPoolGradParams.usedCoreNum = std::min(maxPoolGradParams.totalCnt, maxPoolGradParams.totalCoreNum);
-    if (maxPoolGradParams.xDtypeSize != DTYPE_LEN_B32 && maxPoolGradParams.isOverLap) {
+    maxPoolGradParams.isNeedWorkspace = maxPoolGradParams.xDtypeSize != DTYPE_LEN_B32 && maxPoolGradParams.isOverLap;
+    if (maxPoolGradParams.isNeedWorkspace) {
         maxPoolGradParams.workspaceSize = maxPoolGradParams.ncDim * maxPoolGradParams.diDim * maxPoolGradParams.hiDim *
                                           maxPoolGradParams.wiDim * sizeof(float);
     } else {
@@ -329,6 +330,9 @@ ge::graphStatus MaxPool3DGradWithArgmaxNormalTiling::DoOpTiling()
     SetBaseTilingData();
     SetNormalTilingData();
     PrintTilingData();
+    if (maxPoolGradParams.isInitOutput || maxPoolGradParams.isNeedWorkspace) {
+        context_->SetScheduleMode(1);
+    }
     PrintNormalTilingData();
     return ge::GRAPH_SUCCESS;
 }

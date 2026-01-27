@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -13,38 +13,43 @@
 
 - 计算公式：
 
-    $$
-    dgx_i = tmpone_i * rstd + \frac{2}{D} * dvar * tmptwo_i + {\frac{1}{D}} * dmean
-    $$
+  $$
+  dgx_i = tmpone_i * rstd + dvar * tmptwo_i + dmean
+  $$
 
-    $$
-    dx_i = alpha * {gx}_i
-    $$
+  $$
+  dx_i = alpha * {dgx}_i
+  $$
 
-    $$
-    dbeta = \sum_{i=1}^{N} dy_i
-    $$
+  $$
+  dbeta = \sum_{i=1}^{N} dy_i
+  $$
 
-    $$
-    dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
-    $$
+  $$
+  dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
+  $$
 
-    其中：
-    $$
-    tmpone_i = dy_i * gamma
-    $$
+  其中：
 
-    $$
-    tmptwo_i = alpha * x_i + {gx}_i - mean
-    $$
+  $$
+  oneDiv=-1/SizeOf(gamma)
+  $$
 
-    $$
-    dvar = \sum_{i=1}^{N} (-0.5) * {tmpone}_i * {tmptwo}_i * {rstd}^3
-    $$
+  $$
+  tmpone_i = dy_i * gamma
+  $$
 
-    $$
-    dmean = \sum_{i=1}^{N} (-1) * {tmpone}_i * rstd
-    $$
+  $$
+  tmptwo_i = alpha * x_i + {gx}_i - mean
+  $$
+
+  $$
+  dvar = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * {tmptwo}_i * {rstd}^3
+  $$
+
+  $$
+  dmean = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * rstd
+  $$
 
 ## 参数说明
 
@@ -153,5 +158,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deep_norm_grad](examples/test_aclnn_deep_norm_grad.cpp) | 通过[aclnnDeepNormGrad](docs/aclnnDeepNormGrad.md)接口方式调用DeepNormGrad算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/deep_norm_grad_proto.h)构图方式调用DeepNormGrad算子。         |
-
-<!--[test_geir_deep_norm_grad](examples/test_geir_deep_norm_grad.cpp)-->

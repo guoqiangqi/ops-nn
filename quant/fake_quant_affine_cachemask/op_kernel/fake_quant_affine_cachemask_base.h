@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file fake_quant_affine_cachemask_base.h
@@ -89,7 +89,7 @@ public:
 
     template <typename T>
     __aicore__ inline void CommonCopyIn(
-        TQue<QuePosition::VECIN, BUFFER_NUM>& inQueueData, GlobalTensor<T>& xGm, uint32_t calcOffset,
+        TQue<QuePosition::VECIN, BUFFER_NUM>& inQueueData, GlobalTensor<T>& xGm, int64_t calcOffset,
         uint32_t coreLength)
     {
         // alloc tensor from queue memory
@@ -107,7 +107,7 @@ public:
     template <typename T>
     __aicore__ inline void CommonCopyOut(
         TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueOut, TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueMask,
-        GlobalTensor<T>& yGm, GlobalTensor<uint8_t>& maskGm, uint32_t calcOffset, uint32_t coreLength)
+        GlobalTensor<T>& yGm, GlobalTensor<uint8_t>& maskGm, int64_t calcOffset, uint32_t coreLength)
     {
         // deque output tensor from VECOUT queue
         LocalTensor<T> yLocal = outQueueOut.DeQue<T>();

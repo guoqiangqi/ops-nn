@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file add_rms_norm_dynamic_quant.cpp
@@ -27,17 +27,16 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
 #define INIT_AND_PROCESS                                                                                        \
     op.Init(x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2, usrWorkspace, &tilingData); \
     op.Process()
-
     if (TILING_KEY_IS(0)) {
         // 0 Tiling, Do Nothing.
     } else if (TILING_KEY_IS(1)) {
-        KernelAddRmsNormDynamicQuantNormal<DTYPE_X1, 1> op(&pipe);
+        KernelAddRmsNormDynamicQuantNormal<DTYPE_X1, DTYPE_Y1, 1> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(2)) {
-        KernelAddRmsNormDynamicQuantSingleRow<DTYPE_X1, 2> op(&pipe);
+        KernelAddRmsNormDynamicQuantSingleRow<DTYPE_X1, DTYPE_Y1, 2> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(3)) {
-        KernelAddRmsNormDynamicQuantSliceD<DTYPE_X1, 3> op(&pipe);
+        KernelAddRmsNormDynamicQuantSliceD<DTYPE_X1, DTYPE_Y1, 3> op(&pipe);
         INIT_AND_PROCESS;
     }
 }

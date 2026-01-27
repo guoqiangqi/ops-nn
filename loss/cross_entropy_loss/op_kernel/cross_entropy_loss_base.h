@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -53,6 +53,9 @@ protected:
     __aicore__ inline void CopyIn(const LocalTensor<float>& castLocal, const uint64_t offset, const uint32_t len);
     __aicore__ inline void CopyOut(
         const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset,
+        const uint32_t len);
+    __aicore__ inline void CopyOutNoCast(
+        const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, 
         const uint32_t len);
     __aicore__ inline void CopyWeightIn(const uint64_t offset, const uint32_t len);
     __aicore__ inline void GetReduceSum(
@@ -284,9 +287,9 @@ __aicore__ inline void CrossEntropyLossBase<OriT>::CopyOut(
     }
 }
 
-template <>
-__aicore__ inline void CrossEntropyLossBase<float>::CopyOut(
-    const LocalTensor<float>& srcLocal, const LocalTensor<float>& dstLocal, const uint64_t offset, const uint32_t len)
+template <typename OriT>
+__aicore__ inline void CrossEntropyLossBase<OriT>::CopyOutNoCast(
+    const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, const uint32_t len)
 {
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventVMTE3);

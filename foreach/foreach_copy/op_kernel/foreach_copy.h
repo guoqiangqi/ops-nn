@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -149,9 +149,9 @@ __aicore__ inline void ForeachCopyND<T>::CopyIn(uint16_t index, int64_t dataCoun
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyPad(dataLocal, inTensorsGM[index * maxDataCount], copyParams, padParams);
+        DataCopyPad(dataLocal, inTensorsGM[1ULL * index * maxDataCount], copyParams, padParams);
     } else {
-        DataCopy(dataLocal, inTensorsGM[index * maxDataCount], dataCount);
+        DataCopy(dataLocal, inTensorsGM[1ULL * index * maxDataCount], dataCount);
     }
     dataQueue.EnQue(dataLocal);
 }
@@ -168,9 +168,9 @@ __aicore__ inline void ForeachCopyND<T>::ComputeAndCopyOut(
 
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-        DataCopyPad(outTensorsGM[index * maxDataCount], dataLocal, copyParams);
+        DataCopyPad(outTensorsGM[1ULL * index * maxDataCount], dataLocal, copyParams);
     } else {
-        DataCopy(outTensorsGM[index * maxDataCount], dataLocal, dataCount);
+        DataCopy(outTensorsGM[1ULL * index * maxDataCount], dataLocal, dataCount);
     }
 
     event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));

@@ -5,17 +5,17 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：按元素做双曲余弦函数运算。
+- 算子功能：按元素进行双曲余弦函数运算。
 - 计算公式：
 
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-  $$ 
+  $$
 
   $$
   {\rm y}_i = \cosh(x_i) (i=0,1,...n-1)
@@ -65,5 +65,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_cosh](examples/test_aclnn_foreach_cosh.cpp) | 通过[aclnnForeachCosh](docs/aclnnForeachCosh.md)接口方式调用ForeachCosh算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_cosh_proto.h)构图方式调用ForeachCosh算子。         |
-
-<!--[test_geir_foreach_cosh](examples/test_geir_foreach_cosh.cpp)-->

@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
@@ -17,6 +17,8 @@
 #include "dynamic_quant_align_310p.h"
 #include "dynamic_quant_unalign_310p.h"
 #include "dynamic_quant_unalign_large_310p.h"
+#else
+#include "dynamic_quant_single_row.h"
 #endif
 #include "dynamic_quant_db.h"
 #include "dynamic_quant_large_shape_opt.h"
@@ -79,6 +81,10 @@ extern "C" __global__ __aicore__ void dynamic_quant(
     } else if (TILING_KEY_IS(8)) {
         DynamicQuantMoeLargeShape<DTYPE_X, DTYPE_X, int32_t, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, nullptr, workSpace, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(100)) {
+        DynamicQuantSingleRow<DTYPE_X, DTYPE_Y> op(&pipe);
+        op.Init(x, smooth_scales, y, scale, nullptr, workSpace, &tilingData);
         op.Process();
     }
 #endif

@@ -5,28 +5,30 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：对输入x反量化操作，将输入的INT32的数据转化为FLOAT16/BFLOAT16输出。
+- 接口功能：对输入x反量化操作，将输入的INT32的数据转化为FLOAT16/BFLOAT16输出。
 - 计算公式：
 
   $$
   y = A \times \text{weight\_scale} \times \text{activate\_scale}
   $$
+
   $$
     y = (A + \text{bias}) \times \text{weight\_scale} \times \text{activate\_scale}
 
   $$
+
   $$
     y = A \times \text{weight\_scale} \times \text{activate\_scale} + \text{bias}
 
   $$
-  
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnDequantBiasGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnDequantBias”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDequantBiasGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnDequantBias”接口执行计算。
 ```Cpp
 aclnnStatus aclnnDequantBiasGetWorkspaceSize(
   const aclTensor *x,
@@ -51,11 +53,11 @@ aclnnStatus aclnnDequantBias(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 270px">
+  <col style="width: 320px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -112,7 +114,7 @@ aclnnStatus aclnnDequantBias(
       <td>ND</td>
       <td>1</td>
       <td>×</td>
-    </tr> 
+    </tr>
       <tr>
       <td>outputDtype</td>
       <td>输入</td>
@@ -155,10 +157,10 @@ aclnnStatus aclnnDequantBias(
     </tr>
   </tbody>
   </table>
-  
-  
+
+
 - **返回值：**
-aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 第一段接口会完成入参校验，出现以下场景时报错：
 <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
 <col style="width: 319px">
@@ -183,7 +185,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/conte
     <td>输入x、weightScale或输出out的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
     <td rowspan="3">561002</td>
     <td>输入activateScaleOptional、biasOptional的数据类型不在支持的范围内。</td>
   </tr>
@@ -192,7 +194,6 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/conte
   </tr>
 </tbody>
 </table>
-
 
 ## aclnnDequantBias
 
@@ -232,18 +233,21 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/conte
     </tr>
   </tbody>
   </table>
-  
-  
+
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
+- 确定性计算：
+  - aclnnDequantBias默认确定性实现。
+
+- 输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -324,7 +328,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> inputShape = {40, 256}; 
+  std::vector<int64_t> inputShape = {40, 256};
   std::vector<int64_t> weightShape = {256};
   std::vector<int64_t> activationShape = {40};
   std::vector<int64_t> biasShape = {256};
@@ -352,13 +356,13 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
-  
+
+
   std::vector<int64_t> yShape = {40,256};
   std::vector<int16_t> yHostData(40*256, 9);
   aclTensor* y = nullptr;
   void* yDeviceAddr = nullptr;
- 
+
 
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -369,7 +373,7 @@ int main() {
 
   // 调用aclnnDequantBias第一段接口
   ret = aclnnDequantBiasGetWorkspaceSize(input, weight, activation, bias,
-      1, y, &workspaceSize, &executor);
+      true, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDequantBiasGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   // 根据第一段接口计算出的workspaceSize申请device内存

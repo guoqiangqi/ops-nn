@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file inplace_add_rms_norm.cpp
@@ -37,25 +37,33 @@ extern "C" __global__ __aicore__ void inplace_add_rms_norm(
     } else if (TILING_KEY_IS(20)) {
         GENERAL_OP_IMPL(KernelAddRmsNorm, float);
     } else if (TILING_KEY_IS(30)) {
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         GENERAL_OP_IMPL(KernelAddRmsNorm, bfloat16_t);
+#endif
     } else if (TILING_KEY_IS(11)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, half);
     } else if (TILING_KEY_IS(21)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, float);
     } else if (TILING_KEY_IS(31)) {
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, bfloat16_t);
+#endif
     } else if (TILING_KEY_IS(12)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, half);
     } else if (TILING_KEY_IS(22)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, float);
     } else if (TILING_KEY_IS(32)) {
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, bfloat16_t);
+#endif
     } else if (TILING_KEY_IS(13)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, half);
     } else if (TILING_KEY_IS(23)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, float);
     } else if (TILING_KEY_IS(33)) {
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, bfloat16_t);
+#endif
     } else if (TILING_KEY_IS(14)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMultiN, half);
     }

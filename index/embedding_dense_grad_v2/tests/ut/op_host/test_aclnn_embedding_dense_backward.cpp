@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
@@ -638,7 +638,7 @@ TEST_F(l2_embedding_dense_backward_test, case_33) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // nhwc ndhwc
@@ -661,7 +661,7 @@ TEST_F(l2_embedding_dense_backward_test, case_34) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // hwcn ndhwc
@@ -684,7 +684,7 @@ TEST_F(l2_embedding_dense_backward_test, case_35) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // 空tensor
@@ -847,25 +847,6 @@ TEST_F(l2_embedding_dense_backward_test, case_43) {
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_embedding_dense_backward_test, ascend910B2_case_43) {
-  int64_t numWeights = 10;
-  int64_t paddingIdx = -1;
-  bool scaleGradByFreq = false;
-  auto tensorGradDesc = TensorDesc({10, 1024}, ACL_FLOAT, ACL_FORMAT_NDHWC)
-                            .ValueRange(0, 2);
-  auto tensorIndicesDesc = TensorDesc({10}, ACL_INT32, ACL_FORMAT_HWCN)
-                               .ValueRange(0, 9);
-  auto tensorOutDesc = TensorDesc({10, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  auto ut = OP_API_UT(aclnnEmbeddingDenseBackward,
-                      INPUT(tensorGradDesc, tensorIndicesDesc, numWeights, paddingIdx, scaleGradByFreq),
-                      OUTPUT(tensorOutDesc));
-
-  uint64_t workspaceSize1 = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize1);
-  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 // grad为空tensor

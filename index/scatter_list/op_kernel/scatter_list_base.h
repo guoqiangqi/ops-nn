@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -29,7 +29,7 @@ struct TransposeParams {
 
 __aicore__ inline constexpr bool IsDataCopyPadSupport()
 {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     return true;
 #else
     return false;
@@ -44,7 +44,7 @@ public:
 
 protected:
     __aicore__ inline void ParseTilingData(
-        const ScatterListTilingData* __restrict__ tilingData, ScatterListTilingData& m_tilingData);
+        const ScatterListTilingData* tilingData, ScatterListTilingData& m_tilingData);
     __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR tensorListPtr, const uint64_t& batchIdx);
     __aicore__ inline int64_t CeilDivMul(const int64_t& value, const int64_t& factor);
     __aicore__ inline void Mte2ToS();
@@ -64,7 +64,7 @@ protected:
 
 template <typename T>
 __aicore__ inline void ScatterListBase<T>::ParseTilingData(
-    const ScatterListTilingData* __restrict__ tilingData, ScatterListTilingData& m_tilingData)
+    const ScatterListTilingData* tilingData, ScatterListTilingData& m_tilingData)
 {
     m_tilingData.dim0Count = tilingData->dim0Count;
     m_tilingData.dim1Count = tilingData->dim1Count;

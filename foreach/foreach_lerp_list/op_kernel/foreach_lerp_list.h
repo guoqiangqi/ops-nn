@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -353,7 +353,7 @@ __aicore__ inline void ForeachLerpListND<T>::Init(
     weightTensorGM.SetGlobalBuffer((__gm__ T*)weight, 1);
 
 // Init for bfloat16
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
 #else
     if (std::is_same<T, half>::value) {
@@ -392,7 +392,7 @@ __aicore__ inline void ForeachLerpListND<T>::Process()
 {
     /* 将中间量预留出来 */
     LocalTensor<float> float32Tensor;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value) {
         float32Tensor = float32Queue.DeQue<float>();
     }
@@ -418,7 +418,7 @@ __aicore__ inline void ForeachLerpListND<T>::Process()
         yTensorGM.SetGlobalBuffer(GetTensorAddr(i, yTensorPtr) + cursorStart);
         SingleTensorProcess(dataCount, float32Tensor);
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value) {
         float32Queue.FreeTensor(float32Tensor);
     }
@@ -466,13 +466,13 @@ __aicore__ inline void ForeachLerpListND<T>::CopyIn(uint16_t index, int64_t data
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyPad(x1Local, x1TensorGM[index * maxDataCount], copyParams, padParams);
-        DataCopyPad(x2Local, x2TensorGM[index * maxDataCount], copyParams, padParams);
-        DataCopyPad(weightLocal, weightTensorGM[index * maxDataCount], copyParams, padParams);
+        DataCopyPad(x1Local, x1TensorGM[1ULL * index * maxDataCount], copyParams, padParams);
+        DataCopyPad(x2Local, x2TensorGM[1ULL * index * maxDataCount], copyParams, padParams);
+        DataCopyPad(weightLocal, weightTensorGM[1ULL * index * maxDataCount], copyParams, padParams);
     } else {
-        DataCopy(x1Local, x1TensorGM[index * maxDataCount], dataCount);
-        DataCopy(x2Local, x2TensorGM[index * maxDataCount], dataCount);
-        DataCopy(weightLocal, weightTensorGM[index * maxDataCount], dataCount);
+        DataCopy(x1Local, x1TensorGM[1ULL * index * maxDataCount], dataCount);
+        DataCopy(x2Local, x2TensorGM[1ULL * index * maxDataCount], dataCount);
+        DataCopy(weightLocal, weightTensorGM[1ULL * index * maxDataCount], dataCount);
     }
     x1Queue.EnQue(x1Local);
     x2Queue.EnQue(x2Local);
@@ -510,9 +510,9 @@ __aicore__ inline void ForeachLerpListND<T>::ComputeAndCopyOut(
 
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-        DataCopyPad(yTensorGM[index * maxDataCount], retLocal, copyParams);
+        DataCopyPad(yTensorGM[1ULL * index * maxDataCount], retLocal, copyParams);
     } else {
-        DataCopy(yTensorGM[index * maxDataCount], retLocal, dataCount);
+        DataCopy(yTensorGM[1ULL * index * maxDataCount], retLocal, dataCount);
     }
     event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
     SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
