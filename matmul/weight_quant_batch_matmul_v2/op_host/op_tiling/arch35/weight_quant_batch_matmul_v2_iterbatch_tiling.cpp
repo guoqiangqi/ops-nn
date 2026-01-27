@@ -157,7 +157,7 @@ uint32_t WeightQuantBatchMatmulV2IterbatchTiling::GetGcd(uint32_t numA, uint32_t
         std::swap(numA, numB);
     }
     if (numB == 0) {
-        return 0;
+        return numA;
     }
     if (numA % numB == 0) {
         return numB;

@@ -261,7 +261,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(bmmTiling.GetGcd(numA, numB), res);
     numA = 5;
     numB = 0;
-    res = 0;
+    res = 5;
     ASSERT_EQ(bmmTiling.GetGcd(numA, numB), res);
 }
 

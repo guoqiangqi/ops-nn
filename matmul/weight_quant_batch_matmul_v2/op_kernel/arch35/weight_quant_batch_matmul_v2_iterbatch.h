@@ -36,10 +36,11 @@ using AscendC::TPosition;
 using matmul::MatmulImpl;
 using matmul::MatmulType;
 namespace WeightQuantBatchMatmulV2::Arch35 {
-constexpr MatmulConfig MM_CFG_MULTI_BATCH_OPEN_UNIT_FLAG = GetNormalConfig(false, false, false, BatchMode::BATCH_LESS_THAN_L1, true,
-    IterateOrder::ORDER_M, ScheduleType::INNER_PRODUCT, true, false, BatchOutMode::MULTI_BATCH);
-constexpr MatmulConfig MM_CFG_MULTI_BATCH_OPEN_UNIT_FLAG_NO_BATCH_OUT = GetNormalConfig(false, false, false, BatchMode::BATCH_LESS_THAN_L1, true,
-    IterateOrder::ORDER_M, ScheduleType::INNER_PRODUCT, true, false, BatchOutMode::SINGLE_BATCH);
+constexpr MatmulConfigMode configMode = MatmulConfigMode::CONFIG_NORM;
+constexpr MatmulBatchParams batchParams{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::MULTI_BATCH};
+constexpr MatmulConfig MM_CFG_MULTI_BATCH = GetMMConfig<configMode>(batchParams);
+constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::SINGLE_BATCH};
+constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 class WeightQuantBatchMatmulV2IterBatchKernel {
@@ -69,7 +70,7 @@ protected:
     using bType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, wType, bTrans, LayoutMode::NORMAL>;
     using cType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, yType, false, LayoutMode::NORMAL>;
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
-    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_MULTI_BATCH_OPEN_UNIT_FLAG_NO_BATCH_OUT> mm_;
+    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_MULTI_BATCH_NO_BATCH_OUT> mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
