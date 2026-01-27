@@ -729,7 +729,8 @@ bool CheckBiasDtype(
                 return false);
         } else {
             if (npuArch == NpuArch::DAV_3510 &&
-                (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
+                (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT ||
+                 inputParams->bDtype == ge::DT_FLOAT8_E4M3FN)) {
                 OP_TILING_CHECK(
                     biasDtype != inputParams->aDtype,
                     VECTOR_INNER_ERR_REPORT_TILIING(
