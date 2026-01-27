@@ -11,9 +11,6 @@
 #include "aclnn_fused_matmul.h"
 #include <cstdio>
 #include <cstring>
-#include "level0/add.h"
-#include "level0/mul.h"
-#include "activation/relu/op_api/relu.h"
 #include "fusedmatmul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -25,8 +22,6 @@
 #include "opdev/shape_utils.h"
 
 #include "aclnn_kernels/reshape.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
-#include "matmul/batch_mat_mul_v3/op_host/op_api/batch_matmul.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 
@@ -182,37 +177,6 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* FusedMatMulSplitProcess(
-    const aclTensor* selfCastOut, const aclTensor* mat2CastOut, const aclTensor* contiguousBias,
-    const aclTensor* contiguousX3, MmOpInfo& mmOpInfo, const char* fusedOpType, aclOpExecutor* executor)
-{
-    const aclTensor* matmulOut = nullptr;
-    if (selfCastOut->GetViewShape().GetDimNum() == DIM_LEN && mat2CastOut->GetViewShape().GetDimNum() == DIM_LEN) {
-        // matmul
-        matmulOut = l0op::MatMulV3Nd(
-            selfCastOut, mat2CastOut, contiguousBias, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2, 0,
-            mmOpInfo.opImplModeEnum, executor);
-    } else {
-        matmulOut = l0op::BatchMatMulV3Nd(
-            selfCastOut, mat2CastOut, contiguousBias, nullptr, mmOpInfo.shapeInfo.transposeX1,
-            mmOpInfo.shapeInfo.transposeX2, 0, mmOpInfo.enableHf32, executor);
-    }
-    CHECK_RET(matmulOut != nullptr, nullptr);
-
-    // fusedOp
-    const aclTensor* mmOut = nullptr;
-    if (std::strcmp(fusedOpType, "add") == 0) {
-        mmOut = l0op::Add(contiguousX3, matmulOut, executor);
-    } else if (std::strcmp(fusedOpType, "mul") == 0) {
-        mmOut = l0op::Mul(contiguousX3, matmulOut, executor);
-    } else if (std::strcmp(fusedOpType, "relu") == 0) {
-        mmOut = l0op::Relu(matmulOut, executor);
-    } else {
-        mmOut = matmulOut;
-    }
-    return mmOut;
-}
-
 /*
                  x               x2
                  |               |
@@ -265,10 +229,8 @@ static const aclTensor* BuildFusedMatMulGraph(
 
     const aclTensor* mmOut = nullptr;
     if (inputFp32Flag && mmOpInfo.enableHf32 == false && IsBuiltInScene(fusedOpType)) {
-        OP_LOGD("fp32 do FusedMatMulSplitProcess.");
-        // fp32场景切换小算子
-        mmOut = FusedMatMulSplitProcess(
-            selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo, fusedOpType, executor);
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
+        return nullptr;
     } else {
         OP_LOGD("do FusedMatMulNd.");
         mmOut = l0op::FusedMatMulNd(

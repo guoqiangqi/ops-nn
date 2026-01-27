@@ -217,6 +217,7 @@ aclnnStatus aclnnFusedMatmul(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景报错：
+<<<<<<< ours
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
     <col style="width: 250px">
     <col style="width: 130px">
@@ -261,6 +262,53 @@ aclnnStatus aclnnFusedMatmul(
         <td>传入的cubeMathType只能是0,其他的值不支持。</td>
       </tr>
   </tbody></table>
+=======
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
+  </colgroup>
+  <thread>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thread>
+  <tbody>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="3">161001</td>
+      <td>传入的x1、x2、和y是空指针。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x1和x2的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>表x1、x2或y的数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>x1和x2的维度不是二维。</td>
+    </tr>
+    <tr>
+      <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
+    </tr>
+    <tr>
+      <td>传入的fusedOpType不属于""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</td>
+    </tr>
+    <tr>
+      <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种, 且输入的数据类型为float32时, cubeMathType只支持3。</td>
+    </tr>
+</tbody></table>
+>>>>>>> theirs
 
 
 ## aclnnFusedMatmul
@@ -308,7 +356,7 @@ aclnnStatus aclnnFusedMatmul(
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32(cubeMathType只支持3)、BFLOAT16、FLOAT16。
 
 ## 调用示例
 
