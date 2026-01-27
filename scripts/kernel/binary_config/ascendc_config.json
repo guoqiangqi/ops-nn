@@ -490,7 +490,7 @@
     {"name":"ReduceProd", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Transpose", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SpaceToDepth", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"DepthToSpace", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},    
+    {"name":"DepthToSpace", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Index", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"IndexPutV2", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"LinearIndexV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : true},
