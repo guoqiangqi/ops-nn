@@ -52,6 +52,8 @@ extern "C" {
  */
 
 constexpr size_t MAX_DIM_LEN = 8;
+constexpr int64_t CACHELINE_SIZE = 128;
+constexpr int64_t MAX_DATA_SIZE = 64 * 8 * 1024;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST = {
   op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_INT16, op::DataType::DT_INT8,
@@ -233,7 +235,7 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
   return selfTransposed;
 }
 
-bool IsContiguousExceptDim0(const aclTensor* selfRef){
+bool IsContiguousExceptDim0(const aclTensor* selfRef) {
   auto xShape = selfRef->GetViewShape();
   auto xStride = selfRef->GetViewStrides();
   int64_t validStride = 1;
@@ -249,10 +251,31 @@ bool IsContiguousExceptDim0(const aclTensor* selfRef){
   return true;
 }
 
+// ScatterUpdate非连续场景
+// 判断条件：只对inplace场景做处理；self除0轴外其他轴连续；index、source连续；aicore支持；npuArch 3510芯片支持;
+//          self0轴步长较大或索引操作整体数据访问量较小
+bool isNonContiguousScatterUpdateEnable(aclTensor* selfRef, int64_t dim, const aclTensor* index,
+                                          const aclTensor* source, bool isInplace) {
+  auto selfRefStride = selfRef->GetViewStrides();
+  auto selfRefshape = selfRef->GetViewShape();
+  auto selfRefDType = selfRef->GetDataType();
+  auto indexShape = index->GetViewShape();
+  auto indexDType = index->GetDataType();
+  int64_t selfRefshape1 = selfRefshape.GetShapeSize() / selfRefshape[0];
+  bool enable = (isInplace &&
+                dim == 0 && IsContiguousExceptDim0(selfRef) &&
+                op::IsContiguous(index) && op::IsContiguous(source) &&
+                CheckType(selfRefDType, AICORE_DTYPE_SUPPORT_LIST_REGBASE) &&
+                Ops::NN::AclnnUtil::IsRegbase() &&
+                (selfRefStride[0] * ge::GetSizeByDataType(selfRefDType) >= CACHELINE_SIZE || 
+                indexShape[0] * (selfRefshape1 * ge::GetSizeByDataType(selfRefDType) + ge::GetSizeByDataType(indexDType)) < MAX_DATA_SIZE));
+  return enable;
+}
+
 aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
                                           const aclTensor* source, aclTensor* outRef, bool isInplace,
                                           uint64_t* workspaceSize, aclOpExecutor** executor) {
-  OP_LOGI("Entering IndexCopy workspace.");
+  OP_LOGI("Entering IndexCopy Workspace.");
   // 固定写法，创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -267,14 +290,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     return ACLNN_SUCCESS;
   }
 
-  // scatter轴的非连续场景
-  // 判断条件：只对inplace场景做处理；self除0轴外其他轴连续；index、source连续；aicore支持；npuArch 3510芯片支持
-  bool enable = (isInplace &&
-                dim == 0 && IsContiguousExceptDim0(selfRef) &&
-                op::IsContiguous(index) && op::IsContiguous(source) &&
-                CheckType(selfRef->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_REGBASE) &&
-                Ops::NN::AclnnUtil::IsRegbase());
-  if (enable) {
+  if (isNonContiguousScatterUpdateEnable(selfRef, dim, index, source, isInplace)) {
     OP_LOGI("Entering noncontinuous scenario.");
     aclTensor* selfRefNew = uniqueExecutor.get()->CreateView(selfRef,
                                                 selfRef->GetViewShape(),
