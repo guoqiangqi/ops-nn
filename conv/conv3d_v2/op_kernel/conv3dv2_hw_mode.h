@@ -98,10 +98,10 @@ protected:
             this->nIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
             this->mIdxStart * this->conv3dRunInfo->wout * this->c0Out;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            outputStartAddr = this->batchIdxStart * this->outputOneBatchSize + this->nIdxStart *
-                                this->conv3dRunInfo->dout * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
-                                this->doIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
-                                this->mIdxStart;
+            outputStartAddr = this->batchIdxStart * this->outputOneBatchSize +
+                this->nIdxStart * this->conv3dRunInfo->dout * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
+                this->doIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
+                this->mIdxStart * this->conv3dRunInfo->wout;
         }
         ASC_OP_LOGD("[Conv3DV2HwMode] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n",
             fmStartAddr,

@@ -202,8 +202,8 @@ public:
             }
         }
         ASC_OP_LOGD(
-            "[Mad] mmadParams.cmatrixInitVal %d, mmadParams.cmatrixSource %d, mmadParams.isBias %d, mmadParams.k %d, "
-            "mmadParams.n %d, mmadParams.m %d.\n",
+            "[Mad] mmadParams.cmatrixInitVal %d, mmadParams.cmatrixSource %d, mmadParams.isBias %d,"
+            "mmadParams.k %d, mmadParams.n %d, mmadParams.m %d.\n",
             mmadParams.cmatrixInitVal,
             mmadParams.cmatrixSource,
             mmadParams.isBias,
@@ -309,10 +309,11 @@ public:
         Fixpipe<typename Intf::L0cT, typename Intf::L0cT, CFG_NZ>(output[offset], self_->ctx.cl0, intriParams);
     }
 
-    __aicore__ inline void CopyUBOut(const GlobalTensor<typename Intf::OutputT> &output, uint32_t mIter, uint32_t nIter, uint32_t mLen, uint32_t nLen,
-                                     const LocalTensor<typename Intf::OutputT> &ubOut)
+    __aicore__ inline void CopyUBOut(const GlobalTensor<typename Intf::OutputT> &output, uint32_t mIter, uint32_t nIter,
+                                     uint32_t mLen, uint32_t nLen, const LocalTensor<typename Intf::OutputT> &ubOut)
     {
-        uint64_t offset = CalcQuantFixpipeOffset(mIter * self_->ctx.conv3dTiling->mUB + self_->ctx.outMoffset, nIter * self_->ctx.conv3dTiling->nUB + self_->ctx.outNoffset);
+        uint64_t offset = CalcQuantFixpipeOffset(mIter * self_->ctx.conv3dTiling->mUB + self_->ctx.outMoffset,
+                                                 nIter * self_->ctx.conv3dTiling->nUB + self_->ctx.outNoffset);
         DataCopyExtParams copyParams(nLen,
                                      mLen * 2,
                                      0,
@@ -336,18 +337,24 @@ public:
 
     __aicore__ inline uint64_t GetChannelOffset(uint64_t nOffset)
     {
-        uint64_t offsetCout = tilingNBL1_ * self_->ctx.nBL1Iter + self_->ctx.conv3dTiling->nL0 * self_->ctx.nBL0Iter + nOffset;
+        uint64_t offsetCout = tilingNBL1_ * self_->ctx.nBL1Iter +
+                              self_->ctx.conv3dTiling->nL0 * self_->ctx.nBL0Iter +
+                              nOffset;
         return offsetCout;
     }
 
 private:
     __aicore__ inline uint64_t CalcQuantFixpipeOffset(uint64_t mOffset, uint64_t nOffset)
     {
-        uint64_t offsetM = tilingMAL1_ * self_->ctx.mAL1Iter + self_->ctx.conv3dTiling->mL0 * self_->ctx.mAL0Iter + mOffset;
+        uint64_t offsetCout = tilingNBL1_ * self_->ctx.nBL1Iter +
+                              self_->ctx.conv3dTiling->nL0 * self_->ctx.nBL0Iter +
+                              nOffset;
+        uint64_t offsetM = tilingMAL1_ * self_->ctx.mAL1Iter +
+                           self_->ctx.conv3dTiling->mL0 * self_->ctx.mAL0Iter +
+                           mOffset;
         // 当前每次只出一个dout
         uint64_t offsetDout = self_->ctx.dOutIter;
-        return (tilingNBL1_ * self_->ctx.nBL1Iter  + self_->ctx.conv3dTiling->nL0 * self_->ctx.nBL0Iter + nOffset) *
-                self_->ctx.orgDo * valueHoWo_ + offsetDout * valueHoWo_ + offsetM;
+        return offsetCout * self_->ctx.orgDo * valueHoWo_ + offsetDout * valueHoWo_ + offsetM;
     }
     __aicore__ inline uint64_t CalcFixpipeOffset()
     {
