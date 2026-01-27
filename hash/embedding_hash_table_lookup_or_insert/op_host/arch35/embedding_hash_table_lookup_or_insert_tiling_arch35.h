@@ -26,7 +26,7 @@ namespace optiling {
 // ///////////////////////////////////
 // tilingdata define
 // ///////////////////////////////////
-BEGIN_TILING_DATA_DEF(LookupOtInsertTilingData)
+BEGIN_TILING_DATA_DEF(LookupOrInsertTilingData)
 TILING_DATA_FIELD_DEF(int64_t, size);
 TILING_DATA_FIELD_DEF(int64_t, embeddingDim);
 TILING_DATA_FIELD_DEF(int64_t, filterFreq);
@@ -37,11 +37,12 @@ TILING_DATA_FIELD_DEF(int64_t, defaultKey);
 TILING_DATA_FIELD_DEF(float, defaultValue);
 TILING_DATA_FIELD_DEF(uint32_t, filterKeyFlag);
 TILING_DATA_FIELD_DEF(int64_t, filterKey);
-TILING_DATA_FIELD_DEF(uint32_t, usedThread);
+TILING_DATA_FIELD_DEF(uint32_t, threadXNum);
+TILING_DATA_FIELD_DEF(uint32_t, threadYNum);
 END_TILING_DATA_DEF;
 
 // simt template ascendc tools
-REGISTER_TILING_DATA_CLASS(EmbeddingHashTableLookupOrInsert, LookupOtInsertTilingData)
+REGISTER_TILING_DATA_CLASS(EmbeddingHashTableLookupOrInsert, LookupOrInsertTilingData)
 
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_EMBEDDING_HASH_TABLE_LOOKUP_OR_INSERT_TILING_H_
