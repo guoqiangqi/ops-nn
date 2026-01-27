@@ -455,10 +455,15 @@ static const aclTensor* GetMatMulOp(
                 x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         } else {
             // 对于混精度MMV2NZNZNZ场景，在切换至MMV3NZNZND
-            if (CheckA2SocVersionAndAlignScenario(x2) && mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
+            if (CheckA2SocVersionAndAlignScenario(x2) && 
+                mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
                 mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
                 mmOpInfo.support_info.output_format == ge::FORMAT_FRACTAL_NZ) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+                
                 mmOut = l0op::MatMulV3NzNzNdFp162Fp32(
                     x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             } else {
