@@ -201,7 +201,7 @@ static aclnnStatus CheckAttr(const DynamicQuantParams& dynamicQuantParams)
     }
 
     if (mode == "perchannel" && dynamicQuantParams.groupIndex != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "If quantMode is pertensor, groupIndexOptional must be nullptr.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "If quantMode is perchannel, groupIndexOptional must be nullptr.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

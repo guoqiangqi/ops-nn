@@ -129,8 +129,8 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
         if (groupShape != nullptr) {
             groupNum = groupShape->GetStorageShape().GetDim(groupShape->GetStorageShape().GetDimNum() - 1);
             OP_CHECK_IF(
-                (groupNum > MAX_EXPERT_NUM),
-                OP_LOGE(context, "moe expert nums exceed maximum, the maximum is 1024."),
+                (groupNum <= 0 || groupNum > MAX_EXPERT_NUM),
+                OP_LOGE(context, "moe expert nums must in [1, 1024]."),
                 return ge::GRAPH_FAILED);
             OP_CHECK_IF(
                 (groupNum > 0 && quantMode_ == TPL_PER_TENSOR_FULL_LOAD),
