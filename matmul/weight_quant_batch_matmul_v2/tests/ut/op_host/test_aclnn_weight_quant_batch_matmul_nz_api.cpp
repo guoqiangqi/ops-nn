@@ -324,7 +324,7 @@ static void TestMultiThread(const WeightQuantBatchMatmulNzTestParam* params, siz
 TEST_F(l2_weight_quant_batch_matmul_nz_test_910_95, ascend910_95_multi_thread)
 {
     // 用3个线程测试
-    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     TestMultiThread(
         casesParamsAscend910_95, sizeof(casesParamsAscend910_95) / sizeof(WeightQuantBatchMatmulNzTestParam), 3);
 }
