@@ -540,7 +540,7 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
     // CHECK x1KDim
-     auto socVer = GetCurrentPlatformInfo().GetSocVersion();
+    auto socVer = GetCurrentPlatformInfo().GetSocVersion();
     if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {   // A8W4INT A2 A3
         if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE__A8W4_INT) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE__A8W4_INT, x1KDim);
