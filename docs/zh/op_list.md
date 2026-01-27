@@ -3106,6 +3106,16 @@
   </tr>
   <tr>
     <td>hash</td>
+    <td><a href="../../hash/embedding_hash_table_evict/README.md">embedding_hash_table_evict</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据key删除hash表中的条目。</td>
+  </tr>
+  <tr>
+    <td>hash</td>
     <td><a href="../../hash/embedding_hash_table_import/README.md">embedding_hash_table_import</a></td>
     <td>✓</td>
     <td>✓</td>
