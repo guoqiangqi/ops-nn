@@ -164,6 +164,21 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
     auto selfDimSize = self->GetViewShape().GetDimNum();
     auto indexDimSize = index->GetViewShape().GetDimNum();
     auto srcDimSize = src->GetViewShape().GetDimNum();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_LOGD("aclnnScatter CheckTensorDim curArch =%u, selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", curArch, selfDimSize, indexDimSize, srcDimSize);
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        if (selfDimSize == 0) {
+            selfDimSize = 1;
+        }
+        if (indexDimSize == 0) {
+            indexDimSize = 1;
+        }
+        if (srcDimSize == 0) {
+            srcDimSize = 1;
+        }
+        OP_LOGD("aclnnScatter CheckTensorDim selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", selfDimSize, indexDimSize, srcDimSize);
+    }
+    
     if (selfDimSize != indexDimSize || selfDimSize != srcDimSize) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expect self, index, src have same number of dimensions.");
         return false;
