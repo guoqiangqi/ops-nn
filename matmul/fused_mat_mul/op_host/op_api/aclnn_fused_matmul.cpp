@@ -11,7 +11,6 @@
 #include "aclnn_fused_matmul.h"
 #include <cstdio>
 #include <cstring>
-
 #include "fusedmatmul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -225,9 +224,20 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousX3 = l0op::Contiguous(x3, executor);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    const aclTensor* mmOut = l0op::FusedMatMulNd(
-        selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
-        mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, executor);
+    bool inputFp32Flag = mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
+                         mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
+
+    const aclTensor* mmOut = nullptr;
+    if (inputFp32Flag && mmOpInfo.enableHf32 == false && IsBuiltInScene(fusedOpType)) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
+        return nullptr;
+    } else {
+        OP_LOGD("do FusedMatMulNd.");
+        mmOut = l0op::FusedMatMulNd(
+            selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
+            mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, executor);
+    }
+
     CHECK_RET(mmOut != nullptr, nullptr);
     // output cast
     auto castOut = l0op::Cast(mmOut, mmOpInfo.ori_info.output_dtype, executor);

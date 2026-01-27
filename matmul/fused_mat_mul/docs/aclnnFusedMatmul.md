@@ -255,10 +255,10 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
       </tr>
       <tr>
-        <td>传入的fusedOpType不属于"gelu_tanh","gelu_erf"中的一种。</td>
+        <td>传入的fusedOpType不属于""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</td>
       </tr>
       <tr>
-        <td>传入的cubeMathType只能是0,其他的值不支持。</td>
+        <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种, 且输入的数据类型为float32时, cubeMathType只支持3。
       </tr>
   </tbody></table>
 
@@ -308,7 +308,7 @@ aclnnStatus aclnnFusedMatmul(
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32(cubeMathType只支持3)、BFLOAT16、FLOAT16。
 
 ## 调用示例
 
