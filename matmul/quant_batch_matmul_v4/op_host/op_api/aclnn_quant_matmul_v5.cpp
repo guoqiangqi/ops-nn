@@ -240,9 +240,9 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     OP_CHECK_MIN_DIM(out, MIN_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
-     if (x1Scale != nullptr && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 &&	 
-         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&	 
-         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+    if (x1Scale != nullptr && GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 &&	 
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&	 
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
         OP_CHECK_WRONG_DIMENSION(x2Scale, 1, return false);
     }
     OP_LOGD("QuantMatmul check dimension range success.");
@@ -540,18 +540,18 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
     // CHECK x1KDim
-     auto socVer = GetCurrentPlatformInfo().GetSocVersion();	 
-     if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {   // A8W4INT A2 A3	 
-         if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE__A8W4_INT) {	 
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE__A8W4_INT, x1KDim);	 
-             return false;	 
-         }	 
-     } else {    // A8W4FLOAT 910_95	 
-         if (x1KDim <= 0) {	 
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must be at least 1, which is %ld", x1KDim);	 
-             return false;	 
-         }	 
-     }
+    auto socVer = GetCurrentPlatformInfo().GetSocVersion();	 
+    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {   // A8W4INT A2 A3	 
+        if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE__A8W4_INT) {	 
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE__A8W4_INT, x1KDim);	 
+            return false;	 
+        }	 
+    } else {    // A8W4FLOAT 910_95	 
+        if (x1KDim <= 0) {	 
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must be at least 1, which is %ld", x1KDim);	 
+            return false;	 
+        }	 
+    }
     if (x2NDim <= 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the n-dim must be at least 1,, which is %ld", x2NDim);
         return false;
@@ -574,7 +574,7 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
         }
     }
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
-     if (socVer == SocVersion::ASCEND910_95 && isX2Nz) {
+    if (socVer == SocVersion::ASCEND910_95 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ the n dim must be align to %ld, which is %ld",
                     SUPPORTED_N_ALIGN_NUM, x2NDim);
@@ -928,7 +928,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     if (isA8W4F) {
         CHECK_RET(A8W4InferGroupSize(groupSize), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSize);
-    }    	
+    }    
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
