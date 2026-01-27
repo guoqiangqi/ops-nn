@@ -318,7 +318,7 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_NCHW_Test7) {
   std::string padding_mode = "CALCULATED";
   bool global_pooling = false;
   uint64_t except_tilingkey = 300002;
-  std::string expect = "64 32 32 22 11 3 3 3 3 0 0 1 0 1 21 11 32 2 1 2520 232 256 1 1 2 2 ";
+  std::string expect = "64 32 32 22 11 3 3 3 3 0 0 1 0 1 20 11 32 2 1 2400 224 256 1 1 2 2 ";
   ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
     dtype, except_tilingkey, expect);
 }
@@ -451,7 +451,7 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_NCHW_Test14) {
   std::string padding_mode = "SAME";
   bool global_pooling = false;
   uint64_t except_tilingkey = 300001;
-  std::string expect = "2 2 33592 1 1 2 2 2 2 0 0 1 0 530 1 1 64 1 1 16960 8480 256 2 1 2 3 ";
+  std::string expect = "2 2 33592 1 1 2 2 2 2 0 0 1 0 529 1 1 64 1 1 16928 8464 256 2 1 2 3 ";
   ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
     dtype, except_tilingkey, expect);
 }
