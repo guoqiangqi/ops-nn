@@ -39,6 +39,7 @@ constexpr uint32_t THREAD_DIM = 512;
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t SIMT_TILINGKEY = 0;
 constexpr int64_t SIMD_TILINGKEY = 1;
+constexpr int64_t SCHID_EMPTY = 2;
 constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 constexpr uint32_t REDUCTION_NONE = 0;
@@ -314,12 +315,16 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
     OP_CHECK_NULL_WITH_CONTEXT(context, ignoreIndex);
     tilingParams.ignoreIndex = *ignoreIndex;
 
-    if ((tilingParams.xDims == 1) || (tilingParams.reduction == 0) ||
-        ((tilingParams.xDimN < MIX_MODE_THRESHOD) && (tilingParams.xDims == INPUT_TWO_DIM)) ||
-        (tilingParams.xDims == INPUT_FOUR_DIM)) {
-        Tiling4NLLLossSimt(context, tilingParams);
+    if (tilingParms.xDimc == 0) {
+        tilingParams.tilingKey = SCHID_EMPTY;
     } else {
-        Tiling4NLLLossSimd(context, tilingParams);
+        if ((tilingParams.xDims == 1) || (tilingParams.reduction == 0) ||
+            ((tilingParams.xDimN < MIX_MODE_THRESHOD) && (tilingParams.xDims == INPUT_TWO_DIM)) ||
+            (tilingParams.xDims == INPUT_FOUR_DIM)) {
+            Tiling4NLLLossSimt(context, tilingParams);
+        } else {
+            Tiling4NLLLossSimd(context, tilingParams);
+        }
     }
 
     SetTilingData(tiling, tilingParams);
