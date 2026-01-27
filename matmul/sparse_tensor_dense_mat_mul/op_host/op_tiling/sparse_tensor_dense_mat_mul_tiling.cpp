@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file sparse_tensor_dense_mat_mul_tiling_base.cpp
+ * \file sparse_tensor_dense_mat_mul_tiling.cpp
  * \brief
  */
 

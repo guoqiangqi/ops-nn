@@ -16,6 +16,7 @@
 #include <vector>
 #include <unordered_set>
 #include "register/op_def_registry.h"
+#include "graph/operator.h"
 
 namespace {
 using namespace ge;
