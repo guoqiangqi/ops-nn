@@ -599,7 +599,6 @@
     {"name":"ArgMaxWithValue", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMaxV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMinWithValue", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"NonZero", "compute_units": ["ascend910_95"], "auto_sync" : false},
     {"name":"NonZero", "compute_units": ["ascend910_95"], "auto_sync": false, "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ArgMin", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"FusedMulAddN", "compute_units": ["ascend910_95"], "auto_sync" : false},
