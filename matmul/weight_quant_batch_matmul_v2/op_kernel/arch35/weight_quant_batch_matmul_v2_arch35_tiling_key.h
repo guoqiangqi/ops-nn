@@ -50,7 +50,12 @@
 #if defined(ORIG_DTYPE_X) && defined(DT_BF16) && ORIG_DTYPE_X == DT_BF16
 #define X_BF16
 #endif
-#if defined(FORMAT_WEIGHT) && defined(FORMAT_FRACTAL_NZ) && FORMAT_WEIGHT != FORMAT_FRACTAL_NZ
+
+#ifndef FORMAT_FRACTAL_NZ_C0_2
+#define FORMAT_FRACTAL_NZ_C0_2 52
+#endif
+#if defined(FORMAT_WEIGHT) && defined(FORMAT_FRACTAL_NZ) && defined(FORMAT_FRACTAL_NZ_C0_2) && \
+    FORMAT_WEIGHT != FORMAT_FRACTAL_NZ && FORMAT_WEIGHT != FORMAT_FRACTAL_NZ_C0_2
 #define WEIGHT_ND
 #endif
 
@@ -579,7 +584,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)
     ),
         #endif
-        #if !defined(__CCE_AICORE__) || ((defined(S8) || defined(WEIGHT_F8_INPUT) || defined(S4)) && defined(WEIGHT_ND))
+        #if !defined(__CCE_AICORE__) || ((defined(S8) || defined(S4)) && defined(WEIGHT_ND))
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16),
@@ -622,7 +627,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)
     ),
         #endif
-        #if !defined(__CCE_AICORE__) || ((defined(S8) || defined(WEIGHT_F8_INPUT) || defined(S4)) && defined(WEIGHT_ND))
+        #if !defined(__CCE_AICORE__) || ((defined(S8) || defined(S4)) && defined(WEIGHT_ND))
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16),
