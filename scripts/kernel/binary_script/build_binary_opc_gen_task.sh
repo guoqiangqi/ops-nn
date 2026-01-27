@@ -285,11 +285,11 @@ main() {
         if [ "${enable_oom}" = "TRUE" ]; then
           cmd="${cmd} --op_debug_config=oom"
         fi
-
-        echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
+        echo "[INFO] chq1 op:${op_type} do opc"
+        echo "[INFO] chq2 op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
         cmd="${python_arg} gen_output_json.py ${new_file} ${binary_bin_path} ${binary_compile_json_file}"
-        echo "[INFO] op:${op_type} gen compile json cmd is ${cmd}"
+        echo "[INFO] chq2 op:${op_type} gen compile json cmd is ${cmd}"
         echo ${cmd} >> ${out_task_cmd_file}
       }
     done

@@ -47,7 +47,6 @@ constexpr CubeFormat format_x2 = CubeFormat::NZ;
 #else
 constexpr CubeFormat format_x2 = CubeFormat::ND;
 #endif
-
 #if defined(FORMAT_Y) && FORMAT_Y == FORMAT_FRACTAL_NZ
 constexpr CubeFormat format_y = CubeFormat::NZ;
 #else
@@ -67,7 +66,6 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
     if (user == nullptr) {
         return;
     }
-
     if (TPL_OPTYPE == F_OPTYPE_RELU) {
         // 复用DequantBmm::QuantBatchMatmulV3TilingDataParams
         REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
