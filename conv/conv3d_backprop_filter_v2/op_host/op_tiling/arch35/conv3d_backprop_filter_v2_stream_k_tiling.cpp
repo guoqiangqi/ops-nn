@@ -13,14 +13,14 @@
  * \brief
  */
 
- #include "conv3d_backprop_filter_v2_stream_k_tiling.h"
+#include "conv3d_backprop_filter_v2_stream_k_tiling.h"
 
- #include <map>
- #include <numeric>
- #include <util/math_util.h>
- #include <log/log.h>
- #include <graph/utils/type_utils.h>
- #include "tiling_base/tiling_templates_registry.h"
+#include <map>
+#include <numeric>
+#include <util/math_util.h>
+#include <log/log.h>
+#include <graph/utils/type_utils.h>
+#include "tiling_base/tiling_templates_registry.h"
 
 namespace Ops {
 namespace NN {
@@ -32,9 +32,10 @@ constexpr const uint32_t NO_STREAMK_CALC = 0;
 constexpr const uint32_t STREAMK_BATCHDOUT = 1;
 constexpr const uint32_t STREAMK_HWOUT = 2;
 constexpr const uint64_t ONE_DIM = 1;
-constexpr uint32_t L0C_DTYPE_BYTE = 4;  //注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
+constexpr uint32_t L0C_DTYPE_BYTE = 4; //注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
 
-bool Conv3DBackpropFilterV2StreamKTiling::IsCapable() {
+bool Conv3DBackpropFilterV2StreamKTiling::IsCapable()
+{
     if (!IsSocVersion91095()) {
         return false;
     }
@@ -48,23 +49,24 @@ bool Conv3DBackpropFilterV2StreamKTiling::IsCapable() {
     return true;
 }
 
-void Conv3DBackpropFilterV2StreamKTiling::InitSplitWOI() {
+void Conv3DBackpropFilterV2StreamKTiling::InitSplitWOI()
+{
     if (enableSplitW) {
-         if (runInfo_.wo <= SPLIT_WO_THRESHOLD) {
-             blockTiling_.splitWo = runInfo_.wo;
-             blockTiling_.splitWi = runInfo_.wi;
-         } else {
-             blockTiling_.splitWo = SPLIT_WO_SIZE;
-             blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
-             blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
-             blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
-         }
+        if (runInfo_.wo <= SPLIT_WO_THRESHOLD) {
+            blockTiling_.splitWo = runInfo_.wo;
+            blockTiling_.splitWi = runInfo_.wi;
+        } else {
+            blockTiling_.splitWo = SPLIT_WO_SIZE;
+            blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
+            blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
+            blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
+        }
     } else {
         blockTiling_.splitWo = runInfo_.wo;
         blockTiling_.splitWi = runInfo_.wi;
     }
 
-    return ;
+    return;
 }
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
@@ -83,7 +85,8 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     }
     AdjustSmallCaseBaseBlock();
     DoStreamKTiling();
-    OP_LOGD(opName_, "Finish doing basic block stream k tiling, total blockCnt[%ld], coreStreamK[%d].",
+    OP_LOGD(
+        opName_, "Finish doing basic block stream k tiling, total blockCnt[%ld], coreStreamK[%d].",
         blockTiling_.totalCnt, blockTiling_.coreStreamK);
     return ge::GRAPH_SUCCESS;
 }
@@ -150,8 +153,9 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
 
 uint64_t Conv3DBackpropFilterV2StreamKTiling::GetSingleShapeKByStreamK()
 {
-    uint64_t singleShapeK = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ho),
-        static_cast<uint64_t>(blockTiling_.coreStreamK)) * runInfo_.wo;
+    uint64_t singleShapeK = Ops::Base::CeilDiv(
+                                static_cast<uint64_t>(runInfo_.ho),
+                                static_cast<uint64_t>(blockTiling_.coreStreamK)) * runInfo_.wo;
     singleShapeK = Ops::Base::CeilAlign(singleShapeK, static_cast<uint64_t>(runInfo_.wo));
     return singleShapeK;
 }
@@ -159,9 +163,11 @@ uint64_t Conv3DBackpropFilterV2StreamKTiling::GetSingleShapeKByStreamK()
 bool Conv3DBackpropFilterV2StreamKTiling::IsSplitBatchDoutBetter()
 {
     uint64_t singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
-    uint64_t singleShapeBatchDout = Ops::Base::CeilDiv(singleCoreBatchDout, static_cast<uint64_t>(blockTiling_.coreStreamK));
+    uint64_t singleShapeBatchDout = Ops::Base::CeilDiv(
+        singleCoreBatchDout, static_cast<uint64_t>(blockTiling_.coreStreamK));
     uint64_t batchDoutTail = singleCoreBatchDout % singleShapeBatchDout;
-    uint64_t streamkBatchDim = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout, singleShapeBatchDout);
+    uint64_t streamkBatchDim = Ops::Base::CeilDiv(
+        static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout, singleShapeBatchDout);
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
 
     // 优先选择切BatchDout或者HWout 分核数多者
@@ -183,9 +189,11 @@ bool Conv3DBackpropFilterV2StreamKTiling::IsSplitBatchDoutBetter()
 
 void Conv3DBackpropFilterV2StreamKTiling::DoStreamkByBatchDout()
 {
-    blockTiling_.singleCoreBatchDout = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
+    blockTiling_.singleCoreBatchDout = Ops::Base::CeilDiv(
+        static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
         static_cast<uint64_t>(blockTiling_.coreStreamK));
-    uint64_t streamkBatchDim = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
+    uint64_t streamkBatchDim = Ops::Base::CeilDiv(
+        static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
         blockTiling_.singleCoreBatchDout);
     if (streamkBatchDim == ONE_DIM) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
@@ -233,10 +241,12 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
     blockTiling_.usedCoreNum = platformInfo_.core_num;
     uint64_t streamkCnt = blockTiling_.totalCnt % platformInfo_.core_num;
-    if (streamkCnt == CONST_ZERO) { // 没有尾轮基本块
+    if (streamkCnt == CONST_ZERO) {
+        // 没有尾轮基本块
         blockTiling_.streamkType = NO_STREAMK_CALC;
         OP_LOGD(opName_, "The basic block streamk template does not need to process the tail block.");
-    } else if (streamkCnt > (platformInfo_.core_num >> 1)) { // 尾轮的基本块超过一半的核，不做streamk
+    } else if (streamkCnt > (platformInfo_.core_num >> 1)) {
+        // 尾轮的基本块超过一半的核，不做streamk
         blockTiling_.streamkType = NO_STREAMK_CALC;
         OP_LOGD(opName_, "The basic block streamk template does not process the tail block.");
     } else if (deterNotSupportFormat_) {
@@ -268,7 +278,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
 {
     constexpr uint64_t WORKSPACE = 16777216; // 16777216 : 16 * 1024 * 1024 libapiworkspace
-    size_t *workspaces = context_->GetWorkspaceSizes(1);
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t userWorkSpaceSize = 0;
     if (blockTiling_.streamkType != NO_STREAMK_CALC) {

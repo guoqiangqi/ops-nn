@@ -23,15 +23,16 @@
 #include "conv_bp_func_common.h"
 
 namespace ConvolutionBackpropFunc {
-
 template <class Intf>
-__aicore__ inline void updateParasForSplitKernelHW(Intf *self, Out2L1ScalarParams& out2L1Params, uint32_t startWo,
-                                    uint64_t out2B1SrcAddrStart, uint32_t wkIdx) {
+__aicore__ inline void updateParasForSplitKernelHW(
+    Intf* self, Out2L1ScalarParams& out2L1Params, uint32_t startWo,
+    uint64_t out2B1SrcAddrStart, uint32_t wkIdx)
+{
     int32_t padLeft = 0;
     int32_t padRight = 0;
     int64_t leftValidAddrOffset = 0;
     int64_t b1SrcWiLeftOffGm = static_cast<int64_t>(startWo) * self->ctx.tiling_->strideW - self->ctx.tiling_->padLeft +
-                                wkIdx * self->ctx.tiling_->dilationW;
+                               wkIdx * self->ctx.tiling_->dilationW;
     if (b1SrcWiLeftOffGm < 0) {
         padLeft = -b1SrcWiLeftOffGm;
     }
@@ -40,7 +41,7 @@ __aicore__ inline void updateParasForSplitKernelHW(Intf *self, Out2L1ScalarParam
         Ceil(padLeft, self->ctx.tiling_->strideW) * self->ctx.tiling_->strideW + b1SrcWiLeftOffGm;
 
     int64_t b1SrcWiRightOffGm = static_cast<int64_t>(startWo + self->ctx.singleShapeWo_) * self->ctx.tiling_->strideW +
-        self->ctx.strideKernelDilationW - (self->ctx.tiling_->padLeft + self->ctx.tiling_->wi);
+                                self->ctx.strideKernelDilationW - (self->ctx.tiling_->padLeft + self->ctx.tiling_->wi);
     if (b1SrcWiRightOffGm > 0) {
         padRight = b1SrcWiRightOffGm;
     }
@@ -63,15 +64,16 @@ __aicore__ inline void updateParasForSplitKernelHW(Intf *self, Out2L1ScalarParam
 
     out2L1Params.singleShapeWi = self->ctx.singleShapeWo_;
     if (out2L1Params.singleShapeWi > (self->ctx.load3d_.padList[0] + self->ctx.load3d_.padList[1])) {
-        self->ctx.load3d_.l1W = out2L1Params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+        self->ctx.load3d_.l1W = out2L1Params.singleShapeWi -
+                                self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
     } else {
         self->ctx.load3d_.l1W = 0;
     }
 }
 
 template <class Intf>
-__aicore__ inline void initParasSplitKernelHW(Intf *self) {
-
+__aicore__ inline void initParasSplitKernelHW(Intf* self)
+{
     //矩阵计算的值，默认为baseUseN_，baseUseN_可能等于baseN或TailN，但都一定是n0对齐的,splitkernel场景，
     // 每次只循环一个hkwk=1,因此一定是n0
     self->ctx.mmad_.n = self->ctx.tiling_->n0;
@@ -170,13 +172,16 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
 }
 
 template <class Intf>
-__aicore__ inline void getHWkIdx(Intf *self, uint64_t hwkLoopIdx, uint64_t &hkIdx, uint64_t &wkIdx) {
+__aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkIdx, uint64_t& wkIdx)
+{
     hkIdx = hwkLoopIdx / self->ctx.tiling_->wk;
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
 }
 
-__aicore__ inline void UpdateIdx(bool isLastStepKa, bool isLastStepKb, uint32_t &kaIdx, uint32_t &kbIdx,
-                        uint64_t &kaStepIdx, uint64_t &kbStepIdx) {
+__aicore__ inline void UpdateIdx(
+    bool isLastStepKa, bool isLastStepKb, uint32_t& kaIdx, uint32_t& kbIdx,
+    uint64_t& kaStepIdx, uint64_t& kbStepIdx)
+{
     if (isLastStepKa) {
         ++kaStepIdx;
         kaIdx = 0;
@@ -196,8 +201,9 @@ __aicore__ inline void UpdateIdx(bool isLastStepKa, bool isLastStepKb, uint32_t 
  * 因此循环搬运hiCopyLen次，每次搬运dnNum数量为W方向有效数据个数
  */
 template <class Intf>
-static __aicore__ inline void LoadToB1Dn2NzSplitKernelHW(Intf *self, const uint32_t hiCopyLen, const uint32_t wiCopyLen,
-    uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams &params, LocalTensor<typename Intf::SrcT> &useB1Buf)
+static __aicore__ inline void LoadToB1Dn2NzSplitKernelHW(
+    Intf* self, const uint32_t hiCopyLen, const uint32_t wiCopyLen,
+    uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams& params, LocalTensor<typename Intf::SrcT>& useB1Buf)
 {
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = self->ctx.load3d_.l1W;
@@ -221,8 +227,9 @@ static __aicore__ inline void LoadToB1Dn2NzSplitKernelHW(Intf *self, const uint3
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB1Nd2NzSplitKernelHW(Intf *self, const uint32_t hiCopyLen, const uint32_t wiCopyLen,
-    uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams &params, LocalTensor<typename Intf::SrcT> &useB1Buf)
+static __aicore__ inline void LoadToB1Nd2NzSplitKernelHW(
+    Intf* self, const uint32_t hiCopyLen, const uint32_t wiCopyLen,
+    uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams& params, LocalTensor<typename Intf::SrcT>& useB1Buf)
 {
     Nd2NzParams nd2NzParams;
     nd2NzParams.ndNum = self->ctx.load3d_.l1W;
@@ -345,7 +352,7 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf *self, bool cachePosB1, const 
 }
 
 template <class Intf>
-__aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2L1Params)
+__aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2L1Params)
 {
     if ASCEND_IS_AIV {
         return;
@@ -377,7 +384,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
     CalOut2L1ScalarParams(self, out2L1Params);
     bool isFirstMmad = true;
     uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
-    uint64_t usedN = self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN;   //基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
+    uint64_t usedN = self->ctx.curNL1Idx_ * self->ctx.tiling_->baseN; //基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
     uint64_t hkIdx = 0;
@@ -385,7 +392,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
     for (uint64_t hwkLoopIdx = hwkLoopStart; hwkLoopIdx < hwkLoopEnd; hwkLoopIdx++) {
         getHWkIdx(self, hwkLoopIdx, hkIdx, wkIdx);
         self->ctx.dstL0cOffset_ = dstL0cOffsetBase +
-            (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
+                                  (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
         initParasSplitKernelHW(self);
         isFirstMmad = true;
 
@@ -408,7 +415,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
             for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
                 updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
                 if (self->ctx.isSplitWo_) {
-                    updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
+                    updateParasForSplitW(
+                        self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
                 }
                 updateParasForSplitKernelHW(self, out2L1Params, splitWoIdx * splitWo, out2B1SrcAddrStart, wkIdx);
                 if (!self->ctx.load3d_.l1W) {
@@ -449,8 +457,9 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
                     if (isBL1PingPong) {
                         b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
                     }
-                    LoadToB1SplitKernelHW<Intf, typename Intf::SrcT>(self, b1PingPongFlag,
-                                    out2L1Params, isLoadB1, kbStepIdx, hkIdx, splitWoIdx * splitWo, skipCurrentHiCompute);
+                    LoadToB1SplitKernelHW<Intf, typename Intf::SrcT>(
+                        self, b1PingPongFlag,
+                        out2L1Params, isLoadB1, kbStepIdx, hkIdx, splitWoIdx * splitWo, skipCurrentHiCompute);
                     if (skipCurrentHiCompute) {
                         UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
                         continue;
@@ -458,8 +467,9 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
                     if (isAL1PingPong) {
                         a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
                     }
-                    ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k,
-                                                                                out2L1Params, isLoadA1, kaStepIdx);
+                    ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(
+                        self, a1PingPongFlag, k,
+                        out2L1Params, isLoadA1, kaStepIdx);
 
                     WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
 
@@ -469,7 +479,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
                     }
                     // posM
                     self->ctx.load3d_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.singleShapeWo_ +
-                        kbIdx * self->ctx.tiling_->baseK;
+                                                 kbIdx * self->ctx.tiling_->baseK;
 
                     if (unlikely(out2L1Params.isLoad2L1B && isLoadB1)) {
                         if (b1PingPongFlag) {
@@ -541,6 +551,5 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
         self->ctx.l0cPong_.EnQue(l0c);
     }
 }
-
-}  // namespace ConvolutionBackpropFunc
+} // namespace ConvolutionBackpropFunc
 #endif
