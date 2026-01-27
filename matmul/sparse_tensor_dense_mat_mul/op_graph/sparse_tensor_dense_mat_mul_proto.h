@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
-*@brief Multiplies SparseTensor A (of rank 2) by dense matrix B. \n
+*@brief Multiplies SparseTensor A (of rank 2) by dense matrix B.
 
 *@par Inputs:
 * @li x1_indices: A 2D tensor of type int32 or int64.
