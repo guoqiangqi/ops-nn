@@ -88,6 +88,8 @@ protected:
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
     uint64_t usedCoreNum_ = 0;
+    uint64_t preOffsetB_ = 0;
+    uint8_t preEnableFullLoad = 0;
 
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -232,6 +234,21 @@ protected:
         this->CalcBlockOffset(this->batchCoreIdx_, this->groupCoreIdx_);
     }
 
+    __aicore__ inline void CheckFullLoadEnable() {
+         if (this->offsetB_ == this->preOffsetB_) {
+             this->preEnableFullLoad = this->tiling_->enableFullLoad;
+             return;
+         }
+         this->preOffsetB_ = this->offsetB_;
+         // 代表B矩阵偏移变化且上一轮是全载
+         if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
+             // 释放上一轮全载且后续不全载
+             this->dedx_.FreeB1Tensor();
+             const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
+         }
+         this->preEnableFullLoad = this->tiling_->enableFullLoad;
+     }
+
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(j * blockNum + blockIdx);
@@ -251,7 +268,10 @@ protected:
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
             this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+
+            this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
+
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
