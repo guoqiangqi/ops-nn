@@ -89,7 +89,11 @@ else()
   endif()
 endif()
 
-set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+message("111111111111111111111root cmkake: CANN_3RD_LIB_PATH : ${CANN_3RD_LIB_PATH}, PROJECT_SOURCE_DIR: ${PROJECT_SOURCE_DIR}")
+if(NOT CANN_3RD_LIB_PATH)
+    set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+    message("111111111111111111111set CANN_3RD_LIB_PATH to new: ${CANN_3RD_LIB_PATH}")
+endif()
 
 # Cmake Compile配置
 set(CMAKE_CXX_STANDARD
