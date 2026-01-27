@@ -130,7 +130,7 @@ aclnnStatus aclnnDynamicQuant(
       <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>0-7</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
