@@ -74,6 +74,9 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
+    if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
+    } 
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
@@ -224,19 +227,9 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousX3 = l0op::Contiguous(x3, executor);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    bool inputFp32Flag = mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT &&
-                         mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
-
-    const aclTensor* mmOut = nullptr;
-    if (inputFp32Flag && mmOpInfo.enableHf32 == false && IsBuiltInScene(fusedOpType)) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
-        return nullptr;
-    } else {
-        OP_LOGD("do FusedMatMulNd.");
-        mmOut = l0op::FusedMatMulNd(
-            selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
-            mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, executor);
-    }
+    const aclTensor* mmOut = l0op::FusedMatMulNd(
+        selfCastOut, mat2CastOut, contiguousBias, contiguousX3, mmOpInfo.shapeInfo.transposeX1,
+        mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, executor);
 
     CHECK_RET(mmOut != nullptr, nullptr);
     // output cast
