@@ -69,7 +69,7 @@ public:
         const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tilingData, uint32_t blockIdx);
     __aicore__ inline void GetMultiBatchInfo(uint64_t loopIndex);
     __aicore__ inline void CalcGMOffset();
-    __aicore__ inline void GetBoradcastBatchOffset(uint64_t b1Index, uint64_t b2Index, uint64_t b3Index);
+    __aicore__ inline void GetBroadcastBatchOffset(uint64_t b1Index, uint64_t b2Index, uint64_t b3Index);
 public:
     IterBatchTilingParam params_;
     IterBatchOffsetParam offset_;
@@ -204,7 +204,7 @@ __aicore__ inline void WeightQuantBmmIterBatchBlock::GetMultiBatchInfo(uint64_t 
     }
 }
 
-__aicore__ inline void WeightQuantBmmIterBatchBlock::GetBoradcastBatchOffset(uint64_t b1Index, uint64_t b2Index,
+__aicore__ inline void WeightQuantBmmIterBatchBlock::GetBroadcastBatchOffset(uint64_t b1Index, uint64_t b2Index,
                                                                              uint64_t b3Index)
 {
     if (params_.iterBatch1 != tilingData_->params.batchC1) {

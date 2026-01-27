@@ -125,7 +125,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2IterBatchKernel<LOCAL_TEMPLATE_FU
         for (uint64_t b1Index = 0; b1Index < block_.params_.iterBatch1; ++b1Index) {
             for (uint64_t b2Index = 0; b2Index < block_.params_.iterBatch2; ++b2Index) {
                 for (uint64_t b3Index = 0; b3Index < block_.params_.iterBatch3; ++b3Index) {
-                    block_.GetBoradcastBatchOffset(b1Index, b2Index, b3Index);
+                    block_.GetBroadcastBatchOffset(b1Index, b2Index, b3Index);
                     CalcMmWithBatch();
                 }
             }
