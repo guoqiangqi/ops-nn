@@ -177,8 +177,8 @@ public:
         gmBeta1PowerOut_.SetValue(0, static_cast<T>(beta1Power));
         gmBeta2PowerOut_.SetValue(0, static_cast<T>(beta2Power));
 
-        DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(beta1PowerOut);
-        DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(beta2PowerOut);
+        DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(gmBeta1PowerOut_);
+        DataCacheCleanAndInvalid<T, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(gmBeta2PowerOut_);
     }
 
     __aicore__ inline void Process()
