@@ -578,7 +578,10 @@ function(gen_ops_info_and_python)
     list(APPEND ascendc_impl_gen_depends ops_info_gen_${compute_unit})
   endforeach()
   add_dependencies(ascendc_impl_gen ${ascendc_impl_gen_depends})
-
+  ops=a,b
+  de=c
+  COMPILED_OP_DIRS = [a,b,c]
+  ASCEND_OP_NAME = [a,b]
   if(ENABLE_BINARY OR ENABLE_CUSTOM)
     foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
       set(HAS_OP_COMPILE_OF_COMPUTE_UNIT FALSE)

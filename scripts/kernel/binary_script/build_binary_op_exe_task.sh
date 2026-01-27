@@ -47,6 +47,7 @@ main() {
 
     end_time=$(date +%s)
     exe_time=$((end_time - start_time))
+    echo "[INFO]exe_task: chq1 end to --exe_time=${exe_time}"
     echo "[INFO]exe_task: end to build kernel with cmd: ${cmd_task} --exe_time=${exe_time}"
   fi
 }
