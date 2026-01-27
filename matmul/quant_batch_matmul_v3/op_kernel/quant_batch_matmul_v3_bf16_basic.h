@@ -29,7 +29,6 @@ public:
     {
         blockIdx = GetBlockIdx();
         blockIdx /= GetTaskRation();
-
         usedCoreNum_ = tilingData->matmulTiling.usedCoreNum;
         if (blockIdx >= usedCoreNum_) {
             return;
@@ -40,7 +39,6 @@ public:
         InitGlobalBuffers(x1, x2, scale, bias, y, workSpace);
         InitLocalBuffers();
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx * baseM_ * baseN_;
-
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans>(&tilingData->matmulTiling, block_.params_);
         loop_ = 0;  // all_gather_quant_batch_mat_mul.h循环调Init和Process，管理CV同步的计数器每次都要清零

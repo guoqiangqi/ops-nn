@@ -67,7 +67,6 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args, platform_ascendc::SocVers
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-
     // check dtype
     auto supportList = socVersion == platform_ascendc::SocVersion::ASCEND910_95 ? DTYPE_SUPPORT_LIST_91095 :
                                                                                   DTYPE_SUPPORT_LIST_RESERVED;
@@ -76,7 +75,6 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args, platform_ascendc::SocVers
             return ge::GRAPH_SUCCESS;
         }
     }
-
     if (args.hasBias) {
         OP_LOGE(
             args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s]", std::to_string(args.aType).c_str(),

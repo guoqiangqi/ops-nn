@@ -115,7 +115,6 @@ __aicore__ inline constexpr MatmulConfig GetCfgRelu()
 
 constexpr MatmulConfig MM_CFG_NO_PRELOAD_RELU = GetCfgRelu();
 #endif
-
 #if defined(__DAV_C310__)
 template <typename LayoutX1, typename LayoutX2>
 __aicore__ void inline FusedEmptyMatMul(
@@ -127,7 +126,6 @@ __aicore__ void inline FusedEmptyMatMul(
         L0TileShape, IterateKScheduler, MatmulMultiBlockWithLayout<>>;
     using MmadArgs = typename BlockMmad::Arguments;
     MmadArgs mmadArgs{x1GM, x2GM, yGM, biasGM};
-
     using Epilogue = Block::BlockEpilogueEmpty;
     using EpilogueArgs = typename Epilogue::Arguments;
     EpilogueArgs epilogueArgs{};
