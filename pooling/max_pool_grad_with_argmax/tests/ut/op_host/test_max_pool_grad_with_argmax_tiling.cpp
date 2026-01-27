@@ -60,6 +60,7 @@ static void ExecuteTestCase(
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -87,6 +88,7 @@ static void ExecuteTestCase(
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     ASSERT_EQ(tiling_parse_func((kernel_holder.GetContext<gert::KernelContext>())), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -122,11 +124,12 @@ static void ExecuteTestCase(
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     // workspaces nullptr return failed
-//    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-  //  auto tiling_key = tiling_context->GetTilingKey();
-    //ASSERT_EQ(tiling_key, except_tilingkey);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, except_tilingkey);
 }
 
 TEST_F(MaxPoolGradWithArgmaxTiling, MaxPoolGradWithArgmaxTiling_NHWC_Test701)
