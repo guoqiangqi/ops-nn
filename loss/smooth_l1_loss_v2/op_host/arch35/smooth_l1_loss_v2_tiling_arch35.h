@@ -49,7 +49,6 @@ protected:
     ge::graphStatus CheckShape();
     ge::graphStatus TilingEle();
     ge::graphStatus TilingReduce(const SmoothL1LossV2CompileInfo *compileInfo);
-    void ConvertReduceOpTilingData(Ops::Base::ReduceOpTilingData* dst, const Ops::Base::ReduceOpTilingData* src);
 private:
     ge::DataType outputDtype;
     gert::TilingContext *tilingContext;
