@@ -1,15 +1,18 @@
 # aclnnAvgPool3d
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/avg_pool3_d)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 推理系列产品 </term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -98,7 +101,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>kernelSize</td>
       <td>输入</td>
       <td>池化窗口大小，公式中的k。</td>
-      <td>长度为1(KD = KH = KW)或3(KD, KH, KW)，数值必须大于0。</td>
+      <td>长度为1(KD = KH = KW)或3(KD, KH, KW)，数值必须大于0且在对应的DHW维度上小于等于self的大小。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -210,20 +213,23 @@ aclnnStatus aclnnAvgPool3d(
       <td>传入的self、kernelSize、stride、padding或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>传入的self或out的数据类型/数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>传入的self和out的数据类型/数据格式不一致。</td>
     </tr>
     <tr>
-      <td>传入的kernelSize、stride存在某维度的值小于等于0，padding的值不在[0, kernelSize/2]的范围内。</td>
+      <td>传入的stride存在某维度的值小于等于0，padding的值不在[0, kernelSize/2]的范围内。</td>
+    </tr>
+    <tr>
+      <td>传入的kernelSize存在某维度的值小于等于0或大于self对应维度上的值。</td>
     </tr>
     <tr>
       <td>传入的kernelSize、padding的长度不等于1或者不等于3，stride的长度不等于0或1或3。</td>
     </tr>
-    <tr>
+     <tr>
       <td>根据平均池化语义计算得到的输出shape与接口传入的输出shape不一致。</td>
     </tr>
   </tbody>
