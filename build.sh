@@ -11,7 +11,7 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph")
 
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "kirinx90")
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend910b" "ascend910" "kirinx90")
 TRIGER_UTS=()
 
 # 所有支持的短选项
@@ -270,7 +270,7 @@ usage() {
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --run_example mat_mul_v3 eager"
-        echo "    bash build.sh --run_example mat_mul_v3 eager --soc=ascend910_95"
+        echo "    bash build.sh --run_example mat_mul_v3 eager --soc=ascend950"
         echo "    bash build.sh --run_example mat_mul_v3 graph"
         echo "    bash build.sh --run_example mat_mul_v3 eager --example_name=mm"
         echo "    bash build.sh --run_example mat_mul_v3 eager cust"
@@ -1032,11 +1032,7 @@ build_binary() {
       fi
     fi
     OPC_CMD_FILE="${BUILD_PATH}/binary/${unit}/bin/opc_cmd/opc_cmd.sh"
-    if [[ -f "$OPC_CMD_FILE" ]]; then
-      opc_list_num=$(wc -l < "$OPC_CMD_FILE" 2>/dev/null || echo 0);
-    else 
-      opc_list_num=0;
-    fi
+    [[ -f "$OPC_CMD_FILE" ]] && opc_list_num=$(wc -l < "$OPC_CMD_FILE") || opc_list_num=0
     CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
   done
   cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS}

@@ -75,22 +75,22 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
 }
 
 void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_infos, map<string, string> &aicore_spec,
-                      map<string, string> &intrinsics, map<string, string> &soc_version) {
+                      map<string, string> &intrinsics, map<string, string> &version) {
   GetPlatFormInfos(compile_info_str, soc_infos, aicore_spec, intrinsics);
   nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
   if (compile_info_json.type() != nlohmann::json::value_t::object) {
     return;
   }
 
-  map<string, string> soc_version_keys = {{"Short_SoC_version", "socVersion"}};
+  map<string, string> version_keys = {{"Short_SoC_version", "socVersion"}, {"NpuArch", "NpuArch"}};
 
-  for (auto &t : soc_version_keys) {
+  for (auto &t : version_keys) {
     if (compile_info_json.contains("hardware_info") && compile_info_json["hardware_info"].contains(t.second)) {
       auto &obj_json = compile_info_json["hardware_info"][t.second];
       if (obj_json.is_number_integer()) {
-        soc_version[t.first] = to_string(compile_info_json["hardware_info"][t.second].get<uint32_t>());
+        version[t.first] = to_string(compile_info_json["hardware_info"][t.second].get<uint32_t>());
       } else if (obj_json.is_string()) {
-        soc_version[t.first] = obj_json;
+        version[t.first] = obj_json;
       }
     }
   }

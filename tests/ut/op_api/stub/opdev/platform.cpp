@@ -44,14 +44,19 @@ SocVersion PlatformInfo::GetSocVersion() const
     return g_socVersion;
 }
 
-
 NpuArch PlatformInfo::GetCurNpuArch() const
+{
+    return g_npuArch;
+}
+
+static NpuArch SocVersionToNpuArch(SocVersion socVersion)
 {
     static const std::map<SocVersion, NpuArch> soc2ArchMap = {
         {SocVersion::ASCEND910, NpuArch::DAV_1001},
         {SocVersion::ASCEND910B, NpuArch::DAV_2201},
         {SocVersion::ASCEND910_93, NpuArch::DAV_2201},
         {SocVersion::ASCEND910_95, NpuArch::DAV_3510},
+        {SocVersion::ASCEND310, NpuArch::DAV_2002},
         {SocVersion::ASCEND310P, NpuArch::DAV_2002},
         {SocVersion::ASCEND310B, NpuArch::DAV_3002},
         {SocVersion::ASCEND610LITE, NpuArch::DAV_3102}
@@ -60,7 +65,25 @@ NpuArch PlatformInfo::GetCurNpuArch() const
     if (it != soc2ArchMap.end()) {
         return it->second;
     }
-    return NpuArch::DAV_RESV;
+    return g_npuArch;
+}
+
+static SocVersion NpuArchToSocVersion(NpuArch npuArch)
+{
+    static const std::map<NpuArch, SocVersion> arch2SocMap = {
+        {NpuArch::DAV_1001, SocVersion::ASCEND910},
+        {NpuArch::DAV_2201, SocVersion::ASCEND910B},
+        {NpuArch::DAV_2201, SocVersion::ASCEND910_93},
+        {NpuArch::DAV_3510, SocVersion::ASCEND910_95},
+        {NpuArch::DAV_2002, SocVersion::ASCEND310P},
+        {NpuArch::DAV_3002, SocVersion::ASCEND310B},
+        {NpuArch::DAV_3102, SocVersion::ASCEND610LITE}
+    };
+    const auto it = arch2SocMap.find(npuArch);
+    if (it != arch2SocMap.end()) {
+        return it->second;
+    }
+    return g_socVersion;
 }
 
 const std::string PlatformInfo::GetSocLongVersion() const
@@ -146,9 +169,11 @@ SocVersionManager::~SocVersionManager()
 void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+    g_npuArch = SocVersionToNpuArch(socVersion);
 }
 
-NpuArchManager::NpuArchManager(NpuArch newArch):originalArch_(GetCurrentPlatformInfo().GetCurNpuArch()){
+NpuArchManager::NpuArchManager(NpuArch newArch) : originalArch_(GetCurrentPlatformInfo().GetCurNpuArch())
+{
     SetPlatformNpuArch(newArch);
 }
 
@@ -160,6 +185,7 @@ NpuArchManager::~NpuArchManager()
 void NpuArchManager::SetPlatformNpuArch(NpuArch npuArch)
 {
     g_npuArch = npuArch;
+    g_socVersion = NpuArchToSocVersion(npuArch);
 }
 
 void SetCubeCoreNum(uint32_t coreNum)

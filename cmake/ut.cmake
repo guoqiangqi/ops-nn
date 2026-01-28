@@ -124,6 +124,7 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
             ${ASCEND_DIR}/pkg_inc
             ${ASCEND_DIR}/include/aclnn
             ${ASCEND_DIR}/include/aclnnop
+            ${OPAPI_INCLUDE}
             )
     target_link_libraries(${OP_API_MODULE_NAME}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -234,9 +235,6 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
     file(GLOB OP_KERNEL_UT_COMMON_SRC
         ./stub/*.cpp
     )
-    file(GLOB OP_KERNEL_AICPU_UT_UTILS_SRC
-        utils/*.cpp
-    )
     target_sources(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PRIVATE ${OP_KERNEL_UT_COMMON_SRC})
     target_include_directories(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${GTEST_INCLUDE}
@@ -254,7 +252,6 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
         add_library(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj OBJECT ${UT_PATH}/empty.cpp)
     endif()
     target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj PRIVATE gcov -ldl)
-    target_sources(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj PRIVATE ${OP_KERNEL_AICPU_UT_UTILS_SRC})
 
     ## add opkernel ut cases shared lib: libnn_aicpu_op_kernel_ut_cases.so
     add_library(${AICPU_OP_KERNEL_MODULE_NAME}_cases SHARED
@@ -359,7 +356,7 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     set(fastOpTestSocVersions "" CACHE STRING "fastOp Test SocVersions")
 endif()
 
-# supportedSocVersion: ascend310p ascend910B1 ascend910_9599
+# supportedSocVersion: ascend310p ascend910B1 ascend950PR_9599
 function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS "")
     set(temp_ops "")
