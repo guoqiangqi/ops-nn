@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,7 +21,7 @@
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulAswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeBatchMatMul, TransposeBatchMatMulAswTiling, ASCEND910_95, BASE);
 
 template <typename T>
 T GetAlignNumWithDataType(T size, ge::DataType dtype) {
@@ -142,7 +142,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
     return tilingKey;
 }
 
-uint64_t TransposeBatchMatMulAswTiling::GetBlockDim() const
+uint64_t TransposeBatchMatMulAswTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }
@@ -152,8 +152,8 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
     return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 
-ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const	
-{	
+ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
+{
     tilingData.batchSplitFactor = batchSplitFactor_;	
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
