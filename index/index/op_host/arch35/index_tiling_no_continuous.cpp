@@ -66,7 +66,7 @@ constexpr uint64_t DTYPE_UINT8 = 0;
 std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
                                             {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
                                             {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
-                                            {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}}
+                                            {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}};
 
 uint64_t IndexNonContinuousTiling::GetDataTypeInByte(gert::TilingContext *context) {  
   auto paramsDesc = context->GetInputDesc(0);
