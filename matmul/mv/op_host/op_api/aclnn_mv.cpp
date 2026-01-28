@@ -34,12 +34,6 @@ using namespace op;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
-// 得到tensor的维度数
-static inline int64_t GetTensorDimNum(const aclTensor* self)
-{
-    return (int64_t)(self->GetViewShape().GetDimNum());
-}
-
 namespace{
     inline bool CheckNotNull(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
     {

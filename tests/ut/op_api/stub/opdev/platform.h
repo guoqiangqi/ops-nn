@@ -96,6 +96,7 @@ public:
     PlatformInfo(int32_t deviceId) : deviceId_(deviceId){};
 
     SocVersion GetSocVersion() const;
+
     NpuArch GetCurNpuArch() const;
 
     const std::string GetSocLongVersion() const;
