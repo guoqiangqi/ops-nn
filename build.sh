@@ -1373,6 +1373,9 @@ main() {
       package_static
     fi
   fi
+  if [[ ("$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE") && "$ENABLE_JIT" == "FALSE" ]]; then
+    python3 "${BASE_PATH}/scripts/ci/analyze_ops_time.py"
+  fi
 }
 
 set -o pipefail
