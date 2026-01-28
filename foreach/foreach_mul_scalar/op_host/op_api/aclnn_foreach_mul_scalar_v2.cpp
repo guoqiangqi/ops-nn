@@ -124,6 +124,7 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
     // self和out的shape必须一致
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*out)[i], return false);
+        (*out)[i]->SetStorageShape((*out)[i]->GetViewShape());
     }
     return true;
 }
