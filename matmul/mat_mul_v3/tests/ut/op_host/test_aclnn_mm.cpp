@@ -1065,7 +1065,7 @@ TEST_F(l2_mm_test, ascend910B2_test_splitk_fp16_fp16_fp16_1)
 // 接口整改异常用例 - 910_95
 TEST_F(l2_mm_test, mm_910_95_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1079,7 +1079,7 @@ TEST_F(l2_mm_test, mm_910_95_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_mm_test, mm_910_95_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1093,7 +1093,7 @@ TEST_F(l2_mm_test, mm_910_95_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_mm_test, mm_910_95_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1107,7 +1107,7 @@ TEST_F(l2_mm_test, mm_910_95_FP32_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_mm_test, mm_910_95_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1121,7 +1121,7 @@ TEST_F(l2_mm_test, mm_910_95_FP16_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_mm_test, mm_910_95_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1135,7 +1135,7 @@ TEST_F(l2_mm_test, mm_910_95_FP16_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_mm_test, mm_910_95_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1151,6 +1151,7 @@ TEST_F(l2_mm_test, mm_910_95_BF16_BF16_FP16FP32_KEEP_DTYPE)
 TEST_F(l2_mm_test, mm_310_FP32_FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1165,6 +1166,7 @@ TEST_F(l2_mm_test, mm_310_FP32_FP32_KEEP_DTYPE)
 TEST_F(l2_mm_test, mm_310_FP32_FP16_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1179,6 +1181,7 @@ TEST_F(l2_mm_test, mm_310_FP32_FP16_KEEP_DTYPE)
 TEST_F(l2_mm_test, mm_310_FP32_FP32_USE_HF32)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1193,6 +1196,7 @@ TEST_F(l2_mm_test, mm_310_FP32_FP32_USE_HF32)
 TEST_F(l2_mm_test, mm_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1207,6 +1211,7 @@ TEST_F(l2_mm_test, mm_FP32_FP32_FP16FP32_KEEP_DTYPE)
 TEST_F(l2_mm_test, mm_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1221,6 +1226,7 @@ TEST_F(l2_mm_test, mm_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 TEST_F(l2_mm_test, mm_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager archManager(op::NpuArch::DAV_2002);
     auto tensor_1_desc = TensorDesc({384, 1536}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({1536, 62080}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({384, 62080}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);

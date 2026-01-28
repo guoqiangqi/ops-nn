@@ -51,14 +51,14 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 
 static inline bool CheckKEqual1Support(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201);
 }
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E &&
-           GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static bool CheckDtypeValid(
