@@ -108,31 +108,6 @@ ge::graphStatus SmoothL1LossV2Tiling::TilingEle()
     return ge::GRAPH_SUCCESS;
 }
 
-void SmoothL1LossV2Tiling::ConvertReduceOpTilingData(Ops::Base::ReduceOpTilingData* dst, const Ops::Base::ReduceOpTilingData* src)
-{
-    dst->factorACntPerCore = src->factorACntPerCore;
-    dst->factorATotalCnt = src->factorATotalCnt;
-    dst->ubFactorA = src->ubFactorA;
-    dst->factorRCntPerCore = src->factorRCntPerCore;
-    dst->factorRTotalCnt = src->factorRTotalCnt;
-    dst->ubFactorR = src->ubFactorR;
-    dst->groupR = src->groupR;
-    dst->outSize = src->outSize;
-    dst->basicBlock = src->basicBlock;
-    dst->resultBlock = src->resultBlock;
-    dst->coreNum = src->coreNum;
-    dst->useNddma = src->useNddma;
-    dst->meanVar = src->meanVar;
-    for (int32_t i = 0; i < Ops::Base::ReduceOpTmpl::MAX_DIM; i++) {
-        dst->shape[i] = src->shape[i];
-        dst->stride[i] = src->stride[i];
-        dst->dstStride[i] = src->dstStride[i];
-        dst->sliceNum[i] = src->sliceNum[i];
-        dst->sliceShape[i] = src->sliceShape[i];
-        dst->sliceStride[i] = src->sliceStride[i];
-    }
-}
-
 ge::graphStatus SmoothL1LossV2Tiling::TilingReduce(const SmoothL1LossV2CompileInfo* compileInfo)
 {
     Ops::Base::ReduceOpInputParam opInput;
@@ -144,18 +119,17 @@ ge::graphStatus SmoothL1LossV2Tiling::TilingReduce(const SmoothL1LossV2CompileIn
     for (size_t i = 0; i < opInput.shape.size(); i++) {
         opInput.axes[i] = i;
     }
-    Ops::Base::ReduceOpTilingData optiling;
     if (this->outputDtype == ge::DT_FLOAT16 || this->outputDtype == ge::DT_BF16) {
         if (static_cast<int32_t>(this->reduction) == 1) {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<SmoothL1LossV2::SmoothL1LossV2SumDag<half, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &optiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &(tiling->reduceTiling)) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "SmoothL1LossV2 Tiling failed"),
                 return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<SmoothL1LossV2::SmoothL1LossV2MeanDag<half, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &optiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &(tiling->reduceTiling)) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "SmoothL1LossV2 Tiling failed"),
                 return ge::GRAPH_FAILED);
         }
@@ -163,18 +137,17 @@ ge::graphStatus SmoothL1LossV2Tiling::TilingReduce(const SmoothL1LossV2CompileIn
         if (static_cast<int32_t>(this->reduction) == 1) {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<SmoothL1LossV2::SmoothL1LossV2SumDag<float, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &optiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &(tiling->reduceTiling)) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "SmoothL1LossV2 Tiling failed"),
                 return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<SmoothL1LossV2::SmoothL1LossV2MeanDag<float, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &optiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &(tiling->reduceTiling)) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "SmoothL1LossV2 Tiling failed"),
                 return ge::GRAPH_FAILED);
         }
     }
-    ConvertReduceOpTilingData(&tiling->reduceTiling, &optiling);
     return ge::GRAPH_SUCCESS;
 }
 
