@@ -57,8 +57,10 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_95 ||
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_55) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -97,8 +99,10 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_95 ||
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_55) {
         return false;
     }
     enableKernelSplit_ = CheckKernelSplitEnable();
