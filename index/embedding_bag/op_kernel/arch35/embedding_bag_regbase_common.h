@@ -1,11 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -74,7 +75,8 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (uint16_t)((colNum + vfLen) / vfLen);
     uint32_t counter = colNum;
-
+    uint16_t numRows = static_cast<uint16_t>(rowNum);
+    
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::MaskReg maskRegUpdate;
@@ -84,7 +86,7 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
             uint32_t colOffset = i * vfLen; //
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
             ops::LoadOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
-            for (uint16_t j = 0; j < rowNum; ++j) {
+            for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                 AscendC::MicroAPI::Muls(weightCastReg, weightCastReg, val, maskRegUpdate);
@@ -106,7 +108,7 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<T> su
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (uint16_t)((colNum + vfLen) / vfLen);
     uint32_t counter = colNum;
-
+    uint16_t numRows = static_cast<uint16_t>(rowNum);
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<float> weightCastReg;
@@ -117,7 +119,7 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<T> su
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<float>(counter);
             uint32_t colOffset = i * vfLen; //
             ops::LoadOneTensorForDtypeT<T>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
-            for (uint16_t j = 0; j < rowNum; ++j) {
+            for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                 AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
@@ -151,6 +153,14 @@ __aicore__ inline void DivForMean(LocalTensor<T> sumLocal, int64_t count, int64_
             AscendC::MicroAPI::Div(castReg, castReg, countReg, maskReg);
             ops::StoreOneTensorForDtypeT<T>(sumAddr, castReg, maskReg, sumAddrOffet);
         }
+    }
+}
+
+template <typename T>
+__aicore__ inline void DisposalBagSize(GlobalTensor<T> globalTensor, int64_t index, int64_t inclueLastOfst)
+{
+    if (inclueLastOfst){
+        globalTensor(index) = (T)0;
     }
 }
 

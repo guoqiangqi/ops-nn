@@ -43,7 +43,7 @@ constexpr int64_t INDICE_QUE_NUM = 3;
 constexpr int64_t OFFSET_QUE_NUM = 3;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_SUM_MEAN = 2;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_MAX = 5;
-constexpr int64_t MAX_SIMT_EMBDDING_BYTES = 256;
+constexpr uint64_t MAX_SIMT_EMBDDING_BYTES = 256;
 constexpr uint64_t OFFSET_DIFF_TYPE_SMALL = 2;
 constexpr uint64_t OFFSET_DIFF_TYPE_LARGE = 3;
 constexpr int64_t INIDCES_LIMIT_BYTE = 1024 * 32;
@@ -146,7 +146,6 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     
     inclueLastOfst_ = *(attrs->GetAttrPointer<bool>)(ATTR_INCLUDE_LAST_OFFSET);
     paddingIdx_ = *(attrs->GetAttrPointer<int64_t>)(ATTR_PADD_INDEX);
-    paddingIdx_ = paddingIdx_ < 0 ? paddingIdx_ + numEmbeddings_ : paddingIdx_;
 
     if (embeddingDim_ * weightTypeSize_ <= MAX_SIMT_EMBDDING_BYTES) {
         usedCoreNum_ = totalCoreNum_;
@@ -446,7 +445,7 @@ void EmbeddingBagRegBaseTiling::SetTilingData()
     tilingData_.set_indicesNumel(indicesNumel_);
     tilingData_.set_indicesLimit(indicesLimit_);
     tilingData_.set_sampleWeightNum(sampleWeightNum_);
-
+    tilingData_.set_inclueLastOfst(static_cast<int64_t>(inclueLastOfst_));
     TilingDataPrint();
 }
 
