@@ -16,7 +16,7 @@
 #include "index/index_put/op_host/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
-#include "index/index_put_with_sort_v2/op_api/index_put_with_sort_v2.h"
+#include "index/index_put_with_sort_v2/op_host/op_api/index_put_with_sort_v2.h"
 #include "index/index_put_with_sort/op_host/op_api/index_put_with_sort.h"
 #include "level0/sort.h"
 #include "aclnn_kernels/transpose.h"
@@ -70,7 +70,11 @@ static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BOOL};
 
 static const int64_t MAX_INDICES_NUM = 20000;
-static const int64_t MAX_SUPPORTTYPE_INDICES_NUM = 60000000;
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM = 60000000; // 维度小于5时的最大索引数限制
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM5 = 54247424; // 维度5时的最大索引数限制
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM6 = 48611328; // 维度6时的最大索引数限制
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM7 = 44384256; // 维度7时的最大索引数限制
+static const int64_t MAX_SUPPORTTYPE_INDICES_NUM_DIM8 = 40861696; // 维度8时的最大索引数限制
 static const int64_t MAX_RESERVE_NUM = 100;
 static const int64_t MULTI_DTYPE_SUPPORT_NUM = 200;
 static const int64_t MULTI_DTYPE_SUPPORT_TAIL = 128;
