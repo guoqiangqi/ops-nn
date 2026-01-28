@@ -638,7 +638,7 @@ TEST_F(l2_embedding_dense_backward_test, case_33) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // nhwc ndhwc
@@ -661,7 +661,7 @@ TEST_F(l2_embedding_dense_backward_test, case_34) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // hwcn ndhwc
@@ -684,7 +684,7 @@ TEST_F(l2_embedding_dense_backward_test, case_35) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // 空tensor
