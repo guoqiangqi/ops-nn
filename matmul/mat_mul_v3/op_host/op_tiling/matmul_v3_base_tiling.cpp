@@ -376,6 +376,10 @@ static ge::graphStatus SetMatmulDimensions(
     args.nOriValue = cShape[cDimNum - LAST_DIM];
     args.mOriValue = cShape[cDimNum - LAST_SECOND_DIM];
 
+    if (args.aFormat == ge::FORMAT_FRACTAL_NZ) {
+        args.mValue = args.mOriValue;
+    }
+
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ) {
         args.nValue = args.nOriValue;
     }
@@ -2748,7 +2752,8 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t aligne
                                static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) :
                               (alignedM * alignedN);
 
-    return static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32;
+    return static_cast<uint64_t>(tilingData_.matmulTiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 +
+           RPC_WORKSIZE * MB_SIZE;
 }
 
 ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
@@ -2760,10 +2765,11 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     alignedM = std::max(alignedM, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM));
     alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
 
-    workspaceSize_ = 0;
+    workspaceSize_ = RPC_WORKSIZE * MB_SIZE; // 20MB reserve > 16MB for rpc
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K || tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
         tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1) {
-        workspaceSize_ = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32;
+        workspaceSize_ = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32 +
+            RPC_WORKSIZE * MB_SIZE; // 20 means 20MB
     }
      OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
