@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include "tiling/tiling_api.h"
+#include "tiling_base/tiling_util.h"
 #include "swi_glu_tiling.h"
 #include "dequant_swiglu_quant_tiling.h"
 
@@ -29,6 +30,7 @@
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
+using namespace Ops::NN::OpTiling;
 constexpr uint32_t UB_RESERVED_BUFF = 0;          // reserve 0k
 constexpr uint32_t PACK_UINT_IN_CACHE_512B = 512; // pack unit in cache 512B
 constexpr uint32_t ALIGN_UINT_IN_CACHE_32B = 32;  // align unit in cache 32B
@@ -92,7 +94,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+        if (IsRegbaseSocVersion(context_)) {
             return false;
         }
         auto shapeGroupIndex = context_->GetOptionalInputShape(6);
@@ -129,7 +131,7 @@ private:
 
     bool SetAttr(const gert::RuntimeAttrs* attrs);
 
-    bool CalcTiling(const uint32_t totalCores, const uint64_t ubSize, const platform_ascendc::SocVersion socVersion_);
+    bool CalcTiling(const uint32_t totalCores, const uint64_t ubSize, const NpuArch npuArch_);
 
     bool CalcOptTiling(const uint64_t ubSize, const int32_t dtype, GluSingleTilingOptParam& optTiling);
 
@@ -175,11 +177,11 @@ private:
 
     ge::DataType biasDataType = ge::DT_FLOAT;
     uint64_t quantScaleShapeSize = 0;
-    platform_ascendc::SocVersion curShortSocName_;
+    NpuArch curShortSocName_;
 
     const char* opName = "";
     SwiGluTilingData tilingData;
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    NpuArch npuArch = NpuArch::DAV_2201;
 };
 
 void DequantSwigluQuantTiling::Reset()
@@ -193,13 +195,13 @@ ge::graphStatus DequantSwigluQuantTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    curShortSocName_ = ascendcPlatform.GetSocVersion();
+    curShortSocName_ = ascendcPlatform.GetCurNpuArch();
     totalCore = ascendcPlatform.GetCoreNumAiv();
     aicoreParams_.blockDim = totalCore;
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     aicoreParams_.ubSize = ubSizePlatForm;
-    socVersion = ascendcPlatform.GetSocVersion();
+    npuArch = ascendcPlatform.GetCurNpuArch();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -457,7 +459,7 @@ bool DequantSwigluQuantTiling::CalcOptTiling(
 }
 
 bool DequantSwigluQuantTiling::CalcTiling(
-    const uint32_t totalCores, const uint64_t ubSize, const platform_ascendc::SocVersion socVersion_)
+    const uint32_t totalCores, const uint64_t ubSize, const NpuArch npuArch_)
 {
     totalAvailableCore = totalCores;
     if (!GetLengthByType(xInputDataType, inputDTypeLen)) {
@@ -474,7 +476,7 @@ bool DequantSwigluQuantTiling::CalcTiling(
     tilingData.set_is32BAligned(tilingData.get_colLen() % ubMinBlockLen == 0);
     // 310p not support Non-64B
     const uint32_t blockSizeOf64B = ALIGN_UINT_IN_CACHE_64B / inputDTypeLen;
-    if (((socVersion_ == platform_ascendc::SocVersion::ASCEND310P)) &&
+    if (((npuArch_ == NpuArch::DAV_2002)) &&
         (tilingData.get_colLen() % blockSizeOf64B != 0)) {
         OP_LOGE("DequantSwigluQuant", "input shape is not support Non-64B aligned");
         return false;
