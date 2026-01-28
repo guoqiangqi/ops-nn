@@ -1,14 +1,15 @@
 #!/bin/bash
+# ============================================================================
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-set -euo pipefail
+set -eo pipefail
 
 run_command() {
     local cmd="$*"
@@ -112,9 +113,9 @@ install_python() {
 
     if command -v python3 &> /dev/null; then
         curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
-        echo "Current Python version: $curr_ver"
+        echo  "Current Python version:$curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "Python version meets requirements"
+            echo  "Python version meets requirements"
             return
         fi
     fi
@@ -171,9 +172,9 @@ install_gcc() {
     else
         curr_ver="0.0.0"
     fi
-    echo "Current GCC version: $curr_ver"
+    echo  "Current GCC version: $curr_ver"
     if version_ge "$curr_ver" "$req_ver"; then
-        echo "GCC version meets requirements ($curr_ver)"
+        echo  "GCC version meets requirements ($curr_ver)"
         return
     fi
 
@@ -181,9 +182,7 @@ install_gcc() {
     case "$OS" in
         debian)
             run_command sudo $PKG_MANAGER update
-            run_command sudo $PKG_MANAGER install -y gcc-9 g++-9
-            run_command sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 90 \
-                --slave /usr/bin/g++ g++ /usr/bin/g++-9
+            run_command sudo $PKG_MANAGER install -y build-essential
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
@@ -231,9 +230,9 @@ install_cmake() {
 
     if command -v cmake &> /dev/null; then
         curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
-        echo "Current CMake version: $curr_ver"
+        echo  "Current CMake version: $curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "CMake meets requirements"
+            echo  "CMake meets requirements"
             return
         fi
     fi
@@ -290,18 +289,20 @@ install_pigz() {
 
     if command -v pigz &> /dev/null; then
         curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
-        echo "Current pigz version: $curr_ver"
+        echo  "Current pigz version: $curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "pigz meets requirements"
+            echo  "pigz meets requirements"
             return
         fi
     fi
 
-    read -p "Install pigz? [Y/n] " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        echo "Skipping pigz installation"
-        return
+    if [[ "${show,,}" == "true" ]]; then
+        read -p "Install pigz? [Y/n] " -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+            echo "Skipping pigz installation"
+            return
+        fi
     fi
 
     echo "Installing pigz..."
@@ -348,6 +349,61 @@ install_dos2unix() {
     fi
 }
 
+check_dependencies_silent() {
+    local missing_deps=()
+
+    check_deps() {
+        local name="$1"
+        local cmd="$2"
+        local req_ver="$3"
+
+        if ! command -v "$cmd" &> /dev/null; then
+            missing_deps+=("$name")
+            return
+        fi
+
+        if [[ -n "$req_ver" ]]; then
+            local curr_ver=""
+            case "$cmd" in
+                python3)
+                    curr_ver=$(python3 --version 2>&1 | awk '{print $2}') 
+                    ;;
+                gcc|g++)
+                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}') 
+                    ;;
+                cmake)
+                    curr_ver=$(cmake --version | awk '/^cmake/ {print $3}') 
+                    ;;
+                pigz)
+                    curr_ver=$(pigz --version 2>&1 | awk '{print $2}') 
+                    ;;
+            esac
+        
+            if [[ -z "$curr_ver" ]] || ! version_ge "curr_ver" "req_ver"; then
+                missing_deps+("$name")
+            fi
+        fi
+    }
+
+    check_deps "Gawk" "gawk" ""
+    check_deps "Python" "python3" "3.7.0"
+    check_deps "GCC" "gcc" "7.3.0"
+    check_deps "CMake" "cmake" "3.16.0"
+    check_deps "pigz" "pigz" "2.4"
+    check_deps "dos2unix" "dos2unix" ""
+
+    if [[ ${#missing_deps[@]} -eq 0 ]]; then
+        return 0
+    else
+        echo -e "\n Missing dependencies:"
+        for dep in ""; do
+            echo " - $dep"
+        done
+        echo -e "\n Please use: bash install_deps.sh to install missing dependencies"
+        return 1
+    fi
+}
+
 main() {
     echo "===================================================="
     echo "Starting project dependency installation"
@@ -366,4 +422,6 @@ main() {
     echo "===================================================="
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
