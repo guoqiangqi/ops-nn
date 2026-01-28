@@ -43,7 +43,7 @@ constexpr int64_t INDICE_QUE_NUM = 3;
 constexpr int64_t OFFSET_QUE_NUM = 3;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_SUM_MEAN = 2;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_MAX = 5;
-constexpr int64_t MAX_SIMT_EMBDDING_BYTES = 256;
+constexpr uint64_t MAX_SIMT_EMBDDING_BYTES = 256;
 constexpr uint64_t OFFSET_DIFF_TYPE_SMALL = 2;
 constexpr uint64_t OFFSET_DIFF_TYPE_LARGE = 3;
 constexpr int64_t INIDCES_LIMIT_BYTE = 1024 * 32;
@@ -278,7 +278,7 @@ int64_t EmbeddingBagRegBaseTiling::GetWeightAlignSize1D(int64_t weightRowFactor,
 
 void EmbeddingBagRegBaseTiling::Compute1DFactor()
 {
-    auto halfUbSize = ubSize_ / DOUBLE_BUF - UB_RESERVED_BUFF;
+    auto halfUbSize = ubSize_ - UB_RESERVED_BUFF;
     int64_t ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
 
     /* indices 分配4K */
@@ -446,7 +446,7 @@ void EmbeddingBagRegBaseTiling::SetTilingData()
     tilingData_.set_indicesNumel(indicesNumel_);
     tilingData_.set_indicesLimit(indicesLimit_);
     tilingData_.set_sampleWeightNum(sampleWeightNum_);
-
+    tilingData_.set_inclueLastOfst(static_cast<int64_t>(inclueLastOfst_));
     TilingDataPrint();
 }
 
