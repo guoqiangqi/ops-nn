@@ -126,7 +126,7 @@ private:
 private:
     bool isNonContinuous_ = false;
     bool isCoalesced_ = false;
-    bool accumulateMode_;
+    bool accumulateMode_ = false;
     uint64_t inputLength_ = 0;
     uint64_t outputLength_= 0;
     int64_t tensorNum_ = 0;
