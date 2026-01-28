@@ -55,6 +55,7 @@ static const uint64_t UB_SIZE = 248UL * 1024UL;
 static const uint64_t MIN_BATCH_NUM = 128UL;
 static const uint64_t MIN_BATCH_L0 = 4;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
+static const uint64_t MERGE_ALIGNK = 64UL;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
@@ -506,7 +507,7 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     uint64_t nDim = mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1]; // 非连续场景viewshape一定是bkn格式
     uint64_t alignKaValue = CeilAlign(kDim, c0);
     uint64_t alignNValue = CeilAlign(nDim, BLOCK_CUBE);
-    if (alignKaValue < 64UL || mDim > nDim) {
+    if (alignKaValue < MERGE_ALIGNK || mDim > nDim) {
         return false;
     }
     uint64_t tempAlignM = CeilAlign(mDim * MIN_BATCH_L0, BLOCK_CUBE);
