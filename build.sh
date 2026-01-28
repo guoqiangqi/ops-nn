@@ -1361,7 +1361,7 @@ main() {
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
-  if [[ ("$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE") && "$ENABLE_JIT" == "FALSE" ]]; then
+  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]] && [[ "$ENABLE_JIT" == "FALSE" ]]; then
     build_binary
   fi
   if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
@@ -1372,6 +1372,9 @@ main() {
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
     fi
+  fi
+  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]] && [[ "$ENABLE_JIT" == "FALSE" ]]; then
+    python3 "${BASE_PATH}/scripts/ci/analyze_ops_time.py"
   fi
 }
 
