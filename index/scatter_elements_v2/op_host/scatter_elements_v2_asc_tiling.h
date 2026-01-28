@@ -139,6 +139,7 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011204, ScatterElementsV2AscTiling
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011206, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011227, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1011209, ScatterElementsV2AscTilingData)
+REGISTER_TILING_DATA_CLASS(MaxUnpool2D, ScatterElementsV2AscTilingData)
 
 class ScatterElementsV2AscTiling : public TilingBaseClass
 {
@@ -146,6 +147,7 @@ public:
     explicit ScatterElementsV2AscTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {
     }
+    bool isMaxUnpool_{false};
 
 protected:
     bool IsCapable() override;
