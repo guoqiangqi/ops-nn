@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -125,7 +125,7 @@ export EAGER_LIBRARY_OPP_PATH="${ASCEND_OPP_PATH}/lib64"
 export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
 export GRAPH_LIBRARY_STUB_PATH="${ASCEND_HOME_PATH}/lib64/stub"
 export GRAPH_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
-CANN_3RD_LIB_PATH="${BASE_PATH}/third_party"
+CANN_3RD_LIB_PATH="${BUILD_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
@@ -986,9 +986,31 @@ build_binary() {
   echo "--------------- prepare build end ---------------"
 
   echo "--------------- binary build start ---------------"
+  local UNITS=(${COMPUTE_UNIT_SHORT//;/ })
+  if [[ ${#UNITS[@]} -eq 0 ]]; then
+    UNITS+=("ascend910b")
+  fi
+  for unit in "${UNITS[@]}"; do
+    remove_opc_cmd="rm -rf ${BUILD_PATH}/binary/${unit}/bin/opc_cmd"
+    ${remove_opc_cmd}
+    if grep -wq "prepare_binary_compile_${unit}" <<< "${all_targets}"; then
+      cmake --build . --target prepare_binary_compile_${unit} -- ${VERBOSE} -j 1
+      if [ $? -ne 0 ]; then
+        print_error "opc gen failed!" && exit 1
+      fi
+    fi
+    OPC_CMD_FILE="${BUILD_PATH}/binary/${unit}/bin/opc_cmd/opc_cmd.sh"
+    if [[ -f "$OPC_CMD_FILE" ]]; then
+      opc_list_num=$(wc -l < "$OPC_CMD_FILE" 2>/dev/null || echo 0);
+    else 
+      opc_list_num=0;
+    fi
+    CMAKE_ARGS="${CMAKE_ARGS} -DOPC_NUM_${unit}=${opc_list_num}"
+  done
+  cd "$BUILD_PATH" && cmake .. ${CMAKE_ARGS}
+
   if grep -wq "binary" <<< "${all_targets}"; then
-    export ASCENDC_PER_COMPILE_JOB_THREAD=$THREAD_NUM
-    cmake --build . --target binary -- ${VERBOSE} -j1
+    cmake --build . --target binary -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then
       print_error "Kernel compile failed!" && exit 1
     fi
@@ -1030,18 +1052,18 @@ set_ci_mode() {
   cd ${BASE_PATH}
   if [[ "$ENABLE_TEST" == "TRUE" ]]; then
     {
-      result=$(python3 ${BASE_PATH}/scripts/util/parse_changed_files.py ${CHANGED_FILES})
+      result=$(python3 ${BASE_PATH}/scripts/util/parse_changed_files.py ${CHANGED_FILES} ${ENABLE_EXPERIMENTAL})
     } || {
       echo $result && exit 1
     }
     for line in $result; do
       if [[ $line == op_* ]]; then
-        TRIGER_UTS+=($line)
+        TRIGGER_UTS+=($line)
       fi
     done
   else
     {
-      result=$(python3 ${BASE_PATH}/scripts/util/parse_compile_changed_files.py ${CHANGED_FILES})
+      result=$(python3 ${BASE_PATH}/scripts/util/parse_compile_changed_files.py ${CHANGED_FILES} ${ENABLE_EXPERIMENTAL})
     } || {
       echo $result && exit 1
     }
@@ -1062,21 +1084,25 @@ build_ut() {
   local enable_cov=FALSE
   if [[ "$CI_MODE" == "TRUE" ]]; then
     # ci 模式
-    for triger_option in "${TRIGER_UTS[@]}"; do
-      ut_args=(${triger_option//:/ })
+    for trigger_option in "${TRIGGER_UTS[@]}"; do
+ 	    ut_args=(${trigger_option//:/ })
       if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
         enable_cov=TRUE
-        echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
-        cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+        echo "Trigger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
+ 	        if [[ ${ut_args[3]} == "default" ]]; then
+ 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+ 	        else
+ 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} -DASCEND_COMPUTE_UNIT=${ut_args[3]} ..
+ 	        fi
         cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
       else
-        echo "Not need triger Ut: ${ut_args[0]}"
+        echo "Not need trigger Ut: ${ut_args[0]}"
       fi
     done
   else
     enable_cov=TRUE
-    local all_targets=$(cmake --build . --target help)
-    if echo "${UT_TARGES[@]}" | grep -q "op_kernel"; then
+    if echo "${UT_TARGES[@]}" | grep -v "aicpu_op_kernel" | grep -q "op_kernel"; then
+      local all_targets=$(cmake --build . --target help)
       if grep -wq "pre_op_kernel_ut" <<< "${all_targets}"; then
         echo "exec pre_op_kernel_ut..."
         cmake --build . --target pre_op_kernel_ut -- ${VERBOSE} -j $THREAD_NUM
@@ -1140,11 +1166,17 @@ build_example() {
     exit 1
   fi
 
+  local grep_word="-v"
+
+  if [[ "${ENABLE_EXPERIMENTAL}" == "TRUE" ]]; then
+    grep_word=""
+  fi
+
   OLDIFS=$IFS
   IFS=$'\n'
-  files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*"))
+  files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental"))
   if [[ "$COMPUTE_UNIT" == "ascend910_95" ]]; then
-    files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp"))
+    files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental"))
   fi
   IFS=$OLDIFS
 
@@ -1305,7 +1337,7 @@ main() {
   fi
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
-  
+
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
     exit $?

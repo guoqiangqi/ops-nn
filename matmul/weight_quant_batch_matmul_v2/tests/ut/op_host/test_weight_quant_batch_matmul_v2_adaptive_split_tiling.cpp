@@ -30,7 +30,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -261,7 +261,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, generalTest)
@@ -317,17 +317,21 @@ static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"davidCase_1_8192_2560_0_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 34678579202UL},
     {"davidCase_1_8192_2560_1_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973546498UL},
     {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32,
-     34678644738UL},
+     34678579202UL},
     {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32,
-     38973612034UL},
-    {"davidCase_1_64_64_0_0_0_1_0_0_32_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_4_8_1_0", 4, 34678906882UL},
-    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973874178UL},
+     38973546498UL},
+    {"davidCase_1_64_64_0_0_0_1_0_0_32_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_4_8_1_0", 4, 34678579202UL},
+    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973546498UL},
     {"davidCase_1_8192_2560_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858448386UL},
     {"davidCase_1_8192_2560_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
-    {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858513922UL},
-    {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153481218UL},
-    {"davidCase_1_64_64_0_0_0_1_0_0_32_BF16_INT4_BF16_UINT64_BF16_4_8_1_0", 4, 51858776066UL},
-    {"davidCase_8_8192_512_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153743362UL},
- };
+    {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858448386UL},
+    {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
+    {"davidCase_1_64_64_0_0_0_1_0_0_32_BF16_INT4_BF16_UINT64_BF16_4_8_1_0", 4, 51858448386UL},
+    {"davidCase_8_8192_512_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
+    // a16F8 perchannel
+    {"davidCase_8_8192_512_0_0_0_0_0_1_-1_BF16_FP8E4M3_BF16_UINT64_BF16_32_64_0_0", 32, 310517762UL},
+    // a16F8 perchannel support n=1(reuse perchannel)
+    {"davidCase_8_8192_512_0_0_0_0_0_1_0_BF16_FP8E4M3_BF16_UINT64_BF16_32_64_0_0", 32, 310517762UL},
+};
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, testing::ValuesIn(casesParams));

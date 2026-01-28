@@ -36,7 +36,9 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    uint64_t GetBlockDim() const override;
+    uint64_t GetNumBlocks() const override;
+
+    ge::graphStatus GetTilingData(TilingResult &tiling) const override;
 
 private:
     uint64_t iterBatch_{1};
