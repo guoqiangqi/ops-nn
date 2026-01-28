@@ -267,12 +267,12 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
         }
     } else {
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1Scale should be 2. Actual x1Scale dimension: %zu.",
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [fp8/4] mode, the dimension of x1Scale should be 2. Actual x1Scale dimension: %zu.",
                     x1Scale->GetViewShape().GetDimNum());
             return false;
         }
         if (x2Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2Scale should be 2. Actual x2Scale dimension: %zu.",
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [fp8/4] mode, the dimension of x2Scale should be 2. Actual x2Scale dimension: %zu.",
                     x2Scale->GetViewShape().GetDimNum());
             return false;
         }
