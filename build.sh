@@ -15,13 +15,13 @@ SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "a
 TRIGER_UTS=()
 
 # 所有支持的短选项
-SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
+SUPPORTED_SHORT_OPTS="hj:vO:uf:-:k"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
-  "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin"
+  "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "keep-going"
 )
 
 in_array() {
@@ -148,6 +148,7 @@ usage() {
         echo "    --cann_3rd_lib_path=<PATH>"
         echo "                           Set ascend third_party package install path, default ./third_party"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+        echo "    -k/--keep-going        Ignore the error reported during kernel compilation"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
@@ -165,6 +166,7 @@ usage() {
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --no_force             Don't force dependency installation"
+        echo "    -k/--keep-going        Ignore the error reported during kernel compilation"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
@@ -565,6 +567,7 @@ checkopts() {
   ENABLE_JIT=FALSE
   ENABLE_TEST=FALSE
   ENABLE_EXPERIMENTAL=FALSE
+  ENABLE_KEEP_GOING=FALSE
   NO_FORCE=FALSE
   AICPU_ONLY=FALSE
   OP_API_UT=FALSE
@@ -680,6 +683,7 @@ checkopts() {
       v) VERBOSE="VERBOSE=1" ;;
       O) BUILD_MODE="-O$OPTARG" ;;
       u) ENABLE_TEST=TRUE ;;
+      k) ENABLE_KEEP_GOING=TRUE ;;
       f)
         CHANGED_FILES=$OPTARG
         CI_MODE=TRUE
@@ -718,6 +722,7 @@ checkopts() {
         oom) ENABLE_OOM=TRUE ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
         cov) ENABLE_COVERAGE=TRUE;;
+        keep-going) ENABLE_KEEP_GOING=TRUE ;;
         opkernel)
           ENABLE_BINARY=TRUE
           OP_KERNEL=TRUE
@@ -953,7 +958,7 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE"
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_KEEP_GOING=$ENABLE_KEEP_GOING"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1372,6 +1377,9 @@ main() {
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
     fi
+  fi
+  if [[ ("$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE") && "$ENABLE_JIT" == "FALSE" ]]; then
+    python3 "${BASE_PATH}/scripts/ci/analyze_ops_time.py"
   fi
 }
 
