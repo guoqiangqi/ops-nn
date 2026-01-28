@@ -18,11 +18,12 @@
 
 namespace optiling {
 
+constexpr size_t CDHW_DIM_NUM = 4U;
 constexpr size_t DATA_FORMAT_ATTR_INDEX = 5U;
-constexpr size_t C_SHAPE_INDEX = 1;
-constexpr size_t D_SHAPE_INDEX = 2;
-constexpr size_t H_SHAPE_INDEX = 3;
-constexpr size_t W_SHAPE_INDEX = 4;
+constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
+constexpr size_t D_DIM_OFFSET = 3;
+constexpr size_t H_DIM_OFFSET = 2;
+constexpr size_t W_DIM_OFFSET = 1;
 constexpr size_t D_ATTR_INDEX = 0;
 constexpr size_t H_ATTR_INDEX = 1;
 constexpr size_t W_ATTR_INDEX = 2;
@@ -65,11 +66,12 @@ bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
                 return false);
 
-    // xDimNum should be 5
-    OP_CHECK_IF((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM) || (argmaxDimNum != NCDHW_DIM_NUM),
+    // xDimNum should be 5 or 4
+    OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM) || (argmaxDimNum != NCDHW_DIM_NUM)) &&
+                ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM) || (argmaxDimNum != CDHW_DIM_NUM)),
                 OP_LOGE(context_->GetNodeName(),
-                        "Input dim num should equal = %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
-                        NCDHW_DIM_NUM, xDimNum, gradDimNum, argmaxDimNum),
+                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
+                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum, argmaxDimNum),
                 return false);
     for (uint32_t i = 0; i < xDimNum; i++) {
         OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
@@ -88,10 +90,9 @@ bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
     }
 
     // Input NCDim should be equal
-    uint32_t nPosIdx = 0;
-    uint32_t cPosIdx = (data_formatStr == "NDHWC") ? NCDHW_DIM_NUM - 1 : 0;
-    uint64_t xNDim = xShape->GetStorageShape().GetDim(nPosIdx);
-    uint64_t gradNDim = gradShape->GetStorageShape().GetDim(nPosIdx);
+    uint32_t cPosIdx = (data_formatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
+    uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetStorageShape().GetDim(0);
+    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetStorageShape().GetDim(0);
     uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
     OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
@@ -187,31 +188,33 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::SetInputParams()
 {
     const gert::Shape xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
     const gert::Shape gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
+    size_t xDimNum = xShape.GetDimNum();
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     std::string data_formatStr = data_format;
 
-    uint32_t cPosIdx = C_SHAPE_INDEX;
-    uint32_t dPosIdx = D_SHAPE_INDEX;
-    uint32_t hPosIdx = H_SHAPE_INDEX;
-    uint32_t wPosIdx = W_SHAPE_INDEX;
+    uint32_t cPosIdx = xDimNum - C_DIM_OFFSET;
+    uint32_t dPosIdx = xDimNum - D_DIM_OFFSET;
+    uint32_t hPosIdx = xDimNum - H_DIM_OFFSET;
+    uint32_t wPosIdx = xDimNum - W_DIM_OFFSET;
+    
     inputData.inputFormat = ge::Format::FORMAT_NCDHW;
 
     if (data_formatStr == "NDHWC") {
         inputData.inputFormat = ge::Format::FORMAT_NDHWC;
-        dPosIdx = D_SHAPE_INDEX - 1;
-        hPosIdx = H_SHAPE_INDEX - 1;
-        wPosIdx = W_SHAPE_INDEX - 1;
-        cPosIdx = NCDHW_DIM_NUM - 1;
+        dPosIdx = dPosIdx - 1;
+        hPosIdx = hPosIdx - 1;
+        wPosIdx = wPosIdx - 1;
+        cPosIdx = xDimNum - 1;
     }
 
-    inputData.nX = xShape.GetDim(0);
+    inputData.nX = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape.GetDim(0);
     inputData.cX = xShape.GetDim(cPosIdx);
     inputData.dX = xShape.GetDim(dPosIdx);
     inputData.hX = xShape.GetDim(hPosIdx);
     inputData.wX = xShape.GetDim(wPosIdx);
-    inputData.nGrad = gradShape.GetDim(0);
+    inputData.nGrad = (xDimNum == CDHW_DIM_NUM) ? 1 : gradShape.GetDim(0);
     inputData.cGrad = gradShape.GetDim(cPosIdx);
     inputData.dGrad = gradShape.GetDim(dPosIdx);
     inputData.hGrad = gradShape.GetDim(hPosIdx);
