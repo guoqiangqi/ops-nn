@@ -279,7 +279,7 @@ ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     platform_ascendc::SocVersion curSocVersion =
         (ptrCompileInfo) == nullptr ? ascendcPlatform.GetSocVersion() : ptrCompileInfo->curSocVersion;
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND950 ||
         curSocVersion == platform_ascendc::SocVersion::ASCEND910_55) {
         AddRmsNormQuantRegbaseTiling regbaseTiling(context);
         return regbaseTiling.DoTiling();

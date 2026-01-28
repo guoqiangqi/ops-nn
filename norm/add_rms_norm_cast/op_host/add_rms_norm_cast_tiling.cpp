@@ -165,7 +165,7 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
         socVersion = ptrCompileInfo->socVersion;
     }
 
-    if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (socVersion == platform_ascendc::SocVersion::ASCEND950) {
         AddRmsNormCastRegbaseTiling regbaseTiling(context);
         return regbaseTiling.DoTiling();
     }

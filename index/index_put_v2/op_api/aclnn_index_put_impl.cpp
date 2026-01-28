@@ -149,7 +149,7 @@ static bool CheckDtypeValid(const aclTensor *self,
   return true;
 }
 
-static bool IsAiCPUSupportCheckIndices910_95(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
+static bool IsAiCPUSupportCheckIndices950(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
                                 const aclTensor *value) {
   /**
    * Using AICPU when allDefinedIndices size is more than two or the type of selfRef tensor is double.
@@ -630,7 +630,7 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndices(const aclTen
     return std::make_pair(sortIndice, posIdx);
 }
 
-static const aclTensor* valuesToBroadcast910_95(const aclTensor* selfCast,
+static const aclTensor* valuesToBroadcast950(const aclTensor* selfCast,
                                                 FVector<const aclTensor*> definedIndices,
                                                 const aclTensor* valuesCast, const FVector<int64_t, 8> masks,
                                                 bool iscontiguousIdx, aclOpExecutor* executor)
@@ -718,7 +718,7 @@ static const aclTensor* valuesToBroadcast910_95(const aclTensor* selfCast,
     return valueBroadcast;
 }
 
-static std::pair<const aclTensor*, const aclTensor*> ProcessIndices910_95(const aclTensor* linearIndex,
+static std::pair<const aclTensor*, const aclTensor*> ProcessIndices950(const aclTensor* linearIndex,
                                                                           aclOpExecutor* executor)
 {
     if (linearIndex == nullptr) {
@@ -930,7 +930,7 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     auto allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
 
     // Value Broadcast
-    auto valueBroadcast = valuesToBroadcast910_95(selfCast, definedIndices, valuesCast, masks,
+    auto valueBroadcast = valuesToBroadcast950(selfCast, definedIndices, valuesCast, masks,
                                                   iscontiguousIdx, executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
 
@@ -975,7 +975,7 @@ static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const ac
     CHECK_RET(linearIndex != nullptr, nullptr);
 
     // Sort
-    auto result = ProcessIndices910_95(linearIndex, executor);
+    auto result = ProcessIndices950(linearIndex, executor);
     auto sortIdxInt = result.first;
     CHECK_RET(sortIdxInt != nullptr, nullptr);
     auto posIdx = result.second;
@@ -984,7 +984,7 @@ static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const ac
     CHECK_RET(posIdx != nullptr, nullptr);
 
     // Value Broadcast
-    auto valueBroadcast = valuesToBroadcast910_95(selfCast, definedIndices, valuesCast, masks,
+    auto valueBroadcast = valuesToBroadcast950(selfCast, definedIndices, valuesCast, masks,
                                                   iscontiguousIdx, executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
 
@@ -998,13 +998,13 @@ static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const ac
     return indexPutOpOut;
 }
 
-static const aclTensor* IndexPutProcess910_95(aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
+static const aclTensor* IndexPutProcess950(aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
                                               const aclTensorList* indices,
                                               const FVector<const aclTensor*, 8>& allDefinedIndices,
                                               const bool accumulate, FVector<int64_t, 8> masks, int64_t masksNum,
                                               aclOpExecutor* executor)
 {
-    bool isSupportAiCpu = IsAiCPUSupportCheckIndices910_95(selfCast, allDefinedIndices, valuesCast); // indices [] will go to aicpu
+    bool isSupportAiCpu = IsAiCPUSupportCheckIndices950(selfCast, allDefinedIndices, valuesCast); // indices [] will go to aicpu
     int64_t deterministicValue = 0;
     rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != RT_ERROR_NONE) {
@@ -1019,7 +1019,7 @@ static const aclTensor* IndexPutProcess910_95(aclTensor* selfRef, const aclTenso
             masks.emplace_back(0);
         }
         for (int i = 0; i < static_cast<int>(masks.size()); i++) {
-            OP_LOGD("Process910_95 masks %d is %ld.", i, masks[i]);
+            OP_LOGD("Process950 masks %d is %ld.", i, masks[i]);
         }
         if (deterministicValue == 0 && !(accumulate && selfRef->GetDataType() == op::DataType::DT_BOOL)) {
             OP_LOGD("Enter IndexPutV2 Process");
@@ -1112,7 +1112,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     return ACLNN_SUCCESS;
   }
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
       int64_t deterministicValue = 0;
       rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
       if (retRts != RT_ERROR_NONE) {
@@ -1139,7 +1139,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
           CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
           CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
       }
-    indexPutOpOut = IndexPutProcess910_95(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks, masksNum, uniqueExecutor.get());
+    indexPutOpOut = IndexPutProcess950(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks, masksNum, uniqueExecutor.get());
     CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果转换成输出out的数据类型
     auto castOut = l0op::Cast(indexPutOpOut, selfRef->GetDataType(), uniqueExecutor.get());

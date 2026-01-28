@@ -44,7 +44,7 @@ ge::graphStatus TilingPrepare4LayerNormV3CompileInfo(
             context->GetNodeName(), "Get ub size failed, ub size: %u",
             static_cast<uint32_t>(compileInfo->ubSizePlatForm)),
         return ge::GRAPH_FAILED);
-    compileInfo->isRegBase = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ||
+    compileInfo->isRegBase = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 ||
                               ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::MC62CM12A) ?
                                  true :
                                  false;

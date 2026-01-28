@@ -46,7 +46,7 @@ static bool IsAiCoreSupport(const aclTensor* self)
             return false;
         }
         return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
-    } else if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    } else if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         return CheckType(self->GetDataType(), ASCEND910D_AICORE_DTYPE_SUPPORT_LIST);
     }
     return false;
@@ -56,7 +56,7 @@ static bool IsAiCoreSupport(const aclTensor* self)
 static aclTensor* NonzeroAiCore(const aclTensor* self, aclTensor* out, bool transpose, aclOpExecutor* executor)
 {
     L0_DFX(NonzeroAiCore, self, out, transpose);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         Shape outShapeShape{NONZERO_TENSOR_DIMS_MAX + 1};
         auto outShapeTensor = executor->AllocTensor(outShapeShape, DataType::DT_INT64, Format::FORMAT_ND);
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(

@@ -59,7 +59,7 @@ constexpr int32_t RETAINED_SIZE_MULTI_N = 256 * 3 * 4;
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
-constexpr uint32_t SOC_FACTOR_910_95 = 2;
+constexpr uint32_t SOC_FACTOR_950 = 2;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
 constexpr int32_t MOV_2 = 2;
 constexpr int32_t MOV_4 = 4;
@@ -370,9 +370,9 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
 
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
 
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND950 ||
         curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
-        SocVersion = SOC_FACTOR_910_95;
+        SocVersion = SOC_FACTOR_950;
         rowFactor = FLOAT_PER_REAPEAT;
 
         blockFactor = 1ULL;
@@ -569,7 +569,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     if ((curSocVersion == platform_ascendc::SocVersion::ASCEND910) && (modeKey == 0)) {
         tilingKey = tilingKey + xDtypeKey * DTYPE_WEIGHT;
     }
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND950 ||
         curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
         tilingKey = SocVersion * SOC_WEIGHT + modeKey;
     }

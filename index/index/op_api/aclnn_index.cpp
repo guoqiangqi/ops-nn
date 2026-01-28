@@ -71,7 +71,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BOOL,   op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16,
     op::DataType::DT_DOUBLE, op::DataType::DT_INT16};
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64, op::DataType::DT_INT32,
     op::DataType::DT_BOOL,  op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16};
 
@@ -223,10 +223,10 @@ bool check_index_aicore(
         }
     }
 
-    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
+    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
     // The input of the aicore does not support float64.
     if (is91095) {
-        if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95)) {
+        if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_950)) {
             return false;
         }
     } else if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND910B) {
@@ -249,7 +249,7 @@ bool check_index_aicore(
     // full_axis only supports data_size < 50W
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if ((socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-         socVersion != SocVersion::ASCEND910_95) &&
+         socVersion != SocVersion::ASCEND950) &&
         self->GetViewShape().GetDimNum() == indices.size() &&
         indices[0]->GetViewShape().GetShapeSize() > DATA_LIMIT_MULTI_INDEX) {
         return false;
@@ -330,7 +330,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(
         tailSize = tailSize * self->GetViewShape().GetDim(i);
     }
     bool isAicore = check_index_aicore(self, allDefinedIndices, masks);
-    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
+    bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
     // small tail size will use transpose
     if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT && !is91095) {
         needTranspose = 1;

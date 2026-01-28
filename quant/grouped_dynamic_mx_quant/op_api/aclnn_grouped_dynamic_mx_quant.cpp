@@ -95,7 +95,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, int64_t 
 static bool CheckDtypeValid(const aclTensor* x, const aclTensor* groupIndex, const char* roundMode, int64_t dstType, 
                               int64_t blocksize, const aclTensor* y, const aclTensor* mxscale) {
   // 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-  bool IsRegbaseSocVersion = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+  bool IsRegbaseSocVersion = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
   if (IsRegbaseSocVersion) {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, X_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(groupIndex, GROUP_INDEX_DTYPE_SUPPORT_LIST, return false);

@@ -51,7 +51,7 @@ TEST_F(RmsNormTiling, rms_norm_mixtype_tiling_001)
         }};
     gert::StorageShape out_shape = {{24, 1, 25600}, {24, 1, 25600}};
     gert::StorageShape rstd_shape = {{24, 1, 1}, {24, 1, 1}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",

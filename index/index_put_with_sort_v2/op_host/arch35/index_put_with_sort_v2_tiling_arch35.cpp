@@ -404,8 +404,8 @@ static ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context) {
     // calc Tiling Factor
     auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     platform_ascendc::SocVersion curSocVersion = ascendc_platform.GetSocVersion();
-    bool isAscend910_95_ = curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
-    if (isAscend910_95_) {
+    bool isAscend950_ = curSocVersion == platform_ascendc::SocVersion::ASCEND950 ? true : false;
+    if (isAscend950_) {
         OP_LOGD(context->GetNodeName(), "IndexPutWithSortV2 tiling start");
         IndexPutWithSortV2Tiling indexPutWithSortV2Tiling(context);
         return indexPutWithSortV2Tiling.DoTiling();

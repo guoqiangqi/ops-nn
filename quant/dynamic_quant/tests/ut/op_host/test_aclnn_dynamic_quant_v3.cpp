@@ -34,7 +34,7 @@ protected:
     }
 };
 
-TEST_F(l2_dynamic_quant_v3_test, ascend910_9589_dynamic_quant_v3_bf16_int8_fail_01)
+TEST_F(l2_dynamic_quant_v3_test, ascend950PR_9589_dynamic_quant_v3_bf16_int8_fail_01)
 {
     // isSymmetrical + offset not nullptr
     TensorDesc x_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
@@ -55,7 +55,7 @@ TEST_F(l2_dynamic_quant_v3_test, ascend910_9589_dynamic_quant_v3_bf16_int8_fail_
     // EXPECT_EQ(aclRet, ACLNN_ERR_INNER);
 }
 
-TEST_F(l2_dynamic_quant_v3_test, ascend910_9589_dynamic_quant_v3_bf16_int8_02)
+TEST_F(l2_dynamic_quant_v3_test, ascend950PR_9589_dynamic_quant_v3_bf16_int8_02)
 {
     // group_index shape invalid
     TensorDesc x_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
@@ -76,7 +76,7 @@ TEST_F(l2_dynamic_quant_v3_test, ascend910_9589_dynamic_quant_v3_bf16_int8_02)
     // EXPECT_EQ(aclRet, ACLNN_ERR_INNER);
 }
 
-TEST_F(l2_dynamic_quant_v3_test, ascend910_9589_dynamic_quant_v3_bf16_int8_03)
+TEST_F(l2_dynamic_quant_v3_test, ascend950PR_9589_dynamic_quant_v3_bf16_int8_03)
 {
     TensorDesc x_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc smooth_desc = TensorDesc({32}, ACL_BF16, ACL_FORMAT_ND);

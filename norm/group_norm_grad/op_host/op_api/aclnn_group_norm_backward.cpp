@@ -63,10 +63,10 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_L
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_FP16_FP32_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> ASCEND950_FP16_FP32_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_BF16_FP32_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> ASCEND950_BF16_FP32_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd)
@@ -125,9 +125,9 @@ static bool CheckMixPrecisionDtype(
     if (gradOutDataType == DataType::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_MATCH(mean, gradOutDataType, return false);
     } else if (gradOutDataType == DataType::DT_FLOAT16) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND910_95_FP16_FP32_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND950_FP16_FP32_SUPPORT_LIST, return false);
     } else if (gradOutDataType == DataType::DT_BF16) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND910_95_BF16_FP32_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(mean, ASCEND950_BF16_FP32_SUPPORT_LIST, return false);
     }
     OP_CHECK_DTYPE_NOT_MATCH(rstd, mean->GetDataType(), return false);
     if (gamma != nullptr) {
@@ -150,7 +150,7 @@ static bool CheckDtypeValid(
     // 检查self的数据类型是否在支持列表内
     auto supportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_DTYPE_SUPPORT_LIST);
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, supportList, return false);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         OP_CHECK_DTYPE_NOT_SUPPORT(mean, supportList, return false);
         return CheckMixPrecisionDtype(
             gradOut, input, mean, rstd, gamma, gradInput, gradGammaOut, gradBetaOut, outputMask);
@@ -685,7 +685,7 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     std::string data_format = "NCHW";
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-        socVersion == SocVersion::ASCEND910_95) {
+        socVersion == SocVersion::ASCEND950) {
         // 创建输出Tensor
         aclTensor* dx_output = uniqueExecutor.get()->AllocTensor(
             gradOutReshape->GetViewShape(), gradOutReshape->GetDataType(), op::Format::FORMAT_ND);

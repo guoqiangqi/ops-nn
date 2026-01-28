@@ -349,8 +349,8 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
     OP_CHECK_IF(
         curSocVersion == platform_ascendc::SocVersion::ASCEND910 && col_val % COL_VAL_MULTIPLE_910 != 0,
         OP_LOGE(context, "The input shape is not supported on the 910 chip."), return ge::GRAPH_FAILED);
-    bool isAscend910_95_ = curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
-    if (isAscend910_95_) {
+    bool isAscend950_ = curSocVersion == platform_ascendc::SocVersion::ASCEND950 ? true : false;
+    if (isAscend950_) {
         if (isEmptyTensor) {
             OP_LOGD(context, "RmsNormGrad Empty tiling start");
             RmsNormGradEmptyTiling rmsNormGradTiling(context);

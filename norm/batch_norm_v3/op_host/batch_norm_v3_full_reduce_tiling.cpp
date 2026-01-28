@@ -94,7 +94,7 @@ int64_t BatchNormV3FullReduceTiling::DoUbTiling(const int64_t blockFactor, int64
 
 bool BatchNormV3FullReduceTiling::IsCapable()
 {
-    if (socVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+    if (socVersion == platform_ascendc::SocVersion::ASCEND950 ||
         socVersion == platform_ascendc::SocVersion::MC62CM12A) {
         return false;
     }

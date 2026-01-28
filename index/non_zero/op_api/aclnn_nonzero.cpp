@@ -61,7 +61,7 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND950) {
         return ASCEND910D_DTYPE_SUPPORT_LIST;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&

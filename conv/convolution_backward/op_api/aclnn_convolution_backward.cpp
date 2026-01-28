@@ -56,8 +56,8 @@ static bool IsInputSupportFp32Local() {
   // 判断当前SOC版本是否支持Fp32输入
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-    socVersion == SocVersion::ASCEND910_95) {
-    OP_LOGD("The soc version is Ascend910B or ASCEND910_93 or ASCEND910_95, ConvolutionBackward support input tensor with Fp32");
+    socVersion == SocVersion::ASCEND950) {
+    OP_LOGD("The soc version is Ascend910B or ASCEND910_93 or ASCEND950, ConvolutionBackward support input tensor with Fp32");
     return true;
   }
   return false;
@@ -279,10 +279,10 @@ static aclIntArray *ViewPad4dAs6d(const aclIntArray *intArray, int64_t expendVal
 
 static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecutor *executor)
 {
-  if (!params.transposed || GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+  if (!params.transposed || GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
     return ACLNN_SUCCESS;
   }
-  // ASCEND910_95: Conv2DBP场景下，需要把input tensor维度升到3D，同理attr属性同样要升到3D
+  // ASCEND950: Conv2DBP场景下，需要把input tensor维度升到3D，同理attr属性同样要升到3D
   if (params.stride->Size() == CONV2D_ATTR_DIM) {
     params.stride = View2dAs3d(params.stride, 1, executor);
   }
@@ -314,7 +314,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
   bool useFp16Input =
       (params.cubeMathType == USE_FP16 || (!IsInputSupportFp32Local() && params.cubeMathType == ALLOW_FP32_DOWN_PRECISION));
   if (useFp16Input) {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
         (promoteDtype == DataType::DT_HIFLOAT8 || promoteDtype == DataType::DT_FLOAT8_E4M3FN)) {
       OP_LOGW("Cube cannot support dtype: %s when cubeMathType is USE_FP16.",
               op::ToString(inputTensor->GetDataType()).GetString());
@@ -330,7 +330,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
              " %s with Cast return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   }
   auto inputDim = inputTensor->GetViewShape().GetDimNum();
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
       return ACLNN_SUCCESS;
   }
   if (inputDim == CONV3DINPUTDIM) {
@@ -714,7 +714,7 @@ static const aclTensor *PerformConv2DBackpropInput(ConvolutionBackwardInputTenso
   const aclTensor *gradInputNC1HWC0 = nullptr;
   bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
       gradInputNC1HWC0 =
         l0op::Conv2DBackpropInput(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
                                   params.padding, params.dilation, params.groups, executor,
@@ -807,7 +807,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
   if ((*params.outputMask)[2]) {
     OP_LOGD("Enter bias grad Calculate");
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (socVersion == SocVersion::ASCEND950) {
         bool biasSupport = std::find(REDUCESUM_SUPPORTED_DTYPES.begin(), REDUCESUM_SUPPORTED_DTYPES.end(),
                                     outputTensor.gradBias->GetDataType()) != REDUCESUM_SUPPORTED_DTYPES.end();
         OP_CHECK(biasSupport,
@@ -821,7 +821,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
     int64_t reshapeListVal0 = inputTensor.gradOutput->GetViewShape().GetDim(1);
     int64_t reshapeListVal1 = -1;
-    if ((socVersion == SocVersion::ASCEND910_95) &&
+    if ((socVersion == SocVersion::ASCEND950) &&
        (gradOutputFormat == op::Format::FORMAT_NHWC || gradOutputFormat == op::Format::FORMAT_NDHWC)) {
       reshapeListVal0 = -1;
       auto c_idx = inputTensor.gradOutput->GetViewShape().GetDimNum() - 1;
@@ -843,7 +843,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
            return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("gradReshapeND: %s", gradReshapeND->ToString().GetString());
     int64_t reduceAxis = 2; // 2 : reduce_sum的axis参数， 表示在第2维进行reduce求和
-    if ((socVersion == SocVersion::ASCEND910_95) &&
+    if ((socVersion == SocVersion::ASCEND950) &&
         (gradOutputFormat == op::Format::FORMAT_NHWC || gradOutputFormat == op::Format::FORMAT_NDHWC)) {
         reduceAxis = 1;
     }
@@ -1052,8 +1052,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
                                            ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
                                            aclOpExecutor *executor) {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  // 910_95：无2D原型，直接抛错
-  OP_CHECK(socVersion != SocVersion::ASCEND910_95,
+  // 950：无2D原型，直接抛错
+  OP_CHECK(socVersion != SocVersion::ASCEND950,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
@@ -1188,8 +1188,8 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
 static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTensor &inputTensor,
                                                     ConvolutionBackwardResult &outputTensor,
                                                     ConvolutionBackwardParams &params, aclOpExecutor *executor) {
-  // 910_95：无2D原型，直接抛错
-  OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95,
+  // 950：无2D原型，直接抛错
+  OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
@@ -1251,8 +1251,8 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
 namespace {
 static bool SupportConv1DBp2Matmul(const ConvolutionBackwardInputTensor& inputTensor, ConvolutionBackwardParams& params)
 {
-    // SocVersion must be ASCEND910_95
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    // SocVersion must be ASCEND950
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return false;
     }
     // input format must be NCL
@@ -1502,7 +1502,7 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
     auto dtype = tensor->GetDataType();
     return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
   };
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
       (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
     return false;
   }
@@ -1538,7 +1538,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
     auto dtype = tensor->GetDataType();
     return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
   };
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
       (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
     return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
   }
@@ -1573,7 +1573,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   }
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && isStrideEqKernel && notKernelSplit) {
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && isStrideEqKernel && notKernelSplit) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -1752,8 +1752,8 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor &inputTens
                       const ConvolutionBackwardParams &params)
 {
   OP_LOGD("Enter IsW1B1FmNDxTransToMm");
-  // only support  ASCEND910_95
-  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+  // only support  ASCEND950
+  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
     return false;
   }
   // do not support 8bit
@@ -2109,7 +2109,7 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &input
     return ACLNN_SUCCESS;
   }
 
-  if (socVersion != SocVersion::ASCEND910_95) {
+  if (socVersion != SocVersion::ASCEND950) {
     useV2Flag = l0op::IsConv3DBackpropInputV2(conv3DBackpropPrarams);
     inputTransDataFlag = !((*params.outputMask)[1] && l0op::IsConv3DBackpropFilterV2(conv3DBackpropPrarams) && l0op::IsInputTransdataWhiteListCase(conv3DBackpropPrarams)); // dw、v2、白名单同时满足，输入x融合transdata;
     OP_LOGD("Input trans data flag is %d", static_cast<int>(inputTransDataFlag));
@@ -2131,13 +2131,13 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &input
 
   bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
   bool outputTransdataFlag = true;
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     outputTransdataFlag = false;
   }
   if ((*params.outputMask)[0] && !conv3DBp2MatmulMask[0]) {
     OP_LOGD("Enter dx Calculate");
     const aclTensor *gradInputNDC1HWC0 = nullptr;
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (socVersion == SocVersion::ASCEND950) {
       useV2Flag = true;
       gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(inputTensor, params, executor, useHf32);
     } else {
@@ -2158,7 +2158,7 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &input
 
   if ((*params.outputMask)[1] && !conv3DBp2MatmulMask[1]) {
     OP_LOGD("Enter dw Calculate");
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (socVersion == SocVersion::ASCEND950) {
       bool transTo1x1DwFlag = IsTransTo1x1Dw(inputTensor, params);
       const aclTensor *gradWeightND = nullptr;
       if (transTo1x1DwFlag) {
@@ -2199,7 +2199,7 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
   const aclTensor *gradInputTmp = nullptr;
   aclnnStatus outputPostProcessRet = ACLNN_SUCCESS;
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     if (useHf32) {
       gradInputTmp = l0op::Conv3dv2NCDHWFp32(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
                                               params.padding, params.dilation, params.groups, true, executor);
@@ -2264,7 +2264,7 @@ static aclnnStatus CalculateConv3DTransposeBackward(ConvolutionBackwardInputTens
               ACLNN_ERR_INNER_NULLPTR);
     useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
   } else if ((*params.outputMask)[0]) {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         promoteType = CalcPromoteTypeTransposed(inputTensor);
 	} else {
         promoteType = CalcPromoteType(inputTensor);
@@ -2275,7 +2275,7 @@ static aclnnStatus CalculateConv3DTransposeBackward(ConvolutionBackwardInputTens
               ACLNN_ERR_INNER_NULLPTR);
     useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
   }
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
     CHECK_RET(AttrPreProcess(params, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
   }
 
@@ -2313,7 +2313,7 @@ static aclnnStatus CalculateConv3DTransposeBackward(ConvolutionBackwardInputTens
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
                      "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
       CHECK_RET(OutputPostProcessWithoutTransdata(outputTensor.gradWeight, gradWeightFZ3D, "gradWeight", executor) ==
                 ACLNN_SUCCESS,
                 ACLNN_ERR_INNER_NULLPTR);
@@ -2343,7 +2343,7 @@ static aclnnStatus CheckCubeMathTypeFor3D(ConvolutionBackwardInputTensor &inputT
     OP_LOGW("When promoteDtype is float16, the cubeMathType can not be USE_HF32.");
     return ACLNN_SUCCESS;
   }
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
     if (cubeMathType == ALLOW_FP32_DOWN_PRECISION &&
       (promoteDtype == DataType::DT_FLOAT8_E4M3FN || promoteDtype == DataType::DT_HIFLOAT8)) {
       OP_LOGW("When promoteDtype(%s) is hifloat8/float8_e4m3fn, the cubeMathType can not be ALLOW_FP32_DOWN_PRECISION.",
@@ -2374,8 +2374,8 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
     return false;
   }
 
-  // 910_95: 2D->3D
-  if (socVersion == SocVersion::ASCEND910_95) {
+  // 950: 2D->3D
+  if (socVersion == SocVersion::ASCEND950) {
     return true;
   }
   if (IsConv2DBp2MmMode(inputTensor, params)) {
@@ -2400,12 +2400,12 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
 {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   OP_CHECK(socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-           socVersion == SocVersion::ASCEND910_95,
+           socVersion == SocVersion::ASCEND950,
            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "not implemented for %s", op::ToString(socVersion).GetString()),
            return ACLNN_ERR_PARAM_INVALID);
   auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-  if (socVersion != SocVersion::ASCEND910_95) {
+  if (socVersion != SocVersion::ASCEND950) {
     CHECK_RET(CheckSupportedForConv3dBackpropFilter(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID);
   }
   if (!params.transposed) {
@@ -2489,7 +2489,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
 
   // inputDim 为 3 时，进行1D卷积反向
   if (inputDim == CONV1DINPUTDIM) {
-    if (socVersion == SocVersion::ASCEND910_95) {
+    if (socVersion == SocVersion::ASCEND950) {
       auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     }
@@ -2502,7 +2502,7 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
       auto ret = CalculateConv1DTransposeBackward(inputTensor, resultTensor, params, executor);
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
-    // inputDim 为 4 时，非ASCEND910_95平台进行2D卷积反向
+    // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
   } else if (inputDim == CONV2DINPUTDIM) {
     auto ret = CalculateConv2DBp(inputTensor, resultTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -2647,13 +2647,13 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
 
     // 检查conv3ddw确定性计算
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
-      (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && socVersion == SocVersion::ASCEND910_95))) {
+      (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && socVersion == SocVersion::ASCEND950))) {
       int64_t deterministicValue = 0;
       rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
       if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
       }
-      if (socVersion != SocVersion::ASCEND910_95 && socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+      if (socVersion != SocVersion::ASCEND950 && socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
         CHECK_RET(CheckDeterministic(deterministicValue, groups), ACLNN_ERR_PARAM_INVALID);
       }
     }
@@ -2831,7 +2831,7 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
         OP_LOGD("Entering CalculateConvolutionTbcBackwardWithEmpty");
         ret = CalculateConvolutionTbcBackwardWithEmpty(gradInput, gradWeight, gradBias, pad, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    } else if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    } else if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
          ConvolutionBackwardInputTensor inputTensorTbc = {self, input, weight};
          OP_LOGD("Entering CalculateConvolutionTbcBackwardBy3D");
          ret = CalculateConvolutionTbcBackwardBy3D(inputTensorTbc, finalTensor, params, uniqueExecutor.get());

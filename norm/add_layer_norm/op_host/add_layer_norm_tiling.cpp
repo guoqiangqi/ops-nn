@@ -665,7 +665,7 @@ static ge::graphStatus TilingAddLayerNorm(gert::TilingContext* context)
 {
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    bool isAscend910D = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ||
+    bool isAscend910D = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 ||
                          ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::MC62CM12A) ? true : false;
     if (isAscend910D) {
         OP_LOGD(context, "AddLayerNorm Regbase tiling start");
@@ -686,7 +686,7 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfo->isAscend910D_ =
-        (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ||
+        (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 ||
          ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::MC62CM12A) ? true : false;
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);

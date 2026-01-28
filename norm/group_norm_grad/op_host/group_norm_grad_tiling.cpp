@@ -618,7 +618,7 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
         OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
         return ge::GRAPH_FAILED);
     compileInfo->isRegBase =
-        ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
+        ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 ? true : false;
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

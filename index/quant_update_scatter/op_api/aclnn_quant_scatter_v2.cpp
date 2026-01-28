@@ -54,7 +54,7 @@ static inline bool CheckNotNull(
 static inline bool CheckPlatform()
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    OP_CHECK(socVersion == SocVersion::ASCEND910_95,
+    OP_CHECK(socVersion == SocVersion::ASCEND950,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for %s is not implemented.",
                 op::ToString(socVersion).GetString()),
             return false);
@@ -126,7 +126,7 @@ static inline bool CheckDtypeValid(
     const aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales,
     const aclTensor* quantZeroPoints)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         OP_CHECK_DTYPE_NOT_SUPPORT(selfRef, DTYPE_SUPPORT_LIST_SELFREF_91095, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(selfRef, DTYPE_SUPPORT_LIST_SELFREF, return false);
