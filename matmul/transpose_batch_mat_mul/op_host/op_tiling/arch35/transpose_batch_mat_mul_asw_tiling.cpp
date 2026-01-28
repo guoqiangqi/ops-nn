@@ -154,7 +154,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
 
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
-    tilingData.batchSplitFactor = batchSplitFactor_;	
+    tilingData.batchSplitFactor = batchSplitFactor_;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
 
