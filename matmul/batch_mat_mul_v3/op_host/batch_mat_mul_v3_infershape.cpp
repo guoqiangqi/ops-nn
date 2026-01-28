@@ -18,7 +18,7 @@ namespace {
 constexpr size_t BATCH_MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
 static ge::graphStatus InferShapeForBatchMatMulV3(gert::InferShapeContext* context)
 {
-    return Ops::NN::InferShapeForBatchMatMul(context, 0, BATCH_MATMUL_BIAS_IDX);
+    return Ops::NN::InferShapeForBatchMatMul(context, 0, BATCH_MATMUL_BIAS_IDX); 
 }
 
 // 由于编译期InferShapeRange在InferShape之后，因此该函数无需重复InferShape的dtype校验
