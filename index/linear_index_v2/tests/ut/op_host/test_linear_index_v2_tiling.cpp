@@ -96,7 +96,7 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_continous)
         int32_t totalCoreNum = 30;
         uint64_t ubSizePlatForm = 0;
         uint64_t workspaceSize = 0;
-        uint64_t isAscend910_95 = false;
+        uint64_t isRegbase = false;
     } compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -202,7 +202,7 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_david)
         int32_t totalCoreNum = 30;
         uint64_t ubSizePlatForm = 0;
         uint64_t workspaceSize = 0;
-        uint64_t isAscend910_95 = false;
+        uint64_t isRegbase = false;
     } compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
