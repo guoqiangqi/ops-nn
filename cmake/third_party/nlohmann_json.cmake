@@ -46,7 +46,8 @@ else()
     ExternalProject_Add(nlohmann_json
       URL                         https://gitcode.com/cann-src-third-party/json/releases/download/v3.11.3/include.zip
       URL_MD5                     e2f46211f4cf5285412a63e8164d4ba6
-      DOWNLOAD_DIR                download/nlohmann_json
+      DOWNLOAD_DIR                ${JSON_DOWNLOAD_PATH}
+      SOURCE_DIR                  ${JSON_INSTALL_PATH}
       PREFIX                      third_party
       TLS_VERIFY                  OFF
       DOWNLOAD_EXTRACT_TIMESTAMP  OFF
