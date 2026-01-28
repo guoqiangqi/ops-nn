@@ -24,7 +24,10 @@ cd "${BASE_PATH}"
 result=(${result//:/ })
 ops=${result[0]}
 
+
 if [[ "${ops}" != "" ]]; then
+    echo "xxxxxxxxxxxxxxxxx"
+    echo "${ops}"
     cd "${BASE_PATH}"
     bash build.sh --pkg --experimental --ops=${ops} --vendor_name=ci_test --no_force
 fi
