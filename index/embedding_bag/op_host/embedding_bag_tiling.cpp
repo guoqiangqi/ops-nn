@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 /*!
  * \file embedding_bag.cc
  * \brief
@@ -18,6 +17,7 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
+#include "tiling_base/tiling_util.h"
 #include "embedding_bag_tiling.h"
 #include "embedding_bag_regbase_tiling.h"
 #include "tiling/platform/platform_ascendc.h"
