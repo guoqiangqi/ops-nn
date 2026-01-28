@@ -13,6 +13,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "index/scatter_elements_v2/op_host/op_api/scatter_elements.h"
+#include "pooling/max_unpool2_d/op_host/op_api/max_unpool2_d.h"
 #include "level0/zero_op.h"
 #include "aclnn_kernels/reshape.h"
 #include "opdev/common_types.h"
@@ -25,6 +26,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/platform.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -120,6 +122,10 @@ static bool CheckOutputSize(const aclTensor* self, const aclIntArray* outputSize
   return true;
 }
 
+static inline bool CheckSocVersion910D(void) {
+  return GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950;
+}
+
 static inline aclnnStatus CheckParams(const aclTensor* self, const aclTensor* indices,
                                       const aclIntArray* outputSize, const aclTensor* outRef) {
   // 1. 检查参数是否为空指针
@@ -213,8 +219,15 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
   CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   static const std::string reductionCurr = "none";
-  auto scatterRes =
+  const aclTensor* scatterRes;
+
+  if (CheckSocVersion910D()) {
+    scatterRes = 
+      l0op::MaxUnpool2D(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr, uniqueExecutor.get());
+  } else {
+    scatterRes =
       l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr, uniqueExecutor.get());
+  }
   CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto outReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());
