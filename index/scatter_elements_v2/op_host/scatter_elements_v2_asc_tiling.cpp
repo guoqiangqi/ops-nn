@@ -133,7 +133,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
 
     bool isDetermType = reduction_ == 0 ||
                         (reduction_ == 1 && SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
-    if (context_->GetDeterministic() && isDetermType) {
+    if (isMaxUnpool_ || (context_->GetDeterministic() && isDetermType)) {
         isDeterministic_ = 1;
     }
     return ge::GRAPH_SUCCESS;
