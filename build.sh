@@ -24,6 +24,9 @@ SUPPORTED_LONG_OPTS=(
   "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin"
 )
 
+source "./install_deps.sh"
+install_required_deps
+
 in_array() {
   local needle="$1"
   shift
@@ -1361,13 +1364,15 @@ main() {
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
-  if [[ ("$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE") && "$ENABLE_JIT" == "FALSE" ]]; then
+  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]] && [[ "$ENABLE_JIT" == "FALSE" ]]; then
+    install_dos2unix false
     build_binary
   fi
   if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
     build_static_lib
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" || "$ENABLE_JIT" == "TRUE" ]]; then
+    install_pigz false
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static

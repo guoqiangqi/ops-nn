@@ -1,14 +1,15 @@
 #!/bin/bash
+# ============================================================================
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-set -euo pipefail
+set -eo pipefail
 
 run_command() {
     local cmd="$*"
@@ -74,11 +75,21 @@ detect_os() {
     fi
 }
 
+display_prompt() {
+    local show="$1"
+    local message="$2"
+
+    if [[ "${show,,}" == "true" ]]; then
+       echo -e "$message"
+    fi
+}
+
 install_gawk() {
-    echo -e "\n==== Checking Gawk ===="
+    local show="$1"
+    display_prompt $show "\n==== Checking Gawk ===="
 
     if command -v gawk &> /dev/null; then
-        echo "Gawk has been installed"
+        display_prompt $show "Gawk has been installed"
         return
     fi
 
@@ -106,15 +117,16 @@ install_gawk() {
 
 install_python() {
     # Python version >= 3.7.0
-    echo -e "\n==== Checking Python ===="
+    local show="$1"
+    display_prompt $show "\n==== Checking Python ===="
     local req_ver="3.7.0"
     local curr_ver=""
 
     if command -v python3 &> /dev/null; then
         curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
-        echo "Current Python version: $curr_ver"
+        display_prompt $show  "Current Python version:$curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "Python version meets requirements"
+            display_prompt $show  "Python version meets requirements"
             return
         fi
     fi
@@ -160,7 +172,8 @@ install_python() {
 
 install_gcc() {
     # GCC version >= 7.3.0
-    echo -e "\n==== Checking GCC ===="
+    local show="$1"
+    display_prompt $show -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
     local curr_ver=""
 
@@ -171,9 +184,9 @@ install_gcc() {
     else
         curr_ver="0.0.0"
     fi
-    echo "Current GCC version: $curr_ver"
+    display_prompt $show  "Current GCC version: $curr_ver"
     if version_ge "$curr_ver" "$req_ver"; then
-        echo "GCC version meets requirements ($curr_ver)"
+        display_prompt $show  "GCC version meets requirements ($curr_ver)"
         return
     fi
 
@@ -181,9 +194,7 @@ install_gcc() {
     case "$OS" in
         debian)
             run_command sudo $PKG_MANAGER update
-            run_command sudo $PKG_MANAGER install -y gcc-9 g++-9
-            run_command sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 90 \
-                --slave /usr/bin/g++ g++ /usr/bin/g++-9
+            run_command sudo $PKG_MANAGER install -y build-essential
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
@@ -225,15 +236,16 @@ install_gcc() {
 
 install_cmake() {
     # CMake version >= 3.16.0
-    echo -e "\n==== Checking CMake ===="
+    local show="$1"
+    display_prompt $show -e "\n==== Checking CMake ===="
     local req_ver="3.16.0"
     local curr_ver=""
 
     if command -v cmake &> /dev/null; then
         curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
-        echo "Current CMake version: $curr_ver"
+        display_prompt $show  "Current CMake version: $curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "CMake meets requirements"
+            display_prompt $show  "CMake meets requirements"
             return
         fi
     fi
@@ -284,24 +296,27 @@ install_cmake() {
 
 install_pigz() {
     # pigz version >= 2.4
-    echo -e "\n==== Checking pigz ===="
+    local show="$1"
+    display_prompt $show -e "\n==== Checking pigz ===="
     local req_ver="2.4"
     local curr_ver=""
 
     if command -v pigz &> /dev/null; then
         curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
-        echo "Current pigz version: $curr_ver"
+        display_prompt $show  "Current pigz version: $curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
-            echo "pigz meets requirements"
+            display_prompt $show  "pigz meets requirements"
             return
         fi
     fi
 
-    read -p "Install pigz? [Y/n] " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        echo "Skipping pigz installation"
-        return
+    if [[ "${show,,}" == "true" ]]; then
+        read -p "Install pigz? [Y/n] " -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+            echo "Skipping pigz installation"
+            return
+        fi
     fi
 
     echo "Installing pigz..."
@@ -323,10 +338,11 @@ install_pigz() {
 }
 
 install_dos2unix() {
-    echo -e "\n==== Checking dos2unix ===="
+    local show="$1"
+    display_prompt $show -e "\n==== Checking dos2unix ===="
 
     if command -v dos2unix &> /dev/null; then
-        echo "dos2unix has been installed"
+        display_prompt $show  "dos2unix has been installed"
         return
     fi
 
@@ -348,22 +364,32 @@ install_dos2unix() {
     fi
 }
 
+install_required_deps() {
+    detect_os
+    install_gawk false
+    install_python false
+    install_gcc false
+    install_cmake false
+}
+
 main() {
     echo "===================================================="
     echo "Starting project dependency installation"
     echo "===================================================="
 
     detect_os
-    install_gawk
-    install_python
-    install_gcc
-    install_cmake
-    install_pigz
-    install_dos2unix
+    install_gawk true
+    install_python true
+    install_gcc true
+    install_cmake true
+    install_pigz true
+    install_dos2unix true
 
     echo -e "===================================================="
     echo "All dependencies installed successfully!"
     echo "===================================================="
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
