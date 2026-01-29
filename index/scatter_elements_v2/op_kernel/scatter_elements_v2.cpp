@@ -16,7 +16,7 @@
 #include "scatter_elements_v2_310p.h"
 #else
 #include "scatter_elements_v2.h"
-#include "scatter_elements_v2_cache_op.h"
+#include "scatter_elements_v2_cache_scatter.h"
 #endif
 
 #define CALL_OP_IMPL(...)                                    \
