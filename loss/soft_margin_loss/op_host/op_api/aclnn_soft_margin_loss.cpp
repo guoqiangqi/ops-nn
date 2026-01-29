@@ -47,7 +47,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 };
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, const aclTensor* out) {
-  const std::initializer_list<op::DataType> currentDtypeSupportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
+  const std::initializer_list<op::DataType> currentDtypeSupportList = GetDtypeSupportListV1(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
   OP_CHECK_DTYPE_NOT_SUPPORT(self, currentDtypeSupportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(target, currentDtypeSupportList, return false);
   OP_CHECK_DTYPE_NOT_SUPPORT(out, currentDtypeSupportList, return false);
