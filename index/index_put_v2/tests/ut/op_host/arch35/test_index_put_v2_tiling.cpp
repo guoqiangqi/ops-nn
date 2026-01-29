@@ -162,7 +162,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0) {
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 102);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::string expect_tiling = "4096 0 6400 0 0 0 0 0 0 0 0 0 0 0 0 0 26214400 0 4096 0 4096 0 2 1 2 1 ";
+    std::string expect_tiling = "26214400 0 4096 0 4096 0 2 1 2 1 4096 0 6400 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
     ASSERT_EQ(expect_tiling, tiling_data_result);
 }
 
@@ -210,12 +210,18 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     gert::StorageShape indexedSizes = {{2}, {2}};
     gert::StorageShape indexedStrides = {{1}, {1}};
     gert::StorageShape indices = {{206}, {412}};
-    gert::StorageShape y = {{206}, {206}};
+    gert::StorageShape y = {{206}, {412}};
     gert::Stride xStride_({315, 5});
     gert::Stride valueStride_ ({2});
     gert::Stride indexedSizesStride_({1});
     gert::Stride indexedStridesStride_({1});
     gert::Stride indicesStride_({2});
+
+    std::vector<gert::StorageShape> output_shapes(1, {{195, 63}, {195, 63}});
+    std::vector<void *> output_shape_ref(1);
+    for (size_t i = 0; i < output_shape_ref.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
 
     gert::TensorV2 x_tensor(
  	     x, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
@@ -234,15 +240,15 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
  	     nullptr, indicesStride_, 0);
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
-
+    std::vector<gert::TensorV2*> inputTensors = {&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor};
     int64_t mask[2] = {1,1};
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput(2, DT_INT64, mask, 2, const_tensors);
     auto holder = gert::TilingContextFaker()
         .NodeIoNum(5, 1)
-        .IrInstanceNum({1,1,1,1,1})
-        .InputShapes({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
-        .OutputShapes({&x_tensor})
+        .IrInstanceNum({1,1,1,1,1}, {1})
+        .InputTensors({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
+        .OutputShapes(output_shapes_ref)
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
@@ -265,6 +271,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20005);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::string expect_tiling = "4096 0 6400 0 0 0 0 0 0 0 0 0 0 0 0 0 26214400 0 4096 0 4096 0 2 1 2 1 ";
+    std::string expect_tiling = "12285 0 206 0 2 0 2 1 2 0 1 1 195 0 63 0 0 0 0 0 206 0 0 0 0 0 0 0 206 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 315 0 5 0 0 0 0 
+                                    0 2 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
     ASSERT_EQ(expect_tiling, tiling_data_result);    
 }
