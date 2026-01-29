@@ -323,7 +323,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetShapeAttrsInfo()
     auto socVersion = ascendcPlatform.GetSocVersion();
     if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
         // Skip the current template
-        return ge::GRAPH_PARAM_INVALID
+        return ge::GRAPH_PARAM_INVALID;
     }
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPool3DGradWithArgmaxTilingBaseV35 GetShapeAttrsInfo.");
