@@ -95,7 +95,7 @@ private:
     bool transposeX1_ = false;
     bool transposeX2_ = false;
     bool isA4W4_ = false;
-    uint64_t groupSize_ = 0;
+    mutable uint64_t groupSize_ = 0;
     int64_t interfaceType_ = 5;
     DataType outType_;
     DataType x2ScaleType_;
