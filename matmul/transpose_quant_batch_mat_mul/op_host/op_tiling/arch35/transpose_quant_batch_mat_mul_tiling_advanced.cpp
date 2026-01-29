@@ -160,7 +160,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t m, con
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
     int64_t scaleX2Dim0 = scaleX2ShapePtr->GetStorageShape().GetDim(0);
     if (scaleX2DimNum != EXPECTED_SCALE_DIM || scaleX2Dim0 != n) {
-        OP_LOGE(args_.opName, "Dim of x2Scale != 1 or x1Scale dim 0 != N");
+        OP_LOGE(args_.opName, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -236,10 +236,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::DoTiling()
     args_.batchInfo = &tempBatchInfo;
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    NpuArch npuArch =
-        static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->npuArch;
-    MMRegisterCfg registerCfg{"TransposeQuantBatchMatMul", npuArch,
-                              strategy::GetTransposeQuantBatchMatMulPriorities(npuArch)};
+    platform_ascendc::SocVersion socVersion =
+        static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->socVersion;
+    MMRegisterCfg registerCfg{"TransposeBatchMatMul", socVersion,
+                              strategy::GetTransposeBatchMatMulPriorities(socVersion)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
