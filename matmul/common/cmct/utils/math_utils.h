@@ -9,7 +9,7 @@
  */
 #ifndef UTILS_MATH_UTILS_H
 #define UTILS_MATH_UTILS_H
-
+using namespace AscendC;
 #include "device_utils.h"
 #include "kernel_basic_intf.h"
 
