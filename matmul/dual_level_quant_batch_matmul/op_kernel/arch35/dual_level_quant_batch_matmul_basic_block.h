@@ -70,6 +70,13 @@ public:
     __aicore__ inline void ComputeBasicBlock(
         DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params);
 
+    __aicore__ inline void ComputeAicBasicBlock(
+        DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, FixL0CToDstParams& fixpParams,
+        uint64_t kGmOffset);
+    
+    __aicore__ inline void ComputeAivBasicBlock(
+        DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, uint64_t kGmOffset);
+
     __aicore__ inline void End();
 
 protected:
@@ -110,6 +117,7 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS
     fixpParams.mL0Size = l0Params.mL0Size;
     fixpParams.nL0Size = l0Params.nL0Size;
     fixpParams.outNSize = fixpParams.nL0Size;
+
     offsetParams.mUbSize = Ops::Base::CeilDiv<uint64_t>(l0Params.mL0Size, 2);
 
     for (uint64_t kGmOffset = 0; kGmOffset < offsetParams.kSize; kGmOffset += offsetParams.l0BaseK) {
@@ -121,59 +129,74 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS
         l0Params.kL0Size = kGmRealSize;
 
         if ASCEND_IS_AIC {
-            cubeCompute_.WaitMte1ToMte2(offsetParams);
-            cubeCompute_.CopyGmToL1(offsetParams, l0Params);
-            for (uint64_t nL1Offset = 0; nL1Offset < l0Params.nL1Size; nL1Offset += l0Params.nL0Size) {
-                for (uint64_t mL1Offset = 0; mL1Offset < l0Params.mL1Size; mL1Offset += l0Params.mL0Size) {
-                    CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIV_TO_AIC_ID);
-                    CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIV_TO_AIC_ID + AIV_SYNC_FLAG_DIST);
-
-                    cubeCompute_.LaunchMatmul(
-                        mL1Offset, nL1Offset, 0, kGmOffset % offsetParams.level1ScaleKL1Size,
-                        cTmpFp32Ub_[cvLoopIdx_ % CV_LOOP_NUM * C_TMP_FP32_UB_OFFSET], l0Params, fixpParams);
-
-                    CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIC_TO_AIV_ID);
-                    CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIC_TO_AIV_ID + AIV_SYNC_FLAG_DIST);
-                    cvLoopIdx_++;
-                }
-            }
-            cubeCompute_.SetMte1ToMte2(offsetParams);
+            ComputeAicBasicBlock(offsetParams, l0Params, fixpParams, kGmOffset);
         } else {
-            if (kGmOffset % offsetParams.level0ScaleKUbSize == 0) {
-                vecCompute_.WaitVToMte2ForX1();
-                vecCompute_.CopyX1Level0ScaleToUb(offsetParams, l0Params);
-            }
-            vecCompute_.WaitVToMte2ForX2();
-            vecCompute_.CopyX2Level0ScaleAndBiasToUb(offsetParams, l0Params);
-            vecCompute_.SetAndWaitMte2ToV();
-            for (uint64_t nL1Offset = 0; nL1Offset < l0Params.nL1Size; nL1Offset += l0Params.nL0Size) {
-                uint64_t cFp32BufId = nL1Offset / l0Params.nL0Size;
-                if (kGmOffset == 0) {
-                    vecCompute_.WaitMte3ToV(cFp32BufId);
-                    vecCompute_.InitUb(cFp32BufId, nL1Offset);
-                }
-                for (uint64_t mL1Offset = 0; mL1Offset < l0Params.mL1Size; mL1Offset += l0Params.mL0Size) {
-                    CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIC_TO_AIV_ID);
-                    vecCompute_.AntiQuantCompute(
-                        cFp32BufId, cvLoopIdx_, mL1Offset, nL1Offset, cTmpFp32Ub_, offsetParams, l0Params);
-                    CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIV_TO_AIC_ID);
-                    cvLoopIdx_++;
-                    if (kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
-                        vecCompute_.CopyUbToGm(cFp32BufId, mL1Offset, nL1Offset, offsetParams, l0Params);
-                    }
-                }
-                if (kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
-                    vecCompute_.SetMte3ToV(cFp32BufId);
-                }
-            }
-
-            if ((kGmOffset + offsetParams.l0BaseK) % offsetParams.level0ScaleKUbSize == 0 ||
-                kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
-                vecCompute_.SetVToMte2ForX1();
-            }
-            vecCompute_.SetVToMTE2ForX2();
+            ComputeAivBasicBlock(offsetParams, l0Params, kGmOffset);
         }
     }
+}
+
+LOCAL_TEMPLATE_CLASS_PARAMS
+__aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeAicBasicBlock(
+    DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, FixL0CToDstParams& fixpParams,
+    uint64_t kGmOffset)
+{
+    cubeCompute_.WaitMte1ToMte2(offsetParams);
+    cubeCompute_.CopyGmToL1(offsetParams, l0Params);
+    for (uint64_t nL1Offset = 0; nL1Offset < l0Params.nL1Size; nL1Offset += l0Params.nL0Size) {
+        for (uint64_t mL1Offset = 0; mL1Offset < l0Params.mL1Size; mL1Offset += l0Params.mL0Size) {
+            CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIV_TO_AIC_ID);
+            CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIV_TO_AIC_ID + AIV_SYNC_FLAG_DIST);
+
+            cubeCompute_.LaunchMatmul(
+                mL1Offset, nL1Offset, 0, kGmOffset % offsetParams.level1ScaleKL1Size,
+                cTmpFp32Ub_[cvLoopIdx_ % CV_LOOP_NUM * C_TMP_FP32_UB_OFFSET], l0Params, fixpParams);
+
+            CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIC_TO_AIV_ID);
+            CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIC_TO_AIV_ID + AIV_SYNC_FLAG_DIST);
+            cvLoopIdx_++;
+        }
+    }
+    cubeCompute_.SetMte1ToMte2(offsetParams);
+}
+
+LOCAL_TEMPLATE_CLASS_PARAMS
+__aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeAivBasicBlock(
+    DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, uint64_t kGmOffset)
+{
+    if (kGmOffset % offsetParams.level0ScaleKUbSize == 0) {
+        vecCompute_.WaitVToMte2ForX1();
+        vecCompute_.CopyX1Level0ScaleToUb(offsetParams, l0Params);
+    }
+    vecCompute_.WaitVToMte2ForX2();
+    vecCompute_.CopyX2Level0ScaleAndBiasToUb(offsetParams, l0Params);
+    vecCompute_.SetAndWaitMte2ToV();
+    for (uint64_t nL1Offset = 0; nL1Offset < l0Params.nL1Size; nL1Offset += l0Params.nL0Size) {
+        uint64_t cFp32BufId = nL1Offset / l0Params.nL0Size;
+        if (kGmOffset == 0) {
+            vecCompute_.WaitMte3ToV(cFp32BufId);
+            vecCompute_.InitUb(cFp32BufId, nL1Offset);
+        }
+        for (uint64_t mL1Offset = 0; mL1Offset < l0Params.mL1Size; mL1Offset += l0Params.mL0Size) {
+            CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIC_TO_AIV_ID);
+            vecCompute_.AntiQuantCompute(
+                cFp32BufId, cvLoopIdx_, mL1Offset, nL1Offset, cTmpFp32Ub_, offsetParams, l0Params);
+            CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIV_TO_AIC_ID);
+            cvLoopIdx_++;
+            if (kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
+                vecCompute_.CopyUbToGm(cFp32BufId, mL1Offset, nL1Offset, offsetParams, l0Params);
+            }
+        }
+        if (kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
+            vecCompute_.SetMte3ToV(cFp32BufId);
+        }
+    }
+
+    if ((kGmOffset + offsetParams.l0BaseK) % offsetParams.level0ScaleKUbSize == 0 ||
+        kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {
+        vecCompute_.SetVToMte2ForX1();
+    }
+    vecCompute_.SetVToMTE2ForX2();
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
