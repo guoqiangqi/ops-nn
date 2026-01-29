@@ -404,7 +404,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     bool isSupportSocVersion =
         (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-         socVersion == SocVersion::ASCEND910_95);
+         socVersion == SocVersion::Ascend950);
 
     if (!isSupportSocVersion) {
         OP_LOGE(
