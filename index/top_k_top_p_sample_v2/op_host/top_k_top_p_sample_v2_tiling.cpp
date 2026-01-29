@@ -28,7 +28,6 @@ using namespace AscendC;
 namespace optiling {
 constexpr uint32_t SIZEOF_FP32 = sizeof(float);
 constexpr uint32_t KERNEL_BUFFER_SIZE = 32768;
-constexpr uint32_t BATCH_MODE = 1;
 
 constexpr uint32_t LOGITS_INDEX = 0;
 constexpr uint32_t TOP_K_TENSOR_INDEX = 1;
@@ -454,9 +453,6 @@ void TopKTopPSampleV2Tiling::SetOpTilingData(gert::TilingContext* context)
     tiling.set_inputIsLogits(inputIsLogits_);
     tiling.set_isNeedSampleResult(isNeedSampleResult_);
 
-    if (isNeedLogits_ || isNeedSampleResult_) {
-        context->SetScheduleMode(BATCH_MODE);
-    }
 }
 
 void TopKTopPSampleV2Tiling::ResetTilingParams()

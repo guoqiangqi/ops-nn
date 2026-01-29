@@ -863,7 +863,7 @@ private:
         float cumSum = 0.0;
         for (uint32_t index = 0; index < count; index++) {
             cumSum += logitsTensor.GetValue(index); // sampleLogitsLocal is softmax results
-            if (cumSum > fp32P) {
+            if (cumSum >= fp32P) {
                 this->topPNum = index + 1;
                 this->ifFind = 1;
                 break;

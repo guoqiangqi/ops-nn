@@ -42,7 +42,7 @@ public:
     {
         for (uint32_t index = 0; index < count; index++) {
             *sumVal += src.GetValue(index);
-            if (*sumVal > topp) {
+            if (*sumVal >= topp) {
                 topPNum = index + 1;
                 ifRet = false;
                 break;

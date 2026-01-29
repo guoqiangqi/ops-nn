@@ -85,7 +85,6 @@ public:
                 SoftMaxCompute(kCount, localValueRs); // SoftMaxCompute的计算结果固定存在了sampleLogitsLocal中
                 if (fp32P > 0 && fp32P < TOPP_MAX) {
                     TopPCompute(rowId, kCount, fp32P); // 使能TopP，计算topPNum
-                    SoftMaxCompute(this->topPNum, localValueRs);
                 } else {
                     this->topPNum = kCount; // 不使能TopP
                 }
@@ -112,7 +111,6 @@ public:
                 SoftMaxAll(rowId, kCount, logitsGlobal, false, maxIndex, false); //做了Softmax但是没做sort的存在了logitsGlobalUser里，做了softmax继续做了sort的存在了buf3里
                 TopPCompute(rowId, kCount, fp32P); // 因为已经做完softmax了 
                 if (this->ifFind == 1) {           // 猜到了
-                    SoftMaxCompute(this->topPNum, localValueRs);
                     if (this->ifQSampleCompute) {
                         QSampleCompute(rowId, this->k_pad, this->topPNum);
                     }
@@ -138,7 +136,7 @@ public:
                     // 做softmax
                     this->k_pad = Align(params.toppNum, EIGHT);
                     if (this->ifQSampleCompute) {
-                        SoftMaxAll(rowId, 0, logitsGlobalUser, this->ifQSampleCompute, maxIndex, false); 
+                        QSampleGlobal(rowId, maxIndex);
                     }
                     CopyOut(rowId, params.toppNum, sampleIndexGlobal, maxIndex);
                 }
@@ -674,6 +672,49 @@ private:
         PipeBarrier<PIPE_V>();
         Div(sampleLogitsLocal, sampleLogitsLocal, tempLocalQsample, calCnt);
         PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void QSampleGlobal(uint32_t rowId, uint32_t& maxIndex)
+    {
+        uint32_t innerCopyLen = SOFTMAX_PER_LEN;
+        uint32_t countLen = SOFTMAX_PER_LEN;
+        uint32_t indexOffset = 0;
+        uint32_t startIndex = rowId * this->rowLen;
+        uint32_t gmOffset = startIndex;
+        LocalTensor<float> localValueCast = buf2.Get<float>();
+        LocalTensor<float> sampleDist = buf4.Get<float>();
+        float maxValue{0};
+        for (int32_t innerLoopCount = 0; innerLoopCount < params.softmaxLoopTime; ++innerLoopCount) {
+            if (params.softmaxLoopEleTail > 0 && innerLoopCount == params.softmaxLoopTime - 1) {
+                countLen = params.softmaxLoopEleTail;
+                innerCopyLen = params.softmaxLoopEleTailPad;
+            }
+            DataCopy(localValueCast, logitsGlobalUser[gmOffset], innerCopyLen);
+            DataCopy(sampleDist, qGlobal[gmOffset], innerCopyLen);
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
+            Abs(sampleDist, sampleDist, countLen);
+            PipeBarrier<PIPE_V>();
+            Adds(sampleDist, sampleDist, this->eps, countLen);
+            PipeBarrier<PIPE_V>();
+            Div(localValueCast, localValueCast, sampleDist, countLen);
+            PipeBarrier<PIPE_V>();
+            ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true); // 基础API 返回最大值和最大值索引
+            PipeBarrier<PIPE_V>();
+            SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+            float value = localValueCast.GetValue(0);
+            float index = localValueCast.GetValue(1);
+            auto tempIndex = *reinterpret_cast<uint32_t*>(&index);
+            if (value > maxValue){
+                maxIndex = indexOffset + tempIndex;
+            }
+            maxValue = maxValue > value ? maxValue : value;
+            SetWaitFlag<HardEvent::S_MTE2>(HardEvent::S_MTE2);
+            gmOffset += innerCopyLen;
+            indexOffset += countLen;
+        }
+        maxIndex = srcIndexGlobalUser.GetValue(startIndex + maxIndex);
     }
 
     // argmax and gather
