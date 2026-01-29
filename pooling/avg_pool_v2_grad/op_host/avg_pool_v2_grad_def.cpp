@@ -77,7 +77,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "avg_pool_v2_grad_apt");
-        this->AICore().AddConfig("ascend910_95", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
 
