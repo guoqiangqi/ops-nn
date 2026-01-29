@@ -38,6 +38,14 @@ protected:
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
+
+    // 负载均衡算法移出到protect声明，复用于fusedmatmul
+    void FormulateLoadBalanceBlock();
+
+    void OptimizeEdgeBasicBlock();
+
+    void CalcTailBasicBlock();
+
 private:
     struct CalcParams {
         uint64_t baseStart;
@@ -51,9 +59,6 @@ private:
 
     void CalcBasicBlock();
     void FormulateBasicBlock();
-    void FormulateLoadBalanceBlock();
-    void CalcTailBasicBlock();
-    void OptimizeEdgeBasicBlock();
     void GetOuterAxisTailCnt(bool nLoadBalance, uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     void CalcSingleX(uint64_t& higherSingleX, uint64_t& lowerSingleX);
     // 单边大场景处理
