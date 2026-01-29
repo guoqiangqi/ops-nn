@@ -100,6 +100,7 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
+    std::cout<<"tilingkey is :"<<GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange)<<std::endl;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
 }
 
