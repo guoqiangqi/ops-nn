@@ -16,7 +16,8 @@
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。
+- 接口功能：
+  RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。
 - 计算公式：
   
   $$
@@ -36,7 +37,6 @@
     $$
     y2Out=round((y/scales2)+zero\_points2)
     $$
-
   - divMode为False时：
 
     $$
@@ -51,7 +51,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAddRmsNormQuantGetWorkspaceSize”接口获取入参并根据计算流程所需workspace大小，再调用“aclnnAddRmsNormQuant”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
   const aclTensor *x1,
   const aclTensor *x2,
@@ -68,14 +68,16 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
   aclTensor       *xOut,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
+
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnAddRmsNormQuant(
   void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
   aclrtStream    stream)
+
 ```
 
 ## aclnnAddRmsNormQuantGetWorkspaceSize

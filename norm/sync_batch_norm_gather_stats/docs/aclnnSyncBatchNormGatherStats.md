@@ -20,28 +20,27 @@
 收集所有device的均值和方差，更新全局的均值和方差。
 
 - 计算公式：
+     $$
+     batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
+     $$
 
-  $$
-  batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
-  $$
+     $$
+     batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
+     $$
 
-  $$
-  batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
-  $$
+     $$
+     batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
+     $$
 
-  $$
-  batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
-  $$
+     $$
+     runningMean = runningMean*(1-momentum) + momentum*batchMean
+     $$
 
-  $$
-  runningMean = runningMean*(1-momentum) + momentum*batchMean
-  $$
+     $$
+     runningVar = runningVar*(1-momentum) + momentum*(batchVar* \frac{\sum^N_{i=0}
+     {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
+     $$
 
-  $$
-  runningVar = runningVar*(1-momentum) + momentum*(batchVar*   \frac{\sum^N_{i=0}
-  {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
-  $$
-  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSyncBatchNormGatherStatsGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSyncBatchNormGatherStats”接口执行计算。

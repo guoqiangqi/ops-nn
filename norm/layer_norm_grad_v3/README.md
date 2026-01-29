@@ -32,7 +32,7 @@
   $$
   temp_2 = 1/N \times (input - mean) \times rstd \times \sum_{reduce\_axis\_1}(gradOut \times weight \times (input - mean) \times rstd)
   $$
-
+ 
   $$
   gradInputOut = (gradOut \times weight - (temp_1 + temp_2)) \times rstd
   $$
@@ -46,7 +46,6 @@
   $$
 
   其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小。
-
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>

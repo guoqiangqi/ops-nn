@@ -66,7 +66,6 @@
   $$
    y1Out=round(input1/scale1Out)
   $$
-  
   $$
    y2Out=round(input2/scale2Out)
   $$

@@ -322,7 +322,7 @@ int main() {
   void* weight1DeviceAddr = nullptr;
   void* weight2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr; 
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclTensor* other1 = nullptr;
@@ -356,7 +356,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建weight2 aclTensor
   ret = CreateAclTensor(weight2HostData, weightShape2, &weight2DeviceAddr, aclDataType::ACL_FLOAT, &weight2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, return ret); 
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

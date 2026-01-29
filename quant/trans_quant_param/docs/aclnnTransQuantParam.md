@@ -12,6 +12,7 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -185,7 +186,7 @@ aclnnStatus aclnnTransQuantParam(
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
       <td>561103</td>
-      <td>quantParam为空指针。</td>
+      <td>quantParam为空指针。。</td>
     </tr>
   </tbody></table>
 
@@ -204,31 +205,30 @@ aclnnStatus aclnnTransQuantParam(
 #include "aclnnop/aclnn_trans_quant_param.h"
 
 #define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
+  do {                               \
+    if (!(cond)) {                   \
+      return_expr;                   \
+    }                                \
+  } while (0)
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
 
-int main()
-{
-    float scaleArray[3] = {1.0, 1.0, 1.0};
-    uint64_t scaleSize = 3;
-    float offsetArray[3] = {1.0, 1.0, 1.0};
-    uint64_t offsetSize = 3;
-    uint64_t* result = nullptr;
-    uint64_t resultSize = 0;
-    auto ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
-    for (auto i = 0; i < resultSize; i++) {
-        LOG_PRINT("result[%d] is: %ld\n", i, result[i]);
-    }
-    free(result);
-    return 0;
+int main() {
+  float scaleArray[3] = {1.0, 1.0, 1.0};
+  uint64_t scaleSize = 3;
+  float offsetArray[3] = {1.0, 1.0, 1.0};
+  uint64_t offsetSize = 3;
+  uint64_t *result = nullptr;
+  uint64_t resultSize = 0;
+  auto ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
+  for (auto i = 0; i < resultSize; i++) {
+    LOG_PRINT("result[%ld] is: %ld\n", i, result[i]);
+  }
+  free(result);
+  return 0;
 }
 ```

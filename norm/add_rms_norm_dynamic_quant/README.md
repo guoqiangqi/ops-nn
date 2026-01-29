@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuantV2算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicQuant算子相较于AddRmsNormDynamicQuantV2在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算对应公式中的beta，以及新增输出配置项output_mask参数，用于配置是否输出对应位置的量化结果。
+- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuantV2算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicQuant算子相较于AddRmsNormDynamicQuantV2在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算对应公式中的beta，以及新增输出配置项output_mask参数，用于配置是否输出对应位置的量化结果 。
 
 - 计算公式：
 
@@ -32,21 +32,18 @@
     y & \ \  smoothScale1Optional\ = null
     \end{cases}
   $$
-
   $$
   input2 =\begin{cases}
     y\cdot smoothScale2Optional & \ \ smoothScale2Optional\ != null  \\
     y & \ \ smoothScale2Optional\ = null
     \end{cases}
   $$
-  
   $$
   scale1Out=\begin{cases}
     row\_max(abs(input1))/127 & outputMask[0]=True\ ||\ outputMask\ = null \\
     无效输出 & outputMask[0]=False
     \end{cases}
   $$
-
   $$
   y1Out=\begin{cases}
     round(input1/scale1Out) & outputMask[0]=True\ ||\ outputMask\ = null \\
@@ -61,7 +58,6 @@
     无效输出 & outputMask[1]=False\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ = null)
     \end{cases}
   $$
-  
   $$
   y2Out=\begin{cases}
     round(input2/scale2Out) & outputMask[1]=True\ ||\ (outputMask\ = null\ \&\ smoothScale1Optional\ != null\ \&\ smoothScale2Optional\ != null)\\

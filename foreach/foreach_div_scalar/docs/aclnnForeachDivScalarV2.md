@@ -32,20 +32,21 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachDivScalarV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachDivScalarV2”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachDivScalarV2GetWorkspaceSize(
-  const aclTensorList *x,
-  const aclScalar     *scalar,
-  aclTensorList       *out,
-  uint64_t            *workspaceSize,
+  const aclTensorList *x, 
+  const aclScalar     *scalar, 
+  aclTensorList       *out, 
+  uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
+
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachDivScalarV2(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 
 ```
@@ -159,16 +160,16 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td rowspan="8">161002</td>
     </tr>
     <tr>
-      <td>x、scalar和out的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>x和out的数据类型不一致。</td></tr>
-    <tr>
-      <td>x与out的shape不满足约束。</td></tr>
-    <tr>
-      <td>x或out中的Tensor的数据类型不一致。</td></tr>
-    <tr>
-      <td>x或out中的Tensor维度超过8维。</td>
+      <td>x、scalar和out的数据类型不在支持的范围之内。 
+      <tr>
+      <td>x和out的数据类型不一致。</li>
+      <tr>
+      <td>x与out的shape不满足约束。</li>
+      <tr>
+      <td>x或out中的Tensor的数据类型不一致。</li>
+      <tr>
+      <td>x或out中的Tensor维度超过8维。</li>
+      </td>
     </tr>
   </tbody></table>
 
@@ -300,7 +301,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr; 
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;
