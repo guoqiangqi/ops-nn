@@ -204,10 +204,10 @@ ge::graphStatus InferShapeForMaxPool3DGradWithArgmax(gert::InferShapeContext* co
     int64_t dW = dilation->GetSize() == 1 ? dD : dilation_data[INDEX_TWO];
 
     auto ceil_mode = attrs->GetAttrPointer<bool>(ATTR_INDEX_CEIL_MODE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
 
     const char* data_format = attrs->GetAttrPointer<char>(ATTR_INDEX_DATA_FORMAT);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, data_format);
+    OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
 
     OP_CHECK_IF(
         (pD > (kD / 2)) || (pH > (kH / 2)) || (pW > (kW / 2)),
