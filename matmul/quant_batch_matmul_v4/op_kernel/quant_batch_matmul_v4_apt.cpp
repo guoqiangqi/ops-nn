@@ -53,7 +53,6 @@
 #include "arch35/quant_batch_matmul_v4_constant.h"
 #include "arch35/quant_batch_matmul_v4_perchannel.h"
 #include "../quant_batch_matmul_v3/arch35/qbmm_mix_pertile_cmct.h"
-using namespace AscendC;
 #else
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_base.h"
 #include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly.h"
