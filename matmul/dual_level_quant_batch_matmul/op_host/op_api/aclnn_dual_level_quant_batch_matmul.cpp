@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -148,27 +148,6 @@ static inline bool CreateTransposedView(const aclTensor*& contiguousTensor, aclO
     return true;
 }
 
-static inline bool CreateContiguous(const aclTensor*& contiguousTensor, aclOpExecutor* executor)
-{
-    // 根据输入Tensor的ViewShape，创建一个连续的Tensor
-    if (contiguousTensor == nullptr) {
-        return true;
-    }
-    contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
-    CHECK_RET(contiguousTensor != nullptr, false);
-    return true;
-}
-
-static inline bool TensorContiguousProcess(const aclTensor*& contiguousTensor, bool transpose, aclOpExecutor* executor)
-{
-    // 对于支持带Transpose的非连续输入Tensor做连续处理
-    if (transpose) {
-        return CreateTransposedView(contiguousTensor, executor);
-    } else {
-        return CreateContiguous(contiguousTensor, executor);
-    }
-}
-
 bool IsTransLastTwoDims(const aclTensor* tensor)
 {
     // 相对于公共仓接口区别于，输入shape仅支持2维，在tensor输入shape为（1, 1）时返回true
@@ -282,22 +261,6 @@ static aclnnStatus InputTensorProcess(TupleRequiredTensor mandatoryTensors, aclO
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 are int8."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InputPreProcess(x2, x2Ref, "x2", executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-
-    return ACLNN_SUCCESS;
-}
-
-aclnnStatus EnableContiguous(
-    const aclTensor*& x1, const aclTensor*& x2, const aclTensor*& x1Level0Scale, const aclTensor*& x2Level0Scale,
-    const aclTensor*& x1Level1Scale, const aclTensor*& x2Level1Scale, const aclTensor*& bias,
-    bool& transposeX1, bool& transposeX2, aclOpExecutor* executor)
-{
-    CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x2, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x1Level0Scale, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x2Level0Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x1Level1Scale, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x2Level1Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(CreateContiguous(bias, executor), ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
@@ -547,11 +510,6 @@ aclnnStatus AclnnDualLevelQuantBatchMatmulGetWorkspaceSizeProcess(
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     res = CheckAttrs(transposeX1Attr, transposeX2Attr, level0GroupSize, level1GroupSize);
-    CHECK_RET(res == ACLNN_SUCCESS, res);
-
-    // res = EnableContiguous(
-    //     x1, x2Ref, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale,
-    //     bias, transposeX1Attr, transposeX2Attr, executor);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     return ACLNN_SUCCESS;
