@@ -1529,7 +1529,7 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
     {"conv3d_dx_tiling_hk_wi_1",
     "Ascend950",
     "Ascend950",
-    COMPILE_INFO_STR_910_95,
+    COMPILE_INFO_STR_950,
     "bfloat16",
     {5},
     {128, 16, 1, 768, 1},
