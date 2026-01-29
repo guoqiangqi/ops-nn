@@ -181,12 +181,12 @@ __aicore__ inline void AdaptivePool3DSimt<VALUE_T, INDICES_T, FORMAT_T, DIV_T>::
         LocalTensor<DIV_T> SimtParam = paramBuf_.Get<DIV_T>();
         SimtParam.SetValue(0, static_cast<DIV_T>(magicDHW));
         SimtParam.SetValue(1, static_cast<DIV_T>(shiftDHW));
-        SimtParam.SetValue(2, static_cast<DIV_T>(magicD));
-        SimtParam.SetValue(3, static_cast<DIV_T>(shiftD));
-        SimtParam.SetValue(4, static_cast<DIV_T>(magicH));
-        SimtParam.SetValue(5, static_cast<DIV_T>(shiftH));
-        SimtParam.SetValue(6, static_cast<DIV_T>(magicW));
-        SimtParam.SetValue(7, static_cast<DIV_T>(shiftW));
+        SimtParam.SetValue(DIV_D_IDX, static_cast<DIV_T>(magicD));
+        SimtParam.SetValue(DIV_D_IDX + 1, static_cast<DIV_T>(shiftD));
+        SimtParam.SetValue(DIV_H_IDX, static_cast<DIV_T>(magicH));
+        SimtParam.SetValue(DIV_H_IDX + 1, static_cast<DIV_T>(shiftH));
+        SimtParam.SetValue(DIV_W_IDX, static_cast<DIV_T>(magicW));
+        SimtParam.SetValue(DIV_W_IDX + 1, static_cast<DIV_T>(shiftW));
         DataSyncBarrier<MemDsbT::UB>();
         Simt::VF_CALL<AdaptiveMaxPool3DNcdhwUb<VALUE_T, INDICES_T, FORMAT_T, DIV_T>>(Simt::Dim3(THREAD_DIM),static_cast<FORMAT_T>(totalSize), inputData, ncSize, static_cast<FORMAT_T>(tilingData_->dInDim), static_cast<FORMAT_T>(tilingData_->hInDim), static_cast<FORMAT_T>(tilingData_->wInDim),
                                                                         static_cast<FORMAT_T>(dhw), static_cast<FORMAT_T>(tilingData_->dOutDim), static_cast<FORMAT_T>(tilingData_->hOutDim), static_cast<FORMAT_T>(tilingData_->wOutDim), outputData, indicesData,
