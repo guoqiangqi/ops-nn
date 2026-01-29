@@ -16,7 +16,6 @@
 #include "platform/platform_info.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
-
 #include <iostream>
 
 namespace optiling {
@@ -31,8 +30,8 @@ static constexpr int64_t THRESHOLD= 2;
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 {
-    baseData.vRegSize = 256; 
-    baseData.ubBlockSize = 32; 
+    baseData.vRegSize = Ops::Base::GetVRegSize(context_);
+    baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
     baseData.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE; 
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
@@ -100,7 +99,7 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    std::cout<<"tilingkey is :"<<GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange)<<std::endl;
+    std::cout<<"tilingkey is:"<<GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange)<<std::endl;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
 }
 
