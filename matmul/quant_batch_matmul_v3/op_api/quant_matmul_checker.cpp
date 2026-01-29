@@ -473,7 +473,9 @@ x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 i
     return true;
 }
 
-bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t &groupSize, const char *dimensionName) {
+bool QuantMatmulChecker::ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t &groupSize,
+                                         const char *dimensionName)
+{
     if (scaleSize == 0ULL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s dimension of %s is 0, invalid shape!", dimensionName, scaleName.c_str());
@@ -498,7 +500,7 @@ the %s dimension of %s [%lu], the real groupSize in %s dimension can not be infe
     return true;
 }
 
-bool InferGroupSize(int64_t &groupSize)
+bool QuantMatmulChecker::InferGroupSize(int64_t &groupSize)
 {
     auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
     auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
