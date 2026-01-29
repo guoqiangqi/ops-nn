@@ -36,6 +36,7 @@ public:
     void Init();
     aclnnStatus CheckParams() const;
     bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
+    bool InferGroupSize(int64_t &groupSize);
 
 private:
     void GetX1X2DimValue();
@@ -73,6 +74,7 @@ private:
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;
+    bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t &groupSize, const char *dimensionName);
 
 public:
     const TupleInput inputTensors_;
