@@ -40,7 +40,7 @@
       out = (x1@x2 + bias) * x2Scale + x2Offset
       $$
 
-    - bias BFLOAT16/FLOAT32(此场景无offset)：
+    - bias BFLOAT16/FLOAT32（此场景无offset）：
 
       $$
       out = x1@x2 * x2Scale + bias
@@ -52,13 +52,13 @@
       out = x1@x2 * x2Scale * x1Scale
       $$
 
-    - x1Scale，bias INT32(此场景无offset)：
+    - x1Scale，bias INT32（此场景无offset）：
 
       $$
       out = (x1@x2 + bias) * x2Scale * x1Scale
       $$
 
-    - x1Scale，bias BFLOAT16/FLOAT16/FLOAT32(此场景无offset)：
+    - x1Scale，bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
       $$
       out = x1@x2 * x2Scale * x1Scale + bias
@@ -865,7 +865,7 @@ aclnnStatus aclnnQuantMatmulV5(
       ret = aclnnQuantMatmulV5(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. (固定写法)同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -885,7 +885,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   int main()
   {
-      // 1. (固定写法)device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -1071,7 +1071,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
       ret = aclnnQuantMatmulV5(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. (固定写法)同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -1091,7 +1091,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
 
   int main()
   {
-      // 1. (固定写法)device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -1275,7 +1275,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
       ret = aclnnQuantMatmulV5(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. (固定写法)同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -1294,7 +1294,7 @@ x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
 
   int main()
   {
-      // 1. (固定写法)device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 1;
       aclrtStream stream;
