@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -64,7 +64,7 @@ public:
 
     // output
     bool result; // false means tiling fail
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
     std::string tilingData;
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
@@ -235,7 +235,7 @@ static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::st
         param.yDtype = dtypeMap[testParam[idx++]];
 
         param.result = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        param.blockDim = stol(testParam[idx++]);
+        param.numBlocks = stol(testParam[idx++]);
         param.tilingKey = stol(testParam[idx++]);
         param.tilingData = testParam[idx++];
         param.tilingStub = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
@@ -383,7 +383,7 @@ void Sparse4to2QuantMatmulTilingTestParam::InvokeTilingFunc(Sparse4to2QuantMatmu
             return;
         }
         ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), numBlocks);
     } else {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
     }
@@ -415,7 +415,9 @@ static void ThreadFunc(const Sparse4to2QuantMatmulTilingTestParam *params, size_
     }
 }
 
-mutex compileMutex;
+namespace {
+mutex sparseQuantMatmulcompileMutex;
+}
 
 static void ThreadFuncPrepare(const Sparse4to2QuantMatmulTilingTestParam *params, size_t testcaseNum, size_t threadIdx,
                        size_t threadNum, map<size_t, Sparse4to2QuantMatmulCompileInfo> &compileInfos)
@@ -428,7 +430,7 @@ static void ThreadFuncPrepare(const Sparse4to2QuantMatmulTilingTestParam *params
     params[threadIdx].Prepare(compileInfo);
 
     {
-        lock_guard<mutex> lock(compileMutex);
+        lock_guard<mutex> lock(sparseQuantMatmulcompileMutex);
         compileInfos[threadIdx] = compileInfo;
     }
 }

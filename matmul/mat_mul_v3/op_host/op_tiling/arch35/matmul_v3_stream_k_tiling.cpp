@@ -152,6 +152,10 @@ bool MatMulV3StreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "Due to the requirement of binary accumulation, current fp32 does not support StreamK");
         return false;
     }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+        return false;
+    }
     return (CheckStreamKSKTiling() || CheckStreamKDPSKTiling());
 }
 
@@ -223,6 +227,11 @@ std::vector<size_t> MatMulV3StreamKTiling::GetWorkspaceSize() const
         compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 + RPC_WORKSIZE * MB_SIZE;
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);
     return { workspaceSize };
+}
+
+ge::graphStatus MatMulV3StreamKTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3TilingData>(tiling);
 }
 } // namespace matmul_v3
 } // namespace optiling

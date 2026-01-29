@@ -44,7 +44,7 @@ ge::graphStatus MatMulV3KEqZeroTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatMulV3KEqZeroTiling::GetBlockDim() const
+uint64_t MatMulV3KEqZeroTiling::GetNumBlocks() const
 {
     return compileInfo_.aivNum;
 }
@@ -60,6 +60,11 @@ uint64_t MatMulV3KEqZeroTiling::GetTilingKey() const
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3KEqZeroTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3KEqZeroBasicTilingData>(tiling);
 }
 }
 }

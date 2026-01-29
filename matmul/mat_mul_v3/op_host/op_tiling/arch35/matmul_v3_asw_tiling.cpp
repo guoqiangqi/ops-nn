@@ -523,6 +523,11 @@ ge::graphStatus MatMulV3AswTiling::DoOpTiling()
     }
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    uint64_t remainSizeForAL1BL1 =
+        args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+    runInfo_.stepKa =
+        remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
+    runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
     return ge::GRAPH_SUCCESS;
 }
 
@@ -534,6 +539,11 @@ uint64_t MatMulV3AswTiling::GetTilingKey() const
         .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_))
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3TilingData>(tiling);
 }
 } // namespace matmul_v3_advanced
 } // namespace optiling

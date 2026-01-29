@@ -33,22 +33,31 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatmul", "context is null"), return ge::GRAPH_FAILED);
     auto op_name = context->GetNodeName();
     auto shape_a = context->GetInputShape(kMatMulX1Idx);
+    auto tensor_a = context->GetInputDesc(kMatMulX1Idx);
     auto shape_b = context->GetInputShape(kMatMulX2Idx);
     auto shape_bias = context->GetOptionalInputShape(kMatMulX3Idx);
     auto shape_c = context->GetOptionalInputShape(kFusedMatMulX3Idx);
     auto shape_out = context->GetOutputShape(kOutputIdx);
     auto attrs = context->GetAttrs();
+
     OP_CHECK_IF(
-        shape_a == nullptr || shape_b == nullptr || shape_out == nullptr || attrs == nullptr,
+        shape_a == nullptr || shape_b == nullptr || shape_out == nullptr || attrs == nullptr || tensor_a == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
 
     const bool* trans_a = attrs->GetAttrPointer<bool>(kMatMulX1Idx);
     const bool* trans_b = attrs->GetAttrPointer<bool>(kMatMulX2Idx);
+    const bool* enable_hf32 = attrs->GetAttrPointer<bool>(kMatMulX3Idx);
     const char* fused_op_type = attrs->GetAttrPointer<char>(kFusedMatMulX3Idx);
+
     OP_CHECK_IF(
-        trans_a == nullptr || trans_b == nullptr || fused_op_type == nullptr,
+        trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr  || fused_op_type == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "attribute is null"), return ge::GRAPH_FAILED);
 
+    ge::DataType dtype = tensor_a->GetDataType();
+    OP_CHECK_IF(
+        dtype == ge::DT_FLOAT && !(*enable_hf32),
+        CUBE_INNER_ERR_REPORT(op_name, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (strcmp(fused_op_type, "") != 0 && strcmp(fused_op_type, "add") != 0 && strcmp(fused_op_type, "mul") != 0 &&
          strcmp(fused_op_type, "gelu_erf") != 0 && strcmp(fused_op_type, "gelu_tanh") != 0 &&
@@ -105,15 +114,28 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
         return ge::GRAPH_FAILED);
 
     if (shape_bias != nullptr && shape_bias->GetDimNum() != 0) {
-        OP_CHECK_IF(
-            (shape_bias->GetDimNum() != kMatmulV2BiasShapeSize),
-            CUBE_INNER_ERR_REPORT(op_name, "input dim num[%zu] of bias is not 1!", shape_bias->GetDimNum()),
-            return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            shape_b->GetDim(idx_n) != shape_bias->GetDim(0),
-            CUBE_INNER_ERR_REPORT(
-                op_name, "The n(%ld) tensors must be the same bias(%ld,)", shape_b->GetDim(idx_n), shape_c->GetDim(0)),
-            return ge::GRAPH_FAILED);
+        if (shape_bias->GetDimNum() == 1) {
+            OP_CHECK_IF(
+                shape_b->GetDim(idx_n) != shape_bias->GetDim(0),
+                CUBE_INNER_ERR_REPORT(
+                    op_name, "The n(%ld) tensors must be the same bias(%ld,)", shape_b->GetDim(idx_n),
+                    shape_bias->GetDim(0)),
+                return ge::GRAPH_FAILED);
+        } else if (shape_bias->GetDimNum() == 2) {
+            OP_CHECK_IF(
+                shape_bias->GetDim(0) != 1,
+                CUBE_INNER_ERR_REPORT(op_name, "The m(%ld) of bias must be 1", shape_bias->GetDim(0)),
+                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                shape_bias->GetDim(1) != shape_b->GetDim(idx_n),
+                CUBE_INNER_ERR_REPORT(
+                    op_name, "The n(%ld) tensors must be the same bias(%ld,)", shape_b->GetDim(idx_n),
+                    shape_bias->GetDim(1)),
+                return ge::GRAPH_FAILED);
+        } else {
+            OP_LOGD(op_name, "input dim num[%zu] of bias is illegal", shape_bias->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
     }
 
     if (shape_c != nullptr && shape_c->GetDimNum() != 0) {

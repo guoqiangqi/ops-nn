@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -40,9 +40,6 @@
 using Ops::Base::CeilDiv;
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 namespace {
 static constexpr size_t DIMS_TWO = 2;
@@ -689,7 +686,7 @@ public:
         }
         auto selfReshape = matA;
         // 非连续3D * 2D直接走MM, 无需转连续
-        if (!Ops::NN::IsSliceNonContiguous(matA)) {
+        if (!Ops::NN::IsSliceNonContiguous(matA, matB)) {
             // Fold the batch into the first dimension
             auto selfContiguous = l0op::Contiguous(matA, executor);
             CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -953,7 +950,3 @@ aclnnStatus aclnnMatmulWeightNz(void* workspace, uint64_t workspaceSize, aclOpEx
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif
