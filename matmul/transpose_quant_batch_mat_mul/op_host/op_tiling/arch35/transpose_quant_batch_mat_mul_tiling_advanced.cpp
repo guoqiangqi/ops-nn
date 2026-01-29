@@ -238,8 +238,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::DoTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     platform_ascendc::SocVersion socVersion =
         static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->socVersion;
-    MMRegisterCfg registerCfg{"TransposeBatchMatMul", socVersion,
-                              strategy::GetTransposeBatchMatMulPriorities(socVersion)};
+    MMRegisterCfg registerCfg{"TransposeQuantBatchMatMul", socVersion,
+                              strategy::GetTransposeQuantBatchMatMulPriorities(socVersion)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
