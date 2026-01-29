@@ -224,19 +224,19 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     }
 
     gert::TensorV2 x_tensor(
- 	     x, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     x, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr,
  	     nullptr, xStride_, 0);
     gert::TensorV2 value_tensor(
- 	     value, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     value, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr,
  	     nullptr, valueStride_, 0);
     gert::TensorV2 indexedSizes_tensor(
- 	     indexedSizes, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr,
+ 	     indexedSizes, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr,
  	     nullptr, indexedSizesStride_, 0);
     gert::TensorV2 indexedStrides_tensor(
- 	     indexedStrides, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr,
+ 	     indexedStrides, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr,
  	     nullptr, indexedStridesStride_, 0);
     gert::TensorV2 indices_tensor(
- 	     indices, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     indices, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr,
  	     nullptr, indicesStride_, 0);
 
     std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
@@ -248,7 +248,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
         .NodeIoNum(5, 1)
         .IrInstanceNum({1,1,1,1,1}, {1})
         .InputTensors({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
-        .OutputShapes(output_shapes_ref)
+        .OutputShapes(output_shape_ref)
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
@@ -271,7 +271,6 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20005);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::string expect_tiling = "12285 0 206 0 2 0 2 1 2 0 1 1 195 0 63 0 0 0 0 0 206 0 0 0 0 0 0 0 206 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 315 0 5 0 0 0 0 
-                                    0 2 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    std::string expect_tiling = "12285 0 206 0 2 0 2 1 2 0 1 1 195 0 63 0 0 0 0 0 206 0 0 0 0 0 0 0 206 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 315 0 5 0 0 0 0 0 2 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ";
     ASSERT_EQ(expect_tiling, tiling_data_result);    
 }
