@@ -145,6 +145,3 @@ TEST_F(l2_fusedmatmul_test, ascend910_95_test_middle_shape_fp16_failed_3)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
-
-
-
