@@ -57,10 +57,10 @@ namespace ge {
 * @li "ksize" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
 * @li "strides" is a list that has length 0 or 1 or 3(one value for each of D/H/W),
-* length 0 means use default ksize for each of D/H/W,
+* length 0 means use default stride (usually 1) for each dimension,
 * every element in the list must be a numeric greater than 0.
 * @li "pads" is a list that has length 1 or 3(one value for each of D/H/W),
-* every element in the list must be a numeric greater than 0.
+* every element in the list must be a numeric greater than or equal to 0.
 * additionally, two strict size limits apply:
 * 1. Each pads value (pD/pH/pW for D/H/W dimensions) must be less than or equal to half of the corresponding "ksize" value (kD/kH/kW / 2).
 * 2. Each pads value (pD/pH/pW) must be less than or equal to ((corresponding ksize - 1) * corresponding dilation + 1) / 2 
