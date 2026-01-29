@@ -23,7 +23,7 @@ using Ops::NN::MathUtil;
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, ASCEND950, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -106,7 +106,7 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
                               static_cast<uint64_t>(batchSplitMode_));
 }
 
-uint64_t TransposeQuantBatchMatMulAswTiling::GetBlockDim() const
+uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }
