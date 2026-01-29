@@ -30,6 +30,8 @@ constexpr uint64_t DIM_NUM_FIVE = 5;
 constexpr uint64_t DIM_NUM_FOUR = 4;
 constexpr int64_t DTYPE_INT32 = 3;
 constexpr int64_t DTYPE_INT64 = 9;
+constexpr int64_t ONE_DIM = 1;
+constexpr int64_t NONE_DIM = 0;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
@@ -88,16 +90,34 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
+    size_t output_size_len = outputSizePtr->GetSize();
+    size_t input_dim_num = xShape.GetDimNum();
     OP_CHECK_IF(
-        outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX, OP_LOGE(nodeName, "the size of outputsize only support 3"),
+        (output_size_len != OUTPUTSIZE_DIM_MAX && output_size_len != ONE_DIM && output_size_len != NONE_DIM), 
+        OP_LOGE(nodeName, "the size of outputsize only support 0, 1, or 3"),
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
+    std::vector<int> realOutDims = {};
+    if (output_size_len  == OUTPUTSIZE_DIM_MAX) {
+        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
+            realOutDims.push_back(outputSize[i]);
+        }
+    } else if (output_size_len  == ONE_DIM) {
+        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
+            realOutDims.push_back(outputSize[0]);
+        }
+    } else {
+        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
+            realOutDims.push_back(xShape.GetDim(i + input_dim_num - OUTPUTSIZE_DIM_MAX));
+        }
+    }
+
     OP_CHECK_IF(
         outputSize[0] <= 0 || outputSize[1] <= 0 || outputSize[OUTPUTSIZE_DIMW] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
-    input_.dOut = outputSize[0];
-    input_.hOut = outputSize[1];
-    input_.wOut = outputSize[OUTPUTSIZE_DIMW];
+    input_.dOut = realOutDims[0];
+    input_.hOut = realOutDims[1];
+    input_.wOut = realOutDims[OUTPUTSIZE_DIMW];
     
     int64_t attrDtype = DTYPE_INT32;
     const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
