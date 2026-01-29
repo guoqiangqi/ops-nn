@@ -24,6 +24,7 @@ namespace optiling {
 
 bool AdaptiveMaxPool3dBigPoolTiling::IsCapable()
 {
+    std::cout<< "---->Enter 910_93" << std::endl;
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigPoolTiling IsCapable check.");
     return true;
 }
