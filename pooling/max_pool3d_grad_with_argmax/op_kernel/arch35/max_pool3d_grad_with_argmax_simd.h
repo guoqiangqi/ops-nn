@@ -20,7 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool3d_grad_with_argmax_struct.h"
-#include "../../max_pool_grad_with_argmax_common/max_pool_grad_with_argmax_base_common.h"
 
 constexpr uint32_t INDEX_FOUR = 4;
 constexpr uint32_t INDEX_FIVE = 5;
@@ -28,6 +27,7 @@ constexpr uint32_t INDEX_SIX= 6;
 constexpr uint32_t INDEX_SEVEN = 7;
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
 {
+
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {
     return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
@@ -36,6 +36,8 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 {
     return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
 };
+
+
 template <typename T, const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNcdhw(MicroAPI::RegTensor<T>& argmaxReg,
                                         MicroAPI::RegTensor<int32_t>& dIndexReg,
