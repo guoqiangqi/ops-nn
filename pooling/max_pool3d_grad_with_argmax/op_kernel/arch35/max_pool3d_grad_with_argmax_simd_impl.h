@@ -952,7 +952,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -967,7 +966,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         DoMulNCNcdhw<T1, T2, T3, IS_CHECK_RANGE>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, hwOutputConstReg, wOutputConstReg, curDIndex, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
                                                                 hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg, highOutputPlaneActual, dFullBatchCount * hFullBatchCount * wFullBatchCount, helpAddr);
                     }
-
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     __VEC_SCOPE__
@@ -1021,7 +1019,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -1051,7 +1048,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
@@ -1091,7 +1087,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
                         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -1121,7 +1116,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
@@ -1159,7 +1153,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
                         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -1188,7 +1181,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
                                 AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                             }
-                            AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
                             AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                             AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                             AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
@@ -1229,7 +1221,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         }
 
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -1258,7 +1249,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
                             AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                         }
-                        AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
@@ -1293,7 +1283,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                     }
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
-                    AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                     AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                     AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
@@ -1323,7 +1312,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         AscendC::MicroAPI::Duplicate(dMaxReg, int32_t(dOutputActual));
                     }
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
-                    AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
                     AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
                     AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
