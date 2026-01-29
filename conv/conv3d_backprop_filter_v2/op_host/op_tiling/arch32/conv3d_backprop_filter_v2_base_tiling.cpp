@@ -124,6 +124,7 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::GetShapeAttrsInfo()
 bool Conv3DBackpropFilterV2Tiling::IsCapable()
 {
     // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
+    // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
     if (IsSocVersion91095()) {
         return false;
     }

@@ -78,7 +78,7 @@ struct Conv3DTransposeV2TilingTestParam {
     std::string tiling_data_in_repo;
 };
 
-const string COMPILE_INFO_STR_910_95 = R"({
+const string COMPILE_INFO_STR_950 = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
                           "intrinsic_fix_pipe_l0c2out_f322bf16": true,
@@ -257,7 +257,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
-Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
+Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
     {"conv3d_transpose_1",
      "3510",
      "3510",
@@ -433,7 +433,7 @@ static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size
 TEST_F(Conv3DTransposeV2TilingRunTime3, general_cases_params_multi_thread)
 {
     TestMultiThread(
-        cases_params_910_95_case, sizeof(cases_params_910_95_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
+        cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
 }
 
 TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases)
@@ -442,6 +442,6 @@ TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases)
 }
 
 INSTANTIATE_TEST_CASE_P(
-    Conv3DTranpose910_95_case, Conv3DTransposeV2TilingRunTime3, testing::ValuesIn(cases_params_910_95_case));
+    Conv3DTranpose950_case, Conv3DTransposeV2TilingRunTime3, testing::ValuesIn(cases_params_950_case));
 
 } // namespace

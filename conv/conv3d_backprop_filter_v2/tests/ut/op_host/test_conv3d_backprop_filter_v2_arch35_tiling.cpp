@@ -184,6 +184,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
 TEST_P(Conv3DBackpropFilterV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
 
 const string COMPILE_INFO_STR_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+const string COMPILE_INFO_STR_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
                           "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
                           "intrinsic_fix_pipe_l0c2out_f322bf16": true,
@@ -195,6 +196,7 @@ const string COMPILE_INFO_STR_950 = R"({"_pattern": "Conv3d_backprop_filter_v2",
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
+const string COMPILE_INFO_STR_950_36_CORE = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
 const string COMPILE_INFO_STR_950_36_CORE = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
                           "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -416,8 +418,9 @@ static void TestMultiThread(const Conv3DBpFilterV2TilingTestParam *params, size_
     }
 }
 
-TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_910_95_thread)
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_950_thread)
 {
+    TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpFilterV2TilingTestParam), 1);
     TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpFilterV2TilingTestParam), 1);
 }
 
