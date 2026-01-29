@@ -36,8 +36,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR x1Level0Scale, GM_ADDR x1Level1Scale, GM_ADDR x2Level0Scale,
-        GM_ADDR x2Level1Scale, GM_ADDR bias, GM_ADDR y,
-        const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
+        GM_ADDR x2Level1Scale, GM_ADDR bias, GM_ADDR y, const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
 
     __aicore__ inline void Process();
 

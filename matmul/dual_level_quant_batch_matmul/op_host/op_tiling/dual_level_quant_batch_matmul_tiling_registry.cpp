@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file dual_level_quant_batch_matmul_tiling_registry.cpp
  * \brief
@@ -20,8 +20,8 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "common/inc/error_util.h"
 
-using Ops::NN::Optiling::TilingRegistry;
 using Ops::NN::TilingPrepareForOpCache;
+using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling {
 using dual_level_quant_batch_matmul::DualLevelQuantBatchMatmulTilingASW;
@@ -46,8 +46,7 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
     } else {
         npuArch = compileInfoPtr->npuArch;
     }
-    OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, 
-        context->GetNodeName(), "Platform not supported");
+    OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
     std::vector<int32_t> registerList = {ASW_CUBE_BOUND_TEMPLATE};
     return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
 }
@@ -79,5 +78,6 @@ static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParse
 
 IMPL_OP_OPTILING(DualLevelQuantBatchMatmul)
     .Tiling(DualLevelQuantBatchMatmulTilingFunc)
-    .TilingParse<optiling::DualLevelQuantBatchMatmulCompileInfo>(TilingParseForDualLevelQuantBatchMatmul); // 向框架注册入口函数
+    .TilingParse<optiling::DualLevelQuantBatchMatmulCompileInfo>(
+        TilingParseForDualLevelQuantBatchMatmul); // 向框架注册入口函数
 } // namespace optiling

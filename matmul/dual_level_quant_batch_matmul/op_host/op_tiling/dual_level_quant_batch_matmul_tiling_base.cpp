@@ -35,11 +35,8 @@ void LogDebugMatmulInfo(gert::TilingContext* context, const optiling::DualLevelQ
         "level0 group size[%lu], x2format[%s], x1Dtype[%s], x2Dtype[%s], biasDtype[%s], "
         "x1Level0ScaleDtype[%s], x1Level1ScaleDtype[%s], x2Level0ScaleDtype[%s], "
         "x2Level1ScaleDtype[%s], yDtype[%s], level1QuantType[%s], level0QuantType[%s]",
-        matmulInfo.mSize, matmulInfo.kSize, matmulInfo.nSize, 
-        matmulInfo.transA ? "true" : "false",
-        matmulInfo.transB ? "true" : "false", 
-        matmulInfo.hasBias ? "true" : "false",
-        matmulInfo.level0GroupSize, 
+        matmulInfo.mSize, matmulInfo.kSize, matmulInfo.nSize, matmulInfo.transA ? "true" : "false",
+        matmulInfo.transB ? "true" : "false", matmulInfo.hasBias ? "true" : "false", matmulInfo.level0GroupSize,
         ge::TypeUtils::FormatToAscendString(matmulInfo.x2Format).GetString(),
         ge::TypeUtils::DataTypeToAscendString(matmulInfo.x1Dtype).GetString(),
         ge::TypeUtils::DataTypeToAscendString(matmulInfo.x2Dtype).GetString(),
@@ -50,10 +47,9 @@ void LogDebugMatmulInfo(gert::TilingContext* context, const optiling::DualLevelQ
         ge::TypeUtils::DataTypeToAscendString(matmulInfo.x2Level1ScaleDtype).GetString(),
         ge::TypeUtils::DataTypeToAscendString(matmulInfo.yDtype).GetString(),
         optiling::QuantTypeToString(matmulInfo.level1QuantType),
-        optiling::QuantTypeToString(matmulInfo.level0QuantType)
-    );
+        optiling::QuantTypeToString(matmulInfo.level0QuantType));
 }
-}
+} // namespace
 
 namespace optiling {
 template <typename T>
@@ -70,7 +66,7 @@ bool GetAttrs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingConte
     const bool* transposeX2Attr = attrs->GetAttrPointer<bool>(ATTR_TRANSPOSE_X2_INDEX);
     const int64_t* level0GroupSizeAttr = attrs->GetAttrPointer<int64_t>(ATTR_LEVEL0_GROUP_SIZE_INDEX);
     const int64_t* level1GroupSizeAttr = attrs->GetAttrPointer<int64_t>(ATTR_LEVEL1_GROUP_SIZE_INDEX);
-    
+
     // matmulInfo.yDtype = *yDtypeAttr; // TODO: yDtype从输入参数获取还是从output中获取？
     matmulInfo.transA = GetOrDefault(transposeX1Attr, false);
     matmulInfo.transB = GetOrDefault(transposeX2Attr, true);
@@ -107,17 +103,19 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
 
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
-    OP_TILING_CHECK(x1ShapeLen != DIM_NUM || x2ShapeLen != DIM_NUM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(matmulInfo.opName,
-                                          "input x1 deminsion and x2 deminsion should be 2, "
-                                          "but x1 deminsion: %zu, x2 deminsion: %zu",
-                                          x1ShapeLen, x2ShapeLen), return false);
+    OP_TILING_CHECK(
+        x1ShapeLen != DIM_NUM || x2ShapeLen != DIM_NUM,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            matmulInfo.opName,
+            "input x1 dimension and x2 dimension should be 2, "
+            "but x1 dimension: %zu, x2 dimension: %zu",
+            x1ShapeLen, x2ShapeLen),
+        return false);
 
     // not yet support empty tensor for input
     OP_TILING_CHECK(
         x1Shape.GetShapeSize() == 0 || x2Shape.GetShapeSize() == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(matmulInfo.opName, "Not yet support empty tensor"),
-        return false);
+        VECTOR_INNER_ERR_REPORT_TILIING(matmulInfo.opName, "Not yet support empty tensor"), return false);
 
     auto x1Outer = x1Shape.GetDim(0);
     auto x1Inner = x1Shape.GetDim(1);
@@ -125,24 +123,25 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
     auto x2Inner = x2Shape.GetDim(1);
     matmulInfo.mSize = static_cast<uint64_t>(matmulInfo.transA ? x1Inner : x1Outer);
     matmulInfo.nSize = static_cast<uint64_t>(matmulInfo.transB ? x2Outer : x2Inner);
-    auto kX1 = matmulInfo.transA ? x1Outer: x1Inner;
+    auto kX1 = matmulInfo.transA ? x1Outer : x1Inner;
     auto kX2 = matmulInfo.transB ? x2Inner : x2Outer;
-    OP_TILING_CHECK(kX1 != kX2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(matmulInfo.opName, 
-                    "Inputs dimension is not match, "
-                    "x1 kSize: %ld, x2 kSize: %ld",
-                    kX1, kX2), 
-                    return false);
+    OP_TILING_CHECK(
+        kX1 != kX2,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            matmulInfo.opName,
+            "Inputs dimension is not match, "
+            "x1 kSize: %ld, x2 kSize: %ld",
+            kX1, kX2),
+        return false);
     matmulInfo.kSize = kX1;
     return true;
 }
 
-DualLevelQuantBatchMatmulBaseTiling::DualLevelQuantBatchMatmulBaseTiling(gert::TilingContext* context) 
+DualLevelQuantBatchMatmulBaseTiling::DualLevelQuantBatchMatmulBaseTiling(gert::TilingContext* context)
     : TilingBaseClass(context)
-{
-}
+{}
 
-bool DualLevelQuantBatchMatmulBaseTiling::InitMatulInfo()
+bool DualLevelQuantBatchMatmulBaseTiling::InitMatmulInfo()
 {
     // 初始化参数信息结构体
     try {
@@ -158,38 +157,38 @@ bool DualLevelQuantBatchMatmulBaseTiling::InitMatulInfo()
 // 1. 获取shape和属性，并调用checker进行校验
 ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
 {
-    OP_LOGE_IF(!InitMatulInfo(), ge::GRAPH_FAILED, context_->GetNodeName(), "failed to instantiate matmul info");
+    OP_LOGE_IF(!InitMatmulInfo(), ge::GRAPH_FAILED, context_->GetNodeName(), "failed to instantiate matmul info");
 
     // 设置tiling相关的platform信息
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, opName_, "Set PlatformInfoFortiling fail");
     // 检查context必要参数是否存在，避免重复判断
-    OP_TILING_CHECK(checker::CheckContext(context_, opName_, tilingDataSize_) != ge::GRAPH_SUCCESS, 
-                    VECTOR_INNER_ERR_REPORT_TILIING(matmulInfoPtr_->opName, "Invalid context."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        checker::CheckContext(context_, opName_, tilingDataSize_) != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(matmulInfoPtr_->opName, "Invalid context."), return ge::GRAPH_FAILED);
 
     // 获取并检查参数信息
     OPS_LOG_I(opName_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
-    OP_TILING_CHECK(!GetAttrs(*matmulInfoPtr_, context_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetAttrs"),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!checker::CheckAttrs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check attrs."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !GetAttrs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetAttrs"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !checker::CheckAttrs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check attrs."), return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!GetDtype(*matmulInfoPtr_, context_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetDtype"),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!checker::CheckDtypes(context_, compileInfo_.npuArch, *matmulInfoPtr_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check dtypes."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !GetDtype(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetDtype"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !checker::CheckDtypes(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!GetInputs(*matmulInfoPtr_, context_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetInputs"),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!checker::CheckInputs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
-                VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check inputs."),
-                return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !GetInputs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to GetInputs"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !checker::CheckInputs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Failed to check inputs."), return ge::GRAPH_FAILED);
     LogDebugMatmulInfo(context_, *matmulInfoPtr_);
     return ge::GRAPH_SUCCESS;
 }
@@ -226,29 +225,28 @@ void DualLevelQuantBatchMatmulBaseTiling::InitCompileInfo()
 bool DualLevelQuantBatchMatmulBaseTiling::SetPlatformInfoForTiling()
 {
     if (!isCompileInfoInit) {
-        const auto* mmCompileInfo =  reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context_->GetCompileInfo());
-        OP_TILING_CHECK(mmCompileInfo == nullptr,
-                        CUBE_INNER_ERR_REPORT(matmulInfoPtr_->opName, 
-                        "GetCompileInfo is null"),
-                        return false);
+        const auto* mmCompileInfo =
+            reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context_->GetCompileInfo());
+        OP_TILING_CHECK(
+            mmCompileInfo == nullptr, CUBE_INNER_ERR_REPORT(matmulInfoPtr_->opName, "GetCompileInfo is null"),
+            return false);
         compileInfo_ = *mmCompileInfo;
     }
 
     matmulInfoPtr_->libApiWorkSpaceSize = compileInfo_.workspaceNum;
 
-    OP_LOGE_IF(compileInfo_.aivNum <= 0 || compileInfo_.aicNum == 0 || 
-        compileInfo_.l1Size == 0UL || compileInfo_.l0cSize == 0UL,
-        false,
-        opName_, 
-        "coreNum/L1Size/L0cSize should not be 0. aicNum: %u, aivNum: %u, L1Size: %lu, L0cSize: %lu", 
+    OP_LOGE_IF(
+        compileInfo_.aivNum <= 0 || compileInfo_.aicNum == 0 || compileInfo_.l1Size == 0UL ||
+            compileInfo_.l0cSize == 0UL,
+        false, opName_, "coreNum/L1Size/L0cSize should not be 0. aicNum: %u, aivNum: %u, L1Size: %lu, L0cSize: %lu",
         compileInfo_.aicNum, compileInfo_.aivNum, compileInfo_.l1Size, compileInfo_.l0cSize);
 
     OP_LOGD(
         opName_,
         "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) "
         "l0cSize(%lu)  l0aSize(%lu) l0bSize(%lu)",
-        compileInfo_.aivNum, compileInfo_.aicNum, compileInfo_.ubSize, compileInfo_.l1Size,
-        compileInfo_.l0cSize, compileInfo_.l0aSize, compileInfo_.l0bSize);
+        compileInfo_.aivNum, compileInfo_.aicNum, compileInfo_.ubSize, compileInfo_.l1Size, compileInfo_.l0cSize,
+        compileInfo_.l0aSize, compileInfo_.l0bSize);
     return true;
 }
 } // namespace optiling
