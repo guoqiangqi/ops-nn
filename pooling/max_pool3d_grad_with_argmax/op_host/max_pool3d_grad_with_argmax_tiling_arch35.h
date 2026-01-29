@@ -24,6 +24,9 @@
 #include "max_pool3d_grad_with_argmax_tiling.h"
 #include "../op_kernel/arch35/max_pool3d_grad_with_argmax_struct.h"
 #include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_constants.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "op_common/op_host/util/platform_util.h"
 
 using namespace MaxPool3DGradWithArgmaxOp;
 
