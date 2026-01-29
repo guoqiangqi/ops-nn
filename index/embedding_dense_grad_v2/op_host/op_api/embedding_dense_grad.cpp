@@ -101,3 +101,4 @@ const aclTensor* EmbeddingDenseGrad(
     return out;
 }
 } // namespace l0op
+

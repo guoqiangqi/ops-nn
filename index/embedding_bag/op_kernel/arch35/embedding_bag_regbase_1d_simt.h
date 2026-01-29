@@ -235,8 +235,8 @@ __aicore__ inline void EmbeddingBagRegBaseSimt1D<W, I, O, P, COMP_T>::Process()
     GetUintDivMagicAndShift(magic, shift, chunkPerBag);
 
     if (mode == MODE_MAX) {
-        Simt::VF_CALL<SimtComputeMax1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1}, 
-                (__gm__ W*)(weightGm_.GetPhyAddr()), 
+        Simt::VF_CALL<SimtComputeMax1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1},
+                (__gm__ W*)(weightGm_.GetPhyAddr()),
                 (__gm__ I*)(indicesGm_.GetPhyAddr()),
                 (__gm__ O*)(offsetsGm_.GetPhyAddr()),
                 (__gm__ W*)(yGm_.GetPhyAddr()),
@@ -246,8 +246,8 @@ __aicore__ inline void EmbeddingBagRegBaseSimt1D<W, I, O, P, COMP_T>::Process()
                 numBags, numIndices, chunkPerBag, magic, shift,
                 embeddingDimSize, paddingIdx);
     } else if (mode == MODE_MEAN) {
-        Simt::VF_CALL<SimtComputeMean1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1}, 
-                (__gm__ W*)(weightGm_.GetPhyAddr()), 
+        Simt::VF_CALL<SimtComputeMean1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1},
+                (__gm__ W*)(weightGm_.GetPhyAddr()),
                 (__gm__ I*)(indicesGm_.GetPhyAddr()),
                 (__gm__ O*)(offsetsGm_.GetPhyAddr()),
                 (__gm__ W*)(yGm_.GetPhyAddr()),
@@ -256,8 +256,8 @@ __aicore__ inline void EmbeddingBagRegBaseSimt1D<W, I, O, P, COMP_T>::Process()
                 numBags, numIndices, chunkPerBag, magic, shift,
                 embeddingDimSize, paddingIdx);
     } else if (mode == MODE_SUM && isNeedSampleWeight == 0) {
-        Simt::VF_CALL<SimtComputeSum1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1}, 
-                (__gm__ W*)(weightGm_.GetPhyAddr()), 
+        Simt::VF_CALL<SimtComputeSum1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1},
+                (__gm__ W*)(weightGm_.GetPhyAddr()),
                 (__gm__ I*)(indicesGm_.GetPhyAddr()),
                 (__gm__ O*)(offsetsGm_.GetPhyAddr()),
                 (__gm__ W*)(yGm_.GetPhyAddr()),
@@ -266,8 +266,8 @@ __aicore__ inline void EmbeddingBagRegBaseSimt1D<W, I, O, P, COMP_T>::Process()
                 numBags, numIndices, chunkPerBag, magic, shift,
                 embeddingDimSize, paddingIdx);
     } else {
-        Simt::VF_CALL<SimtComputeSumWithPerSample1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1}, 
-                (__gm__ W*)(weightGm_.GetPhyAddr()), 
+        Simt::VF_CALL<SimtComputeSumWithPerSample1D<W, I, O, P, COMP_T>>(Simt::Dim3{BLOCK_DIM_0, BLOCK_DIM_1},
+                (__gm__ W*)(weightGm_.GetPhyAddr()),
                 (__gm__ I*)(indicesGm_.GetPhyAddr()),
                 (__gm__ O*)(offsetsGm_.GetPhyAddr()),
                 (__gm__ W*)(perSampleWeightsGm_.GetPhyAddr()),
@@ -276,6 +276,9 @@ __aicore__ inline void EmbeddingBagRegBaseSimt1D<W, I, O, P, COMP_T>::Process()
                 (__gm__ P*)(bagSizeGm_.GetPhyAddr()),
                 numBags, numIndices, chunkPerBag, magic, shift,
                 embeddingDimSize, paddingIdx);
+    }
+    if (tilingData_.inclueLastOfst == 1) {
+        bagSizeGm_(numBags) = 0;
     }
 }
 }

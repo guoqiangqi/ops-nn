@@ -210,10 +210,10 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, cons
 
     int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? \
                             GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
-    
+
     return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) &&
            ((gradRow > embeddingDim && gradRow > gradRowLimit) ||
-            ((numWeights > embeddingDim * MULTIPLES || 
+            ((numWeights > embeddingDim * MULTIPLES ||
             (embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
 }
 
@@ -415,3 +415,4 @@ aclnnStatus aclnnEmbeddingDenseBackward(
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
+

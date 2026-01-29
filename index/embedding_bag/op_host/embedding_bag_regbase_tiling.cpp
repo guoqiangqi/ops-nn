@@ -43,7 +43,7 @@ constexpr int64_t INDICE_QUE_NUM = 3;
 constexpr int64_t OFFSET_QUE_NUM = 3;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_SUM_MEAN = 2;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_MAX = 5;
-constexpr int64_t MAX_SIMT_EMBDDING_BYTES = 256;
+constexpr uint64_t MAX_SIMT_EMBDDING_BYTES = 256;
 constexpr uint64_t OFFSET_DIFF_TYPE_SMALL = 2;
 constexpr uint64_t OFFSET_DIFF_TYPE_LARGE = 3;
 constexpr int64_t INIDCES_LIMIT_BYTE = 1024 * 32;
@@ -143,7 +143,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     if (mode_ != MDOE_SUM){
         isNeedSampleWeight_ = 0;
     }
-    
+
     inclueLastOfst_ = *(attrs->GetAttrPointer<bool>)(ATTR_INCLUDE_LAST_OFFSET);
     paddingIdx_ = *(attrs->GetAttrPointer<int64_t>)(ATTR_PADD_INDEX);
     paddingIdx_ = paddingIdx_ < 0 ? paddingIdx_ + numEmbeddings_ : paddingIdx_;
@@ -278,7 +278,7 @@ int64_t EmbeddingBagRegBaseTiling::GetWeightAlignSize1D(int64_t weightRowFactor,
 
 void EmbeddingBagRegBaseTiling::Compute1DFactor()
 {
-    auto halfUbSize = ubSize_ / DOUBLE_BUF - UB_RESERVED_BUFF;
+    auto halfUbSize = ubSize_ - UB_RESERVED_BUFF;
     int64_t ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
 
     /* indices 分配4K */
@@ -359,7 +359,7 @@ int64_t EmbeddingBagRegBaseTiling::GetWeightAlignSize2D(int64_t weightRowFactor,
     */
     int64_t occupy = weightRowFactor * Ops::Base::CeilAlign(weightDimFactor * weightTypeSize_, ubBlock) +
                      Ops::Base::CeilAlign(weightDimFactor * weightTypeSize_, ubBlock) +
-                     Ops::Base::CeilAlign(weightDimFactor * promoteTypeSize_, ubBlock) * NUM_TWO + 
+                     Ops::Base::CeilAlign(weightDimFactor * promoteTypeSize_, ubBlock) * NUM_TWO +
                      Ops::Base::CeilAlign(weightDimFactor * ge::GetSizeByDataType(ge::DT_UINT8), ubBlock);
     return occupy;
 }
@@ -406,7 +406,7 @@ void EmbeddingBagRegBaseTiling::Compute2DFactor()
             resetSize = aviableSizeForIndices - GetInidcesAlignSize2D(indicesFactor_);
         }
         indicesFactor_ = indicesFactor_ == 0 ? 1 : indicesFactor_;
-    
+
         /* 确定indicesFactor_后更新weight的可用ub空间 */
         int64_t aviableSizeForWeight = halfUbSize - GetInidcesAlignSize2D(indicesFactor_);
         if (GetWeightAlignSize2D(1, colNormalNum_) > aviableSizeForWeight) {
@@ -446,7 +446,7 @@ void EmbeddingBagRegBaseTiling::SetTilingData()
     tilingData_.set_indicesNumel(indicesNumel_);
     tilingData_.set_indicesLimit(indicesLimit_);
     tilingData_.set_sampleWeightNum(sampleWeightNum_);
-
+    tilingData_.set_inclueLastOfst(static_cast<int64_t>(inclueLastOfst_));
     TilingDataPrint();
 }
 
@@ -474,7 +474,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::DoOpTiling()
         usedCoreNum_ = 1;
         return ge::GRAPH_SUCCESS;
     }
-    
+
     AutoTiling();
     if (isNeedOffset_ == 1) {
         Compute1DFactor();
