@@ -233,7 +233,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K);
         if (params->isBias == 1) {
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(
-                biasPingPongID_); // 分别配置ping pong，因为第一次的需要wait，所以这里需要set
+                biasPingPongID_);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_ ^ 1);
             isBias_ = true;
             constexpr uint32_t afterx1ScaleUbOffset =
@@ -340,8 +340,8 @@ __aicore__ inline __ubuf__ T* BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_F
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInBias()
 {
-    AscendC::DataCopyExtParams bias4N0Gm2UbParams; //
-    AscendC::DataCopyExtParams bias4N1Gm2UbParams; //
+    AscendC::DataCopyExtParams bias4N0Gm2UbParams;
+    AscendC::DataCopyExtParams bias4N1Gm2UbParams;
     AscendC::DataCopyPadExtParams<BiasType> padParams;
     uint32_t validN0Align = ubParams_.validN[0] * sizeof(BiasType);
     bias4N0Gm2UbParams.blockCount = 1;
@@ -617,14 +617,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             uint32_t l0cOutOffset = offset;
             AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + offset);
             // l0c_out * scale
-            AscendC::MicroAPI::Muls(muledScaleReg, x1ScaleReg, x2Scale0, maskN);//
+            AscendC::MicroAPI::Muls(muledScaleReg, x1ScaleReg, x2Scale0, maskN);
             if constexpr (AscendC::IsSameType<CType, int32_t>::value) {
                 constexpr static AscendC::MicroAPI::CastTrait ctInt322Fp32 = {
                     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
                     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
                 AscendC::MicroAPI::RegTensor<CalcType> l0cOutRegAfterCast{};
                 AscendC::MicroAPI::Cast<CalcType, CType, ctInt322Fp32>(l0cOutRegAfterCast, l0cOutReg, maskN);
-                AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutRegAfterCast, muledScaleReg, maskN); //
+                AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutRegAfterCast, muledScaleReg, maskN);
             } else {
                 AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutReg, muledScaleReg, maskN);
             }
@@ -656,11 +656,10 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
                 AscendC::MicroAPI::RegTensor<CalcType> l0cOutRegAfterCast{};
                 AscendC::MicroAPI::Cast<CalcType, CType, ctInt322Fp32>(l0cOutRegAfterCast, l0cOutReg, maskN);
-                AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutRegAfterCast, muledScaleReg, maskN); //
+                AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutRegAfterCast, muledScaleReg, maskN);
             } else {
                 AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutReg, muledScaleReg, maskN);
             }
-            // AscendC::MicroAPI::Mul(mulScaleOutReg, l0cOutReg, muledScaleReg, maskN);
             dstUbOffset = offset + nSize0;
             if constexpr (isFirstKLoop) {
                 AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
@@ -793,7 +792,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                     ubParams_.validN[0], ubParams_.validN[1]);
             }
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_);
-            biasPingPongID_ = biasPingPongID_ ^ 1; // 2 和 3切换
+            biasPingPongID_ = biasPingPongID_ ^ 1;
         }
     }
     if constexpr (AscendC::IsSameType<YType, CType>::value) {
