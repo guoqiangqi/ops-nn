@@ -1,18 +1,22 @@
+/**
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file scatter_elements_v2_cache_op.h
+ * \brief
+ */
+
 #ifndef SCATTER_ELEMENTS_CACHE_OP_H
 #define SCATTER_ELEMENTS_CACHE_OP_H
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-
-/*
-x dim轴小于等于256.
-x 非dim轴至少16 * coreNums。
-先只处理可合轴来的，后面也可扩展到硬合轴来的。这三个条件需要在aclnn和tiling里使用。
-*/
-
-/*
-1. 增加values为单个数
-2. 增加fp16/bf16类型
-*/
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;

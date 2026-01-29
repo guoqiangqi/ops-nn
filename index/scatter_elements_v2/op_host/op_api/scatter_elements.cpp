@@ -376,7 +376,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
         return false;
     }
     // 首轴 要求后面维度完全相同
-    size_t dataDimTail = 1;
+    size_t tasks = 1;
     if (axis == 0) {
         for (size_t i = 1; i < dataDimNum; i++) {
             auto dataDimValue = dataShape.GetDim(i);
@@ -386,12 +386,13 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
                 OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
                 return false;
             }
-            dataDimTail *= dataDimValue;
+            tasks *= indicesDimValue;
         }
     }
 
     // 尾轴 要求前面维度除了第一维度外完全相同
     if (axis == dataDimNum - 1) {
+        tasks *= indicesShape.GetDim(0);
         for (size_t i = 1; i < dataDimNum - 1; i++) {
             auto dataDimValue = dataShape.GetDim(i);
             auto indicesDimValue = indicesShape.GetDim(i);
@@ -400,6 +401,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
                 OP_LOGD("ScatterElementsV2 No Transpose when realDim = -1, only support var、indices、updates dim equal.");
                 return false;
             }
+            tasks *= indicesDimValue;
         }
     }
     // xDim < 256
@@ -408,7 +410,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
         return false;
     }
 
-    if (axis == 0 && dataDimTail < 768) { // todo先按照这个验证功能，后续细化性能拦截
+    if (tasks < 768) { // todo先按照这个验证功能，后续细化性能拦截
         OP_LOGD("ScatterElementsV2 Transpose performance is better than no Transpose.");
         return false;
     }
