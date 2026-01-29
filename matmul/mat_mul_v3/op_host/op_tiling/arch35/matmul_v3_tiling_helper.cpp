@@ -133,7 +133,7 @@ void ResetBase91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &
 using ResetBaseFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
 
 const static std::map<platform_ascendc::SocVersion, ResetBaseFunc> ResetBaseFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, ResetBase91095},
+    {platform_ascendc::SocVersion::ASCEND950, ResetBase91095},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
@@ -167,7 +167,7 @@ MatMulV3L0C2Out GetL0C2Out91095(const MatmulV3CompileInfo &compileInfo, const Ma
 using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, const MatMulV3RunInfo &);
 
 const static std::map<platform_ascendc::SocVersion, GetL0C2OutFunc> GetL0C2OutFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, GetL0C2Out91095},
+    {platform_ascendc::SocVersion::ASCEND950, GetL0C2Out91095},
 };
 
 
@@ -208,7 +208,7 @@ using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInf
 
 // 全载模板修改stepK
 const static std::map<platform_ascendc::SocVersion, GetStepSmallKFunc> GetStepSmallKFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, GetStepSmallK91095},
+    {platform_ascendc::SocVersion::ASCEND950, GetStepSmallK91095},
 };
 }  // namespace
 
@@ -295,6 +295,17 @@ void MatMulV3TilingHelper::ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo)
     runInfo.nBaseTailSplitCnt = 1UL;
     runInfo.tailInfo.mTailMain = 0UL;
     runInfo.tailInfo.nTailMain = 0UL;
+}
+
+bool MatMulV3TilingHelper::IsSelfNonContiguous(gert::TilingContext* context)
+{
+    auto selfShape = context->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context->GetInputShape(0)->GetStorageShape();
+    size_t selfDimNum = selfShape.GetDimNum();
+    size_t mat2DimNum = mat2Shape.GetDimNum();
+    // createView with TensorV2 & storageShape 1d ->  non contiguous
+    return (context->InputIsView(0) && selfStorageShape.GetDimNum() == 1 && selfDimNum == 3 && mat2DimNum == 2);
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling
