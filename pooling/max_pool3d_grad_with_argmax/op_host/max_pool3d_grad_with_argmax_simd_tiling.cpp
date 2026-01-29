@@ -16,7 +16,6 @@
 #include "platform/platform_info.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
-#include <iostream>
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -99,7 +98,6 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    std::cout<<"tilingkey is:"<<GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange)<<std::endl;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
 }
 
