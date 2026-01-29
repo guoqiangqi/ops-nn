@@ -698,15 +698,15 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
         CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!");
     }
 
-    aclnnStatus ret;
+    aclnnStatus res;
     if (supportNoTranspose) {
-        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
     } else {
-        ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
     }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
-    return ret;
+    return res;
 }
 
 // 非inplace

@@ -384,7 +384,7 @@ static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indice
     return true;
 }
 
-static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis) {
+static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, size_t dataDimNum) {
     auto strides = indices->GetViewStrides();
     auto indexShape = indices->GetViewShape();
     auto shape = indices->GetStorageShape();
@@ -446,7 +446,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
         return false;
     }
 
-    return MoeIndicesExpandCheck(indices, axis);
+    return MoeIndicesExpandCheck(indices, axis, dataDimNum);
 }
 
 const aclTensor* ScatterElements(
