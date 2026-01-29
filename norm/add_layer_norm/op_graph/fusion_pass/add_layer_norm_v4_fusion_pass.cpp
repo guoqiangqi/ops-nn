@@ -357,8 +357,8 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
 
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-    //OP_LOGW_IF(InferShape(replaceGraph, subgraph_inputs) != SUCCESS,
-    //           kPassName.c_str(), "Infershape for replacement failed.");
+    OP_LOGW_IF(InferShape(replaceGraph, subgraph_inputs) != SUCCESS,
+               kPassName.c_str(), "Infershape for replacement failed.");
 	InferShape(replaceGraph, subgraph_inputs);
     return std::move(replaceGraph);
 }
