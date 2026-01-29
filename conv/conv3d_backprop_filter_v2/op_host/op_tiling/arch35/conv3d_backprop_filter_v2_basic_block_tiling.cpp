@@ -46,7 +46,7 @@ namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095()
 {
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion
-        == platform_ascendc::SocVersion::ASCEND910_95;
+        == platform_ascendc::SocVersion::ASCEND950;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::Reset()

@@ -1125,7 +1125,7 @@ static bool CheckV2Kernel(const ConvBackpropParams &params)
 static bool CheckV1Functionality()
 {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return false;
   }
 
@@ -1198,7 +1198,7 @@ static bool CheckV2Perf(const ConvBackpropParams &params)
 static bool IsConv3DBackpropInputUseV2(const ConvBackpropParams &params)
 {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return true;
   }
   // 1. 以下检查为V1功能上不支持的场景或规格，走V2
@@ -1224,7 +1224,7 @@ bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return true;
   }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_V2_WHITE_LIST);
@@ -1234,7 +1234,7 @@ bool IsConv2DBackpropInputToCastCase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return false;
   }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_CAST_WHITE_LIST);
@@ -1496,7 +1496,7 @@ static void GetConv3DBackpropAdapterParam(const aclTensor *input, const aclIntAr
   if (stride->Size() == DIM_3) {
     FVector<int64_t> newStrides {1, 1, 1, 1, 1};
     FVector<int64_t> newDilation {1, 1, 1, 1, 1};
-    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || socVersion != SocVersion::ASCEND910_95) {
+    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || socVersion != SocVersion::ASCEND950) {
       newStrides = {1, 1, (*stride)[0], (*stride)[1], (*stride)[2]};
       newDilation = {1, 1, (*dilation)[0], (*dilation)[1], (*dilation)[2]};
     } else {
@@ -1596,7 +1596,7 @@ static bool IsConv3DBackpropFilterToV2WithDeterministic(const ConvBackpropParams
 
 bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params) {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return true;
   }
   if (params.input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
@@ -1634,7 +1634,7 @@ bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params) {
 
 bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (socVersion == SocVersion::ASCEND950) {
     return false;
   }
   vector<int64_t> caseInfo;
@@ -1755,7 +1755,7 @@ const aclTensor *Conv3DBackpropFilterBf162Fp32(const aclTensor *input, const acl
 }
 
 // 1971: 6HD->FZ
-// 910_95: 5HD->FZ
+// 950: 5HD->FZ
 const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardParams &params,
                                     aclOpExecutor *executor, bool hf32Flag)
 {
@@ -1794,7 +1794,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   bool useV2Flag = IsConv3DBackpropInputV2(params);
-  if (useV2Flag && !useHf32Flag && weight->GetDataType() != DataType::DT_FLOAT && socVersion != SocVersion::ASCEND910_95) {
+  if (useV2Flag && !useHf32Flag && weight->GetDataType() != DataType::DT_FLOAT && socVersion != SocVersion::ASCEND950) {
     output->SetStorageFormat(op::Format::FORMAT_NCDHW);
   }
   auto inputSize = GetOutputSize(input, executor);
