@@ -22,6 +22,7 @@
 #include "quant_batch_matmul_v4_constant.h"
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_block.h"
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_update.h"
+#include "quant_batch_matmul_v4_tiling_data"
 
 namespace AscendC {
 
