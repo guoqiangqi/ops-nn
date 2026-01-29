@@ -997,14 +997,5 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
-
 }  // namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
 #endif  // MAX_POOL_GRAD_WITH_ARGMAX_SIMD_H_
-
-
-
-
-
-
-
-
