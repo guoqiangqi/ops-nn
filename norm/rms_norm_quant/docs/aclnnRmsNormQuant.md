@@ -1,11 +1,17 @@
 # aclnnRmsNormQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/rms_norm_quant)
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
 | :---------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                                                |    ×    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                        |    √    |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Atlas 200I/500 A2 推理产品</term>                                         |    √    |
+| <term>Atlas 推理系列产品</term>                                                |    √    |
+| <term>Atlas 训练系列产品</term>                                                 |    ×    |
 
 ## 功能说明
 
@@ -163,6 +169,8 @@ aclnnStatus aclnnRmsNormQuant(
   </tbody>
   </table>
   
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：入参`x`、`gamma`、`beta`、`scale`的数据类型仅支持FLOAT16。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -244,9 +252,10 @@ aclnnStatus aclnnRmsNormQuant(
 
 ## 约束说明
 
+- <term>Atlas 推理系列产品</term>：x、y的尾轴长度，以及gamma的尾轴长度必须大于等于32Bytes。
 - 各产品型号支持数据类型说明：
   
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
     | x数据类型 | gamma数据类型 | beta数据类型 | scale数据类型 | offset数据类型 | epsilon数据类型 | y数据类型 |
     | --------- | ------------- | ------------- | ------------- | -------------- | --------- |--------- |
@@ -254,6 +263,13 @@ aclnnStatus aclnnRmsNormQuant(
     | BFLOAT16  | BFLOAT16      | BFLOAT16      | BFLOAT16      | INT8           | DOUBLE      |INT8      |
     | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT4      |
     | BFLOAT16  | BFLOAT16      | BFLOAT16      | BFLOAT16      | INT8           | DOUBLE      |INT4      |
+
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：
+
+    | x数据类型 | gamma数据类型 | beta数据类型 | scale数据类型 | offset数据类型 | epsilon数据类型 | y数据类型
+    | --------- | ------------- | ------------- | ------------- | -------------- | --------- |--------- |
+    | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT8      |
+    | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT4      |
 
 - 确定性计算：
   - aclnnRmsNormQuant默认确定性实现。

@@ -154,6 +154,10 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+        return false;
+    }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
 }
 
@@ -220,6 +224,17 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3BasicStreamKTiling::GetTilingData(TilingResult& tiling) const
+{
+    if (std::string_view(context_->GetNodeType()) == "FusedMatMul") {
+        return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    } else {
+        return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
+    }
+    return ge::GRAPH_FAILED;
+    ;
 }
 } // namespace matmul_v3
 } // namespace optiling

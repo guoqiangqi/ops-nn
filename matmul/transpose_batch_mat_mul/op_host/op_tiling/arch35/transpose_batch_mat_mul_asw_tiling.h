@@ -39,12 +39,16 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    uint64_t GetBlockDim() const override;
+    uint64_t GetNumBlocks() const override;
 
-    ge::graphStatus GetTilingData(BatchMatMulV3TilingData& tilingData) const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+
+    ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
 
 private:
     void GetTransposeBatchMatMulInfo();
+    void BaseLoadBalance();
+    void ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN);
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;

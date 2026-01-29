@@ -5,13 +5,13 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
 - 接口功能：将输入的数据x先进行scale缩放和mask，然后执行softmax的输出。
 - 计算公式：
-  
+
   $$
   y = Softmax((scale * x) * mask, dim = -1)
   $$
@@ -26,25 +26,23 @@
 
 ```Cpp
 aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
-    const aclTensor* x, 
-    const aclTensor* mask, 
-    double scale, 
-    bool fixTriuMask, 
-    aclTensor*       y, 
-    uint64_t*        workspaceSize, 
+    const aclTensor* x,
+    const aclTensor* mask,
+    double scale,
+    bool fixTriuMask,
+    aclTensor*       y,
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
 ```Cpp
 aclnnStatus aclnnScaledMaskedSoftmax(
-    void*          workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor* executor, 
+    void*          workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor* executor,
     aclrtStream    stream)
 ```
 
 ## aclnnScaledMaskedSoftmaxGetWorkspaceSize
-
-- **参数说明：**
 
 - **参数说明**：
   <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
@@ -220,7 +218,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
   </table>
 
 - **返回值：**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -319,7 +317,7 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   // input
   std::vector<float> xHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
-  std::vector<float> maskHostData = {1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0};
+  std::vector<char> maskHostData = {1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0};
   std::vector<float> yHostData(16, 0);
   std::vector<int64_t> xShape = {2, 2, 2, 2};
   std::vector<int64_t> maskShape = {2, 2, 2, 2};

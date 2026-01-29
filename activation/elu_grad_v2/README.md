@@ -1,5 +1,7 @@
 # EluGradV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/elu_grad_v2)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -7,6 +9,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+| <term>Atlas 推理系列产品 </term>    |     √    |
+| <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -14,7 +19,7 @@
 
 - 计算公式：
 
-    - 当is_result是True时：
+  - 当is_result是True时：
 
       $$
       gradInput = gradOutput *
@@ -24,7 +29,7 @@
       \end{cases}
       $$
 
-    - 当is_result是False时：
+  - 当is_result是False时：
 
       $$
       gradInput = gradOutput *
@@ -33,7 +38,6 @@
       inputScale \ast \alpha \ast scale \ast exp(x \ast inputScale), \quad x \leq 0
       \end{cases}
       $$
-
 
 ## 参数说明
 
@@ -103,8 +107,6 @@
       <td>ND</td>
     </tr>
   </tbody></table>
-
-
 
 ## 调用说明
 

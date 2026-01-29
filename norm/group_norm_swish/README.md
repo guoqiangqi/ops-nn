@@ -5,7 +5,7 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -14,7 +14,7 @@
 - 计算公式：
   - **GroupNorm:**
     记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
-    
+
     $$
     \left\{
     \begin{array} {rcl}
@@ -26,11 +26,11 @@
     $$
 
   - **Swish:**
-    
+
     $$
     yOut = \frac{x}{1+e^{-scale * x}}
     $$
-    
+
     当activateSwish为True时，会计算Swish， 此时Swish计算公式的x为GroupNorm公式得到的out。
 
 ## 参数说明
@@ -138,4 +138,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_group_norm_swish.cpp](examples/test_aclnn_group_norm_swish.cpp) | 通过[aclnnGroupNormSwishGrad](docs/aclnnGroupNormSwish.md)接口方式调用aclnnGroupNormSwish算子。 |
+| aclnn接口  | [test_aclnn_group_norm_swish.cpp](examples/test_aclnn_group_norm_swish.cpp) | 通过[aclnnGroupNormSwish](docs/aclnnGroupNormSwish.md)接口方式调用aclnnGroupNormSwish算子。 |
+| 图模式 | -  | 通过[算子IR](op_graph/group_norm_swish_proto.h)构图方式调用GroupNormSwish算子。         |

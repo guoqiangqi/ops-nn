@@ -121,9 +121,14 @@ uint64_t BatchMatMulV3IterBatchTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3IterBatchTiling::GetBlockDim() const
+uint64_t BatchMatMulV3IterBatchTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
+}
+
+ge::graphStatus BatchMatMulV3IterBatchTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

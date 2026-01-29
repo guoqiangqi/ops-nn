@@ -27,7 +27,7 @@ constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint64_t UB_RESERVED_BYTE = 256;
 constexpr int32_t MAX_ROW_STEP = 255;
 
-constexpr uint32_t TILING_910_95_PREFIX = 8000;
+constexpr uint32_t TILING_REGBASE_PREFIX = 8000;
 // full-load: 000, welford: 100
 constexpr uint32_t TILING_WELFORD = 100;
 // no bias: 0, bias elewise: 1, bias brc: 2
@@ -111,7 +111,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     tiling->set_eps(this->eps_);
     tiling->set_outputX(this->needOutputX_);
 
-    uint32_t tilingKey = TILING_910_95_PREFIX;
+    uint32_t tilingKey = TILING_REGBASE_PREFIX;
     if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
         tilingKey += TILING_WELFORD;
     }
@@ -620,6 +620,32 @@ bool AddLayerNormQuantRegbaseTiling::CheckTensorAndAttr()
     return true;
 }
 
+static inline bool checkOptionalShape(const size_t x1DimNum, const gert::StorageShape* gammaShape,
+                                      const gert::StorageShape* optionalShape)
+{
+    if (*optionalShape == *gammaShape) {
+        return true;
+    }
+
+    auto optionalDimNum = optionalShape->GetStorageShape().GetDimNum();
+    if (optionalDimNum != x1DimNum) {
+        return false;
+    }
+    auto gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    auto diffDimNum = optionalDimNum - gammaDimNum;
+    for (size_t  i = 0; i < diffDimNum; ++i) {
+        if (optionalShape->GetStorageShape().GetDim(i) != 1) {
+            return false;
+        }
+    }
+    for (size_t  i = 0; i < gammaDimNum; ++i) {
+        if (optionalShape->GetStorageShape().GetDim(i + diffDimNum) != gammaShape->GetStorageShape().GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
 {
     const gert::StorageShape* x1Shape = this->context_->GetInputShape(X1_IDX);
@@ -646,19 +672,19 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     this->offset2Exist_ = (nullptr != offset2Shape);
 
     OP_CHECK_IF(
-        ((this->scale1Exist_) && (*scale1Shape) != (*gammaShape)),
+        ((this->scale1Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, scale1Shape))),
         OP_LOGE("CheckOptionalTensor", "Scale1 exist but its shape not equal to gamma shape, tiling failed."),
         return false);
     OP_CHECK_IF(
-        ((this->scale2Exist_) && (*scale2Shape) != (*gammaShape)),
+        ((this->scale2Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, scale2Shape))),
         OP_LOGE("CheckOptionalTensor", "Scale2 exist but its shape not equal to gamma shape, tiling failed."),
         return false);
     OP_CHECK_IF(
-        ((this->offset1Exist_) && (*offset1Shape) != (*gammaShape)),
+        ((this->offset1Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, offset1Shape))),
         OP_LOGE("CheckOptionalTensor", "ZeroPoints1 exist but its shape not equal to gamma shape, tiling failed."),
         return false);
     OP_CHECK_IF(
-        ((this->offset2Exist_) && (*offset2Shape) != (*gammaShape)),
+        ((this->offset2Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, offset2Shape))),
         OP_LOGE("CheckOptionalTensor", "ZeroPoints2 exist but its shape not equal to gamma shape, tiling failed."),
         return false);
 
@@ -681,7 +707,10 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     if (this->isDynamicQuant_) {
         OP_CHECK_IF(
             (outScaleDimNum != elewiseDimNum - weightDimNum),
-            OP_LOGE("CheckOptionalTensor", "Invalid outScale1 dim num."), return false);
+            OP_LOGE("CheckOptionalTensor",
+                    "The dim num of x1 %zu should be equal to the sum of the dim num of weight %zu and outScale1 %zu.",
+                    elewiseDimNum, weightDimNum, outScaleDimNum),
+            return false);
         OP_CHECK_IF(
             (this->scale2Exist_) && ((*outScale1Shape) != (*outScale2Shape)),
             OP_LOGE("CheckOptionalTensor", "Got different outScale1 and outScale2, tiling Failed."), return false);

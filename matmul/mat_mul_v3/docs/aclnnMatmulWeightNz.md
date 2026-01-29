@@ -39,7 +39,7 @@ aclnnStatus aclnnMatmulWeightNz(
 ```
 
 ## aclnnMatmulWeightNzGetWorkspaceSize
-- **参数说明：**
+- **参数说明**
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
     <col style="width: 151px">
     <col style="width: 121px">
@@ -69,7 +69,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
         - 在self不转置的情况下各个维度表示:（m，k）</br>
         - 在self转置的情况下各个维度表示:（k，m）</br></td>
-        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>2</td>
         <td>√</td>
@@ -83,7 +83,7 @@ aclnnStatus aclnnMatmulWeightNz(
         当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
         当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
         </td>
-        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>BFLOAT16、FLOAT16</td>
         <td>NZ</td>
         <td>4</td>
         <td>√</td>
@@ -93,7 +93,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>输出</td>
         <td>表示矩阵乘的输出矩阵，公式中的out。</td>
         <td>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br> 各个维度表示：（m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系。</td>
-        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>2</td>
         <td>-</td>
@@ -144,9 +144,11 @@ aclnnStatus aclnnMatmulWeightNz(
     - 不支持 cubeMathType为3：USE_HF32 的选项
     - 不支持 cubeMathType为4：FORCE_GRP_ACC_FOR_FP32 的选项
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现如下场景时报错：
   <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
@@ -180,7 +182,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 ## aclnnMatmulWeightNz
 
-- **参数说明：**
+- **参数说明**
 
 
   <div style="overflow-x: auto;">
@@ -221,7 +223,7 @@ aclnnStatus aclnnMatmulWeightNz(
   </div>
 
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
