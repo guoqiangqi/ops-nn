@@ -310,22 +310,16 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     uint32_t inputSize = 0;
     if (ge::DT_FLOAT == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT32_TYPE;
         inputSize = SIZE_OF_FP32;
     } else if (ge::DT_FLOAT16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT16_TYPE;
         inputSize = SIZE_OF_FP16;
     } else if (ge::DT_INT32 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT32_TYPE;
         inputSize = SIZE_OF_INT32;
     } else if (ge::DT_UINT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_UINT8_TYPE;
         inputSize = SIZE_OF_UINT8;
     } else if (ge::DT_INT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT8_TYPE;
         inputSize = SIZE_OF_INT8;
     } else if (ge::DT_BF16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_BF16_TYPE;
         inputSize = SIZE_OF_BF16;
     } else {
         OP_LOGE(tilingContext, "var only support float, float16, int32, uint8, int8, bf16.");
@@ -334,10 +328,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     uint32_t indicesSize = 0;
     auto indicesDtype = tilingContext->GetInputDesc(1)->GetDataType();
     if (ge::DT_INT32 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT32_INDEX_TYPE;
         indicesSize = SIZE_OF_INT32;
     } else if (ge::DT_INT64 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT64_INDEX_TYPE;
         indicesSize = SIZE_OF_INT64;
     } else {
         OP_LOGE(tilingContext, "indices only support int64, int32.");
@@ -621,6 +613,7 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
         return false;
     }
     // 首轴 要求后面维度完全相同
+    size_t tasks = 1;
     if (realDim == 0) {
         for (size_t i = 1; i < inputDimNum; i++) {
             auto varDimValue = inputShape.GetDim(i);
@@ -630,10 +623,12 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
                 OP_LOGD("ScatterElementsV2", "Low memory when realDim = 0, only support var、indices、updates dim equal.");
                 return false;
             }
+            tasks *= indicesDimValue;
         }
     }
     // 尾轴 要求前面维度除了第一维度外完全相同
     if (realDim == inputDimNum - 1) {
+        tasks *= indicesShape.GetDim(0);
         for (size_t i = 1; i < inputDimNum - 1; i++) {
             auto varDimValue = inputShape.GetDim(i);
             auto indicesDimValue = indicesShape.GetDim(i);
@@ -642,11 +637,17 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
                 OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support var、indices、updates dim equal.");
                 return false;
             }
+            tasks *= indicesDimValue;
         }
     }
     // xDim < 256
     if (inputShape.GetDim(realDim) > 256) {
         OP_LOGD("ScatterElementsV2", "Low memory only support var dim value in axis <= 256.");
+        return false;
+    }
+
+    if (tasks < 768) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support var tasks >= 768.");
         return false;
     }
     return true;

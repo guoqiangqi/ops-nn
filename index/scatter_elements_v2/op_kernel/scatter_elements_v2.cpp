@@ -49,55 +49,10 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         ScatterElementsV2NS::ScatterElementsTwoDims<DTYPE_VAR, DTYPE_INDICES> op;
         op.Init(var, indices, updates, &tiling_data, &pipe);
         op.Process();
-    }
-    if (TILING_KEY_IS(111)) {
-        CALL_OP_IMPL(float, int, 1);
-    } else if (TILING_KEY_IS(112)) {
-        CALL_OP_IMPL(float, int, 2);
-    } else if (TILING_KEY_IS(121)) {
-        CALL_OP_IMPL(float, long, 1);
-    } else if (TILING_KEY_IS(122)) {
-        CALL_OP_IMPL(float, long, 2);
-    } else if (TILING_KEY_IS(211)) {
-        CALL_OP_IMPL(half, int, 1);
-    } else if (TILING_KEY_IS(212)) {
-        CALL_OP_IMPL(half, int, 2);
-    } else if (TILING_KEY_IS(221)) {
-        CALL_OP_IMPL(half, long, 1);
-    } else if (TILING_KEY_IS(222)) {
-        CALL_OP_IMPL(half, long, 2);
-    } else if (TILING_KEY_IS(311)) {
-        CALL_OP_IMPL(int, int, 1);
-    } else if (TILING_KEY_IS(312)) {
-        CALL_OP_IMPL(int, int, 2);
-    } else if (TILING_KEY_IS(321)) {
-        CALL_OP_IMPL(int, long, 1);
-    } else if (TILING_KEY_IS(322)) {
-        CALL_OP_IMPL(int, long, 2);
-    } else if (TILING_KEY_IS(411)) {
-        CALL_OP_IMPL(uint8_t, int, 1);
-    } else if (TILING_KEY_IS(412)) {
-        CALL_OP_IMPL(uint8_t, int, 2);
-    } else if (TILING_KEY_IS(421)) {
-        CALL_OP_IMPL(uint8_t, long, 1);
-    } else if (TILING_KEY_IS(422)) {
-        CALL_OP_IMPL(uint8_t, long, 2);
-    } else if (TILING_KEY_IS(511)) {
-        CALL_OP_IMPL(int8_t, int, 1);
-    } else if (TILING_KEY_IS(512)) {
-        CALL_OP_IMPL(int8_t, int, 2);
-    } else if (TILING_KEY_IS(521)) {
-        CALL_OP_IMPL(int8_t, long, 1);
-    } else if (TILING_KEY_IS(522)) {
-        CALL_OP_IMPL(int8_t, long, 2);
-    } else if (TILING_KEY_IS(611)) {
-        CALL_OP_IMPL(bfloat16_t, int, 1);
-    } else if (TILING_KEY_IS(612)) {
-        CALL_OP_IMPL(bfloat16_t, int, 2);
-    } else if (TILING_KEY_IS(621)) {
-        CALL_OP_IMPL(bfloat16_t, long, 1);
-    } else if (TILING_KEY_IS(622)) {
-        CALL_OP_IMPL(bfloat16_t, long, 2);
+    } else if (TILING_KEY_IS(1)) {
+        CALL_OP_IMPL(DTYPE_VAR, DTYPE_INDICES, 1);
+    } else if (TILING_KEY_IS(2)) {
+        CALL_OP_IMPL(DTYPE_VAR, DTYPE_INDICES, 2);
     }
 #endif
 }
