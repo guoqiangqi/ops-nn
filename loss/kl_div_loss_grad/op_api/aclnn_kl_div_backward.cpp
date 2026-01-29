@@ -211,9 +211,9 @@ aclnnStatus aclnnKlDivBackwardGetWorkspaceSize(
     auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
     CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradOutputCasted = gradOutputContiguous
-    auto selfCasted = selfContiguous
-    auto targetCasted = targetContiguous
+    auto gradOutputCasted = gradOutputContiguous;
+    auto selfCasted = selfContiguous;
+    auto targetCasted = targetContiguous;
     if (!(gradOutput->GetDataType() == op::DataType::DT_FLOAT16 && self->GetDataType() == op::DataType::DT_FLOAT16 && target->GetDataType() == op::DataType::DT_FLOAT16)) {
         auto promoteType = op::DataType::DT_FLOAT;
 
