@@ -951,3 +951,14 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_indices_data_dtype_not_same)
 
     ExecuteTestCase(ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, shape1, shape2, shape3, 0, "none", tilingKeyValue, expectTilingData, 0, ge::GRAPH_FAILED);
 }
+
+TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float32_int32_cache_op)
+{
+    gert::StorageShape shape1 = {{128, 2048}, {128, 2048}};
+    gert::StorageShape shape2 = {{128, 2048}, {128, 2048}};
+    gert::StorageShape shape3 = {{128, 2048}, {128, 2048}};
+    string expectTilingData = "";
+    uint64_t tilingKeyValue = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", tilingKeyValue, expectTilingData, 0);
+}

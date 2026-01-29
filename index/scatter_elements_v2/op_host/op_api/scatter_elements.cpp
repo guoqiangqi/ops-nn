@@ -403,6 +403,10 @@ static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, size_t
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
+    if (data == nullptr || indices == nullptr || updates == nullptr) {
+        OP_LOGD("ScatterElementsV2 No Transpose not support nullptr");
+        return false;
+    }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_2201) {
         OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
