@@ -12,7 +12,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
 #include "prelu_grad_update.h"
-#include "../../../prelu_grad_reduce/op_host/op_api/prelu_grad_reduce.h"
+#include "../../p_relu_grad_reduce/op_api/prelu_grad_reduce.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
@@ -137,6 +137,34 @@ static aclnnStatus CheckParams(const aclTensor *gradOutput,
   return ACLNN_SUCCESS;
 }
 
+aclnnStatus CalcPreluBackwardL0Kernel(const aclTensor *contiguousGradOutput,
+                                      const aclTensor *contiguousSelf,
+                                      const aclTensor *contiguousWeight,
+                                      const aclTensor *preluGradInput,
+                                      const aclTensor *preluGradReduceOut,
+                                      UniqueExecutor &uniqueExecutor) {
+  // 调用PReluGradUpdate算子kernel
+  auto preluGradUpdateOut = l0op::PReluGradUpdate(contiguousGradOutput, contiguousSelf, contiguousWeight,
+                                                  uniqueExecutor.get());
+  preluGradInput = std::get<0>(preluGradUpdateOut);
+  auto update = std::get<1>(preluGradUpdateOut);
+  CHECK_RET(preluGradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  // 调用PReluGradReduce算子kernel
+  preluGradReduceOut = l0op::PReluGradReduce(contiguousGradOutput, contiguousSelf, contiguousWeight,
+                                             update, uniqueExecutor.get());
+  CHECK_RET(preluGradReduceOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  // dx和x的shape如果不相等，需要reshape
+  if (preluGradInput->GetViewShape() != contiguousSelf->GetViewShape()){
+    preluGradInput = l0op::Reshape(preluGradInput, contiguousSelf->GetViewShape(), uniqueExecutor.get());
+    CHECK_RET(preluGradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
+
+  return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor *gradOutput,
                                                const aclTensor *self,
                                                const aclTensor *weight,
@@ -177,7 +205,7 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor *gradOutput,
     CHECK_RET(contiguousSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
-  // 固定写法，将输入self转换成连续的Tensor
+  // 固定写法，将输入weight转换成连续的Tensor
   auto contiguousWeight = l0op::Contiguous(weight, uniqueExecutor.get());
   CHECK_RET(contiguousWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -189,25 +217,11 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor *gradOutput,
   }
 
   const aclTensor *preluGradInput = nullptr;
-  const aclTensor *update = nullptr;
+  const aclTensor *preluGradReduceOut = nullptr;
 
-  // 调用PReluGradUpdate算子kernel
-  auto preluGradUpdateOut = l0op::PReluGradUpdate(contiguousGradOutput, contiguousSelf, contiguousWeight,
-                                      uniqueExecutor.get());
-  preluGradInput = std::get<0>(preluGradUpdateOut);
-  update = std::get<1>(preluGradUpdateOut);
-  CHECK_RET(preluGradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 调用PReluGradReduce算子kernel
-  auto preluGradReduceOut = l0op::PReluGradReduce(contiguousGradOutput, contiguousSelf, contiguousWeight,
-                                                  update, uniqueExecutor.get());
-  CHECK_RET(preluGradReduceOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  if (preluGradInput->GetViewShape() != originalSelfShape){
-    preluGradInput = l0op::Reshape(preluGradInput, originalSelfShape, uniqueExecutor.get());
-    CHECK_RET(preluGradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  }
+  CHECK_RET(CalcPreluBackwardL0Kernel(contiguousGradOutput, contiguousSelf, contiguousWeight,
+                preluGradInput, preluGradReduceOut, uniqueExecutor) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
 
   // 固定写法，将计算结果拷贝到输出gradInput上, gradInput可能是非连续的tensor
   auto gradInputViewCopyResult = l0op::ViewCopy(preluGradInput, gradInput, uniqueExecutor.get());
