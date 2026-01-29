@@ -500,10 +500,10 @@ the %s dimension of %s [%lu], the real groupSize in %s dimension can not be infe
 
 bool InferGroupSize(int64_t &groupSize)
 {
-    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
-    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
+    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
+    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors_);
     // when x1Scale and x2Scale dim num is less than 2, groupsize not used
     if (x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < 2 || x2Scale->GetViewShape().GetDimNum() < 2) {
         return true;
@@ -512,8 +512,8 @@ bool InferGroupSize(int64_t &groupSize)
     auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto x1ScaleDimNum = x1Scale->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
-    auto transX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
-    auto transX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
+    auto transX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
+    auto transX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
