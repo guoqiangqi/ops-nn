@@ -438,6 +438,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
 
     uint16_t hFullBatchCount = hArgmaxActual / hProBatchSize;
     uint32_t wFullBatchCount = wArgmaxActual / wProBatchSize;
+    //取余  --减少scalar计算
     uint16_t wRemainTail = wArgmaxActual % wProBatchSize;
     uint32_t hwFullBatchCount = wFullBatchCount * hFullBatchCount;
 
