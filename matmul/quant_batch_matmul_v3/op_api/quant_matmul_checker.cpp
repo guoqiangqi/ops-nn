@@ -373,9 +373,10 @@ The k-dimension of x1 and x2 should both be even number, actual they are %ld and
         }
     }
     if (CeilDiv(x1KDim_, PERGROUP_GROUP_SIZE) % MICRO_SCALING_ALIGN_NUM != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In mx quantification, when x1 and x2 are FLOAT4 or x2's format is NZ, \
-matrix multiplication is  (batchX1, m, k) @ transpose(batchX2, n, k) = (batch, m, n). \
-The k-dimension should satisfy that ceil(k, 32) is an even number. Actual k-dimension is %ld and ceil(k, 32) = %ld.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In mx quantification, when x1 and x2 are FLOAT4, matrix multiplication is  (batchX1, m, k) @ \
+transpose(batchX2, n, k) = (batch, m, n). The k-dimension should satisfy that ceil(k, 32) is an even \
+number. Actual k-dimension is %ld and ceil(k, 32) = %ld.",
                 x1KDim_, CeilDiv(x1KDim_, PERGROUP_GROUP_SIZE));
         return false;
     }
@@ -418,7 +419,7 @@ actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
                 GetX2ScaleName().c_str(), x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
         return false;
     }
-    if (IsFp4Input(x1_, x2_) || ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
+    if (IsFp4Input(x1_, x2_)) {
         CHECK_RET(CheckKDimValueFp4Fp8WeightNZMicroScaling(), false);
     }
     return true;
@@ -883,14 +884,35 @@ bool QuantMatmulChecker::CheckFormatInt4() const
     return true;
 }
 
+bool QuantMatmulChecker::CheckDtype4WeightNz() const
+{
+    if (!(x1_->GetDataType() == op::DataType::DT_INT8 || (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+                                                          x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN, actual x1 is %s, x2 is %s.",
+                op::ToString(x1_->GetDataType()).GetString(), op::ToString(x2_->GetDataType()).GetString());
+        return false;
+    }
+
+    if ((x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+         x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) &&
+        !(x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+          x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale are \
+FLOAT8_E8M0, actual x1Scale is %s, x2Scale is %s.",
+                op::ToString(x1Scale_->GetDataType()).GetString(), op::ToString(x2Scale_->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 bool QuantMatmulChecker::CheckFormat() const
 {
     auto x2StorageFormat = ge::GetPrimaryFormat(x2_->GetStorageFormat());
     CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (socVersion_ == SocVersion::ASCEND310P) {
         CHECK_RET(x2_->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
-    } else if (socVersion_ == SocVersion::ASCEND950 && x1_->GetDataType() != op::DataType::DT_INT8) {
-        CHECK_RET(x2_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     } else {
         CHECK_RET(x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ, false);
     }
@@ -1162,11 +1184,10 @@ FLOAT8. Actual x1 dtype: %s, x2 dtype: %s.",
                 GetX2OffsetName().c_str());
         return false;
     }
-    if ((IsFp4Input(x1_, x2_) || ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) &&
-        (transposeX1_ || !transposeX2_)) {
+    if (IsFp4Input(x1_, x2_) && (transposeX1_ || !transposeX2_)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported transpose. When %s and %s are FLOAT8_E8M0 and x1 and x2 are FLOAT4 or x2 format is NZ, \
-transposeX1 should be false and transposeX2 should be true. Actual transposeX1: %d, transposeX2: %d.",
+                "Unsupported transpose. When %s and %s are FLOAT8_E8M0 and x1 and x2 are FLOAT4, transposeX1 should be \
+false and transposeX2 should be true. Actual transposeX1: %d, transposeX2: %d.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), transposeX1_, transposeX2_);
         return false;
     }
@@ -1237,6 +1258,9 @@ bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
 
 aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
 {
+    if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ && !CheckDtype4WeightNz()) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (isA4W4_) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
                 "QuantBatchMatmul support for %s is not implemented in a4w4 senario.",

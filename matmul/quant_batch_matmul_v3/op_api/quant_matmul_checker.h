@@ -39,6 +39,7 @@ public:
 
 private:
     void GetX1X2DimValue();
+    bool CheckDtype4WeightNz() const;
     aclnnStatus CheckDtype() const;
     aclnnStatus CheckDtypeL0c2outOrL0c2ub() const;
     bool CheckDoubleScaleAndFp8Hif8PertokenPerblock() const;
