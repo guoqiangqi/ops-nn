@@ -20,8 +20,8 @@ namespace ge {
 * @par Inputs:
 * Two inputs, including:
 * @li x: A Tensor of type NumberType. Support 1D ~ 8D.
-* @li segment_ids: A Tensor of type IndexNumberType, whose shape is a prefix
-* of "x.shape".
+* @li segment_ids: A 1D Tensor of type IndexNumberType, whose shape is same
+* with "x.shape[0]".
 
 * @par Outputs:
 * y: A Tensor of type NumberType. \n
@@ -33,7 +33,7 @@ namespace ge {
 * @li segment_ids.dimNum = 1, and segment_ids.shape[0] = x.shape[0].
 * @li segment_ids should sorted in ascending order, and segment_ids.value >= 0.
 * @li y.type must be same with x.type.
-* @li y.dimNum = x.dimNum, and y.shape = [max(segmeng_ids) + 1, x.shape[1:]]
+* @li y.dimNum = x.dimNum, and y.shape = [max(segment_ids) + 1, x.shape[1:]]
 */
 
 REG_OP(SegmentSum)

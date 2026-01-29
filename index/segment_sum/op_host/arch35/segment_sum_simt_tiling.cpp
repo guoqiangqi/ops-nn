@@ -20,7 +20,6 @@ namespace optiling {
 static constexpr uint64_t SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t TEMPLATE_SIMT = 1000;
 static constexpr uint64_t RESERVED_WORKSPACE_SIZE = static_cast<uint64_t>(16 * 1024 * 1024);
-static constexpr int32_t THRESHOULD_SIMT = 32;
 
 bool SegmentSumSimtTiling::IsCapable()
 {
@@ -44,7 +43,6 @@ void SegmentSumSimtTiling::SetTilingData()
     tilingData_->innerDim = innerDim_;
     tilingData_->initNumPerCore = initNumPerCore_;
     tilingData_->initNumTailCore = initNumTailCore_;
-    return ;
 }
 
 uint64_t SegmentSumSimtTiling::GetTilingKey() const
