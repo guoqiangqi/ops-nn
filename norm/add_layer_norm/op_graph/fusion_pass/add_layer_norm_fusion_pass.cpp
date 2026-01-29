@@ -296,9 +296,8 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     //infershape
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-    //OP_LOGW_IF(InferShape(replaceGraph, subgraph_inputs) != SUCCESS,
-    //    kPassName.c_str(), "Infershape for replacement failed.");
-    InferShape(replaceGraph, subgraph_inputs);
+    OP_LOGE_IF(InferShape(replaceGraph, subgraph_inputs) != SUCCESS, false,
+        kPassName.c_str(), "Infershape for replacement failed.");
     return std::move(replaceGraph);
 }
 REG_FUSION_PASS(AddLayerNormFusionPass).Stage(CustomPassStage::kAfterInferShape);
