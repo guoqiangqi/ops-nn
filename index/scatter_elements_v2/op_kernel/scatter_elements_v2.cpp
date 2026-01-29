@@ -19,17 +19,6 @@
 #include "scatter_elements_v2_cache_scatter.h"
 #endif
 
-#define CALL_OP_IMPL(...)                                    \
-    do {                                                     \
-        KernelScatterElementsV2<__VA_ARGS__> op;             \
-        op.Init(tilingDevice, &pipe, var, indices, updates); \
-        if (tilingDevice->modeFlag == 1) {                   \
-            op.ProcessSmall();                               \
-        } else {                                             \
-            op.ProcessScatter();                             \
-        }                                                    \
-    } while (0)
-
 extern "C" __global__ __aicore__ void scatter_elements_v2(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -50,9 +39,21 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         op.Init(var, indices, updates, &tiling_data, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
-        CALL_OP_IMPL(DTYPE_VAR, DTYPE_INDICES, 1);
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 1> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
     } else if (TILING_KEY_IS(2)) {
-        CALL_OP_IMPL(DTYPE_VAR, DTYPE_INDICES, 2);
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 2> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
     }
 #endif
 }

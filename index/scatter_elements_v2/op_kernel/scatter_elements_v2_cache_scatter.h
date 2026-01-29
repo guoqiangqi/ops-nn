@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file scatter_elements_v2_cache_scatter_add.h
+ * \file scatter_elements_v2_cache_scatter.h
  * \brief
  */
 
-#ifndef SCATTER_ELEMENTS_CACHE_SCATTER_ADD_H
-#define SCATTER_ELEMENTS_CACHE_SCATTER_ADD_H
+#ifndef SCATTER_ELEMENTS_CACHE_SCATTER_H
+#define SCATTER_ELEMENTS_CACHE_SCATTER_H
 #include "scatter_elements_v2_cache_base.h"
 #include "scatter_elements_v2_cache_scatter_add.h"
 namespace ScatterElementsV2NS {
