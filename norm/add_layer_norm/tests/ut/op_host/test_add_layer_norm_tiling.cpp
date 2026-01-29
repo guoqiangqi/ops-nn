@@ -2770,7 +2770,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_002)
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape rstd_shape = {{1, 1024, 1}, {1, 1024, 1}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     std::string compile_info_string = R"({
       "hardware_info": {
