@@ -18,15 +18,6 @@
 namespace optiling {
 
 // -----------------ScatterSub Util START------------------
-// static ge::graphStatus TilingPrepare4ScatterSub(gert::TilingParseContext* context) 
-// {
-//   auto compileInfo = context->GetCompiledInfo<ScatterSubCompileInfo>();
-//   OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-//   OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterSub GRAPH_SUCESS.");
-//   return ge::GRAPH_SUCCESS;
-// }
-
-
 static ge::graphStatus Tiling4ScatterSub(gert::TilingContext* context) 
 {
   OP_LOGD(context->GetNodeName(), "ScatterSubTiling running begin");
@@ -38,6 +29,5 @@ static ge::graphStatus Tiling4ScatterSub(gert::TilingContext* context)
 }
 
 // register tiling interface of the ScatterSubTiling op.
-// IMPL_OP_OPTILING(ScatterSub).Tiling(Tiling4ScatterSub).TilingParse<ScatterSubCompileInfo>(TilingPrepare4ScatterSub);
 IMPL_OP_OPTILING(ScatterSub).Tiling(Tiling4ScatterSub);
 }  // namespace optiling
