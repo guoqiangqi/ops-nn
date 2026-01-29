@@ -663,17 +663,15 @@ static aclnnStatus ExecScatterGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
     bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+    aclnnStatus ret;
     if (supportNoTranspose) {
-        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ret;
+        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
     } else {
-        auto ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ret;
+        ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
     }
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ret;
 }
 
 static aclnnStatus ExecScatterValueGetWorkspaceSize(
@@ -700,17 +698,15 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
         CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!");
     }
 
+    aclnnStatus ret;
     if (supportNoTranspose) {
-        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ret;
+        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
     } else {
-        auto ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ret;
+        ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
     }
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ret;
 }
 
 // 非inplace

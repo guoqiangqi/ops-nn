@@ -514,10 +514,10 @@ private:
             this->CopyInXCols(startTask, tasks);
             for (uint64_t j = 0; j < this->indicesDim0; j++) {
                 // 搬入一行indices及其对应的updates
-                uint64_t mteStart = j * this->indicesDim1 + startTask;
-                this->CopyInIndices(mteStart, tasks);
-                mteStart = j * this->updatesDim1 + startTask;
-                this->CopyInupdates(mteStart, tasks);
+                uint64_t mte2Start = j * this->indicesDim1 + startTask;
+                this->CopyInIndices(mte2Start, tasks);
+                mte2Start = j * this->updatesDim1 + startTask;
+                this->CopyInupdates(mte2Start, tasks);
                 this->PIPE_MTE2_S();
                 this->ColsScatterOneByOne(tasks);
                 this->PIPE_S_MTE2(); // 搬运等待SetValue
@@ -567,16 +567,17 @@ private:
             if (i == sliceBlockNums && leftIndicesNums == 0) {
                 break;
             }
-            uint64_t indicesNums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
+            uint64_t nums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
             // 处理tasks
             for (uint64_t j = 0; j < tasks; j++) {
                 uint64_t mteStart = (startTask + j) * this->indicesDim1 + i * INDICES_LOCAL_LENGTH;
-                this->CopyInIndices(mteStart, indicesNums);
+                this->CopyInIndices(mteStart, nums);
                 mteStart = (startTask + j) * this->updatesDim1 + i * INDICES_LOCAL_LENGTH;
-                this->CopyInupdates(mteStart, indicesNums);
+                this->CopyInupdates(mteStart, nums);
                 this->PIPE_MTE2_S();
                 // 处理每个索引
-                this->DoRowsScatterSliceOneByOne(indicesNums, j);
+                this->DoRowsScatterSliceOneByOne(nums, j);
+                this->PIPE_S_MTE2();
             }
         }
     }
@@ -600,17 +601,18 @@ private:
         uint64_t mteTimes = tasks / mteNums;
         uint64_t leftNums = tasks - mteTimes * mteNums;
         for (uint64_t i = 0; i <= mteTimes; i++) {
-        if (i == mteTimes && leftNums == 0) {
-            break;
-        }
-        uint64_t nums = (i == mteTimes ? leftNums : mteNums);
-        uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
-        this->CopyInIndices(mteStart, nums * this->indicesDim1);
-        mteStart = (startTask + i * mteNums) * this->updatesDim1;
-        this->CopyInupdatesRows(mteStart, nums, rowMteMode);
-        this->PIPE_MTE2_S();
-        // 处理搬入的索引行
-        this->ScatterRowsInUb(nums, rowMteMode, i * mteNums);
+            if (i == mteTimes && leftNums == 0) {
+                break;
+            }
+            uint64_t taskNums = (i == mteTimes ? leftNums : mteNums);
+            uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
+            this->CopyInIndices(mteStart, taskNums * this->indicesDim1);
+            mteStart = (startTask + i * mteNums) * this->updatesDim1;
+            this->CopyInupdatesRows(mteStart, taskNums, rowMteMode);
+            this->PIPE_MTE2_S();
+            // 处理搬入的索引行
+            this->ScatterRowsInUb(taskNums, rowMteMode, i * mteNums);
+            this->PIPE_S_MTE2();
         }
     }
 
@@ -642,21 +644,21 @@ template <typename T, typename U>
 class CacheXScatterAddValue : public CacheXScatterAddBase<T, U> {
 public:
     __aicore__ inline void Process() {
-        this->DoScatterAdd();
+        this->DoScatterAddValue();
     }
 
 private:
-    __aicore__ inline void DoScatterAdd() {
+    __aicore__ inline void DoScatterAddValue() {
         this->updatesValue = this->updatesGm.GetValue(0);
         this->GetCoreTasks();
         if (this->needTranspose) {
-            this->DoColsScatterAdd();
+            this->DoColsScatterAddValue();
         } else {
-            this->DoRowsScatterAdd();
+            this->DoRowsScatterAddValue();
         }
     }
 
-    __aicore__ inline void DoColsScatterAdd() {
+    __aicore__ inline void DoColsScatterAddValue() {
         this->GetColsXAggParams();
         for (uint64_t i = 0; i <= this->aggTimes; i++) {
             if (i == this->aggTimes && this->aggLeftTasks == 0) {
@@ -671,7 +673,7 @@ private:
                 uint64_t mteStart = j * this->indicesDim1 + startTask;
                 this->CopyInIndices(mteStart, tasks);
                 this->PIPE_MTE2_S();
-                this->ColsScatterAddOneByOne(tasks);
+                this->ColsScatterAddValueOneByOne(tasks);
                 this->PIPE_V_S();
                 this->PIPE_S_MTE2();
             }
@@ -681,7 +683,7 @@ private:
         }
     }
 
-    __aicore__ inline void ColsScatterAddOneByOne(uint64_t tasks) {
+    __aicore__ inline void ColsScatterAddValueOneByOne(uint64_t tasks) {
         uint64_t aligned = 32 / sizeof(T);
         uint64_t strides = ((tasks + aligned - 1) / aligned) * aligned;
         if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
@@ -707,7 +709,7 @@ private:
         }
     }
 
-    __aicore__ inline void DoRowsScatterAdd() {
+    __aicore__ inline void DoRowsScatterAddValue() {
         this->GetRowsXAggParams();
         for (uint64_t i = 0; i <= this->aggTimes; i++) {
             if (i == this->aggTimes && this->aggLeftTasks == 0) {
@@ -735,14 +737,14 @@ private:
             if (i == sliceBlockNums && leftIndicesNums == 0) {
                 break;
             }
-            uint64_t indicesNums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
+            uint64_t tasksNums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
             // 处理tasks
             for (uint64_t j = 0; j < tasks; j++) {
                 uint64_t mteStart = (startTask + j) * this->indicesDim1 + i * INDICES_LOCAL_LENGTH;
-                this->CopyInIndices(mteStart, indicesNums);
+                this->CopyInIndices(mteStart, tasksNums);
                 this->PIPE_MTE2_S();
                 // 处理每个索引
-                this->DoRowsScatterAddSliceOneByOne(indicesNums, j);
+                this->DoRowsScatterAddSliceOneByOne(tasksNums, j);
                 this->PIPE_S_MTE2();
             }
         }
@@ -785,12 +787,12 @@ private:
             if (i == mteTimes && leftNums == 0) {
                 break;
             }
-            uint64_t nums = (i == mteTimes ? leftNums : mteNums);
+            uint64_t nowNums = (i == mteTimes ? leftNums : mteNums);
             uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
-            this->CopyInIndices(mteStart, nums * this->indicesDim1);
+            this->CopyInIndices(mteStart, nowNums * this->indicesDim1);
             this->PIPE_MTE2_S();
             // 处理搬入的索引行
-            this->ScatterAddRowsInUb(nums, rowMteMode, i * mteNums);
+            this->ScatterAddRowsInUb(nowNums, rowMteMode, i * mteNums);
             this->PIPE_S_MTE2();
         }
 
@@ -844,21 +846,21 @@ template <typename T, typename U>
 class CacheXScatterValue : public CacheXScatterAddBase<T, U> {
 public:
     __aicore__ inline void Process() {
-        this->DoScatter();
+        this->DoScatterValue();
     }
 
 private:
-    __aicore__ inline void DoScatter() {
+    __aicore__ inline void DoScatterValue() {
         this->updatesValue = this->updatesGm.GetValue(0);
         this->GetCoreTasks();
         if (this->needTranspose) {
-            this->DoColsScatter();
+            this->DoColsScatterValue();
         } else {
-            this->DoRowsScatter();
+            this->DoRowsScatterValue();
         }
     }
 
-    __aicore__ inline void DoColsScatter() {
+    __aicore__ inline void DoColsScatterValue() {
         this->GetColsXAggParams();
         for (uint64_t i = 0; i <= this->aggTimes; i++) {
             if (i == this->aggTimes && this->aggLeftTasks == 0) {
@@ -892,7 +894,7 @@ private:
         }
     }
 
-    __aicore__ inline void DoRowsScatter() {
+    __aicore__ inline void DoRowsScatterValue() {
         this->GetRowsXAggParams();
         for (uint64_t i = 0; i <= this->aggTimes; i++) {
             if (i == this->aggTimes && this->aggLeftTasks == 0) {
@@ -919,14 +921,15 @@ private:
             if (i == sliceBlockNums && leftIndicesNums == 0) {
                 break;
             }
-            uint64_t indicesNums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
+            uint64_t nowNums = (i == sliceBlockNums ? leftIndicesNums : INDICES_LOCAL_LENGTH);
             // 处理tasks
             for (uint64_t j = 0; j < tasks; j++) {
                 uint64_t mteStart = (startTask + j) * this->indicesDim1 + i * INDICES_LOCAL_LENGTH;
-                this->CopyInIndices(mteStart, indicesNums);
+                this->CopyInIndices(mteStart, nowNums);
                 this->PIPE_MTE2_S();
                 // 处理每个索引
-                this->DoRowsScatterSliceOneByOne(indicesNums, j);
+                this->DoRowsScatterSliceOneByOne(nowNums, j);
+                this->PIPE_S_MTE2();
             }
         }
     }
@@ -949,15 +952,16 @@ private:
         uint64_t mteTimes = tasks / mteNums;
         uint64_t leftNums = tasks - mteTimes * mteNums;
         for (uint64_t i = 0; i <= mteTimes; i++) {
-        if (i == mteTimes && leftNums == 0) {
-            break;
-        }
-        uint64_t nums = (i == mteTimes ? leftNums : mteNums);
-        uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
-        this->CopyInIndices(mteStart, nums * this->indicesDim1);
-        this->PIPE_MTE2_S();
-        // 处理搬入的索引行
-        this->ScatterRowsInUb(nums, rowMteMode, i * mteNums);
+            if (i == mteTimes && leftNums == 0) {
+                break;
+            }
+            uint64_t trueNums = (i == mteTimes ? leftNums : mteNums);
+            uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
+            this->CopyInIndices(mteStart, trueNums * this->indicesDim1);
+            this->PIPE_MTE2_S();
+            // 处理搬入的索引行
+            this->ScatterRowsInUb(trueNums, rowMteMode, i * mteNums);
+            this->PIPE_S_MTE2();
         }
     }
 

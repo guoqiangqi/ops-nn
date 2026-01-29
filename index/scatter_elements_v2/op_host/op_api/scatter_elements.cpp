@@ -334,6 +334,73 @@ bool UseScatterElements(
     }
 }
 
+static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indices,
+                                  const aclTensor* updates, int64_t axis) {
+    auto dataShape = data->GetViewShape();
+    auto indicesShape = indices->GetViewShape();
+    auto updatesShape = updates->GetViewShape();
+    auto dataDimNum = dataShape.GetDimNum();
+    axis = axis >= 0 ? axis : axis + dataDimNum;
+
+    // 首轴 要求后面维度完全相同
+    size_t tasks = 1;
+    if (axis == 0) {
+        for (size_t i = 1; i < dataDimNum; i++) {
+            auto dataDimValue = dataShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
+                return false;
+            }
+            tasks *= indicesDimValue;
+        }
+    }
+
+    // 尾轴 要求前面维度除了第一维度外完全相同
+    if (axis == dataDimNum - 1) {
+        tasks *= indicesShape.GetDim(0);
+        for (size_t i = 1; i < dataDimNum - 1; i++) {
+            auto dataDimValue = dataShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2 No Transpose when realDim = -1, only support var、indices、updates dim equal.");
+                return false;
+            }
+            tasks *= indicesDimValue;
+        }
+    }
+    // xDim < 256
+    if (dataShape.GetDim(axis) > 256) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support var dim value in axis <= 256.");
+        return false;
+    }
+
+    if (tasks < 768) { // todo先按照这个验证功能，后续细化性能拦截
+        OP_LOGD("ScatterElementsV2 Transpose performance is better than no Transpose.");
+        return false;
+    }
+    return true;
+}
+
+static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis) {
+    auto strides = indices->GetViewStrides();
+    auto indexShape = indices->GetViewShape();
+    auto shape = indices->GetStorageShape();
+    bool expandFlag = ((dataDimNum == 2 && axis != 1) ||
+         (dataDimNum == 3 && indexShape[0] * indexShape[1] < 16777216 && axis != 2)) &&
+        strides[dataDimNum - 2] == 1 && strides[dataDimNum - 1] == 0 && shape.GetDimNum() == 1;
+    if (dataDimNum == 3) {
+        expandFlag = expandFlag && (strides[0] != 0);
+    }
+    if (expandFlag) {
+        OP_LOGD("Should use ScatterAddWithSorted.");
+        return false;
+    }
+    return true;
+}
+
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -375,60 +442,11 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
         OP_LOGD("ScatterElementsV2 No Transpose only support for axis in first dim or last dim.");
         return false;
     }
-    // 首轴 要求后面维度完全相同
-    size_t tasks = 1;
-    if (axis == 0) {
-        for (size_t i = 1; i < dataDimNum; i++) {
-            auto dataDimValue = dataShape.GetDim(i);
-            auto indicesDimValue = indicesShape.GetDim(i);
-            auto updatesDimValue = updatesShape.GetDim(i);
-            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
-                OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
-                return false;
-            }
-            tasks *= indicesDimValue;
-        }
-    }
-
-    // 尾轴 要求前面维度除了第一维度外完全相同
-    if (axis == dataDimNum - 1) {
-        tasks *= indicesShape.GetDim(0);
-        for (size_t i = 1; i < dataDimNum - 1; i++) {
-            auto dataDimValue = dataShape.GetDim(i);
-            auto indicesDimValue = indicesShape.GetDim(i);
-            auto updatesDimValue = updatesShape.GetDim(i);
-            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
-                OP_LOGD("ScatterElementsV2 No Transpose when realDim = -1, only support var、indices、updates dim equal.");
-                return false;
-            }
-            tasks *= indicesDimValue;
-        }
-    }
-    // xDim < 256
-    if (dataShape.GetDim(axis) > 256) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support var dim value in axis <= 256.");
+    if (!NoTransposeShapeCheck(data, indices, updates, axis)) {
         return false;
     }
 
-    if (tasks < 768) { // todo先按照这个验证功能，后续细化性能拦截
-        OP_LOGD("ScatterElementsV2 Transpose performance is better than no Transpose.");
-        return false;
-    }
-
-    auto strides = indices->GetViewStrides();
-    auto indexShape = indices->GetViewShape();
-    auto shape = indices->GetStorageShape();
-    bool expandFlag = ((dataDimNum == 2 && axis != 1) ||
-         (dataDimNum == 3 && indexShape[0] * indexShape[1] < 16777216 && axis != 2)) &&
-        strides[dataDimNum - 2] == 1 && strides[dataDimNum - 1] == 0 && shape.GetDimNum() == 1;
-    if (dataDimNum == 3) {
-        expandFlag = expandFlag && (strides[0] != 0);
-    }
-    if (expandFlag) {
-        OP_LOGD("Should use ScatterAddWithSorted.");
-        return false;
-    }
-    return true;
+    return MoeIndicesExpandCheck(indices, axis);
 }
 
 const aclTensor* ScatterElements(
