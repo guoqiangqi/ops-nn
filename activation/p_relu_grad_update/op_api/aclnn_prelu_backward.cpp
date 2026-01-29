@@ -12,7 +12,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
 #include "prelu_grad_update.h"
-#include "../../../prelu_grad_reduce/op_host/op_api/prelu_grad_reduce.h"
+#include "../../p_relu_grad_reduce/op_api/prelu_grad_reduce.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
@@ -177,7 +177,7 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor *gradOutput,
     CHECK_RET(contiguousSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
-  // 固定写法，将输入self转换成连续的Tensor
+  // 固定写法，将输入weight转换成连续的Tensor
   auto contiguousWeight = l0op::Contiguous(weight, uniqueExecutor.get());
   CHECK_RET(contiguousWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
