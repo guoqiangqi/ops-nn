@@ -220,7 +220,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     std::vector<gert::StorageShape> output_shapes(1, {{195, 63}, {195, 63}});
     std::vector<void *> output_shape_ref(1);
     for (size_t i = 0; i < output_shape_ref.size(); ++i) {
-        output_shapes_ref[i] = &output_shapes[i];
+        output_shape_ref[i] = &output_shapes[i];
     }
 
     gert::TensorV2 x_tensor(
