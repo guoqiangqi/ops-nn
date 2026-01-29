@@ -654,10 +654,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simt_test_0001_NCDHW)
 {
-    gert::StorageShape xShape = {{2,3,4,5,6}, {2,3,4,5,6}};
-    gert::StorageShape gradShape = {{2,3,2,2,3}, {2,3,2,2,3}};
-    gert::StorageShape argmaxShape = {{2,3,2,2,3}, {2,3,2,2,3}};
-    gert::StorageShape yShape = {{2,3,4,5,6}, {2,3,4,5,6}};
+    gert::StorageShape xShape = {{2,4,5,6,3}, {2,4,5,6,3}};
+    gert::StorageShape gradShape = {{2,2,2,3,3}, {2,2,2,3,3}};
+    gert::StorageShape argmaxShape = {{2,2,2,3,3}, {2,2,2,3,3}};
+    gert::StorageShape yShape = {{2,4,5,6,3}, {2,4,5,6,3}};
     std::vector<int64_t> ksize = {2,2,2};
     std::vector<int64_t> strides = {2,2,2};
     std::vector<int64_t> pads = {0,0,0};
@@ -665,8 +665,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simt_test_0
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
-    std::string data_format = "NCDHW";
-    uint64_t except_tilingkey = 257;
+    std::string data_format = "NDHWC";
+    uint64_t except_tilingkey = 769;
     std::string expect = " ";
     ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -752,7 +752,7 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0
                     data_format, except_tilingkey, expect);
 }
 
-TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0004_NCDHW)
+TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0005_NCDHW)
 {
     gert::StorageShape xShape = {{1,8,12,14,1152}, {1,8,12,14,1152}};
     gert::StorageShape gradShape = {{1,8,11,7,287}, {1,8,11,7,287}};
