@@ -500,10 +500,14 @@ the %s dimension of %s [%lu], the real groupSize in %s dimension can not be infe
 
 bool InferGroupSize(int64_t &groupSize)
 {
-    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
-    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    // auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
+    // auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
+    // auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    // auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    auto &x1 = x1_;
+    auto &x2 = x2_;
+    auto &x1Scale = x1Scale_;
+    auto &x2Scale = x2Scale_;
     // when x1Scale and x2Scale dim num is less than 2, groupsize not used
     if (x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < 2 || x2Scale->GetViewShape().GetDimNum() < 2) {
         return true;
