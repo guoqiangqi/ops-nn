@@ -55,7 +55,7 @@ struct ConvTbcBackwardParams {
 class ConvTbcBackwardChecker {
 public:
 ConvTbcBackwardChecker(const ConvTbcBackwardInput &inputTensor, const ConvTbcBackwardOutput &outputTensor,
-                       const ConvTbcBackwardParams &params, const op::NpuArch npuArch):
+                       const ConvTbcBackwardParams &params, const NpuArch npuArch):
                        inputTensor_(inputTensor),
                        outputTensor_(outputTensor),
                        params_(params),
@@ -145,7 +145,7 @@ private:
 const ConvTbcBackwardInput inputTensor_;
 const ConvTbcBackwardOutput outputTensor_;
 const ConvTbcBackwardParams params_;
-const op::NpuArch npuArch_;
+const NpuArch npuArch_;
 };
 } // namespace Conv
 } // namespace NN
