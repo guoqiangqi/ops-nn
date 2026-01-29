@@ -63,6 +63,8 @@ static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol
     return ret;
 }
 
+
+
 ge::graphStatus LpNormV2Tiling::SetTilingData()
 {
     OP_LOGD(tilingContext_->GetNodeName(), "Enter SetTilingData");
@@ -242,6 +244,25 @@ ge::graphStatus LpNormV2Tiling::HandlePOther(const ReduceOpCompileInfo* compileI
     return ge::GRAPH_SUCCESS;
 }
 
+bool LpNormV2Tiling::ChechReduceAxisIsOne()
+{
+    // reduce轴的list
+    // reduceAxis_
+
+    // 获取x轴的各个维度值
+    auto xShape = tilingContext_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, xShape);
+    auto xStorageShape = Ops::NN::OpTiling::EnsureNotScalar(xShape->GetStorageShape());
+
+    // 基于index获取dim的方式 xStorageShape.GetDim(index)
+    for (auto index : reduceAxis_) {
+        if (xStorageShape.GetDim(index) != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
 ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileInfo)
 {
     ReduceOpInputParam opInput;
@@ -252,7 +273,9 @@ ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileI
     opInput.axes = reduceAxis_;
 
     ge::graphStatus ret = ge::GRAPH_SUCCESS;
-    if (Isclose(p_, P0)) {
+    if (ChechReduceAxisIsOne()) {
+        ret = HandleP1(compileInfo, opInput, tilingData_->reduceTiling);
+    } else if (Isclose(p_, P0)) {
         ret = HandleP0(compileInfo, opInput, tilingData_->reduceTiling);
     } else if (Isclose(p_, P1)) {
         ret = HandleP1(compileInfo, opInput, tilingData_->reduceTiling);
