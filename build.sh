@@ -11,6 +11,7 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph")
 
+# 按序采用前缀匹配，新增芯片型号位置存在限制。例如ascend910_93、ascend910b必须在ascend910之前
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "kirinx90")
 TRIGER_UTS=()
 
