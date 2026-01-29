@@ -57,6 +57,6 @@ static ge::graphStatus TilingPrepare4IndexPutV2(gert::TilingParseContext* contex
 // register tiling interface of the IndexPutV2 op.
 IMPL_OP_OPTILING(IndexPutV2)
     .Tiling(Tiling4IndexPutV2)
-    .TilingInputsDataDependency({INDEX_MASK});
+    .TilingInputsDataDependency({INDEX_MASK})
     .TilingParse<IndexPutV2CompileInfo>(TilingPrepare4IndexPutV2);
 }  // namespace optiling
