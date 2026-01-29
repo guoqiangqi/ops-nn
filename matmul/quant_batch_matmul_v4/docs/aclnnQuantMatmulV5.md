@@ -588,6 +588,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | ---------------- | ---------------- |
     | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT32          | FLOAT32          |
     | HIFLOAT8                  | HIFLOAT8                  | FLOAT32          | FLOAT32          |
+    |INT8                       |INT8                       | FLOAT32          | FLOAT32                         
 
   mx量化：
     | x1                        | x2                        | x1Scale          | x2Scale          |
@@ -612,6 +613,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | FLOAT4_E2M1/FLOAT4_E1M2 |FLOAT4_E2M1/FLOAT4_E1M2 |FLOAT8_E8M0          |FLOAT8_E8M0        | （batch, m, k）|（batch, n, k）|（m, ceil（k / 64）, 2）|（n, ceil（k / 64）, 2）| null | [1, 1, 32]|mx量化 |
     | FLOAT8_E4M3FN           |FLOAT4_E2M1             |FLOAT8_E8M0          |FLOAT8_E8M0        | （m, k）|（n, k）|（m, ceil（k / 32））|（n, ceil（k / 32））| null | [0, 0, 32] / [1, 1, 32]| mx量化 |
     | FLOAT8_E4M3FN           |FLOAT4_E2M1             |null                 |BFLOAT16        | （m, k）|（n, k）/（k, n）|（m, ceil（k / 32））|（n, ceil（k / 32））/（ceil（k / 32）, n）|（1, n）| [0, 0, 32] / [1, 1, 32]| T-CG量化 |
+    | INT8 |INT8 |FLOAT32          |FLOAT32        | （batch, m, k）/（batch, k, m）|（batch, n, k）/（batch, k, n）|（batch, m, ceil（k / 128））/（batch, ceil（k / 128）, m）|（batch, ceil（n / 128）, ceil（k / 128））/（batch, ceil（k / 128）, ceil（n / 128））| null | [1, 128, 128]|  G-B量化 |    
 
   - x1的约束如下：
     - 不支持INT4、INT32。维度为：（batch, m, k），batch可不存在。
