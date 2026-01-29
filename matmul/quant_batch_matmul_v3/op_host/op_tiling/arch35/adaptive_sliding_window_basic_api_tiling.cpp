@@ -76,9 +76,26 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
 
 bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
 {
-    return (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
-           (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
-           inputParams_.isMxPerGroup && inputParams_.bFormat == ge::FORMAT_ND;
+    bool isMxfp8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
+                   (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
+                   inputParams_.isMxPerGroup;
+    bool isCubePerTensor =
+        inputParams_.isPerTensor &&
+        ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.biasDtype == ge::DT_INT32 && !inputParams_.isPertoken) ||
+         ((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
+           inputParams_.aDtype == ge::DT_HIFLOAT8) &&
+          inputParams_.scaleDtype == ge::DT_UINT64));
+    bool isCubePerChannel =
+        inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
+                                      inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
+    return (isMxfp8 || (inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor ||
+            isCubePerChannel || inputParams_.isPerBlock) &&
+           inputParams_.bFormat == ge::FORMAT_ND;
+}
+
+uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
+{
+    return inputParams_.batchC;
 }
 
 ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
@@ -89,16 +106,12 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     AdaptiveSlidingWindowTiling::LoadBalanceDataReset();
-    if(!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
+    if (!AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()) {
         OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
         return ge::GRAPH_FAILED;
     }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
     AdaptiveSlidingWindowTiling::CalL1Tiling();
-    if (inputParams_.batchC > 1) {
-        basicTiling_.usedCoreNum =
-            std::min(adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt * inputParams_.batchC, aicoreParams_.aicNum);
-    }
     if (inputParams_.isPertoken) {
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }
@@ -111,40 +124,18 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.m = inputParams_.mSize;
     tilingData_.matmulTiling.n = inputParams_.nSize;
     tilingData_.matmulTiling.k = inputParams_.kSize;
-    tilingData_.matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
+
     tilingData_.matmulTiling.baseM = basicTiling_.baseM;
     tilingData_.matmulTiling.baseN = basicTiling_.baseN;
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    tilingData_.matmulTiling.kL1 =
-        std::min(basicTiling_.stepKa * basicTiling_.baseK, basicTiling_.stepKb * basicTiling_.baseK);
+
     if (inputParams_.isMxPerGroup) {
         tilingData_.matmulTiling.scaleKL1 =
             std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
                      basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
-        uint64_t usedL1Size =
-            GetSizeWithDataType(basicTiling_.baseN * tilingData_.matmulTiling.kL1, inputParams_.bDtype) *
-            L1_FOUR_BUFFER;
-        usedL1Size +=
-            GetSizeWithDataType(basicTiling_.baseN * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                                inputParams_.scaleDtype) * L1_TWO_BUFFER;
-        if (inputParams_.hasBias) {
-            usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
-        }
-        if (isAFullLoad_) {
-            uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
-            uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
-            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
-                          GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
-        } else {
-            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * tilingData_.matmulTiling.kL1, inputParams_.aDtype) *
-                               L1_FOUR_BUFFER;
-            usedL1Size +=
-                GetSizeWithDataType(basicTiling_.baseM * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                                    inputParams_.perTokenScaleDtype) * L1_TWO_BUFFER;
-        }
-        tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+        CalculateNBufferNum4MX();
         if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
             basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
             tilingData_.matmulTiling.scaleFactorA = basicTiling_.scaleFactorA;
@@ -153,8 +144,89 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
             tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
             tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
         }
+    } else if (inputParams_.isPerBlock) {
+        CalculateNBufferNum4Perblock();
+    } else if (inputParams_.isDoubleScale || inputParams_.isPerTensor || inputParams_.isPerChannel) {
+        CalculateNBufferNum4Cube();
     }
     return ge::GRAPH_SUCCESS;
+}
+
+void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Perblock()
+{
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
+    uint64_t fourBufUsedL1Size =
+        GetSizeWithDataType((basicTiling_.baseM + basicTiling_.baseN) * kAL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+
+    if (tilingData_.matmulTiling.stepKa == tilingData_.matmulTiling.stepKb &&
+        fourBufUsedL1Size <= aicoreParams_.l1Size && kAL1 * L1_TWO_BUFFER < inputParams_.kSize) {
+        tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
+    } else {
+        tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+    }
+}
+
+void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
+{
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint64_t kL1 = 0;
+    if (isAFullLoad_) {
+        kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
+    } else {
+        uint64_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+        kL1 = stepK * tilingData_.matmulTiling.baseK;
+    }
+    uint64_t usedL1Size =
+        GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    if (inputParams_.isPerChannel) {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.scaleDtype) * L1_TWO_BUFFER;
+    }
+    if (inputParams_.hasBias) {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+    }
+    if (isAFullLoad_) {
+        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, !inputParams_.transA ? CUBE_REDUCE_BLOCK : CUBE_BLOCK);
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype);
+    } else {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) *
+                    L1_FOUR_BUFFER;
+    }
+    tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+    if (tilingData_.matmulTiling.nBufferNum == L1_FOUR_BUFFER) {
+        tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+        tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+    }
+}
+
+void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
+{
+    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
+    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    usedL1Size += GetSizeWithDataType(
+                    basicTiling_.baseN * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
+                    inputParams_.scaleDtype) *
+                L1_TWO_BUFFER;
+    if (inputParams_.hasBias) {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+    }
+    if (isAFullLoad_) {
+        uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
+                    GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
+    } else {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+        usedL1Size += GetSizeWithDataType(
+                        basicTiling_.baseM * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
+                        inputParams_.perTokenScaleDtype) *
+                    L1_TWO_BUFFER;
+    }
+    tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
@@ -187,7 +259,7 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
     adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
@@ -205,6 +277,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
 
 void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
 {
+    if (inputParams_.isPerBlock) {
+        isAFullLoad_ = false;
+        return;
+    }
     uint64_t singleCoreASize =
         GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
@@ -233,6 +309,18 @@ void AdaptiveSlidingWindowBasicAPITiling::SetTilingData()
     if (inputParams_.isMxPerGroup) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
+    } else if (inputParams_.isPerBlock) {
+        tilingData_.params.x1QuantMode = inputParams_.groupSizeM == 1UL ?
+                                             static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE) :
+                                             static_cast<uint32_t>(optiling::BasicQuantMode::PERBLOCK_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERBLOCK_MODE);
+    } else if (inputParams_.isDoubleScale) {
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+    } else if (inputParams_.isPerTensor) {
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+    } else if (inputParams_.isPerChannel) {
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
     }
     tilingData_.params.biasThreeDim = static_cast<uint32_t>(inputParams_.batchBias > 1U);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;

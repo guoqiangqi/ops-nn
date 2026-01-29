@@ -15,8 +15,9 @@
 #ifndef MATMUL_POLICY_DISPATCH_POLICY_H
 #define MATMUL_POLICY_DISPATCH_POLICY_H
 
-#include "../utils/integral_constant.h"
 #include "../utils/arch.h"
+#include "../utils/common_utils.h"
+#include "../utils/integral_constant.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -40,12 +41,12 @@ enum class MatMulL0C2Out : std::uint8_t {
 };
 
 /**
- * @struct GMMPerTile
- * @brief Define a template struct GMMPerTile for configuring block matrix multiplication policies
+ * @struct MmadCAccOnUb
+ * @brief Matrix multiplication multi-block structure, performing accumulation operations on UB
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
  */
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
-struct GMMPerTile {
+struct MmadCAccOnUb {
     using ScheduleType = KernelMmadPerBaseK;
     using SingleShape = SingleCoreShape;
     constexpr static bool ENABLE_INTRINSICS_CHECK = false;
@@ -309,6 +310,12 @@ struct UbAntiquantWithScSc {
     using ScheduleType = KernelMixWithWeightPrologue;
     using ArchTag = Cmct::Gemm::Arch::Ascend910_95;
 };
+
+template <uint64_t AivNum>
+struct MmadAPrefetchBAntiquantScmc {
+    constexpr static uint64_t AIV_NUM = AivNum;
+};
+
 } // namespace Gemm
 } // namespace Cmct
 #endif

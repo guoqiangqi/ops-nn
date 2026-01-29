@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -127,12 +127,6 @@ if(ENABLE_TEST)
     set(OP_API_MODULE_NAME ${PKG_NAME}_op_api_ut)
   endif()
 
-  # op graph ut
-  if(UT_TEST_ALL OR OP_GRAPH_UT)
-    include(cmake/opbuild.cmake)
-    set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
-  endif()
-
   # op kernel ut
   if(UT_TEST_ALL OR OP_KERNEL_UT)
     set(UT_DONE OFF)
@@ -149,6 +143,12 @@ endif()
 add_category_subdirectory()
 
 if(ENABLE_TEST)
+  if(UT_TEST_ALL OR OP_GRAPH_UT)
+    include(cmake/opbuild.cmake)
+    include(cmake/gen_ops_info.cmake)
+ 	  include(cmake/symbol.cmake)
+    set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
+  endif()
   add_subdirectory(tests/ut)
 endif()
 
@@ -180,9 +180,6 @@ if(ENABLE_PACKAGE)
   endif()
 endif()
 
-install(DIRECTORY ${OPS_ADV_ACT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/act
-)
 install(DIRECTORY ${OPS_CMCT}/
         DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
 )

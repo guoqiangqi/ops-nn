@@ -29,7 +29,7 @@ struct WeightQuantBatchMatmulV2TilingRegBaseTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -69,7 +69,6 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
         {"INT4", ge::DT_INT4},
         {"UINT64", ge::DT_UINT64},
         {"FLOAT4E2M1", ge::DT_FLOAT4_E2M1},
-        {"FLOAT4E1M2", ge::DT_FLOAT4_E1M2},
     };
 
     size_t idx = 0;
@@ -252,7 +251,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
     if (expectedStatus == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
     } else {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
     }

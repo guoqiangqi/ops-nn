@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,8 +16,7 @@
 #ifndef WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_COMMON_H
 #define WEIGHT_QUANT_BATCHMATMUL_V2_REG_BASE_COMMON_H
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 #include "lib/matmul_intf.h"
 #include "tool_arch35.h"
 #include "../weight_quant_batch_matmul_v2_constant.h"
@@ -61,9 +60,7 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 template <typename DtypeWeight>
 constexpr bool Is4BitWeight()
 {
-    return (
-        IsSameType<DtypeWeight, int4b_t>::value || IsSameType<DtypeWeight, fp4x2_e2m1_t>::value ||
-        IsSameType<DtypeWeight, fp4x2_e1m2_t>::value);
+    return (IsSameType<DtypeWeight, int4b_t>::value || IsSameType<DtypeWeight, fp4x2_e2m1_t>::value);
 }
 
 template <typename DtypeWeight, bool weightNz>
@@ -511,15 +508,15 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     bL1DataSize_ = tiling_->matmulTiling.baseN * kBL1Size_;
     biasL1DataSize_ = tiling_->matmulTiling.baseN;
 
-    uint64_t singleM = CeilAlign(CeilDiv(tiling_->mSize, tiling_->cubeBlockDimM), 16);
-    uint64_t singleN = CeilAlign(CeilDiv(tiling_->nSize, tiling_->cubeBlockDimN), 16);
+    uint64_t singleM = CeilAlign(CeilDiv(tiling_->mSize, tiling_->cubeNumBlocksM), 16);
+    uint64_t singleN = CeilAlign(CeilDiv(tiling_->nSize, tiling_->cubeNumBlocksN), 16);
     kSingleCoreIterNum_ = CeilDiv(tiling_->kSize, Min(kAL1Size_, kBL1Size_));
 
-    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeBlockDimM - 1) * singleM; // 尾核 m 大小
-    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeBlockDimN - 1) * singleN; // 尾核 n 大小
+    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM; // 尾核 m 大小
+    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN; // 尾核 n 大小
 
-    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeBlockDimM - 1 ? mTailCoreSize_ : singleM; // 单核内 m 方向大小
-    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeBlockDimN - 1 ? nTailCoreSize_ : singleN; // 单核内 n 方向大小
+    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM; // 单核内 m 方向大小
+    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN; // 单核内 n 方向大小
 
     tailL1M_ = mSingleCoreSize_ % tiling_->matmulTiling.baseM; // 单核内l1上m方向尾块
     if (tailL1M_ == 0) {
@@ -587,8 +584,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     } else {
         curBlockIdx_ = GetBlockIdx();
     }
-    nDimIdx_ = curBlockIdx_ / tiling_->cubeBlockDimM;
-    mDimIdx_ = curBlockIdx_ % tiling_->cubeBlockDimM;
+    nDimIdx_ = curBlockIdx_ / tiling_->cubeNumBlocksM;
+    mDimIdx_ = curBlockIdx_ % tiling_->cubeNumBlocksM;
 
     InitTilingData();
 
@@ -1044,7 +1041,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                                                                                  groupIdx * mainGroupNumSrcExtend +
                                                                                  innerIdx * innerSrcExtend));
                         if constexpr (
-                            IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+                            IsSameType<wType, fp4x2_e2m1_t>::value) {
                             if constexpr (!IsSameType<xType, half>::value) {
                                 MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
                             } else {
@@ -1082,7 +1079,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                         wNz4BitPart0, (__local_mem__ typename RegTensorActualT<wType>::T*)(tailWeightInUbBaseAddr +
                                                                                            n1Idx * n1SrcExtend +
                                                                                            innerIdx * innerSrcExtend));
-                    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+                    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                         if constexpr (!IsSameType<xType, half>::value) {
                             MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
                         } else {
@@ -1139,8 +1136,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                         MicroAPI::DataCopy<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                             wNz4Bit, (__local_mem__ typename RegTensorActualT<wType>::T*)(weightInUbBaseAddr),
                             aregWeightIn);
-                        if constexpr (
-                            IsSameType<wType, fp4x2_e2m1_t>::value || IsSameType<wType, fp4x2_e1m2_t>::value) {
+                        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                             if constexpr (!IsSameType<xType, half>::value) {
                                 MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16, wNz4Bit, preg);
                             } else {

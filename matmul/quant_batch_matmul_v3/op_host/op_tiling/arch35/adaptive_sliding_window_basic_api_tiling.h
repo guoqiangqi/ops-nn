@@ -42,11 +42,15 @@ public:
 
 protected:
     bool IsCapable() override;
+    uint64_t GetBatchCoreCnt() const override;
     void Reset() override;
     bool AnalyseSlidingWinInfo() override;
     void IsAFullLoad() override;
     void SetTilingData() override;
-
+    void CalculateNBufferNum4Perblock();
+    void CalculateNBufferNum4Cube();
+    void CalculateNBufferNum4MX();
+    
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
 };
