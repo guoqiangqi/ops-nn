@@ -26,7 +26,7 @@ namespace ge {
 
 * @par Inputs:
 * Three inputs, including:
-* @li * x: An 5D Tensor. Supported type:float16, bfloat16, float32
+* @li x: An 5D Tensor. Supported type:float16, bfloat16, float32
 * Must set the format, supported format list ["NCDHW, NDHWC"].
 * @li grad:  An 5D Tensor. Supported type:float16, bfloat16, float32
 * Must set the format, supported format list ["NCDHW, NDHWC"].
@@ -46,7 +46,7 @@ namespace ge {
 * @li dilation: A required list of int8, int16, int32, or int64 values,
 * specifying the dilation of the sliding window for each dimension of
 * the input tensor. No default value.
-* @li ceil_mode: A required bool.
+* @li ceil_mode: An optional bool. Default value is false.
 * @li data_format: A required string, supported values: ["NCDHW", "NDHWC"],
 * Default value: ["NCDHW"]. \n
 
@@ -57,6 +57,7 @@ namespace ge {
 * @li "ksize" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
 * @li "strides" is a list that has length 0 or 1 or 3(one value for each of D/H/W),
+* length 0 means use default ksize for each of D/H/W,
 * every element in the list must be a numeric greater than 0.
 * @li "pads" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
