@@ -22,7 +22,7 @@
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
   scalars = [{scalars_0}, {scalars_1}, ... {scalars_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-  $$
+  $$ 
 
   $$
   y_i = x_i - scalars_i (i=0,1,...n-1)

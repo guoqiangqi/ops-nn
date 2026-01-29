@@ -150,3 +150,4 @@
 -->
 
 <!--[test_geir_ada_layer_norm_quant](examples/test_geir_ada_layer_norm_quant.cpp)-->
+<!--[test_aclnn_ada_layer_norm_quant](examples/test_aclnn_ada_layer_norm_quant.cpp)-->

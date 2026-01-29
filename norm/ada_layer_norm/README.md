@@ -17,13 +17,10 @@
 - 算子功能：AdaLayerNorm算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。
 
 - 计算公式：
-  
   $$
   out = LayerNorm(x) * (1 + scale) + shift
   $$
-
   LayerNorm计算公式：
-  
   $$
   LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weight + bias
   $$

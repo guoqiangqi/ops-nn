@@ -39,15 +39,16 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachSignGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachSign”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachSignGetWorkspaceSize(
   const aclTensorList      *x,
   const aclTensorList      *out,
   uint64_t                 *workspaceSize,
   aclOpExecutor           **executor)
+
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachSign(
   void            *workspace,
   uint64_t         workspaceSize,

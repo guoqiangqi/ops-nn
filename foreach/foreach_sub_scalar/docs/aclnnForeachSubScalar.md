@@ -32,7 +32,6 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachSubScalarGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachSubScalar”接口执行计算。
-
 ```Cpp
 aclnnStatus aclnnForeachSubScalarGetWorkspaceSize(
   const aclTensorList      *x,
@@ -41,7 +40,6 @@ aclnnStatus aclnnForeachSubScalarGetWorkspaceSize(
   uint64_t                 *workspaceSize,
   aclOpExecutor           **executor)
 ```
-
 ```Cpp
 aclnnStatus aclnnForeachSubScalar(
   void                 *workspace,
@@ -134,7 +132,7 @@ aclnnStatus aclnnForeachSubScalar(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+ 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">

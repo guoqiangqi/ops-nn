@@ -39,7 +39,6 @@
     $$
     y2=round((y/scales2)+zero\_points2)
     $$
-
   - div_mode为False时：
 
     $$

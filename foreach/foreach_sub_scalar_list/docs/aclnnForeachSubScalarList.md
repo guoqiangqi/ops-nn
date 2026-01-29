@@ -166,10 +166,10 @@ aclnnStatus aclnnForeachSubScalarList(
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr>
-      <td>x或out中的Tensor维度超过8维。</td>
+      <td>x或out中的Tensor维度超过8维。</td></tr>
     </tr>
+    
   </tbody></table>
-
 ## aclnnForeachSubScalarList
 
 - **参数说明**：
@@ -393,3 +393,4 @@ int main() {
   return 0;
 }
 ```
+

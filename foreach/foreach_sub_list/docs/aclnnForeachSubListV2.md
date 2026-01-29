@@ -36,19 +36,19 @@
 
 ```Cpp
 aclnnStatus aclnnForeachSubListV2GetWorkspaceSize(
-  const aclTensorList *x1,
-  const aclTensorList *x2,
-  const aclScalar     *alpha,
-  aclTensorList       *out,
-  uint64_t            *workspaceSize,
+  const aclTensorList *x1, 
+  const aclTensorList *x2, 
+  const aclScalar     *alpha, 
+  aclTensorList       *out, 
+  uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnForeachSubListV2(
-  void                *workspace,
-  uint64_t             workspaceSize,
-  aclOpExecutor       *executor,
+  void                *workspace, 
+  uint64_t             workspaceSize, 
+  aclOpExecutor       *executor, 
   const aclrtStream    stream)
 ```
 

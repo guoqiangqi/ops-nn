@@ -332,9 +332,9 @@ int main() {
   void* other2DeviceAddr = nullptr;
   void* another1DeviceAddr = nullptr;
   void* another2DeviceAddr = nullptr;
-  void* scalarDeviceAddr = nullptr;
+  void* scalarDeviceAddr = nullptr; 
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr; 
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclTensor* other1 = nullptr;

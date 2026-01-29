@@ -20,7 +20,7 @@
 
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
-  exponent = [{exponent_0}, {exponent_1}, ... {exponent_{n-1}}]\\
+  exponent = [{exponent_0}, {exponent_1}, ... {exponent_{n-1}}]\\  
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
   $$
 

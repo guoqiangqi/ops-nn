@@ -32,20 +32,21 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachMaximumScalarV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachMaximumScalarV2”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalarV2GetWorkspaceSize(
-  const aclTensorList *x,
-  const aclScalar     *scalar,
-  aclTensorList       *out,
-  uint64_t            *workspaceSize,
+  const aclTensorList *x, 
+  const aclScalar     *scalar, 
+  aclTensorList       *out, 
+  uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
+
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnForeachMaximumScalarV2(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
   aclrtStream    stream)
 
 ```
@@ -298,7 +299,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr; 
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;

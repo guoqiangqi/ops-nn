@@ -39,7 +39,6 @@ aclnnStatus aclnnForeachTanhGetWorkspaceSize(
   uint64_t                   *workspaceSize,
   aclOpExecutor             **executor)
 ```
-
 ```Cpp
 aclnnStatus aclnnForeachTanh(
   void           *workspace,
@@ -156,8 +155,9 @@ aclnnStatus aclnnForeachTanh(
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr>
-      <td>x或out中的Tensor维度超过8维。</td>
+      <td>x或out中的Tensor维度超过8维。</td></tr>
     </tr>
+    
   </tbody></table>
 
 ## aclnnForeachTanh

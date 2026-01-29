@@ -12,6 +12,7 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -30,7 +31,6 @@
     $$
     x'' = kroneckerP1@x'
     $$
-
 - 量化计算方式：
 
   pertoken量化方式：
@@ -58,7 +58,6 @@
   $$
 
   3.计算出reduceMaxValue和sharedExp
-
   $$
   reduceMaxValue = log2(reduceMax(x2),groupSize=32)
   $$
@@ -68,13 +67,11 @@
   $$
 
   4.计算quantScale
-
   $$
   quantScale[K,M*N/32] = 2 ^ {sharedExp[K,M*N/32]}
   $$
 
   5.每groupsize共享一个quantScale，计算out
-
   $$
   out = x2 / quantScale
   $$
@@ -83,23 +80,23 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnFlatQuantGetWorkspaceSize(
-  const aclTensor *x,
-  const aclTensor *kroneckerP1,
-  const aclTensor *kroneckerP2,
-  double           clipRatio,
-  aclTensor       *out,
-  aclTensor       *quantScale,
-  uint64_t        *workspaceSize,
+  const aclTensor *x, 
+  const aclTensor *kroneckerP1, 
+  const aclTensor *kroneckerP2, 
+  double           clipRatio, 
+  aclTensor       *out, 
+  aclTensor       *quantScale, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnFlatQuant(
-    void          *workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor *executor,
+    void          *workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor *executor, 
     aclrtStream    stream)
 ```
 
@@ -270,6 +267,7 @@ aclnnStatus aclnnFlatQuant(
     <tr>
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
     </tr>
+
   </tbody>
 
 </table>

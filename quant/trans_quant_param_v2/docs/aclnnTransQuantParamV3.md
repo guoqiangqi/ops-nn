@@ -12,6 +12,7 @@
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
 | <term>Atlas 推理系列产品</term>                             |    √    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×    |
 
 ## 功能说明
 
@@ -21,7 +22,6 @@
   1. `out`为64位格式，初始为0。
 
   2. 若`round_mode`为1，`scale`按bit位round到高19位，`round_mode`为0不做处理。
-
      $$
      scale = Round(scale)
      $$
@@ -42,7 +42,6 @@
           $$
 
        2. 再将`offset`按bit位保留9位并存储于out的37到45位。
-
           $$
           out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0x1FF)\ll37)
           $$

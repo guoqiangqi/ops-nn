@@ -34,18 +34,18 @@
 
 ```Cpp
 aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(
-  const aclTensorList *x,
-  const aclScalar     *roundMode,
-  aclTensorList       *out,
-  uint64_t            *workspaceSize,
+  const aclTensorList *x, 
+  const aclScalar     *roundMode, 
+  aclTensorList       *out, 
+  uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnForeachRoundOffNumberV2(
-  void                *workspace,
-  uint64_t             workspaceSize,
-  aclOpExecutor       *executor,
+  void                *workspace, 
+  uint64_t             workspaceSize, 
+  aclOpExecutor       *executor, 
   const aclrtStream    stream)
 ```
 

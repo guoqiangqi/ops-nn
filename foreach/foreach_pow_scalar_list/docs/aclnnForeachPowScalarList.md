@@ -22,7 +22,7 @@
 
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
-  exponent = [{exponent_0}, {exponent_1}, ... {exponent_{n-1}}]\\
+  exponent = [{exponent_0}, {exponent_1}, ... {exponent_{n-1}}]\\  
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
   $$
 
@@ -304,7 +304,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr;
+  void* out2DeviceAddr = nullptr; 
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha1 = nullptr;
