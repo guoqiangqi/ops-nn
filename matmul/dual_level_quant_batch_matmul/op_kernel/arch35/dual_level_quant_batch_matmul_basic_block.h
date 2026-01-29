@@ -73,7 +73,7 @@ public:
     __aicore__ inline void ComputeAicBasicBlock(
         DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, FixL0CToDstParams& fixpParams,
         uint64_t kGmOffset);
-    
+
     __aicore__ inline void ComputeAivBasicBlock(
         DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, uint64_t kGmOffset);
 

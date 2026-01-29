@@ -35,11 +35,16 @@ inline constexpr const char* QuantTypeToString(QuantType quantType)
 {
     switch (quantType) {
         default:
-        case QuantType::NONE: return "NONE";
-        case QuantType::PER_TENSOR: return "PER_TENSOR";
-        case QuantType::PER_CHANNEL: return "PER_CHANNEL";
-        case QuantType::PER_GROUP: return "PER_GROUP";
-        case QuantType::MX: return "MX";
+        case QuantType::NONE:
+            return "NONE";
+        case QuantType::PER_TENSOR:
+            return "PER_TENSOR";
+        case QuantType::PER_CHANNEL:
+            return "PER_CHANNEL";
+        case QuantType::PER_GROUP:
+            return "PER_GROUP";
+        case QuantType::MX:
+            return "MX";
     }
 }
 
@@ -99,15 +104,18 @@ namespace checker {
 
 ge::graphStatus CheckContext(gert::TilingContext* context, const char* opName, uint64_t tilingDataSize);
 
-bool CheckAttrs([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch, 
+bool CheckAttrs(
+    [[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
     const DualLevelQuantBatchMatmulInfo& inputParams);
 
-bool CheckDtypes([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch, 
+bool CheckDtypes(
+    [[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
     const DualLevelQuantBatchMatmulInfo& inputParams);
 
-bool CheckInputs([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch, 
+bool CheckInputs(
+    [[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
     const DualLevelQuantBatchMatmulInfo& inputParams);
 
 } // namespace checker
-}  // namespace optiling
-#endif  // DUAL_LEVEL_QUANT_BATCH_MATMUL_CHECKER_H
+} // namespace optiling
+#endif // DUAL_LEVEL_QUANT_BATCH_MATMUL_CHECKER_H
