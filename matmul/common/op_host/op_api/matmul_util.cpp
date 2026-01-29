@@ -109,6 +109,12 @@ static inline bool CheckSocVersionIsSupportBf16(void)
            GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
 }
 
+static inline bool CheckA2SocVersionAndAlignScenario(const aclTensor* mat2)
+{
+    uint64_t nAxis = static_cast<uint64_t>(mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1));
+    return CheckKEqual1Support() && (nAxis % HALF_ALIGN_UNIT == 0);
+}
+
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
@@ -442,13 +448,29 @@ static const aclTensor* GetMatMulOp(
           mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
         bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
-        const aclTensor* mmOut =
-            (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
-             mmOpInfo.support_info.output_format == ge::FORMAT_ND) ?
-                l0op::MatMulNdFp162Fp32(
-                    x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor) :
-                l0op::MatMulNzFp162Fp32(
+        const aclTensor* mmOut = nullptr;
+        if (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
+            mmOpInfo.support_info.output_format == ge::FORMAT_ND) {
+            mmOut = l0op::MatMulNdFp162Fp32(
+                x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+        } else {
+            // 对于混精度MMV2NZNZNZ场景，在切换至MMV3NZNZND
+            if (CheckA2SocVersionAndAlignScenario(x2) && 
+                mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
+                mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
+                mmOpInfo.support_info.output_format == ge::FORMAT_FRACTAL_NZ) {
+                OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+                
+                mmOut = l0op::MatMulV3NzNzNdFp162Fp32(
+                    x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+            } else {
+                mmOut = l0op::MatMulNzFp162Fp32(
                     x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+            }
+        }
         return mmOut;
     } else {
         if (mmOpInfo.support_info.self_format == ge::FORMAT_ND) {
@@ -466,6 +488,18 @@ static const aclTensor* GetMatMulOp(
                     x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
                 return mmOut;
             }
+
+            if (CheckA2SocVersionAndAlignScenario(x2)) {
+                // 检查平台，MMV2 NZNZNZ 场景切 MMV3 NZNZND
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+
+                const aclTensor* mmOut =
+                    l0op::MatMulV3NzNzNd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+                return mmOut;
+            }
+
             const aclTensor* mmOut =
                 l0op::MatMulNz(x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
@@ -498,12 +532,20 @@ static inline const aclTensor* GetPadTensor(int64_t padNum, int64_t padDim, aclO
 
 static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
 {
-    // 判断k轴是否大于32*512 / DtypeSize_, 小于就不走stream-k-sk
     uint64_t kAlign =
         static_cast<uint64_t>(CeilAlign(mmOpInfo.shapeInfo.kDim, static_cast<int64_t>(BASIC_BLOCK_SIZE_256)));
     uint64_t aiCoreCnt = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.aiCoreCnt));
     uint64_t dtypeASize = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.shapeInfo.dtypeASize));
-    uint64_t kThreshold = aiCoreCnt * NUM_HALF * BASIC_BLOCK_K_256_BYTE / dtypeASize;
+    constexpr uint64_t STREAM_K_MAX_K_THRESHOLD = 2000000UL;
+    // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
+    if (dtypeASize == FP32_HF32_DTYPE_SIZE && !mmOpInfo.enableHf32 &&
+        static_cast<uint64_t>(mmOpInfo.shapeInfo.kDim) > STREAM_K_MAX_K_THRESHOLD) {
+        return false;
+    }
+    // 判断k轴是否大于8192 / DtypeSize_, 小于就不走stream-k-sk
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+    uint64_t kThreshold =
+        std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_K_256_BYTE) / dtypeASize;
     if (kAlign < kThreshold) {
         return false;
     }
@@ -519,10 +561,11 @@ static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
 }
 
 static bool CheckStreamKDPSKTiling(MmOpInfo& mmOpInfo)
-{
+{   
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     uint64_t aiCoreCnt = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.aiCoreCnt));
     uint64_t dtypeASize = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.shapeInfo.dtypeASize));
-    uint64_t kThreshold = aiCoreCnt * BASIC_BLOCK_K_256_BYTE / dtypeASize;
+    uint64_t kThreshold = std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_SIZE_128) / dtypeASize;
     uint64_t kDim = static_cast<uint64_t>(mmOpInfo.shapeInfo.kDim);
     // 如果k轴小于32*256/DtypeSize_ 或 mn轴不是256对齐 或 输入是fp32类型，不走stream-k-dpsk
     if (mmOpInfo.shapeInfo.mDim % BASIC_BLOCK_SIZE_256 != 0UL ||

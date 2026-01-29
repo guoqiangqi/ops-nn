@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：Swish激活函数，对输入Tensor逐元素进行Swish函数运算并输出结果Tensor。
+- 算子功能：计算Swish激活函数值。
 
 - 计算公式：
 
@@ -95,3 +95,4 @@
 | 调用方式   | 样例代码                                                                         | 说明                                               |
 | ---------------- |------------------------------------------------------------------------------|--------------------------------------------------|
 | aclnn接口  | [test_aclnn_swish.cpp](examples/test_aclnn_swish.cpp) | 通过[aclnnSwish](docs/aclnnSwish.md)接口方式调用Swish算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/swish_proto.h)构图方式调用Swish算子。 |
