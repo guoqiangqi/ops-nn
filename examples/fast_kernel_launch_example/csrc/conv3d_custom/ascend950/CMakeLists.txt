@@ -23,4 +23,4 @@ set(CONV3D_TILING_SOURCES
     "${COMMOM_TILING_DIR}/conv_base_blockdim_decision.cpp"
     "${COMMOM_TILING_DIR}/conv_base.cpp"
 )
-add_sources("--npu-arch=dav-3101" "${CONV3D_TILING_SOURCES}")
+add_sources("--npu-arch=dav-3510" "${CONV3D_TILING_SOURCES}")
