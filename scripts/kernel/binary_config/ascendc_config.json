@@ -502,6 +502,7 @@
     {"name":"Index", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"IndexPutV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"LinearIndexV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : true},
+    {"name":"ScatterSub", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ScatterAdd", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ScatterNd", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": "high_precision", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ScatterAddWithSorted", "compute_units": ["ascend910b", "ascend910_93", "kirinx90"], "auto_sync" : false},
