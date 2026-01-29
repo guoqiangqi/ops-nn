@@ -14,22 +14,6 @@
 #include "graph/ascend_string.h"
 #include "platform/platform_info.h"
 
-namespace op {
-enum class SocVersion {
-    ASCEND910 = 0,
-    ASCEND910B,
-    ASCEND910_93,
-    ASCEND950,
-    ASCEND910E,
-    ASCEND310,
-    ASCEND310P,
-    ASCEND310B,
-    ASCEND310C,
-    ASCEND610LITE,
-    KIRINX90,
-    RESERVED_VERSION = 99999
-};
-
 enum class NpuArch : uint32_t {
     DAV_1001 = 1001,
     DAV_1002 = 1002,
@@ -61,6 +45,22 @@ enum class NpuArch : uint32_t {
     DAV_9202 = 9202,
     DAV_9301 = 9301,
     DAV_RESV = 0xFFFF
+};
+
+namespace op {
+enum class SocVersion {
+    ASCEND910 = 0,
+    ASCEND910B,
+    ASCEND910_93,
+    ASCEND950,
+    ASCEND910E,
+    ASCEND310,
+    ASCEND310P,
+    ASCEND310B,
+    ASCEND310C,
+    ASCEND610LITE,
+    KIRINX90,
+    RESERVED_VERSION = 99999
 };
 
 enum class SocSpec { INST_MMAD = 0, RESERVED_SPEC = 99999 };
