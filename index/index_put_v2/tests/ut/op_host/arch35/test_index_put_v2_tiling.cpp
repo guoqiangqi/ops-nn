@@ -25,6 +25,11 @@
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/index_put_v2_tiling.h"
 #include "any_value.h"
+#include "../../../../../index/op_host/arch35/index_tiling_no_continuous.h"
+#include "ut_op_common.h"
+#include "register/op_impl_registry.h"
+#include <nlohmann/json.hpp>
+
 
 using namespace ut_util;
 using namespace std;
@@ -159,4 +164,107 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0) {
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::string expect_tiling = "4096 0 6400 0 0 0 0 0 0 0 0 0 0 0 0 0 26214400 0 4096 0 4096 0 2 1 2 1 ";
     ASSERT_EQ(expect_tiling, tiling_data_result);
+}
+
+TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
+    string compile_info_string = R"({
+                                            "hardware_info": {
+                                                "BT_SIZE": 0,
+                                                "load3d_constraints": "1",
+                                                "Intrinsic_fix_pipe_l0c2out": false,
+                                                "Intrinsic_data_move_l12ub": true,
+                                                "Intrinsic_data_move_l0c2ub": true,
+                                                "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                "UB_SIZE": 196608,
+                                                "L2_SIZE": 33554432,
+                                                "L1_SIZE": 524288,
+                                                "L0A_SIZE": 65536,
+                                                "L0B_SIZE": 65536,
+                                                "L0C_SIZE": 131072,
+                                                "CORE_NUM": 64
+                                            }
+                                        })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    optiling::IndexPutV2CompileInfo compile_info; 
+
+    std::string op_type("IndexPutV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    gert::StorageShape x = {{195, 63}, {195, 315}};
+    gert::StorageShape value = {{206}, {206}};
+    gert::StorageShape indexedSizes = {{2}, {2}};
+    gert::StorageShape indexedStrides = {{1}, {1}};
+    gert::StorageShape indices = {{206}, {412}};
+    gert::StorageShape y = {{206}, {206}};
+    gert::Stride xStride_({315, 5});
+    gert::Stride valueStride_ ({2});
+    gert::Stride indexedSizesStride_({1});
+    gert::Stride indexedStridesStride_({1});
+    gert::Stride indicesStride_({2});
+
+    gert::TensorV2 x_tensor(
+ 	     x, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     nullptr, xStride_, 0);
+    gert::TensorV2 value_tensor(
+ 	     value, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     nullptr, valueStride_, 0);
+    gert::TensorV2 indexedSizes_tensor(
+ 	     indexedSizes, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr,
+ 	     nullptr, indexedSizesStride_, 0);
+    gert::TensorV2 indexedStrides_tensor(
+ 	     indexedStrides, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT8, nullptr,
+ 	     nullptr, indexedStridesStride_, 0);
+    gert::TensorV2 indices_tensor(
+ 	     indices, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INTFLOAT, nullptr,
+ 	     nullptr, indicesStride_, 0);
+
+    std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+
+    int64_t mask[2] = {1,1};
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput(2, DT_INT64, mask, 2, const_tensors);
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(5, 1)
+        .IrInstanceNum({1,1,1,1,1})
+        .InputShapes({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
+        .OutputShapes({&x_tensor})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+        .ConstInput(const_tensors)
+        .TilingData(param.get())
+        .Workspace(ws_size)
+        .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    // workspaces nullptr return failed
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    // todo check tiling result
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 20005);
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    std::string expect_tiling = "4096 0 6400 0 0 0 0 0 0 0 0 0 0 0 0 0 26214400 0 4096 0 4096 0 2 1 2 1 ";
+    ASSERT_EQ(expect_tiling, tiling_data_result);    
 }
