@@ -86,6 +86,7 @@ TILING_DATA_FIELD_DEF(uint64_t, ubFactorCol);   // UB每次循环搬运的列数
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterAdd, ScatterAddTilingData)
+REGISTER_TILING_DATA_CLASS(ScatterSub, ScatterAddTilingData)
 
 ge::graphStatus ScatterAddTilingForAscendC(gert::TilingContext* context);
 
