@@ -21,10 +21,112 @@
 #include "../inc/platform.h"
 #include "max_pool3d_grad_with_argmax_struct.h"
 
+using namespace AscendC;
+constexpr uint32_t BUFFER_NUM = 2;
+constexpr int64_t DOUBLE = 2;
+constexpr uint32_t HELP_BUFFER = 2048;
+
+constexpr uint32_t INDEX_TWO = 2;
+constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 constexpr uint32_t INDEX_FIVE = 5;
 constexpr uint32_t INDEX_SIX= 6;
 constexpr uint32_t INDEX_SEVEN = 7;
+using computeType = float;
+
+constexpr uint32_t VER_NORMAL = 0;
+constexpr uint32_t VER_V3 = 1;
+
+constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitI64I32 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_ROUND,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+__aicore__ inline constexpr uint32_t GetUbBlockSize()
+{
+    return 32U;
+}
+
+__aicore__ inline constexpr uint32_t GetVRegSize()
+{
+#if __CCE_AICORE__ == 310 || __NPU_ARCH == 5102
+    return AscendC::VECTOR_REG_WIDTH;
+#else
+    return 256U;
+#endif
+}
+template <typename T2, typename T3>
+__aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
+{
+    MicroAPI::MaskReg reg;
+    if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
+        reg = AscendC::MicroAPI::UpdateMask<T2, AscendC::MicroAPI::RegTraitNumTwo>(maskCount);
+    } else {
+        reg = AscendC::MicroAPI::UpdateMask<T2>(maskCount);
+    }
+    return reg;
+}
+
+template <typename T>
+__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+                                   MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::MaskReg& pregArgmax)
+{
+    AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
+    AscendC::MicroAPI::DataCopyGather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
+                                      pregArgmax);
+    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
+    AscendC::MicroAPI::DataCopyScatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
+                                       pregArgmax);
+}
+
+template <typename T1, typename T2, typename T3>
+__aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<T3>& argmaxReg, MicroAPI::RegTensor<computeType>& gradReg,
+                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                          MicroAPI::RegTensor<uint32_t>& parallelRegIndex, MicroAPI::MaskReg& pregT1,
+                                          MicroAPI::MaskReg& pregT2)
+{
+    if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        AscendC::MicroAPI::RegTensor<T1> gradRegT1;
+        AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
+        AscendC::MicroAPI::MaskReg allMaskU32 =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16, parallelRegIndex, allMaskU32);
+        AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
+        AscendC::MicroAPI::DataCopyGather(gradRegT1, gradAddr, parallelRegIndexU16, pregT1);
+        AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT1,
+                                  (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT1);
+        AscendC::MicroAPI::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
+    } else {
+        AscendC::MicroAPI::DataCopyGather(gradReg, gradAddr, parallelRegIndex, pregT1);
+    }
+
+    if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int32_t>::value) {
+        AscendC::MicroAPI::DataCopyGather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
+    } else if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
+        AscendC::MicroAPI::RegTensor<T2, AscendC::MicroAPI::RegTraitNumTwo> argmaxRegTwo;
+        AscendC::MicroAPI::DataCopyGather(argmaxRegTwo, argmaxAddr, parallelRegIndex, pregT2);
+        argmaxReg = (AscendC::MicroAPI::RegTensor<T3>&)argmaxRegTwo.reg[0];
+    } else if constexpr (std::is_same<T3, int64_t>::value && std::is_same<T2, int64_t>::value) {
+        AscendC::MicroAPI::DataCopyGather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
+    }
+}
+
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
 {
 
