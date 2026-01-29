@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
@@ -28,13 +27,11 @@ using namespace std;
 using namespace ge;
 using namespace optiling;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace {
 struct WeightQuantBatchMatmulV2WeightNzTilingTestParam {
     string caseName;
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -210,7 +207,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2WeightNzTilingTestPar
     ASSERT_NE(tilingFunc, nullptr);
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2WeightNzTiling, generalTest)
@@ -260,5 +257,3 @@ TEST_F(TestWeightQuantBatchMatmulV2WeightNzTiling, multi_thread)
     TestMultiThread(casesParams, sizeof(casesParams) / sizeof(WeightQuantBatchMatmulV2WeightNzTilingTestParam), 3);
 }
 } // namespace
-
-#endif

@@ -47,7 +47,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "ge_glu_v2_apt");
-        this->AICore().AddConfig("ascend910_95", config91095);
+        this->AICore().AddConfig("ascend950", config91095);
 
         OpAICoreConfig config310p;
         config310p.DynamicCompileStaticFlag(true)
@@ -71,6 +71,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->AICore().AddConfig("ascend310p", config310p);
+        this->AICore().AddConfig("kirinx90", config310p);
     }
 };
 

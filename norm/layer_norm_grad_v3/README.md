@@ -4,8 +4,13 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -27,7 +32,7 @@
   $$
   temp_2 = 1/N \times (input - mean) \times rstd \times \sum_{reduce\_axis\_1}(gradOut \times weight \times (input - mean) \times rstd)
   $$
- 
+
   $$
   gradInputOut = (gradOut \times weight - (temp_1 + temp_2)) \times rstd
   $$
@@ -41,6 +46,7 @@
   $$
 
   其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -128,7 +134,6 @@
 ## 约束说明
 
 无
-<!--LayerNormBackward默认为确定性实现，暂不支持非确定性实现，[确定性计算](./docs/zh/context/确定性计算.md)配置后不会生效。-->
 
 ## 调用说明
 
@@ -136,5 +141,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_layer_norm_grad_v3](examples/test_aclnn_layer_norm_grad_v3.cpp) | 通过[aclnnLayerNormBackward](docs/aclnnLayerNormBackward.md)接口方式调用LayerNormGradV3算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/layer_norm_grad_v3_proto.h)构图方式调用LayerNormGradV3算子。         |
-
-<!--[test_geir_layer_norm_grad_v3](examples/test_geir_layer_norm_grad_v3.cpp)-->

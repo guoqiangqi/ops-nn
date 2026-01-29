@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -38,7 +38,7 @@ extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(
         op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(3)) {
-#if (__CCE_AICORE__ > 200)
+#if (__CCE_AICORE__ > 200) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         ForeachNonFiniteCheckAndUnscaleND<bfloat16_t> op;
         op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
         op.Process();

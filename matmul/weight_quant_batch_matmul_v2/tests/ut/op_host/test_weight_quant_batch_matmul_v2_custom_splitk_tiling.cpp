@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
@@ -32,7 +31,7 @@ struct WeightQuantBatchMatmulV2TilingCustomSplitKTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -266,7 +265,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomSplitKTes
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatcatmulV2TilingCustomSplitK, generalTest)

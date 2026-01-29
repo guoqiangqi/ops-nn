@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -44,6 +44,7 @@
 #include "level0/unsqueeze.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "../../../../matmul/common/op_host/op_api/matmul_util.h"
+#include "../../../../matmul/common/op_host/op_api/batch_matmul_util.h"
 
 using namespace op;
 using namespace ge;
@@ -186,7 +187,7 @@ namespace op {
 static bool IsSupportND()
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    return socVersion == SocVersion::ASCEND910_95;
+    return socVersion == SocVersion::ASCEND950;
 }
 static const aclTensor* L0FuncWarperByOpType(
     std::map<std::string, L0FUNCTION> l0Functions, std::string functionType, const aclTensor* input,
@@ -1313,7 +1314,7 @@ private:
 
     static aclnnStatus CheckEmptyTensorTransposed(ConvEngine& engine)
     {
-        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
             return ACLNN_SUCCESS;
         }
 
@@ -1599,7 +1600,7 @@ private:
                     inputShapeSpace);
                 return ACLNN_ERR_PARAM_INVALID;
             }
-            if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && transposed &&
+            if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && transposed &&
                 weight.IsZeroTensor()) {
                 continue;
             }
@@ -1936,7 +1937,7 @@ public:
             case SocVersion::ASCEND910B:
             case SocVersion::ASCEND910_93:
             case SocVersion::ASCEND310P:
-            case SocVersion::ASCEND910_95:
+            case SocVersion::ASCEND950:
                 break;
             case SocVersion::ASCEND310B: {
                 if (engine.params.transposed || inputDim != CONV_2D_DIM_SIZE) {
@@ -1970,7 +1971,7 @@ public:
             case SocVersion::ASCEND910B:
             case SocVersion::ASCEND910_93:
             case SocVersion::ASCEND310P:
-            case SocVersion::ASCEND910_95:
+            case SocVersion::ASCEND950:
                 break;
             default: {
                 OP_LOGE(
@@ -2427,7 +2428,7 @@ static void UpdateInputDtype(
     if (bias != nullptr) {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         if (transposed && (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-                           socVersion == SocVersion::ASCEND910_95)) {
+                           socVersion == SocVersion::ASCEND950)) {
             upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
         }
         opInfo.biasDtype = upperDtype;
@@ -3042,7 +3043,7 @@ static aclnnStatus GenInOutByConvTranspose1DToBmm(
 static bool IsSupportConvTranspose1DToBmm(ConvEngine engine)
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95) {
+    if (socVersion != SocVersion::ASCEND950) {
         return false;
     }
     if (engine.meta.input.format != op::Format::FORMAT_NCL) {
@@ -3077,12 +3078,12 @@ static bool IsSupportConvToBmm(ConvEngine engine)
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        socVersion != SocVersion::ASCEND910_95) {
+        socVersion != SocVersion::ASCEND950) {
         return false;
     }
 
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
-        engine.meta.input.format != op::Format::FORMAT_NCDHW) {
+        engine.meta.input.format != op::Format::FORMAT_NCDHW && engine.meta.input.format != op::Format::FORMAT_NCHW) {
         return false;
     }
 
@@ -4417,7 +4418,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         ret = CheckParamsEmpty(output, bias);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }

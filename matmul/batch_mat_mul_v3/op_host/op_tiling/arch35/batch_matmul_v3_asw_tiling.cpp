@@ -22,7 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswTiling, ASCEND910_95, BASE);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswTiling, ASCEND950, BASE);
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswTiling, RESERVED_VERSION, BASE); //supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, BatchMatMulV3AswTiling, RESERVED_VERSION, BASE); //supportMmadS8S4平台
 
@@ -30,10 +30,6 @@ ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, batchInfo_->batchC)) {
-        aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -41,13 +37,18 @@ uint64_t BatchMatMulV3AswTiling::GetTilingKey() const
 {
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(aswtModel_)
+        .SetModel(MatMulV3Model::BASIC)
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3AswTiling::GetBlockDim() const
+uint64_t BatchMatMulV3AswTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
+}
+
+ge::graphStatus BatchMatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -31,9 +31,8 @@
 #include "test_cube_util.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
-
-#ifdef USE_LEGACY_COMMON
 
 using namespace std;
 using namespace ge;
@@ -76,7 +75,7 @@ public:
 
     // output
     bool result; // false means tiling fail
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
     std::string tilingData;
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
@@ -90,7 +89,6 @@ static string TilingData2Str(const void *tilingData, size_t tilingSize)
         result += std::to_string((reinterpret_cast<const int32_t *>(tilingData)[i / sizeof(int32_t)]));
         result += " ";
     }
-
     return result;
 }
 
@@ -140,6 +138,13 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
                              int64_t coreNum = -1)
 {
     map<string, string> soc_version_infos = {{"SoC_version", socVersion},};
+    map<string, string> soc2Arch = {
+        {"Ascend910B2", "2201"},
+        {"Ascend910B4", "2201"},
+        {"Ascend310P3", "2002"},
+        {"Ascend950", "3510"},
+        {"MC62CM12AA", "5102"},
+    };
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
@@ -169,7 +174,7 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20,
                             "cube_core_cnt": 20, "vector_core_cnt": 40, "core_type_list": "CubeCore,VectorCore"}
                             })";
-    } else if (socVersion.compare("Ascend910_95") == 0) {
+    } else if (socVersion.compare("Ascend950") == 0) {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -282,7 +287,7 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
         param.fmapNz = testParam[idx++] == "NZ";
         param.weightNz = testParam[idx++] == "NZ";
         param.result = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        param.blockDim = stol(testParam[idx++]);
+        param.numBlocks = stol(testParam[idx++]);
         param.tilingKey = stol(testParam[idx++]);
         param.tilingData = testParam[idx++];
         param.tilingStub = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
@@ -301,7 +306,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
     gert::StorageShape biasShape;
     gert::StorageShape outputShape;
 
-    if (yDim == 3) {
+    if (yDim == 6) {
+        outputShape.MutableOriginShape() = gert::Shape({batchC, batchC, batchC, batchC, m, n});
+    } else if (yDim == 3) {
         outputShape.MutableOriginShape() = gert::Shape({batchC, m, n});
     } else if (yDim == 2) {
         outputShape.MutableOriginShape() = gert::Shape({m, n});
@@ -310,7 +317,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
     }
 
     if (transA) {
-        if (x1Dim == 3) {
+        if (x1Dim == 6) {
+            x1Shape.MutableOriginShape() = gert::Shape({batchA, batchA, batchA, batchA, k, m});
+        } else if (x1Dim == 3) {
             x1Shape.MutableOriginShape() = gert::Shape({batchA, k, m});
         } else if (x1Dim == 2) {
             x1Shape.MutableOriginShape() = gert::Shape({k, m});
@@ -318,7 +327,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
             x1Shape.MutableOriginShape() = gert::Shape({m});
         }
     } else {
-        if (x1Dim == 3) {
+        if (x1Dim == 6) {
+            x1Shape.MutableOriginShape() = gert::Shape({batchA, batchA, batchA, batchA, m, k});
+        } else if (x1Dim == 3) {
             x1Shape.MutableOriginShape() = gert::Shape({batchA, m, k});
         } else if (x1Dim == 2) {
             x1Shape.MutableOriginShape() = gert::Shape({m, k});
@@ -328,7 +339,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
     }
 
     if (transB) {
-        if (x2Dim == 3) {
+        if (x2Dim == 6) {
+            x2Shape.MutableOriginShape() = gert::Shape({batchB, batchB, batchB, batchB, n, k});
+        } else if (x2Dim == 3) {
             x2Shape.MutableOriginShape() = gert::Shape({batchB, n, k});
         } else if (x2Dim == 2) {
             x2Shape.MutableOriginShape() = gert::Shape({n, k});
@@ -336,7 +349,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
             x2Shape.MutableOriginShape() = gert::Shape({n});
         }
     } else {
-        if (x2Dim == 3) {
+        if (x2Dim == 6) {
+            x2Shape.MutableOriginShape() = gert::Shape({batchB, batchB, batchB, batchB, k, n});
+        } else if (x2Dim == 3) {
             x2Shape.MutableOriginShape() = gert::Shape({batchB, k, n});
         } else if (x2Dim == 2) {
             x2Shape.MutableOriginShape() = gert::Shape({k, n});
@@ -362,26 +377,34 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
         int64_t scaleK = (k + 127) / 128;
         int64_t scaleN = (n + 127) / 128;
         if (transA) {
-            if (x1Dim == 3) {
+            if (x1Dim == 6) {
+                pertokenShape.MutableStorageShape() = gert::Shape({batchA, batchA, batchA, batchA, scaleK, scaleM});
+            } else if (x1Dim == 3) {
                 pertokenShape.MutableStorageShape() = gert::Shape({batchA, scaleK, scaleM});
             } else if (x1Dim == 2) {
                 pertokenShape.MutableStorageShape() = gert::Shape({scaleK, scaleM});
             }
         } else {
-            if (x1Dim == 3) {
+            if (x1Dim == 6) {
+                pertokenShape.MutableStorageShape() = gert::Shape({batchA, batchA, batchA, batchA, scaleM, scaleK});
+            } else if (x1Dim == 3) {
                 pertokenShape.MutableStorageShape() = gert::Shape({batchA, scaleM, scaleK});
             } else if (x1Dim == 2) {
                 pertokenShape.MutableStorageShape() = gert::Shape({scaleM, scaleK});
             }
         }
         if (transB) {
-        if (x2Dim == 3) {
+            if (x2Dim == 6) {
+                scaleShape.MutableStorageShape() = gert::Shape({batchB, batchB, batchB, batchB, scaleN, scaleK});
+            } else if (x2Dim == 3) {
                 scaleShape.MutableStorageShape() = gert::Shape({batchB, scaleN, scaleK});
             } else if (x2Dim == 2) {
                 scaleShape.MutableStorageShape() = gert::Shape({scaleN, scaleK});
             }
         } else {
-            if (x2Dim == 3) {
+            if (x2Dim == 6) {
+                scaleShape.MutableStorageShape() = gert::Shape({batchB, batchB, batchB, batchB, scaleK, scaleN});
+            } else if (x2Dim == 3) {
                 scaleShape.MutableStorageShape() = gert::Shape({batchB, scaleK, scaleN});
             } else if (x2Dim == 2) {
                 scaleShape.MutableStorageShape() = gert::Shape({scaleK, scaleN});
@@ -473,8 +496,10 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     gert::StorageShape pertokenShape;
     gert::StorageShape biasShape;
     gert::StorageShape outputShape;
-    cout<<"run case "<<prefix<<std::endl;
-    if (yDim == 3) {
+    cout << "run case " << prefix << std::endl;
+    if (yDim == 6) {
+        outputShape.MutableOriginShape() = gert::Shape({batchC, batchC, batchC, batchC, m, n});
+    } else if (yDim == 3) {
         outputShape.MutableOriginShape() = gert::Shape({batchC, m, n});
     } else if (yDim == 2) {
         outputShape.MutableOriginShape() = gert::Shape({m, n});
@@ -483,7 +508,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     }
 
     if (transA) {
-        if (x1Dim == 3) {
+        if (x1Dim == 6) {
+            x1Shape.MutableOriginShape() = gert::Shape({batchA, batchA, batchA, batchA, k, m});
+        } else if (x1Dim == 3) {
             x1Shape.MutableOriginShape() = gert::Shape({batchA, k, m});
         } else if (x1Dim == 2) {
             x1Shape.MutableOriginShape() = gert::Shape({k, m});
@@ -491,7 +518,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             x1Shape.MutableOriginShape() = gert::Shape({m});
         }
     } else {
-        if (x1Dim == 3) {
+        if (x1Dim == 6) {
+            x1Shape.MutableOriginShape() = gert::Shape({batchA, batchA, batchA, batchA, m, k});
+        } else if (x1Dim == 3) {
             x1Shape.MutableOriginShape() = gert::Shape({batchA, m, k});
         } else if (x1Dim == 2) {
             x1Shape.MutableOriginShape() = gert::Shape({m, k});
@@ -501,7 +530,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     }
 
     if (transB) {
-        if (x2Dim == 3) {
+        if (x2Dim == 6) {
+            x2Shape.MutableOriginShape() = gert::Shape({batchB, batchB, batchB, batchB, n, k});
+        } else if (x2Dim == 3) {
             x2Shape.MutableOriginShape() = gert::Shape({batchB, n, k});
         } else if (x2Dim == 2) {
             x2Shape.MutableOriginShape() = gert::Shape({n, k});
@@ -509,7 +540,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             x2Shape.MutableOriginShape() = gert::Shape({n});
         }
     } else {
-        if (x2Dim == 3) {
+        if (x2Dim == 6) {
+            x2Shape.MutableOriginShape() = gert::Shape({batchB, batchB, batchB, batchB, k, n});
+        } else if (x2Dim == 3) {
             x2Shape.MutableOriginShape() = gert::Shape({batchB, k, n});
         } else if (x2Dim == 2) {
             x2Shape.MutableOriginShape() = gert::Shape({k, n});
@@ -543,26 +576,34 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         int64_t scaleK = (k + 127) / 128;
         int64_t scaleN = (n + 127) / 128;
         if (transA) {
-            if (x1Dim == 3) {
+            if (x1Dim == 6) {
+                pertokenShape.MutableStorageShape() = gert::Shape({batchA, batchA, batchA, batchA, scaleK, scaleM});
+            } else if (x1Dim == 3) {
                 pertokenShape.MutableStorageShape() = gert::Shape({batchA, scaleK, scaleM});
             } else if (x1Dim == 2) {
                 pertokenShape.MutableStorageShape() = gert::Shape({scaleK, scaleM});
             }
         } else {
-            if (x1Dim == 3) {
+            if (x1Dim == 6) {
+                pertokenShape.MutableStorageShape() = gert::Shape({batchA, batchA, batchA, batchA, scaleM, scaleK});
+            } else if (x1Dim == 3) {
                 pertokenShape.MutableStorageShape() = gert::Shape({batchA, scaleM, scaleK});
             } else if (x1Dim == 2) {
                 pertokenShape.MutableStorageShape() = gert::Shape({scaleM, scaleK});
             }
         }
         if (transB) {
-        if (x2Dim == 3) {
+            if (x2Dim == 6) {
+                scaleShape.MutableStorageShape() = gert::Shape({batchB, batchB, batchB, batchB, scaleN, scaleK});
+            } else if (x2Dim == 3) {
                 scaleShape.MutableStorageShape() = gert::Shape({batchB, scaleN, scaleK});
             } else if (x2Dim == 2) {
                 scaleShape.MutableStorageShape() = gert::Shape({scaleN, scaleK});
             }
         } else {
-            if (x2Dim == 3) {
+            if (x2Dim == 6) {
+                scaleShape.MutableStorageShape() = gert::Shape({batchB, batchB, batchB, batchB, scaleK, scaleN});
+            } else if (x2Dim == 3) {
                 scaleShape.MutableStorageShape() = gert::Shape({batchB, scaleK, scaleN});
             } else if (x2Dim == 2) {
                 scaleShape.MutableStorageShape() = gert::Shape({scaleK, scaleN});
@@ -635,14 +676,18 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_NE(tilingFunc, nullptr) << "socVersion is: " << socVersion << ", caseName is: " << caseName
+                                   << ", prefix is: " << prefix;
     if (result) {
-        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         if (tilingStub) {
             return;
         }
-        ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), blockDim);
+        ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
+        ASSERT_EQ(tilingContext->GetBlockDim(), numBlocks)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
 
         std::vector<std::string> tilingDataStrs;
         SplitStr2Vec(tilingData, " ", tilingDataStrs);
@@ -652,20 +697,37 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             tilingDataInt.push_back(atoi(tilingValue.c_str()));
         }
 
-        QuantBatchMatmulV3TilingData& actualTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingContext->GetRawTilingData()->GetData());
-        QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingDataInt.data());
-        // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
-        expectTilingData.matmulTiling.shareL1Size = actualTilingData.matmulTiling.shareL1Size;
-        // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
-        if (biasFlag == false) {
-            expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+        bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) && (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
+        if ((quantMode == 3 || quantMode == 4 || isMxfp8 || (quantMode == 0 && !pertokenFlag) || (quantMode == 1 && (scaleDtype == ge::DT_UINT64 || yDtype == ge::DT_INT32))) && !weightNz) {
+            DequantBmm::QuantBatchMatmulV3BasicAPITilingData& actualTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingContext->GetRawTilingData()->GetData());
+            DequantBmm::QuantBatchMatmulV3BasicAPITilingData& expectTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingDataInt.data());
+            // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
+            if (biasFlag == false) {
+                expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+            }
+            string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
+                                                        tilingContext->GetRawTilingData()->GetDataSize());
+            string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
+            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr)
+                << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
+        } else {
+            QuantBatchMatmulV3TilingData& actualTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingContext->GetRawTilingData()->GetData());
+            QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingDataInt.data());
+            // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
+            expectTilingData.matmulTiling.shareL1Size = actualTilingData.matmulTiling.shareL1Size;
+            // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
+            if (biasFlag == false) {
+                expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+            }
+            string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
+                                                        tilingContext->GetRawTilingData()->GetDataSize());
+            string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
+            ASSERT_EQ(actualTilingDataStr, expectTilingDataStr)
+                << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
         }
-        string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
-                                                    tilingContext->GetRawTilingData()->GetDataSize());
-        string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
-        ASSERT_EQ(actualTilingDataStr, expectTilingDataStr);
     } else {
-        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED)
+            << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
     }
 }
 
@@ -685,7 +747,7 @@ TEST_P(TestQuantBatchMatmulV3Tiling, generalTest)
 INSTANTIATE_TEST_CASE_P(QUANTMM910B, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend910B2")));
 INSTANTIATE_TEST_CASE_P(QUANTMM910B4, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend910B4")));
 INSTANTIATE_TEST_CASE_P(QUANTMM310P, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend310P3")));
-INSTANTIATE_TEST_CASE_P(QUANTMM910_95, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend910_95")));
+INSTANTIATE_TEST_CASE_P(QUANTMM950, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend950")));
 INSTANTIATE_TEST_CASE_P(QUANTMMMC62CM12AA, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("MC62CM12AA")));
 
 static void ThreadFunc(const QuantBatchMatmulV3TilingTestParam *params, size_t testcaseNum, size_t threadIdx,
@@ -766,10 +828,8 @@ TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
     TestMultiThread(casesParams310P3.data(), casesParams310P3.size(), 3);
 }
 
-TEST_F(TestQuantBatchMatmulV3Tiling, multiThread910_95)
+TEST_F(TestQuantBatchMatmulV3Tiling, multiThread950)
 {
-    auto casesParams910_95 = GetParams("Ascend910_95");
-    TestMultiThread(casesParams910_95.data(), casesParams910_95.size(), 3);
+    auto casesParams950 = GetParams("Ascend950");
+    TestMultiThread(casesParams950.data(), casesParams950.size(), 3);
 }
-
-#endif

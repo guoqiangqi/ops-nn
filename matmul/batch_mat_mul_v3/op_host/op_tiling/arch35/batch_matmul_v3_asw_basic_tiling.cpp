@@ -22,17 +22,13 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, ASCEND910_95, ASW_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, ASCEND950, ASW_BASIC);
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
 {
-    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, batchInfo_->batchC)) {
-        return false;
-    }
-
     bool isEqualBatch = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
                            batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
-    if (args_.hasBias || !isEqualBatch) {
+    if (!isEqualBatch) {
         return false;
     }
     return true;
@@ -61,12 +57,17 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
 {
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(aswtModel_)
+        .SetModel(MatMulV3Model::BASIC)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3AswBasicTiling::GetBlockDim() const
+ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+}
+
+uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }

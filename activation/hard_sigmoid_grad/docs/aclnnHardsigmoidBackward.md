@@ -1,15 +1,21 @@
 # aclnnHardsigmoidBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_sigmoid_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-算子功能：[aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播。
+接口功能：[aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播。
 
 ## 函数原型
 
@@ -32,19 +38,18 @@ aclnnStatus aclnnHardsigmoidBackward(
   aclrtStream     stream)
 ```
 
-
 ## aclnnHardsigmoidBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1458px"><colgroup>
-  <col style="width: 154px">
-  <col style="width: 120px">
-  <col style="width: 276px">
-  <col style="width: 308px">
-  <col style="width: 212px">
-  <col style="width: 107px">
-  <col style="width: 136px">
+  <table style="undefined;table-layout: fixed; width: 1470px"><colgroup>
+  <col style="width: 171px">
+  <col style="width: 115px">
+  <col style="width: 220px">
+  <col style="width: 300px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -112,12 +117,14 @@ aclnnStatus aclnnHardsigmoidBackward(
    </tbody>
   </table>
   
- 
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -148,7 +155,6 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>gradOutput和self推导后的数据类型不能转换成out的数据类型。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnHardsigmoidBackward
 
@@ -195,7 +201,8 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnHardsigmoidBackward默认确定性实现。
 
 ## 调用示例
 

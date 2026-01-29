@@ -1,15 +1,21 @@
 # aclnnDynamicQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_quant)
+
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
 
 ## 功能说明
 
-- 算子功能：对输入张量进行per-token对称动态量化。
+- 接口功能：对输入张量进行per-token对称动态量化。
 
 - 计算公式：
   - 若不输入smoothScalesOptional，则
@@ -21,10 +27,13 @@
   $$
    yOut=round(x/scaleOut)
   $$
+
   - 若输入smoothScalesOptional，则
+  
   $$
   input = x\cdot smoothScalesOptional
   $$
+
   $$
    scaleOut=row\_max(abs(input))/dtypeMax
   $$
@@ -32,6 +41,7 @@
   $$
    yOut=round(input/scaleOut)
   $$
+
   其中row\_max代表每行求最大值，dtypeMax为输出数据类型的最大值。
 
 ## 函数原型
@@ -47,6 +57,7 @@ aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDynamicQuant(
   void          *workspace,
@@ -59,14 +70,14 @@ aclnnStatus aclnnDynamicQuant(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -95,7 +106,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>smoothScalesOptional</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度是x的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与x的最后一维相同。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -118,7 +129,7 @@ aclnnStatus aclnnDynamicQuant(
       <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>0-7</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
@@ -144,10 +155,13 @@ aclnnStatus aclnnDynamicQuant(
   </tbody>
   </table>
   
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
-    出参`yOut`的数据类型仅支持INT4、INT8。
-
+    出参`yOut`的数据类型仅支持INT4、INT8、INT32。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+    - 入参`x`、`smoothScalesOptional`的数据类型仅支持FLOAT16。
+    - 出参`yOut`的数据类型仅支持INT8。
+    - 入参`smoothScalesOptional`为预留参数，当前版本不参与计算。
   
 - **返回值：**
 
@@ -155,8 +169,8 @@ aclnnStatus aclnnDynamicQuant(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -174,9 +188,15 @@ aclnnStatus aclnnDynamicQuant(
       <td>传入的x或out参数是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -229,8 +249,12 @@ aclnnStatus aclnnDynamicQuant(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
 - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
+- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
+- 确定性计算：
+  - aclnnDynamicQuant默认确定性实现。
 
 ## 调用示例
 

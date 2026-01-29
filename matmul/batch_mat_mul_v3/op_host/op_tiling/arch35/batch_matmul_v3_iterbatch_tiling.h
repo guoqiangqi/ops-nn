@@ -36,14 +36,16 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    uint64_t GetBlockDim() const override;
+    uint64_t GetNumBlocks() const override;
+
+    ge::graphStatus GetTilingData(TilingResult &tiling) const override;
 
 private:
     uint64_t iterBatch_{1};
     uint64_t batchOutNum_{1};
     uint64_t preCoreBatch_{1};
     uint64_t inputSizeOneBatch_{1};
-    MatMulV3BatchModel iterBatchBiasModel_{MatMulV3BatchModel::MULTI_BATCH_MODEL};
+    MatMulV3BatchModel iterBatchBiasModel_{MatMulV3BatchModel::SINGLE_BIAS_MODEL};
 };
 }
 }

@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -142,7 +142,7 @@ TEST_F(l2BatchNormTest, l2_batch_norm_float16_4d)
     // ut.TestPrecision();
 }
 
-TEST_F(l2BatchNormTest, ascend910_9589_l2_batch_norm_float16_NHWC)
+TEST_F(l2BatchNormTest, ascend950PR_9589_l2_batch_norm_float16_NHWC)
 {
     auto selfDesc = TensorDesc({3, 8, 3, 5}, ACL_FLOAT16, ACL_FORMAT_NHWC);
     auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
@@ -714,7 +714,7 @@ TEST_F(l2BatchNormTest, ascend910B2_l2_batch_norm_bnv3)
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
 
-TEST_F(l2BatchNormTest, ascend910_9589_l2_batch_norm_mixDTypeInput_4d)
+TEST_F(l2BatchNormTest, ascend950PR_9589_l2_batch_norm_mixDTypeInput_4d)
 {
     auto selfDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
     auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
@@ -737,7 +737,7 @@ TEST_F(l2BatchNormTest, ascend910_9589_l2_batch_norm_mixDTypeInput_4d)
     // ut.TestPrecision();
 }
 
-TEST_F(l2BatchNormTest, ascend910_9589_l2_batch_norm_nullptr)
+TEST_F(l2BatchNormTest, ascend950PR_9589_l2_batch_norm_nullptr)
 {
     auto selfDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
     auto outDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);

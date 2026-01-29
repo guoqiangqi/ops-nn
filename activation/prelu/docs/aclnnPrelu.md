@@ -1,15 +1,21 @@
 # aclnnPrelu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/prelu)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：激活函数，Tensor中value大于0，取该value，小于0时取权重与value的乘积。
+- 接口功能：激活函数，Tensor中value大于0，取该value，小于0时取权重与value的乘积。
 - 计算公式：
 
   $$
@@ -19,6 +25,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnPreluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnPrelu”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnPreluGetWorkspaceSize(
   const aclTensor *self,
@@ -40,14 +47,14 @@ aclnnStatus aclnnPrelu(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1458px"><colgroup>
-  <col style="width: 154px">
-  <col style="width: 120px">
-  <col style="width: 276px">
-  <col style="width: 308px">
-  <col style="width: 212px">
-  <col style="width: 107px">
-  <col style="width: 136px">
+  <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
+  <col style="width: 171px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 260px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -76,7 +83,7 @@ aclnnStatus aclnnPrelu(
       <td>weight</td>
       <td>输入</td>
       <td>待进行计算的入参。</td>
-      <td><ul><li>支持空Tensor。</li><li>元素个数为1或者元素个数与self输入的channels一致（self.shape为1维以下，channels = 1；self.shape大于1维，channels = self.shape[1]）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>元素个数为1或者元素个数与self输入的channels一致（self.shape为1维及以下，channels = 1；self.shape大于1维，channels = self.shape[1]）。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -115,12 +122,14 @@ aclnnStatus aclnnPrelu(
   </tbody>
   </table>
   
-
+   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -188,18 +197,19 @@ aclnnStatus aclnnPrelu(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnPrelu默认确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

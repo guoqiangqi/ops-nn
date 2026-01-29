@@ -5,7 +5,7 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -21,7 +21,7 @@
   |Sample采样|×|×|√|对输入logits按每个batch，进行Softmax后与q进行除法取最大结果|
   |topK-topP采样|√|√|×|对输入logits按每个batch，先进行topK采样，再进行topP采样后取最大结果|
   |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
-  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，在进行Sample采样后取最大结果|
+  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，再进行Sample采样后取最大结果|
   |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
 
 - 计算公式：
@@ -63,12 +63,12 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   topKMask[b] = sortedValue[b]<Min(topKValue[b])
   $$
 
-  * 将小于阈值的部分通过mask置为-inf
+  * 将小于阈值的部分通过mask置为-Inf
 
   $$
   sortedValue[b][v]=
   \begin{cases}
-  -inf & \text{topKMask[b][v]=true} \\
+  -Inf & \text{topKMask[b][v]=true} \\
   sortedValue[b][v] & \text{topKMask[b][v]=false} &
   \end{cases}
   $$
@@ -88,35 +88,42 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   TopP采样
 
   * 如果前序topK采样已有排序输出结果，则根据topK采样输出计算累积词频，并根据topP截断采样：
+
     $$
     topPMask[b] = probsSum[b][*] < topP[b]
     $$
 
   * 如果topK采样被跳过，则先对输入logits[b]进行softmax处理：
+
   $$
   logitsValue[b] = logits[b].softmax(dim=-1)
   $$
+
   * 尝试使用topKGuess，对logits进行滚动排序，获取计算topP的mask：
+
   $$
   topPValue[b] = {Max(topKGuess)}_{s=1}^{\left \lceil \frac{S}{v} \right \rceil }\left \{ topPValue[b]\left \{s-1 \right \}  \cup \left \{ logitsValue[b][v] \ge topKMin[b][s-1] \right \} \right \}
   $$
 
   * 如果在访问到logitsValue[b]的第1e4个元素之前，下条件得到满足，则视为topKGuess成功，
+
   $$
   \sum^{topKGuess}(topPValue[b]) \ge topP[b]\\
   topPMask[b][Index(topPValue[b])] = false
   $$
+
   * 如果topKGuess失败，则对当前序logitsValue[b]进行全排序和cumsum，按topP[b]截断采样：
+
   $$
   sortedLogits[b] = sort(logitsValue[b], descendant) \\
   probsSum[b]=sortedLogits[b].cumsum (dim=-1) \\
-  topPMask[b] = (probsSum[b] - sortedLogits[b])>topP[b] 
+  topPMask[b] = (probsSum[b] - sortedLogits[b])>topP[b]
   $$
 
-  * 将需要过滤的位置设置为-inf，得到sortedValue[b][v]：
+  * 将需要过滤的位置设置为-Inf，得到sortedValue[b][v]：
 
     $$
-    sortedValue[b][v] = \begin{cases} -inf& \text{topPMask[b][v]=true}\\sortedValue[b][v]& \text{topPMask[b][v]=false}\end{cases}
+    sortedValue[b][v] = \begin{cases} -Inf& \text{topPMask[b][v]=true}\\sortedValue[b][v]& \text{topPMask[b][v]=false}\end{cases}
     $$
 
     取过滤后sortedValue[b][v]每行中前topK个元素，查找这些元素在输入中的原始索引，整合为`logitsIdx`:
@@ -142,8 +149,9 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     $$
     probsOpt = \frac{probs}{q + eps}
     $$
+
   * 从`probsOpt`中取出每个batch的最大元素，从`logitsIdx`中gather相应元素的输入索引，作为输出`logitsSelectIdx`：
-    
+
     $$
     logitsSelectIdx[b] = logitsIdx[b][argmax(probsOpt[b][:])]
     $$
@@ -156,25 +164,25 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
 ```Cpp
 aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(
-  const aclTensor *logits, 
-  const aclTensor *topK, 
-  const aclTensor *topP, 
-  const aclTensor *q, 
-  double           eps, 
-  bool             isNeedLogits, 
-  int64_t          topKGuess, 
-  const aclTensor *logitsSelectIdx, 
-  const aclTensor *logitsTopKPSelect, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *logits,
+  const aclTensor *topK,
+  const aclTensor *topP,
+  const aclTensor *q,
+  double           eps,
+  bool             isNeedLogits,
+  int64_t          topKGuess,
+  const aclTensor *logitsSelectIdx,
+  const aclTensor *logitsTopKPSelect,
+  uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 
 ```
 
 ```Cpp
 aclnnStatus aclnnTopKTopPSample(
-  void           *workspace, 
-  uint64_t        workspaceSize, 
-  aclOpExecutor  *executor, 
+  void           *workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor  *executor,
   aclrtStream     stream)
 
 ```
@@ -355,7 +363,7 @@ aclnnStatus aclnnTopKTopPSample(
       <td>logits与topP的数据类型不一致。</td>
     </tr>
   </tbody></table>
-  
+
 ## aclnnTopKTopPSample
 
 - **参数说明：**
@@ -399,6 +407,9 @@ aclnnStatus aclnnTopKTopPSample(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnTopKTopPSample默认确定性实现。
 - 对于所有采样参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
 - topK和topP只接受非负值作为合法输入；传入0和负数不会跳过相应batch的采样，反而会引起预期之外的错误。
 - logits、q、logitsTopKPselect的尺寸和维度必须完全一致。
@@ -439,7 +450,7 @@ aclnnStatus aclnnTopKTopPSample(
   }
 
   int Init(int32_t deviceId, aclrtStream* stream) {
-    // 固定写法，AscendCL初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -473,7 +484,7 @@ aclnnStatus aclnnTopKTopPSample(
   }
 
   int main() {
-      // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+      // 1. （固定写法）device/stream初始化，参考acl API
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;

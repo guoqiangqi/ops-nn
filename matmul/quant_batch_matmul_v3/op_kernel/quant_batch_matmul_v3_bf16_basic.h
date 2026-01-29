@@ -17,9 +17,10 @@
 
 #include "quant_batch_matmul_v3_block.h"
 #include "quant_batch_matmul_v3_update.h"
+#include "quant_batch_matmul_v3_basic_epilogue.h"
 
 namespace AscendC {
-template <TemplateBasicType>
+template <TemplateBasicTypeForClass>
 class BmmBasicDequantBf16 {
 public:
     __aicore__ inline BmmBasicDequantBf16() {}
@@ -348,11 +349,11 @@ private:
     {
         if ASCEND_IS_AIC {
             // AIC跳过前两次Wait，也就是一次ping一次pong，这里补上
-            if (loop_ > 2) {  // 大于2表示需要补上开头跳过的ping
+            if (loop_ > 0) {  // 大于0表示需要补上开头跳过的ping
                 WaitEvent(C2V_PING_FLAG);
             }
 
-            if (loop_ > 3) {  // 大于3表示需要补上开头跳过的pong
+            if (loop_ > 1) {  // 大于1表示需要补上开头跳过的pong
                 WaitEvent(C2V_PONG_FLAG);
             }
             mm_.End();

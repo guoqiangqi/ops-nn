@@ -1,15 +1,22 @@
 # aclnnForeachReciprocal
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_reciprocal)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对输入张量列表的每个张量进行倒数运算。
+- 接口功能：对输入张量列表的每个张量进行倒数运算。
 - 计算公式：
 
   $$
@@ -26,7 +33,7 @@
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachReciprocalGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachReciprocal”接口执行计算。
 
 ```Cpp
-aclnnForeachReciprocalGetWorkspaceSize(
+aclnnStatus aclnnForeachReciprocalGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensorList *out,
   uint64_t            *workspaceSize,
@@ -45,14 +52,14 @@ aclnnStatus aclnnForeachReciprocal(
 
 - **参数说明**：
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-    <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
-    <col style="width: 392px">
-    <col style="width: 228px">
+    <col style="width: 330px">
+    <col style="width: 223px">
     <col style="width: 101px">
-    <col style="width: 100px">
+    <col style="width: 190px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -117,8 +124,8 @@ aclnnStatus aclnnForeachReciprocal(
 
   第一段接口完成入参校验，出现以下场景时报错：
   
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -201,7 +208,8 @@ aclnnStatus aclnnForeachReciprocal(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnForeachReciprocal默认确定性实现。
 
 ## 调用示例
 
@@ -210,7 +218,6 @@ aclnnStatus aclnnForeachReciprocal(
 ```Cpp
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_foreach_reciprocal.h"
 

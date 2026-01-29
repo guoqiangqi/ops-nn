@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 #define __OP_KERNEL_MATMUL_V3_DETERMINISTIC_SPLITK_KERNEL_H__
 
 #include "mat_mul_v3_common.h"
+#include "kernel_operator.h"
 
 const uint64_t ND2NZ_AIV_SYNC_AIC_FLAG = 8;
 const uint64_t MAX_NUM = 12  * 1024; //ub最大容纳的元素个数
@@ -823,7 +824,8 @@ __aicore__ inline void ReduceKInUbNzL2cache(GM_ADDR cGM, GM_ADDR mmGM, uint64_t 
 
             uint64_t mIndex = orderNMFlag ? inIndex : outIndex;
             uint64_t nIndex = orderNMFlag ? outIndex : inIndex;
-
+            mCoreUse = tiling.singleCoreM;
+            nCoreUse = tiling.singleCoreN;
             if (mIndex == mCnt - 1 || nIndex == nCnt -1) {
                 // 重新计算尾列参数
                 mCoreUse = (mIndex == mCnt -1) ?  mCoreTail : tiling.singleCoreM;
@@ -849,7 +851,7 @@ __aicore__ inline void ReduceKInUbNzL2cache(GM_ADDR cGM, GM_ADDR mmGM, uint64_t 
 
             uint64_t actualM = mCoreUse; // 63
             uint64_t actualN = nCoreUse; // 64
-            if (orderNMFlag && outIndex == outCnt - 1) {
+            if ((orderNMFlag && outIndex == outCnt - 1) || (!orderNMFlag && inIndex == inCnt - 1)) {
                 actualN = nCoreTail;
             }
 
