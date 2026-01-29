@@ -12,7 +12,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
 #include "prelu_grad_update.h"
-#include "../../../prelu_grad_reduce/op_host/op_api/prelu_grad_reduce.h"
+#include "../../p_relu_grad_reduce/op_api/prelu_grad_reduce.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
