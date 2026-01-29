@@ -89,17 +89,17 @@ static ge::graphStatus InferDtype4UniqueConsecutive(gert::InferDataTypeContext* 
     auto input_dtype = context->GetInputDataType(0);
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    int64_t count_dtype = static_cast<int64_t>(ge::DataType::DT_INT32);
-    ge::DataType output_dtype = ge::DT_INT32;
+    int64_t count_dtype = static_cast<int64_t>(ge::DataType::DT_INT64);
+    ge::DataType output_dtype = ge::DT_INT64;
     auto out_idx_dtype_ptr = attrs->GetAttrPointer<int64_t>(COUNTS_DTYPE_IDX);
     if (out_idx_dtype_ptr != nullptr) {
         count_dtype = *out_idx_dtype_ptr;
-        if (count_dtype == static_cast<int64_t>(ge::DataType::DT_INT64)) {
-        OP_LOGI(context->GetNodeName(), "The dtype of idx/count is set as int64.");
-        output_dtype = ge::DT_INT64;
+        if (count_dtype == static_cast<int64_t>(ge::DataType::DT_INT32)) {
+        OP_LOGI(context->GetNodeName(), "The dtype of idx/count is set as int32.");
+        output_dtype = ge::DT_INT32;
         } else {
-          if (count_dtype != static_cast<int64_t>(ge::DataType::DT_INT32)) {
-                OP_LOGE(context->GetNodeName(), "The dtype of idx/count only support int64 or int32.");
+          if (count_dtype != static_cast<int64_t>(ge::DataType::DT_INT64)) {
+                OP_LOGE(context->GetNodeName(), "The dtype of idx/count only support int32 or int64.");
                 return GRAPH_FAILED;
             }
         }
