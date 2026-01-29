@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+
 namespace ScatterAddCommon {
 using namespace AscendC;
 constexpr uint32_t VECTOR_LENGTH = platform::GetVRegSize();
