@@ -49,7 +49,6 @@ ge::graphStatus AdaptiveMaxPool3dBigKernelTiling::GetIndexDtypeInfo()
 
 bool AdaptiveMaxPool3dBigKernelTiling::IsCapable()
 {
-    std::cout<< "---->Enter big kernel" << std::endl;
     // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigKernelTiling IsCapable check.");
     int64_t kernelDMax = CalKernelMax(input_.dIn, input_.dOut);

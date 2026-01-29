@@ -33,7 +33,6 @@ namespace optiling{
     
 bool AdaptiveMaxPool3DTilingSimt::IsCapable()
 {
-    std::cout<< "---->Enter simt" << std::endl;
     return true;
 }
 

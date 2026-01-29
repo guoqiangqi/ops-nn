@@ -48,13 +48,9 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetCurNpuArch();
-    std::cout<< "---->socVersion" << socVersion << std::endl;
-    std::cout<< "---->socVersion" << NpuArch::DAV_3510 << std::endl;
-    if (socVersion != NpuArch::DAV_3510){
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
         return ge::GRAPH_PARAM_INVALID;
-    } 
-    std::cout<< "---->Enter 910_95" << std::endl;
+    }
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
