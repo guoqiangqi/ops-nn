@@ -45,11 +45,10 @@ static constexpr uint64_t M = 2048;
 static constexpr uint64_t N = 2048;
 static constexpr uint64_t K = 512;
 
-
 class DualLevelQuantBatchMatmulTilingTestParam {
 public:
-    void Prepare(DualLevelQuantBatchMatmulCompileInfo &compileInfo) const;
-    void InvokeTilingFunc(DualLevelQuantBatchMatmulCompileInfo &compileInfo) const;
+    void Prepare(DualLevelQuantBatchMatmulCompileInfo& compileInfo) const;
+    void InvokeTilingFunc(DualLevelQuantBatchMatmulCompileInfo& compileInfo) const;
     void Test() const;
     std::string npuArch;
     std::string caseName;
@@ -87,15 +86,13 @@ public:
 class TestDualLevelQuantBatchMatmulTiling : public testing::TestWithParam<DualLevelQuantBatchMatmulTilingTestParam> {
 protected:
     static void SetUpTestCase()
-    {
-    }
+    {}
 
     static void TearDownTestCase()
-    {
-    }
+    {}
 };
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
+static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
 {
     auto delimiterLen = delimiter.size();
     std::string::size_type currPos = 0;
@@ -163,7 +160,8 @@ bool Str2TilingData(const std::string& tilingStr, DualLevelQuantBatchMatmulBasic
     return true;
 }
 
-static gert::Shape TransNd2Nz(const gert::Shape &inShape) {
+static gert::Shape TransNd2Nz(const gert::Shape& inShape)
+{
     constexpr int64_t W0 = 16;
     constexpr int64_t SCALE_RATIO = 2;
     constexpr int64_t H0 = 32 * SCALE_RATIO;
@@ -184,19 +182,17 @@ static gert::Shape TransNd2Nz(const gert::Shape &inShape) {
 
 static void SetNpuArch(DualLevelQuantBatchMatmulCompileInfo& compileInfo, const std::string& npuArch)
 {
-    static std::unordered_map<std::string, NpuArch> npuArchMap {
-        {"DAV_3510", NpuArch::DAV_3510},
-        {"UnknowNpuArch", NpuArch::DAV_RESV}
-    };
-    compileInfo.npuArch = npuArchMap.count(npuArch) > 0 
-                           ? npuArchMap[npuArch] 
-                           : NpuArch::DAV_RESV;
+    static std::unordered_map<std::string, NpuArch> npuArchMap{
+        {"DAV_3510", NpuArch::DAV_3510}, {"UnknowNpuArch", NpuArch::DAV_RESV}};
+    compileInfo.npuArch = npuArchMap.count(npuArch) > 0 ? npuArchMap[npuArch] : NpuArch::DAV_RESV;
 }
 
-static void InitPlatformInfo(const std::string &npuArch, gert::TilingContext *tilingContext, string &compileInfoStr,
-                             int64_t coreNum = -1)
+static void InitPlatformInfo(
+    const std::string& npuArch, gert::TilingContext* tilingContext, string& compileInfoStr, int64_t coreNum = -1)
 {
-    map<string, string> npuArchInfos = {{"SoC_version", npuArch},};
+    map<string, string> npuArchInfos = {
+        {"SoC_version", npuArch},
+    };
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
@@ -238,24 +234,33 @@ static void InitPlatformInfo(const std::string &npuArch, gert::TilingContext *ti
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", npuArchInfos);
 }
 
-static std::vector<DualLevelQuantBatchMatmulTilingTestParam> GetParams(const std::string &npuArch)
+static std::vector<DualLevelQuantBatchMatmulTilingTestParam> GetParams(const std::string& npuArch)
 {
     std::vector<DualLevelQuantBatchMatmulTilingTestParam> params;
     std::string rootPath(GetExeDirPath() + "../../../../");
-    std::string casePath(rootPath + "matmul/dual_level_quant_batch_matmul/tests/ut/op_host/test_dual_level_quant_batch_matmul.csv");
+    std::string casePath(
+        rootPath + "matmul/dual_level_quant_batch_matmul/tests/ut/op_host/test_dual_level_quant_batch_matmul.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return params;
     }
 
-    map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16}, {"FLOAT", ge::DT_FLOAT},
-                                          {"BF16", ge::DT_BF16},       {"INT8", ge::DT_INT8},
-                                          {"INT4", ge::DT_INT4},       {"UINT64", ge::DT_UINT64},
-                                          {"INT32", ge::DT_INT32},     {"INT64", ge::DT_INT64}, {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
-                                          {"HIFLOAT8", ge::DT_HIFLOAT8},{"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
-                                          {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN}, {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
-                                          {"FLOAT4-E1M2", ge::DT_FLOAT4_E1M2}};
+    map<string, ge::DataType> dtypeMap = {
+        {"FLOAT16", ge::DT_FLOAT16},
+        {"FLOAT", ge::DT_FLOAT},
+        {"BF16", ge::DT_BF16},
+        {"INT8", ge::DT_INT8},
+        {"INT4", ge::DT_INT4},
+        {"UINT64", ge::DT_UINT64},
+        {"INT32", ge::DT_INT32},
+        {"INT64", ge::DT_INT64},
+        {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
+        {"HIFLOAT8", ge::DT_HIFLOAT8},
+        {"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
+        {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN},
+        {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
+        {"FLOAT4-E1M2", ge::DT_FLOAT4_E1M2}};
 
     std::string line;
     while (std::getline(csvData, line)) {
@@ -310,7 +315,7 @@ static std::vector<DualLevelQuantBatchMatmulTilingTestParam> GetParams(const std
     return params;
 }
 
-void DualLevelQuantBatchMatmulTilingTestParam::Prepare(DualLevelQuantBatchMatmulCompileInfo &compileInfo) const
+void DualLevelQuantBatchMatmulTilingTestParam::Prepare(DualLevelQuantBatchMatmulCompileInfo& compileInfo) const
 {
     gert::StorageShape x1Shape;
     gert::StorageShape x2Shape;
@@ -354,36 +359,38 @@ void DualLevelQuantBatchMatmulTilingTestParam::Prepare(DualLevelQuantBatchMatmul
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
-    auto holder =
-        gert::TilingContextFaker()
-            .NodeIoNum(7, 1)
-            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-            .InputShapes({&x1Shape, &x2Shape, &x1Level0Shape, &x1Level1Shape, &x2Level0Shape, &x2Level1Shape, hasBias ? &biasShape : nullptr})
-            .OutputShapes({&outputShape})
-            .CompileInfo(&compileInfo)
-            .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-            .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
-            .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(5, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
-                        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)},
-                        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)},
-                        {"level0_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level0GroupSize)},
-                        {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level1GroupSize)}})
-            .TilingData(rawTilingData.get())
-            .Workspace(workspace)
-            .SetOpType(opType)
-            .Build();
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&x1Shape, &x2Shape, &x1Level0Shape, &x1Level1Shape, &x2Level0Shape, &x2Level1Shape,
+                           hasBias ? &biasShape : nullptr})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
+                           {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)},
+                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)},
+                           {"level0_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level0GroupSize)},
+                           {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level1GroupSize)}})
+                      .TilingData(rawTilingData.get())
+                      .Workspace(workspace)
+                      .SetOpType(opType)
+                      .Build();
 
     string compileInfoStr;
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum);
 
     auto kernelHold = gert::KernelRunContextFaker()
@@ -397,7 +404,7 @@ void DualLevelQuantBatchMatmulTilingTestParam::Prepare(DualLevelQuantBatchMatmul
     ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 }
 
-void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBatchMatmulCompileInfo &compileInfo) const
+void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBatchMatmulCompileInfo& compileInfo) const
 {
     gert::StorageShape x1Shape;
     gert::StorageShape x2Shape;
@@ -445,41 +452,43 @@ void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBa
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
-    auto holder =
-        gert::TilingContextFaker()
-            .NodeIoNum(7, 1)
-            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-            .InputShapes({&x1Shape, &x2Shape, &x1Level0Shape, &x1Level1Shape, &x2Level0Shape, &x2Level1Shape, hasBias ? &biasShape : nullptr})
-            .OutputShapes({&outputShape})
-            .CompileInfo(&compileInfo)
-            .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-            .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, weightNz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
-            .NodeInputTd(2, x1Level0ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(3, x1Level1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(4, x2Level0ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(5, x2Level1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
-                        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)},
-                        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)},
-                        {"level0_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level0GroupSize)},
-                        {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level1GroupSize)}})
-            .TilingData(rawTilingData.get())
-            .Workspace(workspace)
-            .SetOpType(opType)
-            .Build();
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&x1Shape, &x2Shape, &x1Level0Shape, &x1Level1Shape, &x2Level0Shape, &x2Level1Shape,
+                           hasBias ? &biasShape : nullptr})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, weightNz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
+                      .NodeInputTd(2, x1Level0ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, x1Level1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, x2Level0ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, x2Level1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
+                           {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)},
+                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)},
+                           {"level0_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level0GroupSize)},
+                           {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(level1GroupSize)}})
+                      .TilingData(rawTilingData.get())
+                      .Workspace(workspace)
+                      .SetOpType(opType)
+                      .Build();
 
     string compileInfoStr;
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum);
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    
+
     if (result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
         if (tilingStub) {
@@ -488,11 +497,11 @@ void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBa
         EXPECT_EQ(tilingContext->GetTilingKey(), hasBias ? 0x38D0000 : 0x28D0000);
         EXPECT_EQ(tilingContext->GetBlockDim(), blockDim);
 
-        DualLevelQuantBatchMatmulBasicTilingData& actualTilingData = *reinterpret_cast<DualLevelQuantBatchMatmulBasicTilingData*>(tilingContext->GetRawTilingData()->GetData());
+        DualLevelQuantBatchMatmulBasicTilingData& actualTilingData =
+            *reinterpret_cast<DualLevelQuantBatchMatmulBasicTilingData*>(tilingContext->GetRawTilingData()->GetData());
         // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
         // expectTilingData.shareL1Size = actualTilingData.shareL1Size;
-        string actualTilingDataStr = TilingData2Str(actualTilingData,
-                                                    tilingContext->GetRawTilingData()->GetDataSize());
+        string actualTilingDataStr = TilingData2Str(actualTilingData, tilingContext->GetRawTilingData()->GetDataSize());
         ASSERT_EQ(actualTilingDataStr, tilingData);
     } else {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
@@ -506,8 +515,8 @@ void DualLevelQuantBatchMatmulTilingTestParam::Test() const
     InvokeTilingFunc(compileInfo);
 }
 
-static void ThreadFunc(const DualLevelQuantBatchMatmulTilingTestParam *params, size_t testcaseNum, size_t threadIdx,
-                       size_t threadNum)
+static void ThreadFunc(
+    const DualLevelQuantBatchMatmulTilingTestParam* params, size_t testcaseNum, size_t threadIdx, size_t threadNum)
 {
     int32_t logLevel = 0;
     int32_t enableEvent = 0;
@@ -516,7 +525,8 @@ static void ThreadFunc(const DualLevelQuantBatchMatmulTilingTestParam *params, s
     }
 }
 
-static void TestMultiThread(const DualLevelQuantBatchMatmulTilingTestParam *params, size_t testcaseNum, size_t threadNum)
+static void TestMultiThread(
+    const DualLevelQuantBatchMatmulTilingTestParam* params, size_t testcaseNum, size_t threadNum)
 {
     std::thread threads[threadNum];
     for (size_t idx = 0; idx < threadNum; ++idx) {
@@ -537,8 +547,9 @@ INSTANTIATE_TEST_CASE_P(DLQBMM_DAV_3510, TestDualLevelQuantBatchMatmulTiling, te
 
 mutex compileMutex;
 
-static void ThreadFuncInvokeTilingFunc(const DualLevelQuantBatchMatmulTilingTestParam *params, size_t testcaseNum, size_t threadIdx,
-                       size_t threadNum, DualLevelQuantBatchMatmulCompileInfo &compileInfo)
+static void ThreadFuncInvokeTilingFunc(
+    const DualLevelQuantBatchMatmulTilingTestParam* params, size_t testcaseNum, size_t threadIdx, size_t threadNum,
+    DualLevelQuantBatchMatmulCompileInfo& compileInfo)
 {
     if (threadIdx >= testcaseNum)
         return;
@@ -547,8 +558,9 @@ static void ThreadFuncInvokeTilingFunc(const DualLevelQuantBatchMatmulTilingTest
     params[threadIdx].InvokeTilingFunc(compileInfo);
 }
 
-static void ThreadFuncPrepare(const DualLevelQuantBatchMatmulTilingTestParam *params, size_t testcaseNum, size_t threadIdx,
-                       size_t threadNum, map<size_t, DualLevelQuantBatchMatmulCompileInfo> &compileInfos)
+static void ThreadFuncPrepare(
+    const DualLevelQuantBatchMatmulTilingTestParam* params, size_t testcaseNum, size_t threadIdx, size_t threadNum,
+    map<size_t, DualLevelQuantBatchMatmulCompileInfo>& compileInfos)
 {
     if (threadIdx >= testcaseNum)
         return;
@@ -563,7 +575,8 @@ static void ThreadFuncPrepare(const DualLevelQuantBatchMatmulTilingTestParam *pa
     }
 }
 
-static void TestMultiThreadSeparate(const DualLevelQuantBatchMatmulTilingTestParam *params, size_t testcaseNum, size_t threadNum)
+static void TestMultiThreadSeparate(
+    const DualLevelQuantBatchMatmulTilingTestParam* params, size_t testcaseNum, size_t threadNum)
 {
     std::thread threads[threadNum];
     map<size_t, DualLevelQuantBatchMatmulCompileInfo> compileInfos;
@@ -577,7 +590,8 @@ static void TestMultiThreadSeparate(const DualLevelQuantBatchMatmulTilingTestPar
 
     std::thread threadsInvoke[threadNum];
     for (size_t idx = 0; idx < threadNum; ++idx) {
-        threadsInvoke[idx] = std::thread(ThreadFuncInvokeTilingFunc, params, testcaseNum, idx, threadNum, std::ref(compileInfos[idx]));
+        threadsInvoke[idx] =
+            std::thread(ThreadFuncInvokeTilingFunc, params, testcaseNum, idx, threadNum, std::ref(compileInfos[idx]));
     }
 
     for (size_t idx = 0; idx < threadNum; ++idx) {

@@ -52,7 +52,7 @@ protected:
 
     void InitCompileInfo();
 
-    bool InitMatulInfo();
+    bool InitMatmulInfo();
 
     bool SetPlatformInfoForTiling();
 

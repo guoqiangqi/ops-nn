@@ -21,18 +21,18 @@
 namespace optiling {
 namespace dual_level_quant_batch_matmul {
 struct AdaptiveSlidingWindow {
-    uint64_t baseM = 0;             // 主窗口基本块 M/N 方向大小 (L1 粒度)
+    uint64_t baseM = 0; // 主窗口基本块 M/N 方向大小 (L1 粒度)
     uint64_t baseN = 0;
     uint64_t baseK = 0;
-    uint64_t mBlockCnt = 0;         // M/N 方向被切分成多少个基本块
+    uint64_t mBlockCnt = 0; // M/N 方向被切分成多少个基本块
     uint64_t nBlockCnt = 0;
-    uint64_t totalBlockCnt = 0;     // 基本块总数(mBlockCnt * nBlockCnt)
-    uint64_t mTail = 0;             // M/N 方向剩余的非对齐尾部大小 (用于计算 mBaseTail)
+    uint64_t totalBlockCnt = 0; // 基本块总数(mBlockCnt * nBlockCnt)
+    uint64_t mTail = 0;         // M/N 方向剩余的非对齐尾部大小 (用于计算 mBaseTail)
     uint64_t nTail = 0;
-    uint64_t singleWinM = 0;        // 主窗口的M/N方向基本块数量
+    uint64_t singleWinM = 0; // 主窗口的M/N方向基本块数量
     uint64_t singleWinN = 0;
     uint64_t totalWinCnt = 0;       // 窗口总数，即核执行最大轮数
-    uint64_t tailWinBlockCnt = 0;   // 尾窗口包含的基本快数量，用于负载均衡重切分
+    uint64_t tailWinBlockCnt = 0;   // 尾窗口包含的基本块数量，用于负载均衡重切分
     uint64_t mTailTile = 1;         // 尾部窗口基本块m方向重切粒度
     uint64_t nTailTile = 1;         // 尾部窗口基本块n方向重切粒度
     uint64_t mBaseTailSplitCnt = 1; // M 边缘块切分数量, 处理 M 不整除 baseM
@@ -109,8 +109,8 @@ private:
     bool OptimizeEdgeBasicBlock();
     bool GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
-    uint64_t CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t mCnt,
-                                  uint64_t nCnt, uint64_t& newTailMain);
+    uint64_t CalculateCurrentPerf(
+        uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt, uint64_t& newTailMain);
 
     /**
      * 将计算好的参数填入 Output 结构体
@@ -118,7 +118,7 @@ private:
     void SetTilingData();
 
     // 检查切分是否合法 (对齐检查)
-    bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
+    bool IsInvalidWeightNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
 
     // 计算使用了多少核
     uint32_t CalUsedCoreNum(uint32_t mTile, uint32_t nTile);
@@ -128,7 +128,7 @@ private:
     AdaptiveSlidingWindow adaptiveWin_;
     uint32_t usedCoreNum = 1;
 };
-}  // namespace dual_level_quant_batch_matmul
-}  // namespace optiling
+} // namespace dual_level_quant_batch_matmul
+} // namespace optiling
 
 #endif
