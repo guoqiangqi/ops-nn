@@ -113,6 +113,7 @@ private:
     {
         return {problemShape.m, problemShape.n, problemShape.k};
     }
+    __aicore__ inline void AddBatchOffset(const Params &params);
 
 private:
     BlockMmad mmadOp_;
