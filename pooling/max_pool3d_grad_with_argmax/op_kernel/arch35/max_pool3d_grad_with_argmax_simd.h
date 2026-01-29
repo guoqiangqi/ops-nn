@@ -145,7 +145,6 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
     return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
 };
 
-
 template <typename T, const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNcdhw(MicroAPI::RegTensor<T>& argmaxReg,
                                         MicroAPI::RegTensor<int32_t>& dIndexReg,
@@ -156,7 +155,6 @@ __aicore__ inline void IndexConvNcdhw(MicroAPI::RegTensor<T>& argmaxReg,
                                      int32_t hOutputActual, int32_t wOutputAligned,
                                      int32_t highOutputOffset, int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual)
 {
-
     AscendC::MicroAPI::RegTensor<T> dTmpIndexReg;
     AscendC::MicroAPI::RegTensor<T> hTmpIndexReg;
     AscendC::MicroAPI::RegTensor<T> wTmpIndexReg;
@@ -253,11 +251,9 @@ __aicore__ inline void IndexConvNchw(MicroAPI::RegTensor<T>& argmaxReg,
         AscendC::MicroAPI::Adds(dIndexReg, dTmpIndexReg, T(-curDIndex), allMask);
     }
 
-
     AscendC::MicroAPI::Mul(hTmpIndexReg, dTmpIndexReg, hwOutputConstReg, allMask);
 
     AscendC::MicroAPI::Sub(dTmpIndexReg, argmaxReg, hTmpIndexReg, allMask);
-
 
     AscendC::MicroAPI::Div(hTmpIndexReg, dTmpIndexReg, wOutputConstReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
@@ -566,7 +562,6 @@ __aicore__ inline void GenInitial3DHighIndices(MicroAPI::RegTensor<T>& indexReg,
     AscendC::MicroAPI::Div(hReg, hwReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, hReg, T(fullBatchColNum), preg); 
     AscendC::MicroAPI::Sub(wReg, hwReg, tmpReg, preg);
-
 
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> hPartReg;
@@ -889,7 +884,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
 {   
-    
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
     highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_; 
@@ -924,8 +918,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
     wAxisArgmaxOffset_ = wArgmaxActualStart;
 }
-
-
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyIn()
