@@ -174,16 +174,16 @@ protected:
        node.GetInputDesc(3, beta_desc);
        node.GetInputDesc(4, bias_desc);
 
-       //if (x1_desc.GetDataType() != x2_desc.GetDataType() || x1_desc.GetDataType() != bias_desc.GetDataType()) {
-       //    return false;
-       //}
-       //if (gamma_desc.GetDataType() != beta_desc.GetDataType()) {
-       //     return false;
-       //}
-       //if (x1_desc.GetShape().GetShapeSize() != x2_desc.GetShape().GetShapeSize() ||
-       //    gamma_desc.GetShape().GetShapeSize() != beta_desc.GetShape().GetShapeSize()) {
-       //    return false;
-       //}
+       if (x1_desc.GetDataType() != x2_desc.GetDataType() || x1_desc.GetDataType() != bias_desc.GetDataType()) {
+           return false;
+       }
+       if (gamma_desc.GetDataType() != beta_desc.GetDataType() || gamma_desc.GetDataType() != DT_FLOAT) {
+            return false;
+       }
+       if (x1_desc.GetShape().GetShapeSize() != x2_desc.GetShape().GetShapeSize() ||
+           gamma_desc.GetShape().GetShapeSize() != beta_desc.GetShape().GetShapeSize()) {
+           return false;
+       }
        return true;
    }
 };
