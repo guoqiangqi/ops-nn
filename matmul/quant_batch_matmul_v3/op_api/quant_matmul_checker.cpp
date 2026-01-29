@@ -13,7 +13,6 @@
  * \brief
  */
 #include "quant_matmul_checker.h"
-#include "matmul/quant_batch_matmul_v4/op_api/quant_matmul_v3.h"
 
 using namespace op;
 using namespace ge;
