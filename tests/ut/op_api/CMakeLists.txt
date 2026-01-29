@@ -32,7 +32,7 @@ if(UT_TEST_ALL OR OP_API_UT)
   target_sources(${OPHOST_NAME}_opapi PRIVATE empty_runtime.cpp)
   target_link_libraries(${OPHOST_NAME}_opapi PRIVATE
           $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-          opapi_stub
+          opapi_math_stub
           )
 
   ## make ophost ut exe
