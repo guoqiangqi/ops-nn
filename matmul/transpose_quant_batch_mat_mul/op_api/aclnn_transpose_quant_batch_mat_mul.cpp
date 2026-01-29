@@ -168,7 +168,7 @@ inline static aclnnStatus CheckParams(
     int32_t batch_split_factor)
 {
     // Only support 95
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support ASCEND910_95");
         return ACLNN_ERR_PARAM_INVALID;
     }
