@@ -64,11 +64,12 @@ __aicore__ inline void ScatterAddSIMDSupportAtomicAdd<T, U, updatesIsScalar>::In
 template<typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterAddSIMDSupportAtomicAdd<T, U, updatesIsScalar>::ProcessAtomicAdd()
 {
-    if (GetBlockIdx() >= tilingData_.atomicAddCoreNum) {
-        return;
+    if constexpr (updatesIsScalar) {
+        LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
+        BroadcastUpdatesScalar<T>(updatesLocal, updatesGm_, static_cast<int32_t>(tilingData_.ubFactorCol));
+        updatesQueue_.EnQue(updatesLocal);
     }
 
-    BroadcastUpdatesScalar<T, DOUBLE_BUFFER, updatesIsScalar>(updatesQueue_, updatesGm_, static_cast<int32_t>(tilingData_.ubFactorCol));
     uint64_t rowIdx = GetBlockIdx() / tilingData_.colTileNum;   // 当前block在第几个分块行
     uint64_t colIdx = GetBlockIdx() % tilingData_.colTileNum;   // 当前block在第几个分块列
     uint64_t curCoreRows = rowIdx != (tilingData_.rowTileNum - 1) ? tilingData_.normBlockRow : tilingData_.tailBlockRow;  // 当前分块行数
@@ -103,7 +104,7 @@ __aicore__ inline void ScatterAddSIMDSupportAtomicAdd<T, U, updatesIsScalar>::Pr
                     CopyOut(varRefGm_, updatesLocal, dstOffset, 1, cols);
                 }
                 SetAtomicNone();
-                updatesQueue_.FreeTensor(updatesLocal);
+                updatesQueue_.EnQue<T>(updatesLocal);
             } else {
                 LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
                 uint64_t offset = blockOffsetUpdate + rowLoop * tilingData_.ubFactorRow * tilingData_.varShape[1] + colLoop * tilingData_.ubFactorCol;
@@ -130,12 +131,17 @@ __aicore__ inline void ScatterAddSIMDSupportAtomicAdd<T, U, updatesIsScalar>::Pr
         }
         indicesQueue_.FreeTensor(indicesLocal);
     }
+
+    if constexpr (updatesIsScalar) {
+        LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
+        updatesQueue_.FreeTensor<T>(updatesLocal);
+    }
 }
 
 template<typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterAddSIMDSupportAtomicAdd<T, U, updatesIsScalar>::Process()
 {
-    if (GetBlockIdx() >= GetBlockNum()) {
+    if (GetBlockIdx() >= GetBlockNum() || GetBlockIdx() >= tilingData_.atomicAddCoreNum) {
         return;
     }
 

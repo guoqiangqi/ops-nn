@@ -51,7 +51,6 @@ private:
     TQue<QuePosition::VECIN, 1> indicesInQueue_;
     TQue<QuePosition::VECIN, 1> updatesInQueue_;
     TBuf<QuePosition::VECCALC> castIndicesQue_;
-    TBuf<QuePosition::VECCALC> castTmpIndicesQue_;
     TBuf<QuePosition::VECCALC> sortIndicesQue_;
     TBuf<QuePosition::VECCALC> updatesOriginIdexQue_;
     TBuf<QuePosition::VECCALC> uniqueIdCountQue_;
@@ -94,10 +93,6 @@ __aicore__ inline void ScatterAddSimtSort<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdate
     pipe_.InitBuffer(uniqueIdCountQue_, ops::CeilAlign(td_.indicesFactor * sizeof(int32_t), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
     if constexpr (castType == CAST_0) {
         pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(IDX_T), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
-    } else if constexpr (castType == CAST_3) {
-        pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(CAST_T), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
-        pipe_.InitBuffer(castIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(CAST_T), UB_AGLIN_VALUE));
-        pipe_.InitBuffer(castTmpIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(int32_t), UB_AGLIN_VALUE));
     } else {
         pipe_.InitBuffer(sortIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(CAST_T), UB_AGLIN_VALUE) + SORT_PAD_NUM * UB_AGLIN_VALUE);
         pipe_.InitBuffer(castIndicesQue_, ops::CeilAlign(td_.indicesFactor * sizeof(CAST_T), UB_AGLIN_VALUE));
@@ -120,7 +115,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_SORT) inline void ScatterAddSimtS
         VAR_T result = 0;
         for (int32_t tid = 0; tid < cumSumAddr[i + 1] - cumSumAddr[i]; tid++) {
             int32_t srcOffset = sortedOriginIndexAddr[cumSumAddr[i] + tid] * lastDim + innerOffset;
-            result += inputAddr[srcOffset];
+            if constexpr (isUpdateScalar) {
+                result += updateScalarValue;
+            } else {
+                result += inputAddr[srcOffset];
+            }
         }
         int64_t gmDstOffset = sortedAddr[cumSumAddr[i]] * lastDim + innerOffset;
         Simt::AtomicAdd(outputAddr + gmDstOffset, result);
@@ -138,10 +137,13 @@ __aicore__ inline void ScatterAddSimtSort<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdate
     DataCopyPadExtParams<IDX_T> indicesPadParams { false, 0, 0, 0 };
     DataCopyPad(indicesLocal, indices_[blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor],
                                                                     indicesCopyParams, indicesPadParams);
-    DataCopyExtParams updatesCopyParams { 1, (uint32_t)(indicesCount * td_.varShape[1] * sizeof(VAR_T)), 0, 0, 0 };
-    DataCopyPadExtParams<VAR_T> updatesPadParams { false, 0, 0, 0 };
-    DataCopyPad(updatesLocal, updates_[(blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor) * td_.varShape[1]],
-                                                                    updatesCopyParams, updatesPadParams);
+    
+    if constexpr (!isUpdateScalar) {
+        DataCopyExtParams updatesCopyParams { 1, (uint32_t)(indicesCount * td_.varShape[1] * sizeof(VAR_T)), 0, 0, 0 };
+        DataCopyPadExtParams<VAR_T> updatesPadParams { false, 0, 0, 0 };
+        DataCopyPad(updatesLocal, updates_[(blockIdx_ * td_.normBlockIndices + loopIdx * td_.indicesFactor) * td_.varShape[1]],
+                                                                        updatesCopyParams, updatesPadParams);
+    }
     indicesInQueue_.EnQue<IDX_T>(indicesLocal);
     updatesInQueue_.EnQue<VAR_T>(updatesLocal);
 }
@@ -166,16 +168,9 @@ __aicore__ inline void ScatterAddSimtSort<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdate
     if constexpr (castType == CAST_0) {
         uniqueIdNum = SortAndComputeUniqueIdx<IDX_T>(
             indicesCount, indicesLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
-    } else if constexpr (castType == CAST_3) {
-        LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
-        LocalTensor<int32_t> indicesCastTmpLocal = castTmpIndicesQue_.Get<int32_t>();
-        Cast<int32_t, IDX_T>(indicesCastTmpLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
-        Cast<CAST_T, int32_t>(indicesCastLocal, indicesCastTmpLocal, RoundMode::CAST_NONE, indicesCount);
-        uniqueIdNum = SortAndComputeUniqueIdx<CAST_T>(
-            indicesCount, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
     } else {
         LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
-        Cast<CAST_T, IDX_T>(indicesCastLocal, indicesLocal, RoundMode::CAST_NONE, indicesCount);
+        IndicesSortCast<IDX_T, CAST_T, castType>(indicesLocal, indicesCastLocal, uniqueIdCountLocal, indicesCount);
         uniqueIdNum = SortAndComputeUniqueIdx<CAST_T>(
             indicesCount, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
     }
