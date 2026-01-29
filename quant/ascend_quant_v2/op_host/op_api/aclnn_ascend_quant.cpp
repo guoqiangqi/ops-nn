@@ -37,10 +37,6 @@ static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
     op::DataType::DT_INT8, op::DataType::DT_INT32, op::DataType::DT_INT4};
 
-static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT = {
-    op::DataType::DT_INT8,          op::DataType::DT_INT32,       op::DataType::DT_INT4,
-    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8};
-
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_INT8 = {op::DataType::DT_INT8};
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
@@ -53,9 +49,6 @@ static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType>& GetInDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return X_DTYPE_SUPPORT_LIST_WITH_BF16;
-    }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
         case NpuArch::DAV_2201:{
@@ -75,8 +68,6 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2002) {
         return OUT_DTYPE_SUPPORT_LIST_INT8;
-    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return OUT_DTYPE_SUPPORT_LIST_INT_WITH_FP_QUANT;
     } else {
         return OUT_DTYPE_SUPPORT_LIST_INT;
     }
@@ -84,9 +75,6 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 
 static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return SCALE_OFFSET_DTYPE_SUPPORT_LIST_WITH_BF16;
-    }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
         case NpuArch::DAV_2201:{
