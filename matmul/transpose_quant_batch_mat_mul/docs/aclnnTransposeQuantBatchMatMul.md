@@ -6,25 +6,22 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
-| <term>昇腾910_95 AI处理器</term>                              |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    ×    |
-| <term>Atlas 200I/500 A2 推理产品</term>                       |    ×    |
-| <term>Atlas 推理系列产品 </term>                              |    ×    |
-| <term>Atlas 训练系列产品</term>                               |    ×    |
-| <term>Atlas 200/300/500 推理产品</term>                       |    ×    |
-
-
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2量化的矩阵乘计算，支持K-C[量化模式](../../../docs/zh/context/量化介绍.md)。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
 
 - 示例：
-  - x1的shape是(B, M, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
+  假设x1的shape是(M, B, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeQuantBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeQuantBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeQuantBatchMatMul”接口执行计算。
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     const aclTensor* x1, 
@@ -53,15 +50,15 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed;width: 1567px"><colgroup>
-    <col style="width: 170px">
-    <col style="width: 120px">
-    <col style="width: 300px">
-    <col style="width: 330px">
-    <col style="width: 212px">
+  <table style="undefined;table-layout: fixed;width: 1550px"><colgroup>
+    <col style="width: 400px">
     <col style="width: 100px">
-    <col style="width: 190px">
-    <col style="width: 145px">
+    <col style="width: 300px">
+    <col style="width: 300px">
+    <col style="width: 212px">
+    <col style="width: 80px">
+    <col style="width: 107px">
+    <col style="width: 40px">
     </colgroup>
     <thead>
       <tr>
@@ -77,7 +74,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
     </thead>
     <tbody>
       <tr>
-        <td>x1</td>
+        <td>x1（aclTensor*）</td>
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵，Device侧aclTensor。</td>
         <td>
@@ -92,12 +89,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>√</td>
       </tr>
       <tr>
-        <td>x2</td>
+        <td>x2（aclTensor*）</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵，Device侧aclTensor。</td>
         <td>
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>x2的Reduce维度需要与x1的Reduce维度大小相等。</li>
             <li>数据类型当前仅支持FLOAT8_E5M2、FLOAT8_E4M3FN。</li>
         </ul>
         </td>
@@ -107,7 +105,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>√</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>bias（aclTensor*）</td>
         <td>输入</td>
         <td>表示矩阵乘的偏置矩阵，Device侧aclTensor。</td>
         <td>
@@ -121,8 +119,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-      <td>x1Scale</td>
-        <td>输入（可选）</td>
+      <td>x1Scale（aclTensor*）</td>
+        <td>输入</td>
         <td>表示左矩阵的量化系数，Device侧aclTensor。</td>
         <td>
         <ul>
@@ -135,8 +133,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>√</td>
       </tr>
       <tr>
-      <td>x2Scale</td>
-        <td>输入（可选）</td>
+      <td>x2Scale（aclTensor*）</td>
+        <td>输入</td>
         <td>表示右矩阵的量化系数，Device侧aclTensor。</td>
         <td>
         <ul>
@@ -149,13 +147,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>√</td>
       </tr>
       <tr>
-        <td>dtype</td>
+        <td>dtype（int32_t）</td>
         <td>输入</td>
         <td>用于指定输出矩阵的数据类型，支持的值为：1、27。</td>
         <td>
         <ul>
           <li>取值范围为1, 表示输出矩阵类型为FLOAT16。</li>
-          <li>取值范围为27, 表示输出矩阵类型为BFLOAT16。。</li>
+          <li>取值范围为27, 表示输出矩阵类型为BFLOAT16。</li>
         </ul>
         </td>
         <td>INT32</td>
@@ -164,7 +162,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-        <td>groupSize</td>
+        <td>groupSize（int32_t）</td>
         <td>输入</td>
         <td>用于指定量化分组大小，预留参数，当前仅支持配置为0，其他取值不生效。</td>
         <td>
@@ -178,23 +176,9 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-        <td>permX1</td>
+        <td>permX1（aclIntArray*）</td>
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray。</td>
-        <td>
-        <ul>
-          <li> 支持[0, 1, 2]。</li>
-        </ul>
-        </td>
-        <td>INT64</td>
-        <td>-</td>
-        <td>1</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>permX2</td>
-        <td>输入</td>
-        <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
           <li> 支持[1, 0, 2]。</li>
@@ -206,7 +190,21 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-        <td>permY</td>
+        <td>permX2（aclIntArray*）</td>
+        <td>输入</td>
+        <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
+        <td>
+        <ul>
+          <li> 支持[0, 1, 2]。</li>
+        </ul>
+        </td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>1</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>permY（aclIntArray*）</td>
         <td>输入</td>
         <td>表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
@@ -220,12 +218,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-        <td>batchSplitFactor</td>
+        <td>batchSplitFactor（int32_t）</td>
         <td>输入</td>
         <td>用于指定矩阵乘输出矩阵中B维的切分大小，Host侧的整型，当前仅支持取值为1。</td>
         <td>
         <ul>
-          <li>当前取值仅支持为1，配置其他值不生效。</li>
+          <li>当前取值仅支持为1。</li>
         </ul>
         </td>
         <td>INT32</td>
@@ -234,7 +232,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>表示矩阵乘的输出矩阵，公式中的out，Device侧aclTensor。</td>
         <td>
@@ -328,7 +326,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnTransposeBatchMatMulGetWorkSpaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnTransposeQuantBatchMatMulGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -349,10 +347,9 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性说明：
-  - <term>昇腾910_95 AI处理器</term>: aclnnTransposeQuantBatchMatMul默认确定性实现。
+- 确定性说明： aclnnTransposeQuantBatchMatMul默认确定性实现。
 
-- <term>昇腾910_95 AI处理器</term>：
+- <term>Ascend 950PR/Ascend 950DT</term>：
     - permX1和permY支持[1, 0, 2], 支持permX2支持输入[0, 1, 2]。
     - x1Scale和x2Scale为1维，并且x1Scale为(M,), x2Scale为(N,)。
     - out和dtype支持float16和bfloat16。

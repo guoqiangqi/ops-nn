@@ -44,10 +44,8 @@ static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataTy
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
-static constexpr int BLOCK_SIZE = 128;
 static constexpr int TQBMM_VALID_K = 512;
 static constexpr int TQBMM_VALID_N = 128;
-static constexpr int SUPPORTED_INNER_AXIS = 65536;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
@@ -83,7 +81,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
         auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
         int64_t scaleDim0 = x1Scale->GetViewShape().GetDim(0);
         if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != M) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M", dimTensorScale);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
             return false;
         }
     }
@@ -93,14 +91,14 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
         auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
         int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
         if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != N) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x2Scale != 1 or x2Scale dim 0 != N", dimTensorScale);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
             return false;
         }
     }
     return true;
 }
 
-static bool ChecPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
+static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
 {
     if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
         OP_LOGE(
@@ -138,7 +136,6 @@ static bool CheckShapeValid(
     op::Shape x2Shape = x2->GetViewShape();
     int64_t x1KDim = x1->GetViewShape().GetDim((*permX1)[2]);
     int64_t x2KDim = x2->GetViewShape().GetDim((*permX2)[1]);
-    int64_t batchNum = x2->GetViewShape().GetDim((*permX2)[0]);
     int64_t M = x1->GetViewShape().GetDim((*permX1)[1]);
     int64_t K = x2->GetViewShape().GetDim((*permX2)[1]);
     int64_t N = x2->GetViewShape().GetDim((*permX2)[2]);
@@ -198,7 +195,7 @@ inline static aclnnStatus CheckParams(
 
     CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(ChecPermValid(permX1, permX2, permY), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckPermValid(permX1, permX2, permY), ACLNN_ERR_PARAM_INVALID);
 
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2), ACLNN_ERR_PARAM_INVALID);
@@ -214,7 +211,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     auto contiguousX1 = l0op::Contiguous(x1, executor);
     OP_CHECK(
         contiguousX1 != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x1 perprocess failed, contiguouse return nullptr."),
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x1 perprocess failed, contiguous return nullptr."),
         return nullptr);
     auto reformX1 = l0op::ReFormat(contiguousX1, op::Format::FORMAT_ND);
     OP_CHECK(
@@ -224,7 +221,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     auto contiguousX2 = l0op::Contiguous(x2, executor);
     OP_CHECK(
         contiguousX2 != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 perprocess failed, contiguouse return nullptr."),
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 perprocess failed, contiguous return nullptr."),
         return nullptr);
     auto reformX2 = l0op::ReFormat(contiguousX2, op::Format::FORMAT_ND);
     OP_CHECK(
@@ -243,7 +240,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     if (contiguousX2Scale != nullptr) {
         contiguousX2Scale = l0op::Contiguous(x2Scale, executor);
         OP_CHECK(
-            contiguousX1Scale != nullptr,
+            contiguousX2Scale != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2Scale perprocess failed, contiguous return nullptr."),
             return nullptr);
     }
