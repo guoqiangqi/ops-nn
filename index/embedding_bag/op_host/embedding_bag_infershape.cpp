@@ -213,6 +213,13 @@ graphStatus InferDtypeForEmbeddingBag(gert::InferDataTypeContext* context)
     context->SetOutputDataType(OFFSET_2_BAG_IDX, indices_dtype);
     context->SetOutputDataType(BAG_SIZE_IDX, indices_dtype);
     context->SetOutputDataType(MAX_INDICES_IDX, indices_dtype);
+    auto offsets_dtype = context->GetInputDataType(OFFSETS_IDX);
+    if (offsets_dtype == ge::DT_INT64) {
+        context->SetOutputDataType(OFFSET_2_BAG_IDX, offsets_dtype);
+        context->SetOutputDataType(BAG_SIZE_IDX, offsets_dtype);
+        context->SetOutputDataType(MAX_INDICES_IDX, offsets_dtype);
+    }
+    
 
     OP_LOGD(context, "End to do InferDtypeForEmbeddingBag");
     return GRAPH_SUCCESS;
