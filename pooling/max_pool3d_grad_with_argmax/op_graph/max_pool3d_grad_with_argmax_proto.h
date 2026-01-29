@@ -28,9 +28,9 @@ namespace ge {
 * Three inputs, including:
 * @li * x: An 5D Tensor. Supported type:float16, bfloat16, float32
 * Must set the format, supported format list ["NCDHW, NDHWC"].
-* @li grad: * x: An 5D Tensor. Supported type:float16, bfloat16, float32
+* @li grad:  An 5D Tensor. Supported type:float16, bfloat16, float32
 * Must set the format, supported format list ["NCDHW, NDHWC"].
-* @li argmax: * x: An 5D Tensor. Supported type:int32, int64
+* @li argmax:  An 5D Tensor. Supported type:int32, int64
 * Must set the format, supported format list ["NCDHW, NDHWC"]. \n
 
 * @par Attributes:

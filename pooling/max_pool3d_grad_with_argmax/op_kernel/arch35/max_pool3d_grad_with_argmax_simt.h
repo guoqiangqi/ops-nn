@@ -24,9 +24,16 @@
 using namespace AscendC;
 
 namespace MaxPool3DGradWithArgmaxOp {
-constexpr static uint32_t THREAD_DIM = 512;
+constexpr static uint32_t THREAD_DIM = 1024;
 constexpr static uint32_t TILING_DATA_NUM = 20;
 constexpr static uint32_t SIMT_PARAMS_NUM = 32;
+constexpr static uint32_t MAGIC_C_IDX = 0;
+constexpr static uint32_t MAGIC_D_IDX = 2;
+constexpr static uint32_t MAGIC_H_IDX = 4;
+constexpr static uint32_t MAGIC_W_IDX = 6;
+constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
+constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
+constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
 
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 class MaxPool3DGradWithArgmaxSimt {
@@ -79,7 +86,7 @@ __aicore__ inline static OFFSET_T PEnd(int64_t size, int64_t pad, int64_t poolSi
 
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArgmaxNcdhw(
-    __ubuf__ OFFSET_T* simtParam, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
     const int64_t dDims, const int64_t hDims, const int64_t wDims,
     const int64_t dOutDim, const int64_t hOutDim, const int64_t wOutDim,
     const int64_t kernelD, const int64_t kernelH, const int64_t kernelW,
@@ -87,20 +94,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
     const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
     __gm__ VALUE_T* gradX, __gm__ INDICES_T* argmax)
 {
-    OFFSET_T magicC = simtParam[0];
-    OFFSET_T shiftC = simtParam[1];
-    OFFSET_T magicD = simtParam[2];
-    OFFSET_T shiftD = simtParam[3];
-    OFFSET_T magicH = simtParam[4];
-    OFFSET_T shiftH = simtParam[5];
-    OFFSET_T magicW = simtParam[6];
-    OFFSET_T shiftW = simtParam[7];
-    OFFSET_T magicStrideD = simtParam[8];
-    OFFSET_T shiftStrideD = simtParam[9];
-    OFFSET_T magicStrideH = simtParam[10];
-    OFFSET_T shiftStrideH = simtParam[11];
-    OFFSET_T magicStrideW = simtParam[12];
-    OFFSET_T shiftStrideW = simtParam[13];
+    OFFSET_T magicC = simtParams[MAGIC_C_IDX];
+    OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
+    OFFSET_T magicD = simtParams[MAGIC_D_IDX];
+    OFFSET_T shiftD = simtParams[MAGIC_D_IDX + 1];
+    OFFSET_T magicH = simtParams[MAGIC_H_IDX];
+    OFFSET_T shiftH = simtParams[MAGIC_H_IDX + 1];
+    OFFSET_T magicW = simtParams[MAGIC_W_IDX];
+    OFFSET_T shiftW = simtParams[MAGIC_W_IDX + 1];
+    OFFSET_T magicStrideD = simtParams[MAGIC_STRIDE_D_IDX];
+    OFFSET_T shiftStrideD = simtParams[MAGIC_STRIDE_D_IDX + 1];
+    OFFSET_T magicStrideH = simtParams[MAGIC_STRIDE_H_IDX];
+    OFFSET_T shiftStrideH = simtParams[MAGIC_STRIDE_H_IDX + 1];
+    OFFSET_T magicStrideW = simtParams[MAGIC_STRIDE_W_IDX];
+    OFFSET_T shiftStrideW = simtParams[MAGIC_STRIDE_W_IDX + 1];
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
     DIV_T count = nDims * cDims * dDims * hDims * wDims;
     for (DIV_T index = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
@@ -114,22 +121,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
         DIV_T n = Simt::UintDiv(temp3, static_cast<DIV_T>(magicC), static_cast<DIV_T>(shiftC));
         DIV_T c = temp3 - n * static_cast<DIV_T>(cDims);
 
-        DIV_T local_input_index = d * hDims * wDims + h * wDims + w;
-        OFFSET_T pdstart = PStart<OFFSET_T>(d, padD, kernelD, dilationD, magicStrideD, shiftStrideD);
-        OFFSET_T pdend = PEnd<OFFSET_T>(d, padD, dOutDim, magicStrideD, shiftStrideD);
-        OFFSET_T phstart = PStart<OFFSET_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
-        OFFSET_T phend = PEnd<OFFSET_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
-        OFFSET_T pwstart = PStart<OFFSET_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
-        OFFSET_T pwend = PEnd<OFFSET_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
+        DIV_T inputIdx = d * hDims * wDims + h * wDims + w;
+        OFFSET_T pdStarts = PStart<OFFSET_T>(d, padD, kernelD, dilationD, magicStrideD, shiftStrideD);
+        OFFSET_T pdEnds = PEnd<OFFSET_T>(d, padD, dOutDim, magicStrideD, shiftStrideD);
+        OFFSET_T phStarts = PStart<OFFSET_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
+        OFFSET_T phEnds = PEnd<OFFSET_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
+        OFFSET_T pwStarts = PStart<OFFSET_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
+        OFFSET_T pwEnds = PEnd<OFFSET_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
         float gradient = 0.0f;
-        for (OFFSET_T pd = pdstart; pd < pdend; ++pd) {
-            for (OFFSET_T ph = phstart; ph < phend; ++ph) {
-                for (OFFSET_T pw = pwstart; pw < pwend; ++pw) {
-                    DIV_T output_idx = n * cDims * dOutDim * hOutDim * wOutDim + c * dOutDim * hOutDim * wOutDim +
-                                       pd * hOutDim * wOutDim + ph * wOutDim + pw;
-                    if (static_cast<DIV_T>(argmax[output_idx]) == local_input_index) {
-                        gradient += static_cast<float>(gradY[output_idx]);
+        for (OFFSET_T pd = pdStarts; pd < pdEnds; ++pd) {
+            for (OFFSET_T ph = phStarts; ph < phEnds; ++ph) {
+                for (OFFSET_T pw = pwStarts; pw < pwEnds; ++pw) {
+                    DIV_T outputIdx = n * cDims * dOutDim * hOutDim * wOutDim + c * dOutDim * hOutDim * wOutDim +
+                                      pd * hOutDim * wOutDim + ph * wOutDim + pw;
+                    if (static_cast<DIV_T>(argmax[outputIdx]) == inputIdx) {
+                        gradient += static_cast<float>(gradY[outputIdx]);
                     }
                 }
             }
@@ -148,20 +155,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
     const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
     __gm__ VALUE_T* gradX, __gm__ INDICES_T* argmax)
 {
-    OFFSET_T magicC = simtParam[0];
-    OFFSET_T shiftC = simtParam[1];
-    OFFSET_T magicD = simtParam[2];
-    OFFSET_T shiftD = simtParam[3];
-    OFFSET_T magicH = simtParam[4];
-    OFFSET_T shiftH = simtParam[5];
-    OFFSET_T magicW = simtParam[6];
-    OFFSET_T shiftW = simtParam[7];
-    OFFSET_T magicStrideD = simtParam[8];
-    OFFSET_T shiftStrideD = simtParam[9];
-    OFFSET_T magicStrideH = simtParam[10];
-    OFFSET_T shiftStrideH = simtParam[11];
-    OFFSET_T magicStrideW = simtParam[12];
-    OFFSET_T shiftStrideW = simtParam[13];
+    OFFSET_T magicC = simtParam[MAGIC_C_IDX];
+    OFFSET_T shiftC = simtParam[MAGIC_C_IDX + 1];
+    OFFSET_T magicD = simtParam[MAGIC_D_IDX];
+    OFFSET_T shiftD = simtParam[MAGIC_D_IDX + 1];
+    OFFSET_T magicH = simtParam[MAGIC_H_IDX];
+    OFFSET_T shiftH = simtParam[MAGIC_H_IDX + 1];
+    OFFSET_T magicW = simtParam[MAGIC_W_IDX];
+    OFFSET_T shiftW = simtParam[MAGIC_W_IDX + 1];
+    OFFSET_T magicStrideD = simtParam[MAGIC_STRIDE_D_IDX];
+    OFFSET_T shiftStrideD = simtParam[MAGIC_STRIDE_D_IDX + 1];
+    OFFSET_T magicStrideH = simtParam[MAGIC_STRIDE_H_IDX];
+    OFFSET_T shiftStrideH = simtParam[MAGIC_STRIDE_H_IDX + 1];
+    OFFSET_T magicStrideW = simtParam[MAGIC_STRIDE_W_IDX];
+    OFFSET_T shiftStrideW = simtParam[MAGIC_STRIDE_W_IDX + 1];
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
     DIV_T count = nDims * cDims * dDims * hDims * wDims;
     for (DIV_T index = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
@@ -175,22 +182,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
         DIV_T n = Simt::UintDiv(temp3, static_cast<DIV_T>(magicD), static_cast<DIV_T>(shiftD));
         DIV_T d = temp3 - n * static_cast<DIV_T>(dDims);
 
-        DIV_T local_input_index = d * hDims * wDims + h * wDims + w;
-        OFFSET_T pdstart = PStart<OFFSET_T>(d, padD, kernelD, dilationD, magicStrideD, shiftStrideD);
-        OFFSET_T pdend = PEnd<OFFSET_T>(d, padD, dOutDim, magicStrideD, shiftStrideD);
-        OFFSET_T phstart = PStart<OFFSET_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
-        OFFSET_T phend = PEnd<OFFSET_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
-        OFFSET_T pwstart = PStart<OFFSET_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
-        OFFSET_T pwend = PEnd<OFFSET_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
+        DIV_T inputIdx = d * hDims * wDims + h * wDims + w;
+        OFFSET_T pdStart = PStart<OFFSET_T>(d, padD, kernelD, dilationD, magicStrideD, shiftStrideD);
+        OFFSET_T pdEnd = PEnd<OFFSET_T>(d, padD, dOutDim, magicStrideD, shiftStrideD);
+        OFFSET_T phStart = PStart<OFFSET_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
+        OFFSET_T phEnd = PEnd<OFFSET_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
+        OFFSET_T pwStart = PStart<OFFSET_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
+        OFFSET_T pwEnd = PEnd<OFFSET_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
         float gradient = 0.0f;
-        for (OFFSET_T pd = pdstart; pd < pdend; ++pd) {
-            for (OFFSET_T ph = phstart; ph < phend; ++ph) {
-                for (OFFSET_T pw = pwstart; pw < pwend; ++pw) {
-                    DIV_T output_idx = n * dOutDim * hOutDim * wOutDim * cDims + pd * hOutDim * wOutDim * cDims +
-                                       ph * wOutDim * cDims + pw * cDims + c;
-                    if (static_cast<DIV_T>(argmax[output_idx]) == local_input_index) {
-                        gradient += static_cast<float>(gradY[output_idx]);
+        for (OFFSET_T pd = pdStart; pd < pdEnd; ++pd) {
+            for (OFFSET_T ph = phStart; ph < phEnd; ++ph) {
+                for (OFFSET_T pw = pwStart; pw < pwEnd; ++pw) {
+                    DIV_T outputIdx = n * dOutDim * hOutDim * wOutDim * cDims + pd * hOutDim * wOutDim * cDims +
+                                      ph * wOutDim * cDims + pw * cDims + c;
+                    if (static_cast<DIV_T>(argmax[outputIdx]) == inputIdx) {
+                        gradient += static_cast<float>(gradY[outputIdx]);
                     }
                 }
             }
@@ -240,20 +247,20 @@ __aicore__ inline void MaxPool3DGradWithArgmaxSimt<VALUE_T, INDICES_T, OFFSET_T,
     GetUintDivMagicAndShift<DIV_T>(magicStrideH, shiftStrideH, simtTilingData(12));
     GetUintDivMagicAndShift<DIV_T>(magicStrideW, shiftStrideW, simtTilingData(13));
 
-    simtParam.SetValue(0, static_cast<OFFSET_T>(magicC));
-    simtParam.SetValue(1, static_cast<OFFSET_T>(shiftC));
-    simtParam.SetValue(2, static_cast<OFFSET_T>(magicD));
-    simtParam.SetValue(3, static_cast<OFFSET_T>(shiftD));
-    simtParam.SetValue(4, static_cast<OFFSET_T>(magicH));
-    simtParam.SetValue(5, static_cast<OFFSET_T>(shiftH));
-    simtParam.SetValue(6, static_cast<OFFSET_T>(magicW));
-    simtParam.SetValue(7, static_cast<OFFSET_T>(shiftW));
-    simtParam.SetValue(8, static_cast<OFFSET_T>(magicStrideD));
-    simtParam.SetValue(9, static_cast<OFFSET_T>(shiftStrideD));
-    simtParam.SetValue(10, static_cast<OFFSET_T>(magicStrideH));
-    simtParam.SetValue(11, static_cast<OFFSET_T>(shiftStrideH));
-    simtParam.SetValue(12, static_cast<OFFSET_T>(magicStrideW));
-    simtParam.SetValue(13, static_cast<OFFSET_T>(shiftStrideW));
+    simtParam.SetValue(MAGIC_C_IDX, static_cast<OFFSET_T>(magicC));
+    simtParam.SetValue(MAGIC_C_IDX + 1, static_cast<OFFSET_T>(shiftC));
+    simtParam.SetValue(MAGIC_D_IDX, static_cast<OFFSET_T>(magicD));
+    simtParam.SetValue(MAGIC_D_IDX + 1, static_cast<OFFSET_T>(shiftD));
+    simtParam.SetValue(MAGIC_H_IDX, static_cast<OFFSET_T>(magicH));
+    simtParam.SetValue(MAGIC_H_IDX + 1, static_cast<OFFSET_T>(shiftH));
+    simtParam.SetValue(MAGIC_W_IDX, static_cast<OFFSET_T>(magicW));
+    simtParam.SetValue(MAGIC_W_IDX + 1, static_cast<OFFSET_T>(shiftW));
+    simtParam.SetValue(MAGIC_STRIDE_D_IDX, static_cast<OFFSET_T>(magicStrideD));
+    simtParam.SetValue(MAGIC_STRIDE_D_IDX + 1, static_cast<OFFSET_T>(shiftStrideD));
+    simtParam.SetValue(MAGIC_STRIDE_H_IDX, static_cast<OFFSET_T>(magicStrideH));
+    simtParam.SetValue(MAGIC_STRIDE_H_IDX + 1, static_cast<OFFSET_T>(shiftStrideH));
+    simtParam.SetValue(MAGIC_STRIDE_W_IDX, static_cast<OFFSET_T>(magicStrideW));
+    simtParam.SetValue(MAGIC_STRIDE_W_IDX + 1, static_cast<OFFSET_T>(shiftStrideW));
     DataSyncBarrier<MemDsbT::UB>();
     auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T *)y_.GetPhyAddr();

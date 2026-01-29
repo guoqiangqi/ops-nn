@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file max_pool3d_grad_with_argmax_ncdhw_tiling.cpp
+ * \file max_pool3d_grad_with_argmax_simd_tiling.cpp
  * \brief
  */
 #include "platform/platform_info.h"
@@ -177,11 +177,11 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignD()
     splitData.highAxisInner = 1;
     splitData.hOutputInner = inputData.hX;
     splitData.wOutputInner = inputData.wX;
-
+    int64_t halfInput = inputData.dX / 2;
     splitData.dOutputInner = inputData.dStride; 
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.dX / 2, inputData.dStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.dStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
@@ -210,9 +210,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignH()
     splitData.wOutputInner = inputData.wX;
 
     splitData.hOutputInner = inputData.hStride;
+    int64_t halfInput = inputData.hX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.hX / 2, inputData.hStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.hStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
@@ -240,9 +241,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::TrySplitAlignW()
     splitData.hOutputInner = inputData.hStride;
     splitData.dOutputInner = inputData.dStride;
     splitData.wOutputInner = inputData.wStride;
+    int64_t halfInput = inputData.wX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.wX / 2, inputData.wStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.wStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
