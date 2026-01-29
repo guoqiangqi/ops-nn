@@ -124,6 +124,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
             for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
                 // __VEC_SCOPE__
                 {
+                    
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -158,7 +159,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                     }
                     __VEC_SCOPE__
                     {
-                        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+                        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg
                         AscendC::MicroAPI::RegTensor<int32_t> dMaxReg;
                         AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
                         AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
