@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -179,7 +179,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         nDim == yRefNDim, ACLNN_ERR_PARAM_INVALID, "The n value of x2/yRef should be equal, but the actual is %ld/%ld.",
         nDim, yRefNDim);
 
-    if (!CheckMKN(mDim, nDim, x1KDim)) {
+    if (!CheckMKN(mDim, x1KDim, nDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -192,7 +192,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         scale2LastDimValue == 2, ACLNN_ERR_PARAM_INVALID, // last dim should be 2 in mx quant mode
         "The last dim of x2 scale should be 2 in mx quant mode, but actual is %ld.", scale2LastDimValue);
 
-    // x1的shape期望为[M, K]
+    // x1的shape期望为[K, M]
     op::Shape x1ExpectShape = {x1KDim, mDim};
     // x1Scale的shape期望为[CeilDiv(K, 64), M, 2]
     op::Shape x1ScaleExpectShape = {Ops::Base::CeilDiv(x1KDim, SPLIT_SIZE), mDim, 2};
@@ -261,7 +261,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     return true;
 }
 
-static aclnnStatus CheckMxfp8DtypeVaild(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -281,13 +281,13 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
         (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2)) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
-        return CheckMxfp8DtypeVaild(params);
+        return CheckMxfp8DtypeValid(params);
     } else {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the dtypes of x1 and x2 are %s and %s, \
 and the dtypes of x1Scale and x2Scale are %s and %s is not supported.",
                     op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                     op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString());
-            return false;
+            return ACLNN_ERR_PARAM_INVALID;
         }
     return ACLNN_SUCCESS;
 }
@@ -426,8 +426,8 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
-    OP_LOGD("Infer groupSize seccess. groupSize: %ld.", params.groupSize);
-    CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize faild.");
+    OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
+    CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
     CHECK_COND(
