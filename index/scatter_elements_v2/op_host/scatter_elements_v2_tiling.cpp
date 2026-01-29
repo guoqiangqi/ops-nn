@@ -245,7 +245,7 @@ public:
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
     bool CacheOpSupport() const;
-    bool CacheOpShapeCheck() const;
+    bool CacheOpShapeCheck(size_t realDim, size_t inputDimNum) const;
     ge::graphStatus RunCacheOpTiling();
     ge::graphStatus SetCacheOpTiling();
 
@@ -693,7 +693,7 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     OP_LOGD(tilingContext, "indicesDim1: %lu.", indicesDim1);
     OP_LOGD(tilingContext, "updatesDim0: %lu.", updatesDim0);
     OP_LOGD(tilingContext, "updatesDim1: %lu.", updatesDim1);
-
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t *currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
     currentWorkSpace[0] = workspaceSize;
@@ -712,7 +712,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     if (strcmp(reduce, "none") == 0) {
         mode = 0;
     } else {
-        mode = 1; // todo: 累加模式进来的条件放松些。
+        mode = 1;
     }
 
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
