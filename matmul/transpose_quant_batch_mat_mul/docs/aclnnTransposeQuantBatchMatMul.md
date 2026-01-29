@@ -50,7 +50,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed;width: 1550px"><colgroup>
+  <table style="undefined;table-layout: fixed;width: 1575px"><colgroup>
     <col style="width: 400px">
     <col style="width: 100px">
     <col style="width: 300px">
@@ -499,8 +499,8 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* x1Scale = nullptr;
     aclTensor* x2Scale = nullptr;
     aclTensor* out = nullptr;
-    std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 1);
-    std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 1);
+    std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 0x38);
+    std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 0x38);
     std::vector<float> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1);
     std::vector<float> x2ScaleHostData(GetShapeSize(x2ScaleShape), 1);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0); // bf16
