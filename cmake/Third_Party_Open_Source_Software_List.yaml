@@ -8,7 +8,7 @@ observability:
      cpeName: eigen
      groupId:
      url: https://github.com/libeigen/eigen.git
-     version: 3.4.0
+     version: 5.0.0
   makeself:
      cpeName: makeself
      groupId:
