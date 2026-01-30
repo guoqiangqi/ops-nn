@@ -41,7 +41,7 @@ static const std::vector<ge::DataType> DataTypeCount = {ge::DT_INT32, ge::DT_INT
                                                         ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
                                                         ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
                                                         
-static ge::graphStatus CheckSupported(const ge::Operator& op, ge::AscendString& result) {
+static ge::graphStatus CheckSupport(const ge::Operator& op, ge::AscendString& result) {
     bool attr_idx = false;
     std::string resultJsonStr;
     ge::graphStatus retStatus = op.GetAttr("return_idx", attr_idx);
@@ -51,7 +51,7 @@ static ge::graphStatus CheckSupported(const ge::Operator& op, ge::AscendString& 
         return ge::GRAPH_FAILED;
     }
     if (attr_idx) {
-        resultJsonStr = R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "Aicore not support 'return_idx = true"})";
+        resultJsonStr = R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "Aicore not support 'return_idx = true'"})";
         result = ge::AscendString(resultJsonStr.c_str());
         return ge::GRAPH_FAILED;
     }
