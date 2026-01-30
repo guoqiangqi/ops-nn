@@ -92,7 +92,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>输入</td>
     <td>正向输入中最大元素的索引位置。</td>
     <td>-</td>
-    <td>INT32; 昇腾910_95支持(INT32、INT64)</td>
+    <td>INT32、INT64</td>
     <td>ND</td>
     <td>4-5</td>
     <td>√</td>
@@ -178,6 +178,8 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>-</td>
   </tr>
   </tbody></table>
+
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：`indices` 数据类型不支持INT64。depth * height * width 不支持大于 max int32。
   
 - **返回值：**
 
@@ -235,9 +237,6 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     </tr>
     <tr>
       <td>平台不支持。</td>
-    </tr>
-    <tr>
-      <td>depth * height * width > max int32，超出了indices的表示范围。昇腾910_95无 max int32 限制</td>
     </tr>
   </tbody>
   </table>
