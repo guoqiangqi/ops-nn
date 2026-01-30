@@ -28,8 +28,10 @@
 #define BIG_KERNEL_FORMAT_NHWC 411110
 #define SMALL_KERNEL_NO_PADDING_FORMAT_NHWC 400001
 #define SMALL_KERNEL_PADDING_FORMAT_NHWC 400002
-#define MAX_POOL_V3_TILING_KEY_SIMT_NHWC 511110
-#define MAX_POOL_V3_TILING_KEY_SIMT_NCHW 611110
+#define MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT32 511110
+#define MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT32 611110
+#define MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT64 711110
+#define MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT64 811110
 
 extern "C" __global__ __aicore__ void max_pool_v3(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -65,14 +67,24 @@ extern "C" __global__ __aicore__ void max_pool_v3(GM_ADDR x, GM_ADDR y, GM_ADDR 
         MaxPoolV3::MaxPoolV3NHWCSmallPadKernel<DTYPE_X> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
-    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NCHW)) {
+    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT32)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPoolV3SIMTTilingData, tilingData, tiling);
-        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NCHW_FORMAT> op(&pipeBase, &tilingData);
+        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NHWC_FORMAT, int32_t> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
-    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NHWC)) {
+    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT32)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPoolV3SIMTTilingData, tilingData, tiling);
-        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NHWC_FORMAT> op(&pipeBase, &tilingData);
+        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NCHW_FORMAT, int32_t> op(&pipeBase, &tilingData);
+        op.Init(x, y);
+        op.Process();
+    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT64)) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3SIMTTilingData, tilingData, tiling);
+        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NHWC_FORMAT, int64_t> op(&pipeBase, &tilingData);
+        op.Init(x, y);
+        op.Process();
+    } else if (TILING_KEY_IS(MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT64)) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3SIMTTilingData, tilingData, tiling);
+        MaxPoolV3::MaxPoolV3Simt<DTYPE_X, MaxPoolV3::NCHW_FORMAT, int64_t> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
     }
