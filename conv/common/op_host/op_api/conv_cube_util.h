@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file conv_cube_util.h
+ * \brief
+ */
+
 #ifndef OP_API_CONV_CUBE_UTIL_H_
 #define OP_API_CONV_CUBE_UTIL_H_
 #include "matmul/common/op_host/op_api/cube_util.h"
