@@ -429,8 +429,7 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
 
     // 进行AdaLayerNorm反向计算，根据平台决定使用合一算子或拆分算子
     bool gradV3Compute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
     if (gradV3Compute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
@@ -439,13 +438,6 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         auto meanContiguousFp32 = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(meanContiguousFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        // ASCEND910_95 支持更多的输出数据类型，只在不满足信息库条件时cast
-        DataType gradWeightType = DataType::DT_FLOAT;
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
-            (!(*outputMask)[GRAD_BIAS_INDEX] || (gradBiasOut->GetDataType() == weightContiguous->GetDataType())) && 
-            (!(*outputMask)[GRAD_WEIGHT_INDEX] || (gradWeightOut->GetDataType() == weightContiguous->GetDataType()))) {
-            gradWeightType = weightContiguous->GetDataType();
-        }
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, weightContiguous, biasContiguous, 
             scaleContiguous, outputMask, gradWeightType, uniqueExecutor.get());

@@ -13,7 +13,6 @@
  * \file ada_layer_norm_grad_workspace_tiling.cc
  * \brief
  */
-
 #include "ada_layer_norm_grad_tiling.h"
 
 namespace optiling {
