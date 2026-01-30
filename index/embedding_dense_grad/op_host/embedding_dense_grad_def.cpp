@@ -51,7 +51,7 @@ class EmbeddingDenseGrad : public OpDef {
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "embedding_dense_grad_apt")
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend910_95", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
