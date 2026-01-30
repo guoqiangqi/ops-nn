@@ -7,14 +7,30 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_SCATTER_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_SCATTER_OP_H_
 
-#include "opdev/op_executor.h"
+/*!
+ * \file scatter_tiling.h
+ * \brief
+ */
+#ifndef CANN_SCATTER_H
+#define CANN_SCATTER_H
 
-namespace l0op {
-const aclTensor* Scatter(
-    const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis, aclOpExecutor* executor);
-} // namespace l0op
+#include <nlohmann/json.hpp>
+#include "util/shape_util.h"
+#include "register/op_impl_registry.h"
+#include "log/log.h"
+#include "op_host/util/platform_util.h"
 
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_SCATTER_OP_H_
+namespace optiling {
+struct ScatterKvCompileInfo {
+  int64_t core_num;
+  int64_t ub_size;
+};
+
+
+template <typename T>
+static inline T* GetCompileInfoPtr(gert::TilingParseContext* context) {
+  return context->GetCompiledInfo<T>();
+}
+}  // namespace optiling
+#endif  // CANN_SCATTER_H
