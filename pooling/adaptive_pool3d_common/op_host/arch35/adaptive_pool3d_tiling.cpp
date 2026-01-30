@@ -45,11 +45,7 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
 
 ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
 {
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND950){
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }
     auto nodeName = context_->GetNodeName();
