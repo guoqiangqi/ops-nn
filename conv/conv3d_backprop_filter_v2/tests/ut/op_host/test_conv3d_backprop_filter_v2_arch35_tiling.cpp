@@ -422,5 +422,5 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_950_thread)
     TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpFilterV2TilingTestParam), 1);
 }
 
-INSTANTIATE_TEST_CASE_P(CONV3DDW910_95, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
+INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
 }
