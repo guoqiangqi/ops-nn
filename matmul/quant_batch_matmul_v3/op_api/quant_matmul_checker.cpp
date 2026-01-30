@@ -918,7 +918,6 @@ bool QuantMatmulChecker::CheckShape() const
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
 
     CHECK_RET(CheckScaleDimRange(), false);
-    CHECK_RET(InferGroupSize(groupSize_), false);
     CHECK_RET(CheckGroupSize(), false);
     if (isA4W4_ && !CheckShapeInt4()) {
         return false;

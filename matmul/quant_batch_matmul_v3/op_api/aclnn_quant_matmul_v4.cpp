@@ -900,7 +900,21 @@ static aclnnStatus CheckParams950(TupleTensor mandatoryTensors, TupleOptional op
         std::tie(std::get<1>(optionalTensors), std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors), yScale,
                     x1Offset, std::get<0>(optionalTensors), x1Offset,
                     std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSize, interfaceType);
-    QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
+
+    int64_t groupSizeReal = groupSize;
+    auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    if (isMxfp8Nz(x1, x2, scale)) {
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
+        qmmV3Checker.Init();
+        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
+    }
+    const TupleQuant quantTuples =
+        std::tie(std::get<1>(optionalTensors), std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors), yScale,
+                    x1Offset, std::get<0>(optionalTensors), x1Offset,
+                    std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSizeReal, interfaceType);
+
+    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out);
     qmmV3Checker.Init();
     return qmmV3Checker.CheckParams();
 }
