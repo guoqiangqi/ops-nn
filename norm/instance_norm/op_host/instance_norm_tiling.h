@@ -25,6 +25,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 
@@ -49,8 +50,6 @@ TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
 TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
-
 
 BEGIN_TILING_DATA_DEF(InstanceNormARWelfordTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
@@ -64,8 +63,6 @@ TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTail);  // welford update的尾数
 TILING_DATA_FIELD_DEF(uint64_t, apiTempBufferSize);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
-
 
 BEGIN_TILING_DATA_DEF(InstanceNormARAFullReduceTilingData)
 TILING_DATA_FIELD_DEF(int64_t, a1);
@@ -89,6 +86,9 @@ TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
 TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
+REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
 REGISTER_TILING_DATA_CLASS(InstanceNorm_400000, InstanceNormARAFullReduceTilingData);
 
 // BEGIN_TILING_DATA_DEF(InstanceNormARAWelfordTilingData)
@@ -201,7 +201,7 @@ public:
     explicit InstanceNormARAFullReduceTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
     {}
     ~InstanceNormARAFullReduceTiling() override = default;
-    void Reset(gert::TilingContext* context) override;
+    void Reset(gert::TilingContext* context) override {};
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
