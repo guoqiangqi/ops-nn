@@ -6,7 +6,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -82,7 +82,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>输入</td>
     <td>正向的输入数据。</td>
     <td>-</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT32、FLOAT16、BFLOAT16</td>
     <td>ND</td>
     <td>4-5</td>
     <td>√</td>
@@ -92,7 +92,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>输入</td>
     <td>正向输入中最大元素的索引位置。</td>
     <td>-</td>
-    <td>INT32</td>
+    <td>INT32、INT64</td>
     <td>ND</td>
     <td>4-5</td>
     <td>√</td>
@@ -178,6 +178,8 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>-</td>
   </tr>
   </tbody></table>
+
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：`indices` 数据类型不支持INT64。depth * height * width 不支持大于 max int32。
   
 - **返回值：**
 
@@ -236,9 +238,6 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <tr>
       <td>平台不支持。</td>
     </tr>
-    <tr>
-      <td>depth * height * width > max int32，超出了indices的表示范围。</td>
-    </tr>
   </tbody>
   </table>
 
@@ -288,7 +287,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
   - aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 - 功能维度：
-  - 数据类型支持：indices支持INT32。
+  - 数据类型支持：indices支持INT32, 昇腾910_95支持INT32、INT64。
   - 数据格式支持：ND。
 
 - 未支持类型说明：
