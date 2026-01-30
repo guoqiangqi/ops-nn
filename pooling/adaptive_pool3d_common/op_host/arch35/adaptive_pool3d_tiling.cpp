@@ -14,7 +14,6 @@
  */
 
 #include "adaptive_pool3d_tiling.h"
-#include "tiling_base/tiling_util.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
@@ -46,7 +45,7 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
 
 ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
 {
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_))
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }
     auto nodeName = context_->GetNodeName();
