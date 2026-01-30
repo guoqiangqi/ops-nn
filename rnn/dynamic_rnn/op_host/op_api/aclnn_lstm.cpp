@@ -211,12 +211,11 @@ static aclnnStatus ProcessViewCopy(std::tuple<const aclTensor *, const aclTensor
 static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *> layerResult, FVector<const aclTensor *>& hOut, FVector<const aclTensor *>& cOut, 
     int64_t numLayers,  bool bidirectional, char *direction, aclOpExecutor* executor) {
     auto paramsNumSingleLayer = bidirectional == true ? 2 : 1;
-    auto directionStart = direction == "UNIDIRECTIONAL" ? 0 : 1;
-    
+    auto directionStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     int64_t numStep = std::get<0>(layerResult)->GetViewShape().GetDim(0);
     int64_t batch = std::get<0>(layerResult)->GetViewShape().GetDim(1);
     int64_t hidden = std::get<0>(layerResult)->GetViewShape().GetDim(2);
-    int64_t copyStep = direction == "UNIDIRECTIONAL" ? numStep - 1: 0;
+    int64_t copyStep = strcmp(direction, "UNIDIRECTIONAL") == 0 ? numStep - 1: 0;
 
     const int64_t offsetData[] = {copyStep, 0, 0};
     aclIntArray* offsets = executor->AllocIntArray(offsetData, 3);
