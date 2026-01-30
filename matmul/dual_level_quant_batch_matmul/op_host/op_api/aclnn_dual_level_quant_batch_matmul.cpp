@@ -304,14 +304,6 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
     CHECK_RET(IsFormatSupport(x2, Format::FORMAT_FRACTAL_NZ, "x2"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, X1_X2_INPUT_DTYPE_SUPPORT_LIST, return false);
 
-    // 当 x2 为转置时，k 作为内轴必须为偶数
-    OP_CHECK(
-        (static_cast<uint64_t>(kX2) & 1) == 0,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "If x2 is transposed, k[%ld] should be an even number.",
-            kX2),
-        return ACLNN_ERR_PARAM_INVALID);
-
     return ACLNN_SUCCESS;
 }
 
@@ -430,19 +422,20 @@ static aclnnStatus CheckInputOutputShape(const aclTensor* x1, const aclTensor* x
         return false;
     }
 
-    // bias shape 支持 (0),（n）或者 (1,n)
-    if (bias->GetViewShape().GetDimNum() == 1 && bias->GetViewShape().GetDim(0) != 0 &&
-        bias->GetViewShape().GetDim(0) != nX2) {
+    if (bias == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    // bias shape 支持 (n)
+    if (bias->GetViewShape().GetDimNum() != 1) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 1, it's shape should be [%d], or [%ld], actual is %s.",
-            0, nX2, op::ToString(bias->GetViewShape()).GetString());
+            ACLNN_ERR_PARAM_INVALID, "input [bias] only support 1 dim, actual is %ld.",
+            bias->GetViewShape().GetDimNum());
         return false;
     }
-    if (bias->GetViewShape().GetDimNum() == BIAS_DIM_MAX_VALUE &&
-        (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != nX2)) {
+    if (bias->GetViewShape().GetDim(0) != nX2) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 2, it's shape should be [%d, %ld], actual is %s.", 1,
-            nX2, op::ToString(bias->GetViewShape()).GetString());
+            ACLNN_ERR_PARAM_INVALID, "when bias's shape size is 1, it's shape should be [%ld], actual is %s.", nX2,
+            op::ToString(bias->GetViewShape()).GetString());
         return false;
     }
 
@@ -508,7 +501,8 @@ aclnnStatus AclnnDualLevelQuantBatchMatmulGetWorkspaceSizeProcess(
 
     res = CheckTensorX2Ref(x2Ref);
     CHECK_RET(res == ACLNN_SUCCESS, res);
-
+    res = CheckInputOutputShape(x1, x2Ref, bias, y);
+    CHECK_RET(res == ACLNN_SUCCESS, res);
     res = CheckAttrs(transposeX1Attr, transposeX2Attr, level0GroupSize, level1GroupSize);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
