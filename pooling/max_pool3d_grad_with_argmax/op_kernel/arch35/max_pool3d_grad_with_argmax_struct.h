@@ -72,7 +72,7 @@ struct MaxPool3DGradWithArgmaxTilingDataV35 {
     int64_t dilationW = 0;
 };
 
-struct MaxPool3DGradWithArgmaxNCDHWTilingData 
+struct MaxPool3DGradWithArgmaxNCDHWTilingData {
     int64_t dArgmax = 0;
     int64_t hArgmax = 0;
     int64_t wArgmax = 0;
