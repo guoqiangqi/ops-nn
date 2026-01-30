@@ -116,7 +116,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U>::Init(GM_ADDR var, GM_ADD
     this->afterAxis_ = tilingData_.afterAxis;
     this->indexRankSize_ = tilingData_.indexRankSize;
     this->eachCoreAfterAxisCount_ = tilingData_.eachCoreAfterAxisCount;
-    this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y);
+    this->InitBaseBufferDeter(pipe_, tilingData_.indicesFactor, indices, updates, y);
     if (tilingData_.isSplitAfterAxis == 1) {
         return;
     }
