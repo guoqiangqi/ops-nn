@@ -56,7 +56,7 @@ private:
     bool CheckFormat() const;
     bool CheckShape() const;
     bool CheckScaleDimRange() const;
-    bool CheckGroupSize() const;
+    bool CheckGroupSize(int64_t groupSize) const;
     bool CheckOutShape(bool twoDimMatmulCaseFlag, const std::vector<int64_t> &batchRecord) const;
     bool CheckBiasShape(const std::vector<int64_t> &batchRecord, int64_t inferedOutbatchValue) const;
     int64_t InferOutputShape(std::vector<int64_t> &batchRecord) const;

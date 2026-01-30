@@ -861,21 +861,21 @@ that of %s is %zu, x1 is %zu",  GetX2ScaleName().c_str(),  GetX2ScaleName().c_st
     return true;
 }
 
-bool QuantMatmulChecker::CheckGroupSize() const
+bool QuantMatmulChecker::CheckGroupSize(int64_t groupSize) const
 {
     if (socVersion_ != SocVersion::ASCEND950) {
         return true;
     }
-    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize_) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeK = static_cast<uint64_t>(groupSize_) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     if (IsMicroScaling(x1Scale_, x2Scale_)) {
         if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1ULL || groupSizeN != 1ULL) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
 4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %lu(for torch api \
 group_sizes is [%lu, %lu, %lu]).",
-                    groupSize_, groupSizeM, groupSizeN, groupSizeK);
+                    groupSize, groupSizeM, groupSizeN, groupSizeK);
             return false;
         }
     } else if (IsPerblock(x1_, x2_, x1Scale_, x2Scale_)) {
@@ -900,12 +900,12 @@ groupSizeM(for torch api, group_size[0]) \
 should be 128 or 1. Actual groupSizeM: %lu, groupSizeM = (groupSize >> 32) & 0xFFFF.", groupSizeM);
             return false;
         }
-    } else if (groupSize_ != 0UL) {
+    } else if (groupSize != 0UL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Unsupported groupSize. When quantification mode is not G-B or B-B or mx quantification, \
 groupSize should be 0(torch api group_sizes should be [0, 0, 0] or None). \
 Actual groupSize: %lu(torch api group_sizes is [%lu, %lu, %lu]).",
-                groupSize_, groupSizeM, groupSizeN, groupSizeK);
+                groupSize, groupSizeM, groupSizeN, groupSizeK);
         return false;
     }
     OP_LOGD("QuantMatmul check group_size success.");
@@ -918,8 +918,9 @@ bool QuantMatmulChecker::CheckShape() const
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
 
     CHECK_RET(CheckScaleDimRange(), false);
-    CHECK_RET(InferGroupSize(groupSize_), false);
-    CHECK_RET(CheckGroupSize(), false);
+    int64_t groupSizeReal = groupSize_;
+    CHECK_RET(InferGroupSize(groupSizeReal), false);
+    CHECK_RET(CheckGroupSize(groupSizeReal), false);
     if (isA4W4_ && !CheckShapeInt4()) {
         return false;
     }
