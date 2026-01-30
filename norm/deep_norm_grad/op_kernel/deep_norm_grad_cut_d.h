@@ -54,7 +54,7 @@ public:
 
         pipe.InitBuffer(tmpMeanPdBuf, elemWithoutDInUBFp32 * sizeof(float));
         pipe.InitBuffer(tmpVarPdBuf, elemWithoutDInUBFp32 * sizeof(float));
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -113,7 +113,7 @@ public:
         outputPdGammaQue.FreeTensor(temp_local_tensor);
         // avoid muti cal in UB
         oneDivD = (float)-1.0 / dDimNum;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         SyncAll();
 #else
         uint32_t each_core_handle_num = BLOCK_ALIGN_SIZE / sizeof(int32_t);
@@ -217,7 +217,7 @@ public:
         LocalTensor<float> gammaFp32Local;
         LocalTensor<float> outputPdXLocal;
         LocalTensor<float> outputPdGxLocal;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -259,7 +259,7 @@ private:
         LocalTensor<T> gxLocal = gxQue.AllocTensor<T>();
 
         uint64_t offsetND = static_cast<uint64_t>(processID) * static_cast<uint64_t>(dDimNum) + static_cast<uint64_t>(cutDIndex) * static_cast<uint64_t>(cutDPerTime);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // dy&x&gx
         DataCopyParams dataCopyParamsND{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};
         uint8_t rightPadElemND = this->BlockAlign(processElem, blockElem) - processElem;
@@ -283,7 +283,7 @@ private:
         LocalTensor<float> meanLocal = meanQue.AllocTensor<float>();
         LocalTensor<float> rstdLocal = rstdQue.AllocTensor<float>();
         uint32_t offsetN = processID;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // mean&rstd
         DataCopyParams dataCopyParamsN{(uint16_t)1, (uint16_t)(1 * sizeof(float)), 0, 0};
         uint8_t rightPadElemN = this->BlockAlign(1, blockElemFp32) - 1;
@@ -312,7 +312,7 @@ private:
         LocalTensor<T> gammaLocal = gammaQue.AllocTensor<T>();
         uint32_t offsetD = cutDIndex * cutDPerTime;
         // gamma
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         DataCopyParams dataCopyParamsD{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};
         uint8_t rightPadElemD = this->BlockAlign(processElem, blockElem) - processElem;
         DataCopyPadParams rightPadParamsD{true, 0, rightPadElemD, 0};
@@ -391,7 +391,7 @@ private:
         LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
         LocalTensor<float> inputMean = meanQue.DeQue<float>();
         LocalTensor<T> inputGamma = gammaQue.DeQue<T>();
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -586,7 +586,7 @@ private:
         LocalTensor<T> inputGx = gxQue.DeQue<T>();
         LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
         LocalTensor<float> inputMean = meanQue.DeQue<float>();
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {

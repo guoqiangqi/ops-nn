@@ -46,7 +46,7 @@ extern "C" __global__ __aicore__ void deep_norm_grad(
     } else if (TILING_KEY_IS(12)) {
         GENERAL_OP_IMPL(KernelDeepNormGradLargeNSmallD, half);
     } else {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if (TILING_KEY_IS(20)) {
             GENERAL_OP_IMPL(KernelDeepNormGradMergeN, bfloat16_t);
         } else if (TILING_KEY_IS(21)) {

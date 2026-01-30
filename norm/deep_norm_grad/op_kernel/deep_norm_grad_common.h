@@ -47,7 +47,7 @@ inline volatile __gm__ uint32_t g_FixedOutputSync[16] = {0, 0, 0, 0, 0, 0, 0, 0,
 
 __aicore__ inline constexpr bool IsDataCopyPadSupport()
 {
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     return true;
 #else
     return false;
@@ -399,7 +399,7 @@ __aicore__ inline void DataCopyCustom(
     const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint32_t offset, bool is_float,
     const uint16_t blockCount)
 {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
     DataCopyParams dataCopyParamsND{blockCount, (uint16_t)(processElem * sizeof(T)), 0, 0};
     DataCopyPad(dstTensor[offset], srcTensor, dataCopyParamsND);
 #else
@@ -435,7 +435,7 @@ __aicore__ inline void DataCopyAutomicAdd(
     GlobalTensor<float> dstTensor, const LocalTensor<float> srcTensor, const uint32_t processElem,
     const uint32_t offset, const uint16_t blockCount)
 {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
     DataCopyParams dataCopyParamsND{blockCount, (uint16_t)(processElem * sizeof(float)), 0, 0};
     DataCopyPad(dstTensor[offset], srcTensor, dataCopyParamsND);
 #else

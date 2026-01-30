@@ -52,7 +52,7 @@ public:
         pipe.InitBuffer(output_pd_gx_que, BUFFER_NUM, merge_N_count_update_per * elem_with_D_in_ub * sizeof(T));
         pipe.InitBuffer(output_pd_beta_que, BUFFER_NUM, elem_with_D_in_ub_fp32 * sizeof(float));
         pipe.InitBuffer(output_pd_gamma_que, BUFFER_NUM, elem_with_D_in_ub_fp32 * sizeof(float));
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -115,7 +115,7 @@ public:
         // avoid muti cal in UB
         one_div_D = (float)-1.0 / D_dim_num;
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         SyncAll();
 #else
         uint32_t each_core_handle_num = BLOCK_ALIGN_SIZE / sizeof(int32_t);
@@ -144,7 +144,7 @@ public:
         // init atomic Tensor
         Duplicate(dbeta, 0.0f, elem_with_D_in_ub_fp32);
         Duplicate(dgamma, 0.0f, elem_with_D_in_ub_fp32);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -185,7 +185,7 @@ private:
     {
         LocalTensor<T> gamma_local = gamma_que.AllocTensor<T>();
         uint32_t offset_D = 0;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // gamma
         DataCopyParams data_copy_params_D{(uint16_t)1, (uint16_t)(process_elem * sizeof(T)), 0, 0};
         uint8_t right_pad_elem_D = this->BlockAlign(process_elem, block_elem) - process_elem;
@@ -249,7 +249,7 @@ private:
         uint32_t offset_ND = process_id * merge_N_count_update_per * D_dim_num;
         uint32_t offset_N = process_id * merge_N_count_update_per;
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // dy&x&gx
         DataCopyParams data_copy_params_ND{(uint16_t)process_N_count, (uint16_t)(process_elem * sizeof(T)), 0, 0};
         uint8_t right_pad_elem_ND = this->BlockAlign(process_elem, block_elem) - process_elem;
@@ -345,7 +345,7 @@ private:
         uint32_t offset_ND_in_ub = N_index * elem_with_D_in_ub;
         uint32_t offset_N_in_ub_fp32 = N_index * elem_without_D_in_ub_fp32;
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
