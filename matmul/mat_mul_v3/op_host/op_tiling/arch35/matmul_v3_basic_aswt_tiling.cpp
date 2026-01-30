@@ -25,15 +25,10 @@ constexpr uint64_t FP32_SPLIT_K_THRESHOLD = 8192UL;
 using namespace strategy;
 
 // 注册BASIC_FULL_LOAD作为基础API实现的全载模板策略
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, ASCEND910_95, BASIC_ASWT);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, ASCEND950, BASIC_ASWT);
 
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
-    // WeightNz暂未实现
-    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
-        OP_LOGD(args_.opName, "ND is the only supported format for basic api");
-        return false;
-    }
     // FP32大K场景需要核内切K 基础API暂未实现
     if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32 && args_.bFormat == ge::FORMAT_ND &&
         args_.kValue > FP32_SPLIT_K_THRESHOLD) {
@@ -53,7 +48,7 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     return;
 }
 
-uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() {
+uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const {
     return std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * DB_SIZE);
 }
 

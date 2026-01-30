@@ -18,7 +18,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
-#include "opdev/op_executor.h"
+#include "opdev/op_executor.h" 
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 
@@ -26,7 +26,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dot.h"
 #include "level0/fill.h"
-#include "matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -292,7 +292,7 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     bool isSupportSocVersion =
         (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-         socVersion == SocVersion::ASCEND910_95);
+         socVersion == SocVersion::ASCEND950);
     if (!isSupportSocVersion) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
@@ -686,7 +686,7 @@ public:
         }
         auto selfReshape = matA;
         // 非连续3D * 2D直接走MM, 无需转连续
-        if (!Ops::NN::IsSliceNonContiguous(matA)) {
+        if (!Ops::NN::IsSliceNonContiguous(matA, matB)) {
             // Fold the batch into the first dimension
             auto selfContiguous = l0op::Contiguous(matA, executor);
             CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

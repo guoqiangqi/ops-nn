@@ -32,7 +32,7 @@
 #include "op_api/op_api_def.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 
 using namespace std;
 using namespace op;
@@ -107,6 +107,12 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 {
     return GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E &&
            GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
+}
+
+static inline bool CheckA2SocVersionAndAlignScenario(const aclTensor* mat2)
+{
+    uint64_t nAxis = static_cast<uint64_t>(mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1));
+    return CheckKEqual1Support() && (nAxis % HALF_ALIGN_UNIT == 0);
 }
 
 static bool CheckDtypeValid(
@@ -367,12 +373,12 @@ static bool CheckAscendCScenario(
 {
     if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
          GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93 &&
-         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) ||
+         GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) ||
         mmOpInfo.support_info.self_format != ge::FORMAT_ND) {
         OP_LOGI("Not mat_mul_v3 case for unsupported SOC version or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    bool alwaysUseV3 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     return (alwaysUseV3 || Ops::NN::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
                                                       mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }
@@ -442,13 +448,29 @@ static const aclTensor* GetMatMulOp(
           mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
         bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
-        const aclTensor* mmOut =
-            (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
-             mmOpInfo.support_info.output_format == ge::FORMAT_ND) ?
-                l0op::MatMulNdFp162Fp32(
-                    x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor) :
-                l0op::MatMulNzFp162Fp32(
+        const aclTensor* mmOut = nullptr;
+        if (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
+            mmOpInfo.support_info.output_format == ge::FORMAT_ND) {
+            mmOut = l0op::MatMulNdFp162Fp32(
+                x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+        } else {
+            // 对于混精度MMV2NZNZNZ场景，在切换至MMV3NZNZND
+            if (CheckA2SocVersionAndAlignScenario(x2) && 
+                mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
+                mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
+                mmOpInfo.support_info.output_format == ge::FORMAT_FRACTAL_NZ) {
+                OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+                
+                mmOut = l0op::MatMulV3NzNzNdFp162Fp32(
+                    x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+            } else {
+                mmOut = l0op::MatMulNzFp162Fp32(
                     x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+            }
+        }
         return mmOut;
     } else {
         if (mmOpInfo.support_info.self_format == ge::FORMAT_ND) {
@@ -466,6 +488,18 @@ static const aclTensor* GetMatMulOp(
                     x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
                 return mmOut;
             }
+
+            if (CheckA2SocVersionAndAlignScenario(x2)) {
+                // 检查平台，MMV2 NZNZNZ 场景切 MMV3 NZNZND
+                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
+                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+
+                const aclTensor* mmOut =
+                    l0op::MatMulV3NzNzNd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+                return mmOut;
+            }
+
             const aclTensor* mmOut =
                 l0op::MatMulNz(x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
@@ -498,12 +532,20 @@ static inline const aclTensor* GetPadTensor(int64_t padNum, int64_t padDim, aclO
 
 static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
 {
-    // 判断k轴是否大于32*512 / DtypeSize_, 小于就不走stream-k-sk
     uint64_t kAlign =
         static_cast<uint64_t>(CeilAlign(mmOpInfo.shapeInfo.kDim, static_cast<int64_t>(BASIC_BLOCK_SIZE_256)));
     uint64_t aiCoreCnt = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.aiCoreCnt));
     uint64_t dtypeASize = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.shapeInfo.dtypeASize));
-    uint64_t kThreshold = aiCoreCnt * NUM_HALF * BASIC_BLOCK_K_256_BYTE / dtypeASize;
+    constexpr uint64_t STREAM_K_MAX_K_THRESHOLD = 2000000UL;
+    // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
+    if (dtypeASize == FP32_HF32_DTYPE_SIZE && !mmOpInfo.enableHf32 &&
+        static_cast<uint64_t>(mmOpInfo.shapeInfo.kDim) > STREAM_K_MAX_K_THRESHOLD) {
+        return false;
+    }
+    // 判断k轴是否大于8192 / DtypeSize_, 小于就不走stream-k-sk
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+    uint64_t kThreshold =
+        std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_K_256_BYTE) / dtypeASize;
     if (kAlign < kThreshold) {
         return false;
     }
@@ -519,10 +561,11 @@ static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
 }
 
 static bool CheckStreamKDPSKTiling(MmOpInfo& mmOpInfo)
-{
+{   
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     uint64_t aiCoreCnt = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.aiCoreCnt));
     uint64_t dtypeASize = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.shapeInfo.dtypeASize));
-    uint64_t kThreshold = aiCoreCnt * BASIC_BLOCK_K_256_BYTE / dtypeASize;
+    uint64_t kThreshold = std::max(STREAM_K_MIN_K_THRESHOLD, aiCoreCnt * BASIC_BLOCK_SIZE_128) / dtypeASize;
     uint64_t kDim = static_cast<uint64_t>(mmOpInfo.shapeInfo.kDim);
     // 如果k轴小于32*256/DtypeSize_ 或 mn轴不是256对齐 或 输入是fp32类型，不走stream-k-dpsk
     if (mmOpInfo.shapeInfo.mDim % BASIC_BLOCK_SIZE_256 != 0UL ||
@@ -577,8 +620,8 @@ static const aclTensor* HandleEmptyTensor(const aclTensor* self, const aclTensor
 
 static bool IsUseNonContiguous(const aclTensor* tensor)
 {
-    // Only support ASCEND910_95
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    // Only support ASCEND950
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return false;
     }
     return !IsContiguous(tensor);
@@ -722,21 +765,32 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
 }
 
 /*
-   判断Tensor是否满足非连续Slice
+   判断是否满足左矩阵非连续Slice
 */
-bool IsSliceNonContiguous(const aclTensor* tensor)
+bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2)
 {
-    if (!IsUseNonContiguous(tensor)) {
+    if (!IsUseNonContiguous(self)) {
         return false;
     }
-    int64_t dimNum = tensor->GetViewShape().GetDimNum();
+    // 不支持NZ
+    if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("Format NZ is not supported for slice.");
+        return false;
+    }
+    // slice场景下，增加dtype判断，仅支持左右矩阵dtype相同
+    if (self->GetDataType() != mat2->GetDataType()) {
+        OP_LOGI("The data type of the self does not match the type of mat2 for slice");
+        return false;
+    }
+    int64_t dimNum = self->GetViewShape().GetDimNum();
     if (dimNum != 3) { // only support 2D or 3D
         return false;
     }
-    const auto& viewStrides = tensor->GetViewStrides();
-    const auto& viewShape = tensor->GetViewShape();
-    auto viewOffset = tensor->GetViewOffset();
-    auto storageSize = tensor->GetStorageShape().GetShapeSize();
+    const auto& viewStrides = self->GetViewStrides();
+    const auto& viewShape = self->GetViewShape();
+    auto viewOffset = self->GetViewOffset();
+    auto storageSize = self->GetStorageShape().GetShapeSize();
     // Validate view params
     if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
         return false;
@@ -1089,7 +1143,7 @@ const aclTensor* ExecMmOpWithBias(
     CHECK_RET(mat2 != nullptr, nullptr);
     CHECK_RET(CheckDtypeValid(self, mat2, bias, nullptr, cubeMathType), nullptr);
     // 左输入矩阵非连续
-    bool isSelfSlice = IsSliceNonContiguous(self);
+    bool isSelfSlice = IsSliceNonContiguous(self, mat2);
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
     // 空Tensor处理逻辑
@@ -1104,22 +1158,38 @@ const aclTensor* ExecMmOpWithBias(
     MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, cubeMathType, isSelfSlice);
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
+    bool needFoldBatch = false;
     // 校验非连续Slice场景shape
-    if (isSelfSlice) {
-        // 不支持NZ
-        if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-            self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("format NZ is not supported for slice.");
-            isSelfSlice = false;
-        }
-        // check shape
-        if (!CheckNonContiguousShapeSupport(mmOpInfo)) {
-            OP_LOGI("shape is not supported for slice.");
-            isSelfSlice = false;
-        }
+    if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
+        OP_LOGI("Curruent shape is not supported for slice.");
+        isSelfSlice = false;
+        needFoldBatch = true;
     }
     // 非ND转ND
-    if (!isSelfSlice) {
+    auto selfCastOut = self;
+    if (isSelfSlice) {
+        // 刷新oriShape
+        selfCastOut = executor->CreateView(
+            self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+        CHECK_RET(selfCastOut != nullptr, nullptr);
+        // 非ND修改format为ND
+        selfCastOut = SetTensorToNDFormat(selfCastOut);
+    } else {
+        // 转连续
+        bool selfCastRes = ContiguousAndCast(
+            self, selfCastOut, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.support_info.self_dtype, executor);
+        CHECK_RET(selfCastRes, nullptr);
+        // 再次合并batch和M
+        if (needFoldBatch) {
+            // Fold the batch into the first dimension
+            auto dimTensor1 = selfCastOut->GetViewShape().GetDimNum();
+            op::Shape shape{-1, selfCastOut->GetViewShape().GetDim(dimTensor1 - 1)};
+            selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
+            CHECK_RET(selfCastOut != nullptr, nullptr);
+            // 更新m n k
+            mmOpInfo = GetMatmulOpInfo(self, mat2, cubeMathType, isSelfSlice);
+        }
+        // reformat为ND
         self = l0op::ReFormat(self, op::Format::FORMAT_ND);
         CHECK_RET(self != nullptr, nullptr);
         if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
@@ -1134,21 +1204,6 @@ const aclTensor* ExecMmOpWithBias(
     if (contiguousBias != nullptr) {
         contiguousBias = ContiguousBias(self, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
-    }
-
-    auto selfCastOut = self;
-    if (isSelfSlice) {
-        // 刷新oriShape
-        selfCastOut = executor->CreateView(
-            self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
-        CHECK_RET(selfCastOut != nullptr, nullptr);
-        // 非ND修改format为ND
-        selfCastOut = SetTensorToNDFormat(selfCastOut);
-    } else {
-        // 转连续
-        bool selfCastRes = ContiguousAndCast(
-            self, selfCastOut, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.support_info.self_dtype, executor);
-        CHECK_RET(selfCastRes, nullptr);
     }
 
     auto mat2CastOut = mat2;
@@ -1233,7 +1288,7 @@ const aclTensor* MatmulCommonProcess (
   */
 
     // 左输入矩阵非连续
-    bool isSelfSlice = IsSliceNonContiguous(self);
+    bool isSelfSlice = IsSliceNonContiguous(self, mat2);
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
 
     // 空Tensor处理逻辑
@@ -1251,36 +1306,13 @@ const aclTensor* MatmulCommonProcess (
 
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
+    bool needFoldBatch = false;
     // 校验非连续Slice场景shape
-    if (isSelfSlice) {
-        // 不支持NZ
-        if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-            self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("format NZ is not supported for slice.");
-            isSelfSlice = false;
-        }
-        // check shape
-        if (!CheckNonContiguousShapeSupport(mmOpInfo)) {
-            OP_LOGI("shape is not supported for slice.");
-            isSelfSlice = false;
-        }
-        // slice场景下，增加dtype判断，仅支持左右矩阵dtype相同
-        if (self->GetDataType() != mat2->GetDataType()) {
-            OP_LOGI("The data type of the self does not match the type of mat2 for slice");
-            isSelfSlice = false;
-        }
+    if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
+        OP_LOGI("Curruent shape is not supported for slice.");
+        isSelfSlice = false;
+        needFoldBatch = true;
     }
-    // 非ND转ND
-    if (!isSelfSlice) {
-        self = l0op::ReFormat(self, op::Format::FORMAT_ND);
-        CHECK_RET(self != nullptr, nullptr);
-        if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
-            mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
-            CHECK_RET(mat2 != nullptr, nullptr);
-        }
-    }
-    OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
     // 左输入非连续转连续
     auto selfCastOut = self;
     if (isSelfSlice) {
@@ -1295,7 +1327,28 @@ const aclTensor* MatmulCommonProcess (
         bool selfCastRes = ContiguousAndCast(
             self, selfCastOut, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCastRes, nullptr);
+        // 再次合并batch和M
+        if (needFoldBatch) {
+            // Fold the batch into the first dimension
+            auto dimTensor1 = selfCastOut->GetViewShape().GetDimNum();
+            op::Shape shape{-1, selfCastOut->GetViewShape().GetDim(dimTensor1 - 1)};
+            selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
+            CHECK_RET(selfCastOut != nullptr, nullptr);
+            // 更新m n k
+            aclnnStatus result = CreateMatmulOpInfo(selfCastOut, mat2, bias, out, cubeMathType, mmOpInfo, isSelfSlice);
+            CHECK_RET(result == ACLNN_SUCCESS, nullptr);
+        }
+        // reformat为ND
+        self = l0op::ReFormat(self, op::Format::FORMAT_ND);
+        CHECK_RET(self != nullptr, nullptr);
+        if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
+            OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
+            mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+            CHECK_RET(mat2 != nullptr, nullptr);
+        }
     }
+    OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
+
     auto mat2CastOut = mat2;
     auto mat2StorageShape = mat2->GetStorageShape();
     bool mat2CastRes = ContiguousAndCast(
@@ -1468,7 +1521,7 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
     }
     // 当前支持平台
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95 && socVersion != SocVersion::ASCEND910B &&
+    if (socVersion != SocVersion::ASCEND950 && socVersion != SocVersion::ASCEND910B &&
         socVersion != SocVersion::ASCEND910_93) {
         OP_LOGI("Current SOC version does not support GemmV3.");
         return false;
@@ -1507,7 +1560,7 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclT
     }
     // 当前支持平台
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95 && socVersion != SocVersion::ASCEND910B &&
+    if (socVersion != SocVersion::ASCEND950 && socVersion != SocVersion::ASCEND910B &&
         socVersion != SocVersion::ASCEND910_93) {
         OP_LOGI("Current SOC version does not support GemmV3.");
         return false;
@@ -1582,7 +1635,7 @@ const aclTensor* ExecGemmV3Op(
 bool IsInputSupportFp32() {
   if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
       op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
-      op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_95) {
+      op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND950) {
     return false;
   }
   return true;
@@ -1642,7 +1695,7 @@ bool NeedToConvertBias(const aclTensor *self, const aclTensor *mat1, const aclTe
   bool isSplitK = false;
   if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
       op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
-      op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_95) {
+      op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND950) {
     isSplitK = IsSplitk(&Tensor_matl, &Tensor_mat2);;
   }
   op::Shape selfShape = self->GetViewShape();
@@ -1704,7 +1757,7 @@ bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2) {
 }
 
 bool IsFormatSupportNd(const aclTensor *self, const aclTensor *mat2) {
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
     return true;
   }
   if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
@@ -2054,7 +2107,7 @@ const aclTensor *ContiguousBias(const aclTensor *self, const aclTensor *bias, ac
     CHECK_RET(contiguousBias != nullptr, nullptr);
     // bias为bf16时cast为fp32保证精度
     if ((contiguousBias->GetDataType() == DataType::DT_BF16 &&
-          GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95)||
+          GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950)||
         self->GetDataType() == DataType::DT_FLOAT) {
         contiguousBias = l0op::Cast(contiguousBias, op::DataType::DT_FLOAT, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
@@ -2359,7 +2412,7 @@ std::shared_ptr<SocMatMulRuleBase> SocMatMulRule::BuildRule() {
         op::SocVersion soc_version = GetCurrentPlatformInfo().GetSocVersion();
         if (soc_version == op::SocVersion::ASCEND910B ||
             soc_version == op::SocVersion::ASCEND910_93 ||
-            soc_version == op::SocVersion::ASCEND910_95) {
+            soc_version == op::SocVersion::ASCEND950) {
             return std::make_shared<Ascend910BMatMulRule>(soc_version);
         } else {
             return std::make_shared<Ascend310AMatMulRule>(soc_version);

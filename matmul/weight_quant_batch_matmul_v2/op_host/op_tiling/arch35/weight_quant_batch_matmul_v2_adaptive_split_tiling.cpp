@@ -76,13 +76,13 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 {
     OP_TILING_CHECK(
         matmulInfoPtr_->antiQuantScaleDtype == ge::DT_UINT64,
-        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "ascend910_95 does not support antiQuantScaleDtype is uint64."),
+        VECTOR_INNER_ERR_REPORT_TILIING(opName_, "ascend950 does not support antiQuantScaleDtype is uint64."),
         return false);
     OP_TILING_CHECK(
         (matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
             (matmulInfoPtr_->transA || matmulInfoPtr_->transB),
         VECTOR_INNER_ERR_REPORT_TILIING(
-            opName_, "ascend910_95 does not support A16W4 transA or transB when weight's layout is FRACTAL_NZ."),
+            opName_, "ascend950 does not support A16W4 transA or transB when weight's layout is FRACTAL_NZ."),
         return false);
 
     // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)
@@ -320,8 +320,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeHighPerfSceneCubeSplit()
             // k轴的大小对mte2的搬运量无影响，此处无需计算
             uint64_t mte2Cost = GetSizeByDataType(matmulInfoPtr_->aDtype) * matmulInfoPtr_->mSize * nBlkNum +
                                 GetSizeByDataType(matmulInfoPtr_->bDtype) * matmulInfoPtr_->nSize * mBlkNum;
-            if (matmulInfoPtr_->bDtype == ge::DT_INT4 || matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 ||
-                matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E1M2) {
+            if (matmulInfoPtr_->bDtype == ge::DT_INT4 || matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1) {
                 mte2Cost = GetSizeByDataType(matmulInfoPtr_->aDtype) * matmulInfoPtr_->mSize * nBlkNum +
                            matmulInfoPtr_->nSize * mBlkNum / BIT4_CORRECTION_FACTOR;
             }
@@ -536,7 +535,7 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckHighPerfScene() const
 bool WeightQuantBatchMatmulV2TilingAS::CheckWeightMicroscalingFp4Scene() const
 {
     if (matmulInfoPtr_->antiQuantScaleDtype == ge::DT_FLOAT8_E8M0 &&
-        (matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 || matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E1M2)) {
+        (matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1)) {
         OP_LOGD(opName_, "current shape match microscaling fromats scene, bDtype is FP4.");
         return true;
     }

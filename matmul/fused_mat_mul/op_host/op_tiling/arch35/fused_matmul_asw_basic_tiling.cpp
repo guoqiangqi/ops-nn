@@ -20,10 +20,13 @@
 namespace optiling {
 namespace fused_matmul {
 using matmul_v3_advanced::strategy::BASIC_ASWT;	
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, ASCEND910_95, BASIC_ASWT);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, ASCEND950, BASIC_ASWT);
 
 bool FusedMatMulAswBasicApiTiling::IsCapable()
 {
+    if (args_.batchInfo->batchC > 1) {
+        return false;
+    }
     if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;

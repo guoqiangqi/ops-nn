@@ -229,10 +229,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetPlatformInfo()
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
-            platform_ascendc::SocVersion::ASCEND910_95 ||
-        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
-            platform_ascendc::SocVersion::ASCEND910_55) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
+            NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -243,10 +241,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 
 bool Conv3DBackpropInputV2Tiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
-            platform_ascendc::SocVersion::ASCEND910_95 ||
-        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
-            platform_ascendc::SocVersion::ASCEND910_55) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
+            NpuArch::DAV_3510) {
         return false;
     }
     return true;
@@ -322,7 +318,6 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::PostTiling()
         return ge::GRAPH_FAILED);
     context_->SetBlockDim(tilingData_.params.coreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
-
     return ge::GRAPH_SUCCESS;
 }
 

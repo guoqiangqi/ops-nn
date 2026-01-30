@@ -29,7 +29,7 @@ using Cmct::CeilDiv;
 using Cmct::Gemm::GemmType;
 using Cmct::Gemm::KB_ELEM;
 using Cmct::Gemm::MmadAPrefetchBAntiquantScmc;
-using Cmct::Gemm::Arch::Ascend910_95;
+using Cmct::Gemm::Arch::Ascend950;
 using Cmct::Gemm::Block::BlockMmad;
 using Cmct::Gemm::Block::BlockSchedulerTailResplitExpanded;
 using Cmct::Gemm::Kernel::KernelMatmulAPrefetchBAntiquant;
@@ -308,7 +308,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_K = 256;
     static_assert(VF_K == ubMte2InnerSize);
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend910_95, HighBitType, ScaleType, !bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum,
+        Ascend950, HighBitType, ScaleType, !bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum,
         ubMte2InnerSize, VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE,
         ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
@@ -332,7 +332,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = 32;
     static constexpr uint64_t VF_K = 512;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend910_95, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Ascend950, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -355,7 +355,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = bTrans ? 64 : 256;
     static constexpr uint64_t VF_K = bTrans ? 256 : 64;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend910_95, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Ascend950, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -378,7 +378,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = bTrans ? 64 : 256;
     static constexpr uint64_t VF_K = bTrans ? 256 : 64;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend910_95, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Ascend950, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -401,7 +401,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = static_cast<uint64_t>(32 * KB_ELEM<HighBitType> / ubMte2InnerSize);
     static constexpr uint64_t VF_K = static_cast<uint64_t>(ubMte2InnerSize);
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend910_95, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        Ascend950, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -499,7 +499,7 @@ __aicore__ inline void InvokeKernel(
     static constexpr Cmct::Gemm::QuantType ANTIQUANT_TYPE = static_cast<Cmct::Gemm::QuantType>(AntiquantType);
 
     static constexpr bool B8 =
-        IsSameType<DTYPE_WEIGHT, int8_t>::value || IsSameType<DTYPE_WEIGHT, float8_e5m2_t>::value ||
+        IsSameType<DTYPE_WEIGHT, int8_t>::value ||
         IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value || IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
     static constexpr uint32_t UB_MTE2_INNER_SIZE = TemplateCustom == 0 || TemplateCustom == 1 || TemplateCustom == 4 ?
                                                        512 :

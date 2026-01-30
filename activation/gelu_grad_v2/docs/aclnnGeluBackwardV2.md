@@ -65,7 +65,6 @@ aclnnStatus aclnnGeluBackwardV2(
   const aclrtStream stream)
 ```
 
-
 ## aclnnGeluBackwardV2GetWorkspaceSize
 
 - **参数说明：**
@@ -155,13 +154,14 @@ aclnnStatus aclnnGeluBackwardV2(
   </tbody>
   </table>
   
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -198,7 +198,6 @@ aclnnStatus aclnnGeluBackwardV2(
       <td>shape与gradOutput和self进行broadcast后的shape不一致。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnGeluBackwardV2
 
@@ -239,7 +238,6 @@ aclnnStatus aclnnGeluBackwardV2(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -250,7 +248,9 @@ aclnnStatus aclnnGeluBackwardV2(
   - aclnnGeluBackwardV2默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

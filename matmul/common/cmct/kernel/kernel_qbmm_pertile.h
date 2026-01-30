@@ -37,17 +37,7 @@ namespace Kernel {
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
 namespace {
-constexpr uint64_t IDX_A_OFFSET = 0UL;
-constexpr uint64_t IDX_B_OFFSET = 1UL;
-constexpr uint64_t IDX_X1SCALE_OFFSET = 2UL;
-constexpr uint64_t IDX_X2SCALE_OFFSET = 3UL;
-constexpr uint64_t IDX_BIAS_OFFSET = 4UL;
-constexpr uint64_t IDX_C_OFFSET = 5UL;
-constexpr uint64_t IDX_M_TILEIDX = 0UL;
-constexpr uint64_t IDX_N_TILEIDX = 1UL;
-constexpr uint64_t IDX_M_TAIL_SPLIT_TILEIDX = 2UL;
-constexpr uint64_t IDX_N_TAIL_SPLIT_TILEIDX = 3UL;
-constexpr uint32_t PER_BLOCK_SIZE = 128U;
+constexpr uint32_t PER_BLOCK_SIZE = 128;
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
@@ -100,13 +90,16 @@ public:
         uint32_t kaL1;
         uint32_t kbL1;
         uint8_t nBufferNum;
+        uint32_t biasThreeDim;
+        int32_t isBias;
 
         __aicore__ QBMMTiling()
         {}
         __aicore__ QBMMTiling(
             uint32_t batchA1_, uint32_t batchA2_, uint32_t batchA3_, uint32_t batchA4_, uint32_t batchB1_,
             uint32_t batchB2_, uint32_t batchB3_, uint32_t batchB4_, uint32_t batchC1_, uint32_t batchC2_,
-            uint32_t batchC3_, uint32_t batchC4_, uint32_t kaL1_, uint32_t kbL1_, uint8_t nBufferNum_)
+            uint32_t batchC3_, uint32_t batchC4_, uint32_t kaL1_, uint32_t kbL1_, uint8_t nBufferNum_,
+            uint32_t biasThreeDim_, int32_t isBias_)
             : batchA1(batchA1_),
               batchA2(batchA2_),
               batchA3(batchA3_),
@@ -121,7 +114,9 @@ public:
               batchC4(batchC4_),
               kaL1(kaL1_),
               kbL1(kbL1_),
-              nBufferNum(nBufferNum_)
+              nBufferNum(nBufferNum_),
+              biasThreeDim(biasThreeDim_),
+              isBias(isBias_)
         {}
     };
 
@@ -166,6 +161,8 @@ private:
     GM_ADDR xTensorPtr_;
     GM_ADDR wTensorPtr_;
     GM_ADDR yTensorPtr_;
+    bool isBias_{false};
+    bool isBiasThreeDim_{false};
     bool isPertile_;
     bool needUpdateTail_{false};
 };
@@ -208,7 +205,12 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     Get<MNK_M>(problemShape_) = params.problemShape.m;
     Get<MNK_N>(problemShape_) = params.problemShape.n;
     Get<MNK_K>(problemShape_) = params.problemShape.k;
-
+    if (params.qbmmParams.isBias == 1) {
+        isBias_ = true;
+        if (params.qbmmParams.biasThreeDim == 1) {
+            isBiasThreeDim_ = true;
+        }
+    }
     if ASCEND_IS_AIC {
         mmadOp_.UpdateParamsForNextProblem(problemShape_);
     }
@@ -221,20 +223,23 @@ QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::UpdateOffset(
     uint64_t batchA4Offset, uint64_t batchB4Offset, uint64_t batchC4Offset)
 {
-    Get<IDX_A_OFFSET>(baseOffset_) = batchA4Offset * Get<MNK_M>(problemShape_) * Get<MNK_K>(problemShape_);
-    Get<IDX_B_OFFSET>(baseOffset_) = batchB4Offset * Get<MNK_N>(problemShape_) * Get<MNK_K>(problemShape_);
-    Get<IDX_C_OFFSET>(baseOffset_) = batchC4Offset * Get<MNK_M>(problemShape_) * Get<MNK_N>(problemShape_);
+    Get<QuantBatchMatmul::IDX_A_OFFSET>(baseOffset_) = batchA4Offset * Get<MNK_M>(problemShape_) * Get<MNK_K>(problemShape_);
+    Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) = batchB4Offset * Get<MNK_N>(problemShape_) * Get<MNK_K>(problemShape_);
+    Get<QuantBatchMatmul::IDX_C_OFFSET>(baseOffset_) = batchC4Offset * Get<MNK_M>(problemShape_) * Get<MNK_N>(problemShape_);
 
     if (isPertile_) {
-        Get<IDX_X1SCALE_OFFSET>(baseOffset_) = batchA4Offset * static_cast<uint64_t>(Get<MNK_M>(problemShape_)) *
+        Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(baseOffset_) = batchA4Offset * static_cast<uint64_t>(Get<MNK_M>(problemShape_)) *
                                                CeilDiv(Get<MNK_K>(problemShape_), PER_BLOCK_SIZE);
     } else {
-        Get<IDX_X1SCALE_OFFSET>(baseOffset_) = batchA4Offset * CeilDiv(Get<MNK_M>(problemShape_), PER_BLOCK_SIZE) *
+        Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(baseOffset_) = batchA4Offset * CeilDiv(Get<MNK_M>(problemShape_), PER_BLOCK_SIZE) *
                                                CeilDiv(Get<MNK_K>(problemShape_), PER_BLOCK_SIZE);
     }
 
-    Get<IDX_X2SCALE_OFFSET>(baseOffset_) = batchB4Offset * CeilDiv(Get<MNK_K>(problemShape_), PER_BLOCK_SIZE) *
+    Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(baseOffset_) = batchB4Offset * CeilDiv(Get<MNK_K>(problemShape_), PER_BLOCK_SIZE) *
                                            CeilDiv(Get<MNK_N>(problemShape_), PER_BLOCK_SIZE);
+    if (isBiasThreeDim_) {
+        Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(baseOffset_) = batchC4Offset * Get<MNK_N>(problemShape_);
+    }
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
@@ -336,21 +341,20 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
             if constexpr (!transA) {
                 AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
                 blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERGROUP_MODE, true>(
-                    Get<IDX_M_TILEIDX>(tileIdx), Get<IDX_N_TILEIDX>(tileIdx),
-                    Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape),
+                    Get<QuantBatchMatmul::IDX_M_TILEIDX>(tileIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(tileIdx),
+                    Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape),
                     loadBalanceInfo);
             } else {
                 blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERGROUP_MODE>(
-                    Get<IDX_M_TILEIDX>(tileIdx), Get<IDX_N_TILEIDX>(tileIdx),
-                    Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape));
+                    Get<QuantBatchMatmul::IDX_M_TILEIDX>(tileIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(tileIdx),
+                    Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape));
             }
         } else {
             blockOffset_ = coord.template GetQuantOffset<QuantBatchMatmul::QuantMode::PERBLOCK_MODE>(
-                Get<IDX_M_TILEIDX>(tileIdx), Get<IDX_N_TILEIDX>(tileIdx), Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
-                Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape));
+                Get<QuantBatchMatmul::IDX_M_TILEIDX>(tileIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(tileIdx), Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
+                Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape));
         }
         Iterate(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape));
-        bs.IncrementRoundIdx();
     }
     bs.UpdateNextBatchBlockRoundParams();
 }
@@ -362,13 +366,15 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
     AscendC::Std::tuple<int64_t, int64_t, int64_t> blockShape{
         singleCoreM, singleCoreN, static_cast<int64_t>(Get<MNK_K>(problemShape_))};
     if ASCEND_IS_AIC {
-        mmadOp_(blockShape, aGlobal_[Get<IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<IDX_B_OFFSET>(blockOffset_)]);
+        mmadOp_(blockShape, aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)]);
     }
     if ASCEND_IS_AIV {
         AscendC::Std::tuple<int64_t, int64_t, int64_t, int64_t> blockCoord{
-            static_cast<int64_t>(Get<IDX_C_OFFSET>(blockOffset_)),
-            static_cast<int64_t>(Get<IDX_X2SCALE_OFFSET>(blockOffset_)),
-            static_cast<int64_t>(Get<IDX_X1SCALE_OFFSET>(blockOffset_)), 0L};
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)),
+        };
         epilogueOp_(blockShape, blockCoord);
     }
 }
@@ -377,15 +383,16 @@ QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::UpdateMMGlobalAddr()
 {
     if ASCEND_IS_AIC {
-        aGlobal_.SetGlobalBuffer((__gm__ AType*)xTensorPtr_ + Get<IDX_A_OFFSET>(baseOffset_));
-        bGlobal_.SetGlobalBuffer((__gm__ BType*)wTensorPtr_ + Get<IDX_B_OFFSET>(baseOffset_));
+        aGlobal_.SetGlobalBuffer((__gm__ AType*)xTensorPtr_ + Get<QuantBatchMatmul::IDX_A_OFFSET>(baseOffset_));
+        bGlobal_.SetGlobalBuffer((__gm__ BType*)wTensorPtr_ + Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_));
     }
 
     if ASCEND_IS_AIV {
         AscendC::Std::tuple<int64_t, int64_t, int64_t, int64_t> baseOffset{
-            static_cast<int64_t>(Get<IDX_C_OFFSET>(baseOffset_)),
-            static_cast<int64_t>(Get<IDX_X2SCALE_OFFSET>(baseOffset_)),
-            static_cast<int64_t>(Get<IDX_X1SCALE_OFFSET>(baseOffset_)), 0L};
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_C_OFFSET>(baseOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(baseOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(baseOffset_)),
+            static_cast<int64_t>(Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(baseOffset_))};
         epilogueOp_.UpdateGlobalAddr(baseOffset);
     }
 }

@@ -169,14 +169,14 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody>
   </table>
-  
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
-
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -213,7 +213,6 @@ aclnnStatus aclnnInplaceElu(
       <td>参数self、out的维度大于8。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnElu
 
@@ -253,7 +252,6 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 
@@ -347,14 +345,14 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody>
   </table>
-  
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
-
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -385,7 +383,6 @@ aclnnStatus aclnnInplaceElu(
       <td>参数selfRef的维度大于8。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceElu
 

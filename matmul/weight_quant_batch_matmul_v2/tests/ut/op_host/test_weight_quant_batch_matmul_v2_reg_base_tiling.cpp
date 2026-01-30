@@ -69,7 +69,6 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
         {"INT4", ge::DT_INT4},
         {"UINT64", ge::DT_UINT64},
         {"FLOAT4E2M1", ge::DT_FLOAT4_E2M1},
-        {"FLOAT4E1M2", ge::DT_FLOAT4_E1M2},
     };
 
     size_t idx = 0;
@@ -241,7 +240,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
+    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
@@ -284,6 +283,7 @@ static WeightQuantBatchMatmulV2TilingRegBaseTestParam casesParams[] = {
     {"davidCase_1_60_699_1_0_0_0_0_0_32_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 22, 4345319426UL},
     {"davidCase_624_192_1344_1_0_0_0_0_0_64_BF16_INT4_UINT64_BF16_32_64_0_0", 32, 4345319426UL},
     {"davidCase_624_192_1344_1_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_1_176_1040_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 22, 34410090498UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2RegBaseTiling, testing::ValuesIn(casesParams));
@@ -451,7 +451,7 @@ TEST_F(TestWeightQuantBatchMatmulV2RegBaseTiling, test_init_compile_info)
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
+    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
