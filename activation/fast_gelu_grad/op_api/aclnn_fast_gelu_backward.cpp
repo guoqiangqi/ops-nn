@@ -61,8 +61,9 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
 static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
     // 校验gradOutput、self和gradInput的shape是否一致
-    OP_CHECK_SHAPE_NOT_EQUAL(gradOutput, gradInput, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(self, gradOutput, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(self, gradInput, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(gradOutput, gradInput, return false);
     // 校验self shape维度是否小于8维
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     return true;
