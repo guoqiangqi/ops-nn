@@ -158,7 +158,7 @@ TEST_F(SegmentSumTiling, simt) {
     ge::DataType dtype = ge::DT_FLOAT;
     ge::DataType segment_ids_dtype = ge::DT_INT32;
     uint64_t except_tilingkey = 1000;
-    std::string expect = "4 2  ";
+    std::string expect = "4 2 0 8";
     ExecuteTestCase(
         data_shape, segment_ids_shape, y_shape, 
         dtype, segment_ids_dtype, except_tilingkey, expect);
