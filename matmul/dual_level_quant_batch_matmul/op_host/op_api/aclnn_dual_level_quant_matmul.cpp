@@ -552,7 +552,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
     CHECK_RET(processRes == ACLNN_SUCCESS, processRes);
 
     int64_t dtype = static_cast<int64_t>(out->GetDataType());
-    auto l0Result = l0op::DualLevelQuantMatmul(
+    auto l0Result = l0op::DualLevelQuantBatchMatmul(
         x1, x2Ref, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias, dtype, transposeX1,
         transposeX2, level0GroupSize, level1GroupSize, uniqueExecutor.get());
     CHECK_RET(l0Result != nullptr, ACLNN_ERR_PARAM_INVALID);
