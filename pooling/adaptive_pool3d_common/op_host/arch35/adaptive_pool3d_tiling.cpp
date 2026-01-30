@@ -52,9 +52,6 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     if (nupArch != NpuArch::DAV_3510 || nupArch != NpuArch::DAV_5102) {
         return ge::GRAPH_PARAM_INVALID;
     }
-    // if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-    //     return ge::GRAPH_PARAM_INVALID;
-    // }
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
