@@ -129,19 +129,12 @@ __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<T3>& argmaxReg, Mi
 
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
 {
-
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {   
-    if(stride == 0) {
-        return 0;
-    }
     return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
 };
 __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
 {
-    if(stride == 0) {
-        return 0;
-    }
     return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
 };
 
