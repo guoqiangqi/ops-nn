@@ -15,7 +15,6 @@
 
 #ifndef CANN_MAX_POOL_V3_SIMT_H
 #define CANN_MAX_POOL_V3_SIMT_H
-
 #include "max_pool_v3_common.h"
 namespace MaxPoolV3 {
 #ifdef __CCE_KT_TEST__
@@ -37,7 +36,8 @@ __aicore__ inline static void CycleUpdate(float val, float* maxval)
 }
 } // namespace SimtProcV3
 
-template <typename VALUE_T, int Format_T>
+// Add IDX_T as third template parameter for index type (int32_t / int64_t)
+template <typename VALUE_T, int Format_T, typename IDX_T>
 class MaxPoolV3Simt {
 public:
     __aicore__ inline MaxPoolV3Simt(TPipe* pipe, const MaxPoolV3SIMTTilingData* __restrict tilingData)
@@ -58,50 +58,49 @@ private:
     const uint32_t F32_NEG_INF = 0xff800000;
 };
 
-template <typename VALUE_T, int Format_T>
-__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T>::Init(GM_ADDR x, GM_ADDR y)
+template <typename VALUE_T, int Format_T, typename IDX_T>
+__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T, IDX_T>::Init(GM_ADDR x, GM_ADDR y)
 {
     x_.SetGlobalBuffer((__gm__ VALUE_T*)(x));
     y_.SetGlobalBuffer((__gm__ VALUE_T*)(y));
 }
 
-template <typename VALUE_T, int Format_T>
-__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T>::Process()
+template <typename VALUE_T, int Format_T, typename IDX_T>
+__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T, IDX_T>::Process()
 {
     Compute();
 }
 
-template <typename scalar_t>
+template <typename scalar_t, typename idx_t>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolForwardNchw(
-    const int64_t count,
+    const idx_t count,
     const __gm__ scalar_t* bottomData,
-    const int64_t height,
-    const int64_t width,
-    const int outputHeight,
-    const int outputWidth,
-    const int kernelH,
-    const int kernelW,
-    const int strideH,
-    const int strideW,
-    const int padT,
-    const int padL,
+    const idx_t height,
+    const idx_t width,
+    const idx_t outputHeight,
+    const idx_t outputWidth,
+    const idx_t kernelH,
+    const idx_t kernelW,
+    const idx_t strideH,
+    const idx_t strideW,
+    const idx_t padT,
+    const idx_t padL,
     __gm__ scalar_t* topData,
     int coreIdx,
     int coreNum)
 {
-    using idx_accscalar_t = int64_t;
-    for (idx_accscalar_t index = coreIdx * SimtProcV3::THREAD_DIM + Simt::GetThreadIdx();
+    for (idx_t index = coreIdx * SimtProcV3::THREAD_DIM + Simt::GetThreadIdx();
          index < count;
          index += coreNum * SimtProcV3::THREAD_DIM) {
 
-        idx_accscalar_t pw = index % outputWidth;
-        idx_accscalar_t ph = (index / outputWidth) % outputHeight;
-        idx_accscalar_t nxc = index / (outputHeight * outputWidth);
+        idx_t pw = index % outputWidth;
+        idx_t ph = (index / outputWidth) % outputHeight;
+        idx_t nxc = index / (outputHeight * outputWidth);
 
-        idx_accscalar_t hstart = ph * strideH - padT;
-        idx_accscalar_t wstart = pw * strideW - padL;
-        idx_accscalar_t hend = hstart + kernelH;
-        idx_accscalar_t wend = wstart + kernelW;
+        idx_t hstart = ph * strideH - padT;
+        idx_t wstart = pw * strideW - padL;
+        idx_t hend = hstart + kernelH;
+        idx_t wend = wstart + kernelW;
 
         if (hend > height) hend = height;
         if (wend > width) wend = width;
@@ -112,8 +111,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolF
         float maxval = *reinterpret_cast<const float*>(&F32_NEG_INF);
         auto btmData = bottomData + nxc * height * width;
 
-        for (idx_accscalar_t h = hstart; h < hend; h++) {
-            for (idx_accscalar_t w = wstart; w < wend; w++) {
+        for (idx_t h = hstart; h < hend; h++) {
+            for (idx_t w = wstart; w < wend; w++) {
                 float val = static_cast<float>(btmData[h * width + w]);
                 SimtProcV3::CycleUpdate(val, &maxval);
             }
@@ -123,39 +122,38 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolF
     }
 }
 
-template <typename scalar_t>
+template <typename scalar_t, typename idx_t>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolForwardNhwc(
-    const int64_t count,
+    const idx_t count,
     const __gm__ scalar_t* bottomData,
-    const int64_t channels,
-    const int64_t height,
-    const int64_t width,
-    const int outputHeight,
-    const int outputWidth,
-    const int kernelH,
-    const int kernelW,
-    const int strideH,
-    const int strideW,
-    const int padT,
-    const int padL,
+    const idx_t channels,
+    const idx_t height,
+    const idx_t width,
+    const idx_t outputHeight,
+    const idx_t outputWidth,
+    const idx_t kernelH,
+    const idx_t kernelW,
+    const idx_t strideH,
+    const idx_t strideW,
+    const idx_t padT,
+    const idx_t padL,
     __gm__ scalar_t* topData,
     int coreIdx,
     int coreNum)
 {
-    using idx_accscalar_t = int64_t;
-    for (idx_accscalar_t index = coreIdx * SimtProcV3::THREAD_DIM + Simt::GetThreadIdx();
+    for (idx_t index = coreIdx * SimtProcV3::THREAD_DIM + Simt::GetThreadIdx();
          index < count;
          index += coreNum * SimtProcV3::THREAD_DIM) {
 
-        idx_accscalar_t c = index % channels;
-        idx_accscalar_t pw = (index / channels) % outputWidth;
-        idx_accscalar_t ph = (index / channels / outputWidth) % outputHeight;
-        idx_accscalar_t n = index / (channels * outputHeight * outputWidth);
+        idx_t c = index % channels;
+        idx_t pw = (index / channels) % outputWidth;
+        idx_t ph = (index / channels / outputWidth) % outputHeight;
+        idx_t n = index / (channels * outputHeight * outputWidth);
 
-        idx_accscalar_t hstart = ph * strideH - padT;
-        idx_accscalar_t wstart = pw * strideW - padL;
-        idx_accscalar_t hend = hstart + kernelH;
-        idx_accscalar_t wend = wstart + kernelW;
+        idx_t hstart = ph * strideH - padT;
+        idx_t wstart = pw * strideW - padL;
+        idx_t hend = hstart + kernelH;
+        idx_t wend = wstart + kernelW;
 
         if (hend > height) hend = height;
         if (wend > width) wend = width;
@@ -166,8 +164,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolF
         float maxval = *reinterpret_cast<const float*>(&F32_NEG_INF);
         auto btmData = bottomData + n * height * width * channels;
 
-        for (idx_accscalar_t h = hstart; h < hend; h++) {
-            for (idx_accscalar_t w = wstart; w < wend; w++) {
+        for (idx_t h = hstart; h < hend; h++) {
+            for (idx_t w = wstart; w < wend; w++) {
                 float val = static_cast<float>(btmData[(h * width + w) * channels + c]);
                 SimtProcV3::CycleUpdate(val, &maxval);
             }
@@ -177,30 +175,29 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProcV3::THREAD_DIM) inline void MaxPoolF
     }
 }
 
-template <typename VALUE_T, int Format_T>
-__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T>::Compute() const
+template <typename VALUE_T, int Format_T, typename IDX_T>
+__aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T, IDX_T>::Compute() const
 {
-    const int64_t kH = tilingData_->kH;
-    const int64_t kW = tilingData_->kW;
-    const int64_t sH = tilingData_->sH;
-    const int64_t sW = tilingData_->sW;
-    const int64_t padT = tilingData_->tPad;
-    const int64_t padL = tilingData_->lPad;
-    //batches
-    const int64_t nbatch = tilingData_->batches;
-    const int64_t inputChannel = tilingData_->channel;
-    const int64_t inputHeight = tilingData_->hInDim;
-    const int64_t inputWidth = tilingData_->wInDim;
-    const int64_t outputHeight = tilingData_->hOutDim;
-    const int64_t outputWidth = tilingData_->wOutDim;
+    const IDX_T kH = static_cast<IDX_T>(tilingData_->kH);
+    const IDX_T kW = static_cast<IDX_T>(tilingData_->kW);
+    const IDX_T sH = static_cast<IDX_T>(tilingData_->sH);
+    const IDX_T sW = static_cast<IDX_T>(tilingData_->sW);
+    const IDX_T padT = static_cast<IDX_T>(tilingData_->tPad);
+    const IDX_T padL = static_cast<IDX_T>(tilingData_->lPad);
+    const IDX_T nbatch = static_cast<IDX_T>(tilingData_->batches);
+    const IDX_T inputChannel = static_cast<IDX_T>(tilingData_->channel);
+    const IDX_T inputHeight = static_cast<IDX_T>(tilingData_->hInDim);
+    const IDX_T inputWidth = static_cast<IDX_T>(tilingData_->wInDim);
+    const IDX_T outputHeight = static_cast<IDX_T>(tilingData_->hOutDim);
+    const IDX_T outputWidth = static_cast<IDX_T>(tilingData_->wOutDim);
 
     auto inputData = (__gm__ VALUE_T*)x_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
 
-    int64_t totalCount = nbatch * inputChannel * outputHeight * outputWidth;
+    IDX_T totalCount = nbatch * inputChannel * outputHeight * outputWidth;
 
-    if constexpr (Format_T == 0) {
-        Simt::VF_CALL<MaxPoolForwardNchw<VALUE_T>>(
+    if constexpr (Format_T == NCHW_FORMAT) {
+        Simt::VF_CALL<MaxPoolForwardNchw<VALUE_T, IDX_T>>(
             Simt::Dim3(SimtProcV3::THREAD_DIM),
             totalCount,
             inputData, inputHeight, inputWidth,
@@ -208,7 +205,7 @@ __aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T>::Compute() const
             kH, kW, sH, sW, padT, padL,
             outputData, coreIdx_, coreNum_);
     } else {
-        Simt::VF_CALL<MaxPoolForwardNhwc<VALUE_T>>(
+        Simt::VF_CALL<MaxPoolForwardNhwc<VALUE_T, IDX_T>>(
             Simt::Dim3(SimtProcV3::THREAD_DIM),
             totalCount,
             inputData, inputChannel, inputHeight, inputWidth,
@@ -217,5 +214,5 @@ __aicore__ inline void MaxPoolV3Simt<VALUE_T, Format_T>::Compute() const
             outputData, coreIdx_, coreNum_);
     }
 }
-}
+} // namespace MaxPoolV3
 #endif // CANN_MAX_POOL_V3_SIMT_H
