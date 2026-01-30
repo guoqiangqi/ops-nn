@@ -212,7 +212,7 @@ static AdaptiveMaxPool3dTilingTestParam cases[] = {
      312000UL,
      "1 1 32 32 32 1 1 1 40 1 1 0 1 "},
 };
-
+INSTANTIATE_TEST_CASE_P(AdaptiveMaxPool3d, AdaptiveMaxPool3dTilingTest, testing::ValuesIn(cases));
 
 static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape argmaxShape,
                             std::vector<int64_t> output_size, ge::DataType x_dtype, ge::DataType index_dtype, int64_t indices_dtype, uint64_t except_tilingkey, std::string expect)
@@ -293,7 +293,6 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     
     // workspaces nullptr return failed
@@ -349,5 +348,3 @@ TEST_F(AdaptiveMaxPool3dTilingTest, AdaptiveMaxPool3d_tiling_big_kernel_03)
     std::string expect = "3 85 90 1587 58 7 56 1065 48 68208 64 29184 23 ";
     ExecuteTestCase(xShape, yShape, argmaxShape, output_size, x_dtype, index_dtype ,indices_dtype, except_tilingkey, expect);
 }
-
-INSTANTIATE_TEST_CASE_P(AdaptiveMaxPool3d, AdaptiveMaxPool3dTilingTest, testing::ValuesIn(cases));
