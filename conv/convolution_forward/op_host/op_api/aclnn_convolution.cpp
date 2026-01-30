@@ -3153,6 +3153,11 @@ static bool IsSupportConvToBmm(ConvEngine engine)
     if (engine.params.transposed || engine.params.groups != 1) {
         return false;
     }
+    //L_DIM of weight is not 1
+    if (engine.meta.weight.shape[L_DIM_NCL_INDEX] != 1 && engine.params.bias != nullptr) {
+        OP_LOGD("L_DIM of weight is not 1");
+        return false;
+    }
     return true;
 }
 
