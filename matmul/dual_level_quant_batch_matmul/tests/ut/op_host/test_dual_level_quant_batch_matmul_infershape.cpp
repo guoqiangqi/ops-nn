@@ -43,7 +43,7 @@ TEST_F(TestDualLevelQuantBatchMatmulInferShape, InferShape)
                 {{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                  {"level0_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(512)},
-                 {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int32_t>(32)}})
+                 {"level1_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)}})
             .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
