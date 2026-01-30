@@ -144,6 +144,45 @@ void SegmentSumSimdTiling::DoBlockTiling()
     tailCoreClearNum_ = totalOutputSize - (usedCoreNumForClear_ - 1) * normalCoreClearNum_;
 }
 
+void SegmentSumSimdTiling::DoSplitColUBTiling()
+{
+    // inner大于512B，UB初始inner为512B，如果行比较小不够分，则inner每次增加128B
+    isSplitCol_ = true;
+    int64_t innerSizeAlign = Ops::Base::CeilAlign(normalCoreInnerNum_ * valueTypeBytes_, ubBlockSize_);
+    int64_t tmpColSize = BLOCK_TILING_THRES + idTypeBytes_;
+    int64_t tmpRowNum = availableUbsize / tmpColSize;
+    while (tmpRowNum - 1 > normalCoreOutterNum_) {
+        if (tmpColSize >= innerSizeAlign + idTypeBytes_) {
+            break;
+        }
+        tmpColSize += INNER_ADD_NUM;
+        tmpRowNum = availableUbsize / tmpColSize;
+    }
+    int64_t rowNumInUb = std::min(tmpRowNum - 1, normalCoreOutterNum_);
+    int64_t colSizeInUb = std::min(static_cast<int64_t>(tmpColSize - idTypeBytes_), innerSizeAlign);
+
+    xBufferSize_ = rowNumInUb * colSizeInUb;
+    segmentIdBufferSize_ = Ops::Base::CeilAlign(rowNumInUb * idTypeBytes_, ubBlockSize_);
+    yBufferSize_ = colSizeInUb;
+
+    normalCoreRowUbLoop_ = Ops::Base::CeilDiv(normalCoreOutterNum_, rowNumInUb);
+    normalCoreNormalLoopOutters_ = Ops::Base::CeilDiv(normalCoreOutterNum_, normalCoreRowUbLoop_);
+    normalCoreTailLoopOutters_ = normalCoreOutterNum_ - (normalCoreRowUbLoop_ - 1) * normalCoreNormalLoopOutters_;
+    tailCoreRowUbLoop_ = Ops::Base::CeilDiv(tailCoreOutterNum_, rowNumInUb);
+    tailCoreNormalLoopOutters_ = Ops::Base::CeilDiv(tailCoreOutterNum_, tailCoreRowUbLoop_);
+    tailCoreTailLoopOutters_ = tailCoreOutterNum_ - (tailCoreRowUbLoop_ - 1) * tailCoreNormalLoopOutters_;
+
+
+    int64_t colNumInUb = colSizeInUb / valueTypeBytes_;
+    normalCoreColUbLoop_ = Ops::Base::CeilDiv(normalCoreInnerNum_, colNumInUb);
+    normalCoreNormalLoopInners_ = Ops::Base::CeilDiv(normalCoreInnerNum_, normalCoreColUbLoop_);
+    normalCoreTailLoopInners_ = normalCoreInnerNum_ - (normalCoreColUbLoop_ - 1) * normalCoreNormalLoopInners_;
+
+    tailCoreColUbLoop_ = Ops::Base::CeilDiv(tailCoreInnerNum_, colNumInUb);
+    tailCoreNormalLoopInners_ = Ops::Base::CeilDiv(tailCoreInnerNum_, tailCoreColUbLoop_);
+    tailCoreTailLoopInners_ = tailCoreInnerNum_ - (tailCoreColUbLoop_ - 1) * tailCoreNormalLoopInners_;
+}
+
 void SegmentSumSimdTiling::DoUBTiling()
 {
     int64_t availableUbsize =  ubSize_;
@@ -175,41 +214,7 @@ void SegmentSumSimdTiling::DoUBTiling()
         tailCoreNormalLoopInners_ = tailCoreInnerNum_;
         tailCoreTailLoopInners_ = tailCoreInnerNum_;
     } else {
-        // inner大于512B，UB初始inner为512B，如果行比较小不够分，则inner每次增加128B
-        isSplitCol_ = true;
-        int64_t innerSizeAlign = Ops::Base::CeilAlign(normalCoreInnerNum_ * valueTypeBytes_, ubBlockSize_);
-        int64_t tmpColSize = BLOCK_TILING_THRES + idTypeBytes_;
-        int64_t tmpRowNum = availableUbsize / tmpColSize;
-        while (tmpRowNum - 1 > normalCoreOutterNum_) {
-            if (tmpColSize >= innerSizeAlign + idTypeBytes_) {
-                break;
-            }
-            tmpColSize += INNER_ADD_NUM;
-            tmpRowNum = availableUbsize / tmpColSize;
-        }
-        int64_t rowNumInUb = std::min(tmpRowNum - 1, normalCoreOutterNum_);
-        int64_t colSizeInUb = std::min(static_cast<int64_t>(tmpColSize - idTypeBytes_), innerSizeAlign);
-
-        xBufferSize_ = rowNumInUb * colSizeInUb;
-        segmentIdBufferSize_ = Ops::Base::CeilAlign(rowNumInUb * idTypeBytes_, ubBlockSize_);
-        yBufferSize_ = colSizeInUb;
-
-        normalCoreRowUbLoop_ = Ops::Base::CeilDiv(normalCoreOutterNum_, rowNumInUb);
-        normalCoreNormalLoopOutters_ = Ops::Base::CeilDiv(normalCoreOutterNum_, normalCoreRowUbLoop_);
-        normalCoreTailLoopOutters_ = normalCoreOutterNum_ - (normalCoreRowUbLoop_ - 1) * normalCoreNormalLoopOutters_;
-        tailCoreRowUbLoop_ = Ops::Base::CeilDiv(tailCoreOutterNum_, rowNumInUb);
-        tailCoreNormalLoopOutters_ = Ops::Base::CeilDiv(tailCoreOutterNum_, tailCoreRowUbLoop_);
-        tailCoreTailLoopOutters_ = tailCoreOutterNum_ - (tailCoreRowUbLoop_ - 1) * tailCoreNormalLoopOutters_;
-
-
-        int64_t colNumInUb = colSizeInUb / valueTypeBytes_;
-        normalCoreColUbLoop_ = Ops::Base::CeilDiv(normalCoreInnerNum_, colNumInUb);
-        normalCoreNormalLoopInners_ = Ops::Base::CeilDiv(normalCoreInnerNum_, normalCoreColUbLoop_);
-        normalCoreTailLoopInners_ = normalCoreInnerNum_ - (normalCoreColUbLoop_ - 1) * normalCoreNormalLoopInners_;
-
-        tailCoreColUbLoop_ = Ops::Base::CeilDiv(tailCoreInnerNum_, colNumInUb);
-        tailCoreNormalLoopInners_ = Ops::Base::CeilDiv(tailCoreInnerNum_, tailCoreColUbLoop_);
-        tailCoreTailLoopInners_ = tailCoreInnerNum_ - (tailCoreColUbLoop_ - 1) * tailCoreNormalLoopInners_;
+        DoSplitColUBTiling();
     }
 }
 
