@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file npu_scatter_onnx_plugin.cpp
+ * \brief
+ */
+
 #include "onnx_common.h"
 
 namespace domi {
