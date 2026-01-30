@@ -17,6 +17,7 @@
 using namespace op;
 using namespace ge;
 
+
 namespace {
 static constexpr int INDEX_X1_IN_INPUT_TUPLE = 0;
 static constexpr int INDEX_X2_IN_INPUT_TUPLE = 1;
