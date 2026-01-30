@@ -18,7 +18,7 @@
 #include "matmul_v3_tiling.h"
 #include "matmul_v3_common.h"
 #include "matmul_v3_compile_info.h"
-#include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_base.h" 
 #include "matmul_v3_tuning.h"
 #include "op_cache_tiling.h"
 namespace optiling {
@@ -75,6 +75,7 @@ protected:
     bool TranslateAoeTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     ge::graphStatus SelectNZTiling();
     void DoTilingKey();
+    uint64_t GetDeterministicSplitKWorkspaceSize(uint64_t alignedM, uint64_t alignedN);
     void DoBasicTiling();
     void FormulaicBaseBlockTiling();
     void FormulaicTilingNoTrans();

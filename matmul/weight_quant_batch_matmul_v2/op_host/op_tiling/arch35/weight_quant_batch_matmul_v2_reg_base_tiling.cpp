@@ -42,7 +42,6 @@ constexpr double FREQUENCY_v100 = 1.6;
 constexpr double HBM_BW_V100 = 1.6;
 constexpr double L2_BW_V100 = 5.4;
 constexpr int32_t ANTI_REG_PRIORITY = 8;
-
 } // namespace
 namespace optiling {
 
@@ -58,7 +57,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
     }
 
     if (matmulInfoPtr_->bDtype != ge::DT_INT4 && matmulInfoPtr_->bDtype != ge::DT_FLOAT4_E2M1 &&
-        matmulInfoPtr_->bDtype != ge::DT_FLOAT4_E1M2 && matmulInfoPtr_->bDtype != ge::DT_INT8) {
+        matmulInfoPtr_->bDtype != ge::DT_INT8) {
         OP_LOGI(
             opName_, "the reg base template only support weight dtype int4, fp4 or int8, but is [%s]",
             ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->bDtype).GetString());
@@ -148,7 +147,7 @@ uint64_t WeightQuantBatchMatmulV2RegBase::GetTilingKey() const
 ge::graphStatus WeightQuantBatchMatmulV2RegBase::GetWorkspaceSize()
 {
     workspaceSize_ = WORKSPACE_SIZE;
-    workspaceSize_ += tilingData_->cubeBlockDimN * tilingData_->cubeBlockDimM * sizeof(uintptr_t);
+    workspaceSize_ += tilingData_->cubeNumBlocksN * tilingData_->cubeNumBlocksM * sizeof(uintptr_t);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -161,7 +160,7 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::PostTiling()
         VECTOR_INNER_ERR_REPORT_TILIING(opName_, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
         return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    context_->SetBlockDim(tilingData_->cubeBlockDimM * tilingData_->cubeBlockDimN);
+    context_->SetBlockDim(tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     workspaces[0] = workspaceSize_;
@@ -182,8 +181,7 @@ void WeightQuantBatchMatmulV2RegBase::SetBubTiling()
     if (matmulInfoPtr_->bDtype == ge::DT_INT8 && matmulInfoPtr_->groupSize > 0) {
         GetBubTilingA16W8NDPerGroup(nBubSize, kBubSize);
     } else if (
-        (matmulInfoPtr_->bDtype == ge::DT_INT4 || matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 ||
-         matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E1M2) &&
+        (matmulInfoPtr_->bDtype == ge::DT_INT4 || matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1) &&
         matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) {
         GetBubTilingA16W4NZ(nBubSize, kBubSize);
     } else if (matmulInfoPtr_->bDtype == ge::DT_INT4) {
@@ -196,8 +194,8 @@ void WeightQuantBatchMatmulV2RegBase::SetBubTiling()
 void WeightQuantBatchMatmulV2RegBase::SetMatmulTiling()
 {
     const BasicBlockParam& tilingRes = tilingSolver_.GetTilingResult();
-    tilingData_->cubeBlockDimM = static_cast<uint8_t>(tilingRes.mDim);
-    tilingData_->cubeBlockDimN = static_cast<uint8_t>(tilingRes.nDim);
+    tilingData_->cubeNumBlocksM = static_cast<uint8_t>(tilingRes.mDim);
+    tilingData_->cubeNumBlocksN = static_cast<uint8_t>(tilingRes.nDim);
 
     tilingData_->matmulTiling.M = tilingRes.mSize;
     tilingData_->matmulTiling.Ka = tilingRes.kSize;
@@ -268,7 +266,11 @@ void WeightQuantBatchMatmulV2RegBase::GetBubTilingA16W8NDPerGroup(int64_t& nBubS
         nBubSize = ops::CeilDiv(nBl1Size, BUFF_NUM_2);
         kBubSize = ops::CeilAlign(kBl1Size, static_cast<int64_t>(GetBlockAlignSizeByDataType(matmulInfoPtr_->bDtype)));
     } else {
-        kBubSize = ops::CeilDiv(kBl1Size, BUFF_NUM_2);
+        if (matmulInfoPtr_->groupSize > 0 && kBl1Size > static_cast<int64_t>(matmulInfoPtr_->groupSize)) {
+            kBubSize = ops::CeilDiv(static_cast<int64_t>(kBl1Size / matmulInfoPtr_->groupSize), BUFF_NUM_2) * matmulInfoPtr_->groupSize;
+        } else {
+            kBubSize = ops::CeilDiv(kBl1Size, BUFF_NUM_2);
+        }
         nBubSize = ops::CeilAlign(nBl1Size, static_cast<int64_t>(GetBlockAlignSizeByDataType(matmulInfoPtr_->bDtype)));
     }
 }
@@ -284,7 +286,7 @@ void WeightQuantBatchMatmulV2RegBase::GetBubTilingA16W4NZ(int64_t& nBubSize, int
     } else {
         nBubSize = nBl1Size;
         if (matmulInfoPtr_->groupSize > 0 && kBl1Size > static_cast<int64_t>(matmulInfoPtr_->groupSize)) {
-            kBubSize = ops::CeilDiv(static_cast<int64_t>(kBl1Size / matmulInfoPtr_->groupSize), BUFF_NUM_2) *
+            kBubSize = ops::CeilDiv((ops::CeilDiv(kBl1Size, static_cast<int64_t>(matmulInfoPtr_->groupSize))), BUFF_NUM_2) *
                        matmulInfoPtr_->groupSize;
         } else {
             kBubSize = ops::CeilDiv(kBl1Size / GROUP_ALIGN_SIZE, BUFF_NUM_2) * GROUP_ALIGN_SIZE;
@@ -307,7 +309,11 @@ void WeightQuantBatchMatmulV2RegBase::GetBubTilingA16W4ND(int64_t& nBubSize, int
         }
     } else {
         nBubSize = ops::CeilAlign(nBl1Size, static_cast<int64_t>(GetBlockAlignSizeByDataType(matmulInfoPtr_->bDtype)));
-        kBubSize = ops::CeilDiv(kBl1Size, BUFF_NUM_2);
+        if (matmulInfoPtr_->groupSize > 0 && kBl1Size > static_cast<int64_t>(matmulInfoPtr_->groupSize)) {
+            kBubSize = ops::CeilDiv(static_cast<int64_t>(kBl1Size / matmulInfoPtr_->groupSize), BUFF_NUM_2) * matmulInfoPtr_->groupSize;
+        } else {
+            kBubSize = ops::CeilDiv(kBl1Size, BUFF_NUM_2);
+        }
     }
 }
 
@@ -337,8 +343,8 @@ void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
     std::stringstream ss;
     ss << " kSize: " << tilingData_->kSize << " groupSize: " << tilingData_->groupSize
        << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
-       << " cubeBlockDimN: " << static_cast<uint32_t>(tilingData_->cubeBlockDimN)
-       << " cubeBlockDimM: " << static_cast<uint32_t>(tilingData_->cubeBlockDimM)
+       << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
+       << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM)
        << " vecCoreParallel: " << static_cast<uint32_t>(tilingData_->vecCoreParallel)
        << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;

@@ -1,11 +1,18 @@
 # aclnnSyncBatchNormGatherStats
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_gather_stats)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -14,27 +21,27 @@
 
 - 计算公式：
 
-     $$
-     batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
-     $$
+  $$
+  batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
+  $$
 
-     $$
-     batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
-     $$
+  $$
+  batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
+  $$
 
-     $$
-     batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
-     $$
+  $$
+  batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
+  $$
 
-     $$
-     runningMean = runningMean*(1-momentum) + momentum*batchMean
-     $$
+  $$
+  runningMean = runningMean*(1-momentum) + momentum*batchMean
+  $$
 
-     $$
-     runningVar = runningVar*(1-momentum) + momentum*(batchVar* \frac{\sum^N_{i=0}
-     {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
-     $$
-
+  $$
+  runningVar = runningVar*(1-momentum) + momentum*(batchVar*   \frac{\sum^N_{i=0}
+  {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
+  $$
+  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSyncBatchNormGatherStatsGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSyncBatchNormGatherStats”接口执行计算。
@@ -202,16 +209,18 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </tbody>
     </table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
+  <col style="width: 140px">
+  <col style="width: 762px">
   </colgroup>
   <thead>
     <tr>
@@ -387,7 +396,7 @@ int main() {
   std::vector<float> meanData = {400, 400}; 
   std::vector<float> varData = {400, 400}; 
   std::vector<float> batchMeanData = {0, 0}; 
-  std::vector<float> batcInvstdData = {0, 0};
+  std::vector<float> batchInvstdData = {0, 0};
   float momentum = 1e-1;
   float eps = 1e-5;
   // 创建input totalSum aclTensor
@@ -408,8 +417,8 @@ int main() {
   // 创建input batchMeanData aclTensor
   ret = CreateAclTensor(batchMeanData, batchMeanShape, &batchMeanDeviceAddr, aclDataType::ACL_FLOAT, &batchMean);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input batcInvstdData aclTensor
-  ret = CreateAclTensor(batcInvstdData, batchInvstdShape, &batchInvstdDeviceAddr, aclDataType::ACL_FLOAT, &batchInvstd);
+  // 创建input batchInvstdData aclTensor
+  ret = CreateAclTensor(batchInvstdData, batchInvstdShape, &batchInvstdDeviceAddr, aclDataType::ACL_FLOAT, &batchInvstd);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称

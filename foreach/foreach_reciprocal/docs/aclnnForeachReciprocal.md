@@ -1,15 +1,22 @@
 # aclnnForeachReciprocal
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_reciprocal)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对输入张量列表的每个张量进行倒数运算。
+- 接口功能：对输入张量列表的每个张量进行倒数运算。
 - 计算公式：
 
   $$
@@ -26,7 +33,7 @@
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachReciprocalGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachReciprocal”接口执行计算。
 
 ```Cpp
-aclnnForeachReciprocalGetWorkspaceSize(
+aclnnStatus aclnnForeachReciprocalGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensorList *out,
   uint64_t            *workspaceSize,
@@ -109,6 +116,7 @@ aclnnStatus aclnnForeachReciprocal(
     </tr>
   </tbody>
   </table>
+
 
 - **返回值**：
 
@@ -235,7 +243,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 int Init(int32_t deviceId, aclrtStream *stream)
 {
-    // 固定写法，acl初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -284,7 +292,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclTensor* out1 = nullptr;

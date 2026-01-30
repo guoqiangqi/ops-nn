@@ -115,7 +115,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND910_95, BASE);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND950, BASE);
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, RESERVED_VERSION, BASE); // supportMmadS8S4平台
 
 void MatMulV3AswTiling::CalcTailBasicBlock()
@@ -511,9 +511,6 @@ ge::graphStatus MatMulV3AswTiling::DoNormOpTiling()
     OptimizeEdgeBasicBlock();
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, 1UL)) {
-        aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -526,9 +523,11 @@ ge::graphStatus MatMulV3AswTiling::DoOpTiling()
     }
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, 1UL)) {
-        aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
-    }
+    uint64_t remainSizeForAL1BL1 =
+        args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+    runInfo_.stepKa =
+        remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
+    runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
     return ge::GRAPH_SUCCESS;
 }
 
@@ -537,9 +536,14 @@ uint64_t MatMulV3AswTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(aswtModel_)
+        .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_))
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3TilingData>(tiling);
 }
 } // namespace matmul_v3_advanced
 } // namespace optiling

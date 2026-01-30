@@ -1,15 +1,21 @@
 # aclnnHardsigmoid&aclnnInplaceHardsigmoid
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_sigmoid)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：激活函数变种，根据公式返回一个新的tensor。结果的形状与输入tensor相同。
+- 接口功能：激活函数变种，根据公式返回一个新的tensor。结果的形状与输入tensor相同。
 - 计算公式：
 
   $$
@@ -129,10 +135,14 @@ aclnnStatus aclnnInplaceHardsigmoid(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -208,7 +218,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceHardsigmoidGetWorkspaceSize
 
@@ -269,10 +279,14 @@ aclnnStatus aclnnInplaceHardsigmoid(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -342,7 +356,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -354,6 +368,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 aclnnHardsigmoid
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -486,6 +501,7 @@ int main() {
 ```
 
 aclnnInplaceHardsigmoid
+
 ```Cpp
 #include <iostream>
 #include <vector>

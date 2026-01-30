@@ -43,6 +43,8 @@ static const int64_t LIMIT_EMBEDDING_DIM_SIZE = 2048;
 static const uint64_t MULTIPLES = 5;
 static const int64_t GRAD_ROW_LIMIT = 512;
 static const int64_t SCALE_LIMIT_RATIO = 2;
+static const int64_t MEMORY_THRESHOLD = 100 * 1024 * 1024; // 100MB
+static const int64_t SIZE_OF_HALF = 2;
 
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
@@ -70,7 +72,7 @@ static bool CheckDtypeValid(const aclTensor* grad, const aclTensor* indices, con
     bool is910BSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950);
     const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST =
         is910BSocVersion ? GRAD_DTYPE_SUPPORT_LIST_910B : GRAD_DTYPE_SUPPORT_LIST_910;
     const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST =
@@ -173,12 +175,16 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static bool CheckIsSmallDimMode(const uint64_t embeddingDim, const uint64_t numWeights)
+static bool CheckIsSmallDimMode(const aclTensor* grad, const uint64_t embeddingDim, const uint64_t numWeights)
 {
     int64_t deterministicValue = 0;
     rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != ACL_ERROR_NONE) {
         deterministicValue = 0;
+    }
+    // 确定性场景下bf16、fp16不走小尾轴分支
+    if (deterministicValue != 0 && grad->GetDataType() != ge::DT_FLOAT) {
+        return false;
     }
     return deterministicValue == 0 && embeddingDim <= SMALL_DIM_THRESH && numWeights <= CAST_MAX_NUM;
 }
@@ -188,7 +194,7 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, cons
     bool is910BSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
-    bool is91095SocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+    bool is91095SocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950);
     if (!is910BSocVersion && !is91095SocVersion) {
         return false;
     }
@@ -221,6 +227,16 @@ static int64_t ComputeGradRow(const aclTensor* grad)
     return gradRow;
 }
 
+static bool IsNeedCast(const aclTensor* grad, const aclTensor* out, bool scaleGradByFreq)
+{
+    int64_t inputLength = grad->GetViewShape().GetShapeSize();
+    int64_t outLength = out->GetViewShape().GetShapeSize();
+    int64_t gradRow = ComputeGradRow(grad);
+
+    // 升精度总内存低于100MB或索引个数小于512走原有分支
+    return ((inputLength + outLength) * SIZE_OF_HALF < MEMORY_THRESHOLD) || gradRow < GRAD_ROW_LIMIT || scaleGradByFreq;
+}
+
 static void ViewDataType(const aclTensor* input, const op::DataType dtype)
 {
     if (input == nullptr) {
@@ -248,7 +264,7 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
         return {nullptr, nullptr};
     }
 
-    bool is910D = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    bool is910D = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     // 修改读取的数据类型
     if (!is910D && gradRow < static_cast<int64_t>(INT32_INF)) {
         ViewDataType(indiceViewFloat, op::DataType::DT_FLOAT);
@@ -316,13 +332,8 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
     CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradCasted = gradContiguous;
-    bool is910D = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
-    int64_t deterministicValue = 0;
-    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
-    if (retRts != ACL_ERROR_NONE) {
-        deterministicValue = 0;
-    }
-    bool needCast = scaleGradByFreq || deterministicValue != 0;
+    bool is910D = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    bool needCast = IsNeedCast(grad, out, scaleGradByFreq);
     bool is910BSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
@@ -360,7 +371,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto gradShape = gradCasted->GetViewShape();
         auto embeddingDim = gradShape.GetDim(gradShape.GetDimNum() - 1);
-        if (is910D || !CheckIsSmallDimMode(embeddingDim, numWeights)) {
+        if (is910D || !CheckIsSmallDimMode(grad, embeddingDim, numWeights)) {
             auto result = PorcessIndices(indicesContiguous, gradCasted, uniqueExecutor.get());
             auto sortIndice = result.first;
             auto posIdx = result.second;
@@ -374,7 +385,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         }
     } else {
         if (castDtype != op::DataType::DT_INT32 && castDtype != op::DataType::DT_INT64) {
-            // 非910_95, indices如果非int32,int64类型，需要强转
+            // 非950, indices如果非int32,int64类型，需要强转
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
             CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }

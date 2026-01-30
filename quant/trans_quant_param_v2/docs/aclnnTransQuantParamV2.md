@@ -1,11 +1,17 @@
 # aclnnTransQuantParamV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/trans_quant_param_v2)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -16,7 +22,7 @@
   2. `scale`按bit位取高19位截断，存储于`out`的bit位32位处，并将46位修改为1。
 
      $$
-     out = out\ |\ (scale\ \&\ 0XFFFFE000)\ |\ (1\ll46)
+     out = out\ |\ (scale\ \&\ 0xFFFFE000)\ |\ (1\ll46)
      $$
 
   3. 根据`offset`取值进行后续计算：
@@ -31,7 +37,7 @@
        2. 再将`offset`按bit位保留9位并存储于out的37到45位。
 
           $$
-          out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0X1FF)\ll37)
+          out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0x1FF)\ll37)
           $$
 
 ## 函数原型
@@ -58,6 +64,7 @@ aclnnStatus aclnnTransQuantParamV2(
 ## aclnnTransQuantParamV2GetWorkspaceSize
 
 - **参数说明：**
+
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
@@ -168,7 +175,8 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>若offset的shape不是(t,)或(1, n)，则会报错，其中t=1或n，n与matmul计算中的x2的n一致（或与grouped matmul计算中右矩阵（对应参数weight）的shape n一致）。</td>
     </tr>
     <tr>
-      <td>若scale的shape不是一维(t,)、(g,)或二维(1, n)、(g, 1)、(g, n)，则会报错，其中t=1或n，n与matmul计算中的x2的n一致（或与grouped matmul计算中右矩阵（对应参数weight）的shape n一致），g与grouped matmul计算中分组数（对应参数groupListOptional的shape大小）一致。</tr>
+      <td>若scale的shape不是一维(t,)、(g,)或二维(1, n)、(g, 1)、(g, n)，则会报错。其中：t=1或n；n与matmul计算中的x2的n一致（或与grouped matmul计算中右矩阵（对应参数weight）的shape n一致）；g与grouped matmul计算中分组数（对应参数groupListOptional的shape大小）一致。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnTransQuantParamV2
@@ -216,8 +224,8 @@ aclnnStatus aclnnTransQuantParamV2(
 
 ## 约束说明
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：该接口支持与matmul类算子（如[aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md)）配套使用。
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：该接口不支持与grouped matmul类算子（如aclnnGroupedMatmulV4）配套使用。
+- <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：该接口支持与matmul类算子（如[aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md)）配套使用。
+- <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：该接口不支持与grouped matmul类算子（如aclnnGroupedMatmulV4）配套使用。
 - 关于scale、offset、out的shape说明如下：
   - 当无offset时，out shape与scale shape一致。
     - 若out作为matmul类算子输入（如[aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md)），shape支持1维(1,)、(n,)或2维(1, n)，其中n与matmul计算中右矩阵（对应参数x2）的shape n一致。

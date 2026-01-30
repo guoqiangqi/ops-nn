@@ -16,6 +16,41 @@
  
 namespace optiling {
 namespace conv_ops_tiling {
+ge::graphStatus Conv2dBaseTiling::CheckPadLegal()
+{
+    uint32_t attrPadIndex = flagInfo_.quantFlag ? ATTR_QUANT_PAD_INDEX : ATTR_PAD_INDEX;
+    attrPadIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_PADS_INDEX : attrPadIndex;
+    auto padPtr = context_->GetAttrs()->GetListInt(attrPadIndex);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, padPtr);
+    if (padPtr->GetSize() != CONV2D_DIM_SIZE_LIMIT) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: input attr pad dim: %zu != %u.", paramInfo_.nodeType.c_str(),
+                padPtr->GetSize(), CONV2D_DIM_SIZE_LIMIT);
+        return ge::GRAPH_FAILED;
+    }
+    oriShapeAttrInfo_.oriPadTop = padPtr->GetData()[PAD_TOP_INDEX];
+    oriShapeAttrInfo_.oriPadBottom = padPtr->GetData()[PAD_BOTTOM_INDEX];
+    oriShapeAttrInfo_.oriPadLeft = padPtr->GetData()[PAD_LEFT_INDEX];
+    oriShapeAttrInfo_.oriPadRight = padPtr->GetData()[PAD_RIGHT_INDEX];
+
+    OP_LOGE_IF(!UpdateOriPadFromPadMode(), ge::GRAPH_FAILED,  context_->GetNodeName(),
+        "%s AscendC: UpdateOriPadFromPadMode Failed.", paramInfo_.nodeType.c_str());
+
+    if (oriShapeAttrInfo_.oriPadTop < 0 || oriShapeAttrInfo_.oriPadBottom < 0 ||
+        oriShapeAttrInfo_.oriPadLeft < 0 || oriShapeAttrInfo_.oriPadRight < 0 ||
+        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadTop) > MAX_ATTRS_SHAPE ||
+        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadBottom) > MAX_ATTRS_SHAPE ||
+        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadLeft) > MAX_ATTRS_SHAPE ||
+        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadRight) > MAX_ATTRS_SHAPE) {
+        OP_LOGE(context_->GetNodeName(),
+            "%s AscendC: pad (top: %ld, bottom: %ld, left: %ld, right: %ld) is out of range[0, %lu].",
+                paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriPadTop, oriShapeAttrInfo_.oriPadBottom,
+                oriShapeAttrInfo_.oriPadLeft, oriShapeAttrInfo_.oriPadRight,
+                MAX_ATTRS_SHAPE);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv2dBaseTiling::CheckStrideLegal()
 {
     uint32_t attrStrideIndex = flagInfo_.quantFlag ? ATTR_QUANT_STRIDE_INDEX : ATTR_STRIDE_INDEX;
@@ -81,41 +116,6 @@ ge::graphStatus Conv2dBaseTiling::CheckDilationLegal()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::CheckPadLegal()
-{
-    uint32_t attrPadIndex = flagInfo_.quantFlag ? ATTR_QUANT_PAD_INDEX : ATTR_PAD_INDEX;
-    attrPadIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_PADS_INDEX : attrPadIndex;
-    auto padPtr = context_->GetAttrs()->GetListInt(attrPadIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, padPtr);
-    if (padPtr->GetSize() != CONV2D_DIM_SIZE_LIMIT) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: input attr pad dim: %zu != %u.", paramInfo_.nodeType.c_str(),
-                padPtr->GetSize(), CONV2D_DIM_SIZE_LIMIT);
-        return ge::GRAPH_FAILED;
-    }
-    oriShapeAttrInfo_.oriPadTop = padPtr->GetData()[PAD_TOP_INDEX];
-    oriShapeAttrInfo_.oriPadBottom = padPtr->GetData()[PAD_BOTTOM_INDEX];
-    oriShapeAttrInfo_.oriPadLeft = padPtr->GetData()[PAD_LEFT_INDEX];
-    oriShapeAttrInfo_.oriPadRight = padPtr->GetData()[PAD_RIGHT_INDEX];
-
-    OP_LOGE_IF(!UpdateOriPadFromPadMode(), ge::GRAPH_FAILED,  context_->GetNodeName(),
-        "%s AscendC: UpdateOriPadFromPadMode Failed.", paramInfo_.nodeType.c_str());
-
-    if (oriShapeAttrInfo_.oriPadTop < 0 || oriShapeAttrInfo_.oriPadBottom < 0 ||
-        oriShapeAttrInfo_.oriPadLeft < 0 || oriShapeAttrInfo_.oriPadRight < 0 ||
-        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadTop) > MAX_ATTRS_SHAPE ||
-        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadBottom) > MAX_ATTRS_SHAPE ||
-        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadLeft) > MAX_ATTRS_SHAPE ||
-        static_cast<uint64_t>(oriShapeAttrInfo_.oriPadRight) > MAX_ATTRS_SHAPE) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: pad (top: %ld, bottom: %ld, left: %ld, right: %ld) is out of range[0, %lu].",
-                paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriPadTop, oriShapeAttrInfo_.oriPadBottom,
-                oriShapeAttrInfo_.oriPadLeft, oriShapeAttrInfo_.oriPadRight,
-                MAX_ATTRS_SHAPE);
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::CheckRoundModeLegal()
 {
     if (!flagInfo_.quantFlag && !flagInfo_.extendConvFlag) {
@@ -157,6 +157,56 @@ ge::graphStatus Conv2dBaseTiling::CheckRoundModeLegal()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus Conv2dBaseTiling::CheckQuantDtypeLegal()
+{
+    if (!flagInfo_.quantFlag) {
+        return ge::GRAPH_SUCCESS;
+    }
+    auto quantDtypePtr = context_->GetAttrs()->GetInt(ATTR_QUANT_DTYPE_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, quantDtypePtr);
+    return ge::GRAPH_SUCCESS;
+}
+
+bool Conv2dBaseTiling::UpdateOriPadFromPadMode()
+{
+    if (flagInfo_.quantFlag) {
+        return true;
+    }
+     // Conv2DV2
+    uint32_t padModeIndex = ATTR_PAD_MODE_INDEX;
+    padModeIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_PAD_MODE_INDEX : padModeIndex;
+    auto padModePtr = context_->GetAttrs()->GetStr(padModeIndex);
+    if (padModePtr == nullptr) {
+        return true; // skip udpate
+    }
+    string padMode(padModePtr);
+    auto iter = find(PADMODE_WHITELIST.begin(), PADMODE_WHITELIST.end(), padMode);
+    if (iter == PADMODE_WHITELIST.end()) {
+        std::stringstream ss;
+        ss << paramInfo_.nodeType.c_str() <<" AscendC: Only support pad_mode in [VALID, SPECIFIC, SAME, SAME_UPPER, "
+           << "SAME_LOWER], actually is: " << padMode.c_str();
+        OP_LOGE(context_->GetNodeName(), "%s", ss.str().c_str());
+        return false;
+    }
+    GetOriPadFromPadMode(padMode);
+    return true;
+}
+
+ge::graphStatus Conv2dBaseTiling::CheckDataFormatLegal()
+{
+    auto attrDataFormatIndex = flagInfo_.quantFlag ? ATTR_QUANT_DATAFORMAT_INDEX : ATTR_DATAFORMAT_INDEX;
+    attrDataFormatIndex =  flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_DATA_FORMAT_INDEX : attrDataFormatIndex;
+    auto dataFormatPtr = context_->GetAttrs()->GetStr(attrDataFormatIndex);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, dataFormatPtr);
+    string dataFormat(dataFormatPtr);
+    if (dataFormat != "NCHW" && dataFormat != "NHWC") {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported dataFormat attr: %s",
+                paramInfo_.nodeType.c_str(), dataFormat.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv2dBaseTiling::CheckGroupsLegal()
 {
     auto attrGroupsIndex = flagInfo_.quantFlag ? ATTR_QUANT_GROUP_INDEX : ATTR_GROUP_INDEX;
@@ -171,6 +221,12 @@ ge::graphStatus Conv2dBaseTiling::CheckGroupsLegal()
         return ge::GRAPH_FAILED;
     }
 
+    if (oriShapeAttrInfo_.oriGroups > 1 && flagInfo_.disContinuousFlag) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: GroupConv2d not support disContinuous input.",
+                paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
     if (paramInfo_.nodeType == "Conv2DV2" && oriShapeAttrInfo_.oriGroups == 1 && oriShapeAttrInfo_.oriWeightC != 0) {
         if (oriShapeAttrInfo_.oriFmapC % oriShapeAttrInfo_.oriWeightC == 0) {
             oriShapeAttrInfo_.oriGroups = oriShapeAttrInfo_.oriFmapC / oriShapeAttrInfo_.oriWeightC;
@@ -180,6 +236,100 @@ ge::graphStatus Conv2dBaseTiling::CheckGroupsLegal()
         }
     }
     
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::CheckOffsetXLegal()
+{
+    if (!flagInfo_.quantFlag && !flagInfo_.extendConvFlag) {
+        return ge::GRAPH_SUCCESS;
+    }
+    uint32_t offsetXIndex  = ATTR_QUANT_OFFSETX_INDEX;
+    offsetXIndex =  flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_OFFSET_X_INDEX : offsetXIndex;
+    auto offsetXPtr = context_->GetAttrs()->GetInt(offsetXIndex);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, offsetXPtr);
+    oriShapeAttrInfo_.oriOffsetX = *offsetXPtr;
+    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
+    bool hif8Fp8Mode = ((fMapDesc->GetDataType() == ge::DataType::DT_HIFLOAT8) ||
+        (fMapDesc->GetDataType() == ge::DataType::DT_FLOAT8_E4M3FN));
+    if (hif8Fp8Mode && (oriShapeAttrInfo_.oriOffsetX != 0)) {
+        OP_LOGE(context_->GetNodeName(),
+            "%s AscendC: Only support offset_x = 0 in hif8 or fp8 mode, actually is %ld",
+                paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriOffsetX);
+        return ge::GRAPH_FAILED;
+    }
+    if (oriShapeAttrInfo_.oriOffsetX > OFFSET_X_MAX_VALUE || oriShapeAttrInfo_.oriOffsetX < OFFSET_X_MIN_VALUE) {
+        OP_LOGE(context_->GetNodeName(),
+            "%s AscendC: Only support offset_x in ([%d, %d]), actually is %ld",
+                paramInfo_.nodeType.c_str(), OFFSET_X_MIN_VALUE, OFFSET_X_MAX_VALUE, oriShapeAttrInfo_.oriOffsetX);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::CheckExtendReluLegal()
+{
+    if (!flagInfo_.extendConvFlag) {
+        return ge::GRAPH_SUCCESS;
+    }
+    auto enableRelu0Ptr = context_->GetAttrs()->GetBool(EXTENDCONV_ATTR_ENABLE_RELU_0_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableRelu0Ptr);
+    auto enableRelu1Ptr = context_->GetAttrs()->GetBool(EXTENDCONV_ATTR_ENABLE_RELU_1_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableRelu1Ptr);
+
+    // check scale1 and enablerelu1 when dualoutput is false
+    if (attrInfo_.dualOutput == 0) {
+        auto scale1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_SCALE_1_INDEX);
+        if (*enableRelu1Ptr || scale1Desc != nullptr) {
+            OP_LOGE(context_->GetNodeName(),
+                    "%s AscendC: When dualoutput is false, the second related input and attr is not allowed.",
+                    context_->GetNodeType());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check and get relumode/slipmode
+    if (this->CheckExtendConv2dReluWeightAndClipValue(0, fixpipeInfo_.reluMode0)
+        != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (attrInfo_.dualOutput != 0) {
+        if (this->CheckExtendConv2dReluWeightAndClipValue(1, fixpipeInfo_.reluMode1)
+            != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    OP_LOGD(context_->GetNodeName(),
+            "%s AscendC: reluMode0 is %u, reluMode1 is %u.",
+            context_->GetNodeType(), fixpipeInfo_.reluMode0, fixpipeInfo_.reluMode1);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::CheckEnableHf32Legal()
+{
+    if (flagInfo_.quantFlag) {
+        return ge::GRAPH_SUCCESS;
+    }
+    uint32_t enableHf32Index = ATTR_ENABLE_HF32_INDEX;
+    enableHf32Index = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_ENABLE_HF32_INDEX :  enableHf32Index;
+    auto enableHf32Ptr = context_->GetAttrs()->GetBool(enableHf32Index);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableHf32Ptr);
+    bool IsFp32InputFp32OutputFlag = descInfo_.fMapDtype == ge::DataType::DT_FLOAT &&
+        descInfo_.weightDtype == ge::DataType::DT_FLOAT &&
+        descInfo_.outDtype == ge::DataType::DT_FLOAT;
+ 
+    if (flagInfo_.hasBias) {
+        IsFp32InputFp32OutputFlag = descInfo_.biasDtype == ge::DataType::DT_FLOAT;
+    }
+    bool enbaleHf32 = *enableHf32Ptr;
+    OP_TILING_CHECK(enbaleHf32 && !IsFp32InputFp32OutputFlag,
+                    OP_LOGE(context_->GetNodeName(),
+                            "%s AscendC: enable_hf32 can be true only when both input and output are FP32",
+                            paramInfo_.nodeType.c_str()),
+                    return ge::GRAPH_FAILED);
+    attrInfo_.hf32Mode = static_cast<uint32_t>(enbaleHf32 ? 1 : 0);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -223,110 +373,6 @@ void Conv2dBaseTiling::GetOriPadFromPadMode(const string& padMode)
     return;
 }
 
-bool Conv2dBaseTiling::UpdateOriPadFromPadMode()
-{
-    if (flagInfo_.quantFlag) {
-        return true;
-    }
-     // Conv2DV2
-    uint32_t padModeIndex = ATTR_PAD_MODE_INDEX;
-    padModeIndex = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_PAD_MODE_INDEX : padModeIndex;
-    auto padModePtr = context_->GetAttrs()->GetStr(padModeIndex);
-    if (padModePtr == nullptr) {
-        return true; // skip udpate
-    }
-    string padMode(padModePtr);
-    auto iter = find(PADMODE_WHITELIST.begin(), PADMODE_WHITELIST.end(), padMode);
-    if (iter == PADMODE_WHITELIST.end()) {
-        std::stringstream ss;
-        ss << paramInfo_.nodeType.c_str() <<" AscendC: Only support pad_mode in [VALID, SPECIFIC, SAME, SAME_UPPER, "
-           << "SAME_LOWER], actually is: " << padMode.c_str();
-        OP_LOGE(context_->GetNodeName(), "%s", ss.str().c_str());
-        return false;
-    }
-    GetOriPadFromPadMode(padMode);
-    return true;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckQuantDtypeLegal()
-{
-    if (!flagInfo_.quantFlag) {
-        return ge::GRAPH_SUCCESS;
-    }
-    auto quantDtypePtr = context_->GetAttrs()->GetInt(ATTR_QUANT_DTYPE_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, quantDtypePtr);
-    return ge::GRAPH_SUCCESS;
-}
- 
-ge::graphStatus Conv2dBaseTiling::CheckDataFormatLegal()
-{
-    auto attrDataFormatIndex = flagInfo_.quantFlag ? ATTR_QUANT_DATAFORMAT_INDEX : ATTR_DATAFORMAT_INDEX;
-    attrDataFormatIndex =  flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_DATA_FORMAT_INDEX : attrDataFormatIndex;
-    auto dataFormatPtr = context_->GetAttrs()->GetStr(attrDataFormatIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, dataFormatPtr);
-    string dataFormat(dataFormatPtr);
-    if (dataFormat != "NCHW" && dataFormat != "NHWC") {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported dataFormat attr: %s",
-                paramInfo_.nodeType.c_str(), dataFormat.c_str());
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckOffsetXLegal()
-{
-    if (!flagInfo_.quantFlag && !flagInfo_.extendConvFlag) {
-        return ge::GRAPH_SUCCESS;
-    }
-    uint32_t offsetXIndex  = ATTR_QUANT_OFFSETX_INDEX;
-    offsetXIndex =  flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_OFFSET_X_INDEX : offsetXIndex;
-    auto offsetXPtr = context_->GetAttrs()->GetInt(offsetXIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, offsetXPtr);
-    oriShapeAttrInfo_.oriOffsetX = *offsetXPtr;
-    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
-    bool hif8Fp8Mode = ((fMapDesc->GetDataType() == ge::DataType::DT_HIFLOAT8) ||
-        (fMapDesc->GetDataType() == ge::DataType::DT_FLOAT8_E4M3FN));
-    if (hif8Fp8Mode && (oriShapeAttrInfo_.oriOffsetX != 0)) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: Only support offset_x = 0 in hif8 or fp8 mode, actually is %ld",
-                paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriOffsetX);
-        return ge::GRAPH_FAILED;
-    }
-    if (oriShapeAttrInfo_.oriOffsetX > OFFSET_X_MAX_VALUE || oriShapeAttrInfo_.oriOffsetX < OFFSET_X_MIN_VALUE) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: Only support offset_x in ([%d, %d]), actually is %ld",
-                paramInfo_.nodeType.c_str(), OFFSET_X_MIN_VALUE, OFFSET_X_MAX_VALUE, oriShapeAttrInfo_.oriOffsetX);
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckEnableHf32Legal()
-{
-    if (flagInfo_.quantFlag) {
-        return ge::GRAPH_SUCCESS;
-    }
-    uint32_t enableHf32Index = ATTR_ENABLE_HF32_INDEX;
-    enableHf32Index = flagInfo_.extendConvFlag ? EXTENDCONV_ATTR_ENABLE_HF32_INDEX :  enableHf32Index;
-    auto enableHf32Ptr = context_->GetAttrs()->GetBool(enableHf32Index);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableHf32Ptr);
-    bool IsFp32InputFp32OutputFlag = descInfo_.fMapDtype == ge::DataType::DT_FLOAT &&
-        descInfo_.weightDtype == ge::DataType::DT_FLOAT &&
-        descInfo_.outDtype == ge::DataType::DT_FLOAT;
- 
-    if (flagInfo_.hasBias) {
-        IsFp32InputFp32OutputFlag &= descInfo_.biasDtype == ge::DataType::DT_FLOAT;
-    }
-    bool enbaleHf32 = *enableHf32Ptr;
-    OP_TILING_CHECK(enbaleHf32 && !IsFp32InputFp32OutputFlag,
-                    OP_LOGE(context_->GetNodeName(),
-                            "%s AscendC: enable_hf32 can be true only when both input and output are FP32",
-                            paramInfo_.nodeType.c_str()),
-                    return ge::GRAPH_FAILED);
-    attrInfo_.hf32Mode = static_cast<uint32_t>(enbaleHf32 ? 1 : 0);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::CheckExtendConv2dReluWeightAndClipValue(const uint32_t outputIdx, uint8_t& reluMode)
 {
     // get input and attr desc according to outputIdx
@@ -339,54 +385,30 @@ ge::graphStatus Conv2dBaseTiling::CheckExtendConv2dReluWeightAndClipValue(const 
     // get enable relu and input ptr
     auto enableReluPtr = context_->GetAttrs()->GetBool(enabelReluInputIdx);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, enableReluPtr);
-    auto reluWeightPtr = context_->GetOptionalInputShape(reluWeightInputIdx);
-    auto clipValuePtr = context_->GetOptionalInputShape(clipValueInputIdx);
-    if (*enableReluPtr) {
-        reluMode = static_cast<uint8_t>(ReluMode::NORMALRELU);
-    }
-    OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: reluMode is %u, enableRelu[%d] enableReluWeight[%d] enableClipValue[%d].",
-            context_->GetNodeType(), reluMode, *enableReluPtr, reluWeightPtr == nullptr, clipValuePtr == nullptr);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckExtendReluLegal()
-{
-    if (!flagInfo_.extendConvFlag) {
+    if (!*enableReluPtr) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: reluMode is NORELU", context_->GetNodeType());
         return ge::GRAPH_SUCCESS;
     }
-    auto enableRelu0Ptr = context_->GetAttrs()->GetBool(EXTENDCONV_ATTR_ENABLE_RELU_0_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableRelu0Ptr);
-    auto enableRelu1Ptr = context_->GetAttrs()->GetBool(EXTENDCONV_ATTR_ENABLE_RELU_1_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, enableRelu1Ptr);
 
-    // check scale1 and enablerelu1 when dualoutput is false
-    if (!attrInfo_.dualOutput) {
-        auto scale1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_SCALE_1_INDEX);
-        if (*enableRelu1Ptr || scale1Desc != nullptr) {
-            OP_LOGE(context_->GetNodeName(),
-                    "%s AscendC: When dualoutput is false, the second related input and attr is not allowed.",
-                    context_->GetNodeType());
-            return ge::GRAPH_FAILED;
-        }
+    // default is nullptr
+    auto clipValuePtr = context_->GetOptionalInputShape(clipValueInputIdx);
+    auto reluWeightShapePtr = context_->GetOptionalInputShape(reluWeightInputIdx);
+    if (reluWeightShapePtr == nullptr) {
+        reluMode = static_cast<uint8_t>(ReluMode::NORMALRELU);
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: reluMode is NORMALRELU", context_->GetNodeType());
+        return ge::GRAPH_SUCCESS;
     }
 
-    // check and get relumode/slipmode
-    if (this->CheckExtendConv2dReluWeightAndClipValue(0, fixpipeInfo_.reluMode0)
-        != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (attrInfo_.dualOutput) {
-        if (this->CheckExtendConv2dReluWeightAndClipValue(1, fixpipeInfo_.reluMode1)
-            != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
+    size_t reluWeightShapeLen = reluWeightShapePtr->GetStorageShape().GetDim(0);
+    if (reluWeightShapeLen == 1) {
+        reluMode = static_cast<uint8_t>(ReluMode::SCALARRELU);
+    } else if (reluWeightShapeLen > 1) {
+        reluMode = static_cast<uint8_t>(ReluMode::VECTORRELU);
     }
 
     OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: reluMode0 is %u, reluMode1 is %u.",
-            context_->GetNodeType(), fixpipeInfo_.reluMode0, fixpipeInfo_.reluMode1);
-
+            "%s AscendC: reluMode is %u, enableRelu[1] reluWeightShapeLen[%zu] enableClipValue[%d].",
+            context_->GetNodeType(), reluMode, reluWeightShapeLen, clipValuePtr != nullptr);
     return ge::GRAPH_SUCCESS;
 }
 

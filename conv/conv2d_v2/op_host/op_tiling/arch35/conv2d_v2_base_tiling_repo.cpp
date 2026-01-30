@@ -22,10 +22,19 @@ namespace conv_ops_tiling {
 bool Conv2dBaseTiling::GetTilingFromRepo()
 {
     string nodeType = context_->GetNodeType();
+    string tmpSocVer;
     if (nodeType == "QuantConv2D") {
-        return GetQuantConv2DTilingFromRepo();
+        auto compileInfoPtr = static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+        auto quantConvOpInfoTmp = *compileInfoPtr;
+        tmpSocVer = quantConvOpInfoTmp.socVersion;
+    } else {
+        auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+        auto convOpInfoTmp = *compileInfoPtr;
+        tmpSocVer = convOpInfoTmp.socVersion;
     }
-    return GetConv2DTilingFromRepo();
+    return QueryTilingBank(tmpSocVer, opInfo_->aicoreNum);
 }
 
 bool Conv2dBaseTiling::QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum)
@@ -40,26 +49,6 @@ bool Conv2dBaseTiling::QueryTilingBank(std::string socHardWareVersion, uint32_t 
         return false;
     }
     return TranslateRepoTiling(tuningTiling);
-}
-
-bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
-{
-    auto compileInfoPtr =
-        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
-
-    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
-}
-
-bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
-{
-    auto compileInfoPtr =
-        static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
-
-    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
 }
 
 void Conv2dBaseTiling::GetTilingInputArgs(shared_ptr<void> &inputArgs, size_t &size)
@@ -232,7 +221,7 @@ void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2Tu
 
 void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling)
 {
-    if (convRepoTiling->isC04Flag) {
+    if (convRepoTiling->isC04Flag != 0) {
         c04Info_.curNBL1 = convRepoTiling->nBL1;
         c04Info_.orgkH = convRepoTiling->kernelH;
         c04Info_.orgkW = convRepoTiling->kernelW;
@@ -242,7 +231,7 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
         c04Info_.weightDtype = dtypeMap.at(descInfo_.weightDtype);
         tilingData_.conv2dApiTiling.set_bUbNStep(static_cast<uint32_t>(conv2dApiTiling_.CalcC04UbLoadNsize(c04Info_)));
         tilingData_.conv2dApiTiling.set_bUbKStep(0);
-    } else if (convRepoTiling->isWeightUbTransFlag) {
+    } else if (convRepoTiling->isWeightUbTransFlag != 0) {
         conv_tiling::ConvWeightUbTransParams params = {convRepoTiling->nBL1, convRepoTiling->kBL1,
             static_cast<uint64_t>(convRepoTiling->kernelH), static_cast<uint64_t>(convRepoTiling->kernelW),
             convOpsConstParams_.k0, convOpsConstParams_.n0, dtypeMap.at(descInfo_.weightDtype)};

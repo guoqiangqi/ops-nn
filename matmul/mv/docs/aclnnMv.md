@@ -5,7 +5,7 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -78,7 +78,7 @@ aclnnStatus aclnnMv(
       <td>输入</td>
       <td>公式中的输入input。</td>
       <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>BFLOAT16、FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnMv(
       <td>输入</td>
       <td>公式中的vec,数据类型与self保持一致。</td>
       <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>BFLOAT16、FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnMv(
       <td>输出</td>
       <td>公式中的输出out。</td>
       <td>其余格式如果没有特别强调则按照ND格式读取，但是继续运行可能会有非预期行为。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>BFLOAT16、FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -140,11 +140,10 @@ aclnnStatus aclnnMv(
     </tr>
   </tbody></table>
 
-    - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -239,8 +238,8 @@ aclnnStatus aclnnMv(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性计算
-  - aclnnMv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 确定性说明：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 

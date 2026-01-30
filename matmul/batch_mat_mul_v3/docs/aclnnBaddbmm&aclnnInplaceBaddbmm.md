@@ -4,8 +4,9 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -19,7 +20,6 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
   $$
   out = βself+α(batch1@batch2)
   $$
-
   注意：如果β为0，则self会被忽略，不参与计算。
 
 - 示例：
@@ -34,40 +34,40 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 - 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBaddbmmGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBaddbmm”接口执行计算。
 ```cpp
 aclnnStatus aclnnBaddbmmGetWorkspaceSize(
-  const aclTensor*    self, 
-  const aclTensor*    batch1, 
-  const aclTensor*    batch2, 
-  const aclScalar*    beta, 
-  const aclScalar*    alpha, 
-  aclTensor*          out, 
-  int8_t              cubeMathType, 
-  uint64_t*           workspaceSize, 
+  const aclTensor*    self,
+  const aclTensor*    batch1,
+  const aclTensor*    batch2,
+  const aclScalar*    beta,
+  const aclScalar*    alpha,
+  aclTensor*          out,
+  int8_t              cubeMathType,
+  uint64_t*           workspaceSize,
   aclOpExecutor**     executor)
 ```
 ```cpp
 aclnnStatus aclnnBaddbmm(
-  void*           workspace, 
-  uint64_t        workspaceSize, 
-  aclOpExecutor*  executor, 
+  void*           workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor*  executor,
   aclrtStream     stream)
 ```
 
 ```cpp
 aclnnStatus aclnnInplaceBaddbmmGetWorkspaceSize(
-  const aclTensor*    selfRef, 
-  const aclTensor*    batch1, 
-  const aclTensor*    batch2, 
-  const aclScalar*    beta, 
-  const aclScalar*    alpha, 
-  int8_t              cubeMathType, 
-  uint64_t*           workspaceSize, 
+  const aclTensor*    selfRef,
+  const aclTensor*    batch1,
+  const aclTensor*    batch2,
+  const aclScalar*    beta,
+  const aclScalar*    alpha,
+  int8_t              cubeMathType,
+  uint64_t*           workspaceSize,
   aclOpExecutor**     executor)
 ```
 ```cpp
 aclnnStatus aclnnInplaceBaddbmm(
-  void*             workspace, 
-  uint64_t          workspaceSize, 
-  aclOpExecutor*    executor, 
+  void*             workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor*    executor,
   aclrtStream       stream)
 ```
 
@@ -105,7 +105,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>1-3维</td>
       <td>√</td>
     </tr>
     <tr>
@@ -156,7 +156,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>2</td>
+      <td>3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -196,11 +196,16 @@ aclnnStatus aclnnInplaceBaddbmm(
     </tr>
   </tbody></table>
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - cubeMathType=0，当输入数据类型为FLOAT16或BFLOAT16时，矩阵乘计算会使用FLOAT16 / BFLOAT16输入、FLOAT32输出的方式传递，当输入为其他数据类型时不做处理；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型是FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型是FLOAT32时，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -406,10 +411,15 @@ aclnnStatus aclnnInplaceBaddbmm(
     </tr>
   </tbody></table>
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
 
 - **返回值：**
 
@@ -503,8 +513,11 @@ aclnnStatus aclnnInplaceBaddbmm(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-  
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持batch1和batch2两输入其中一个输入为BFLOAT16, 另一个输入为FLOAT或FLOAT16的数据类型推导。
+- 确定性说明：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBaddbmm&aclnnInplaceBaddbmm默认确定性实现。
+  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnBaddbmm&aclnnInplaceBaddbmm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持batch1和batch2两输入其中一个输入为BFLOAT16, 另一个输入为FLOAT或FLOAT16的数据类型推导。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

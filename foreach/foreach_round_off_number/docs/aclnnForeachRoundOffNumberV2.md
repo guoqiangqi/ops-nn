@@ -1,15 +1,22 @@
 # aclnnForeachRoundOffNumberV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_round_off_number)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对输入张量列表的每个张量执行指定精度的四舍五入运算，可通过roundMode指定舍入方式。本接口相较于[aclnnForeachRoundOffNumber](aclnnForeachRoundOffNumber.md)，修改入参roundMode的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
+- 接口功能：对输入张量列表的每个张量执行指定精度的四舍五入运算，可通过roundMode指定舍入方式。本接口相较于[aclnnForeachRoundOffNumber](aclnnForeachRoundOffNumber.md)，修改入参roundMode的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
 - 计算公式：
 
   $$
@@ -27,18 +34,18 @@
 
 ```Cpp
 aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(
-  const aclTensorList *x, 
-  const aclScalar     *roundMode, 
-  aclTensorList       *out, 
-  uint64_t            *workspaceSize, 
+  const aclTensorList *x,
+  const aclScalar     *roundMode,
+  aclTensorList       *out,
+  uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnForeachRoundOffNumberV2(
-  void                *workspace, 
-  uint64_t             workspaceSize, 
-  aclOpExecutor       *executor, 
+  void                *workspace,
+  uint64_t             workspaceSize,
+  aclOpExecutor       *executor,
   const aclrtStream    stream)
 ```
 
@@ -243,7 +250,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 int Init(int32_t deviceId, aclrtStream *stream)
 {
-    // 固定写法，acl初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -292,7 +299,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;

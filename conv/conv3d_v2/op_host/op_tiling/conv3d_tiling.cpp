@@ -26,7 +26,7 @@ using namespace optiling::conv_ops_tiling;
 namespace optiling {
 
 CONV_REGISTER_TILING_TEMPLATE(Conv3DV2, Conv3dBaseTiling,
-    static_cast<int32_t>(platform_ascendc::SocVersion::ASCEND910B), 0);
+    static_cast<int32_t>(NpuArch::DAV_2201), 0);
 
 static ge::graphStatus Conv3DV2TilingFunc(gert::TilingContext* context)
 {
@@ -61,7 +61,6 @@ static ge::graphStatus TilingPrepareForConv3DV2(gert::TilingParseContext *contex
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, compileInfoPtr->btSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
     ascendcPlatform.GetCoreMemBw(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Rate);
-
     OP_LOGD(context->GetNodeName(),
             "compileInfoPtr->socVersion %s"
             " l1Size:%lu, l2Size:%lu, coreNum:%u, "

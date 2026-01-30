@@ -4,8 +4,9 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
+| <term>Ascend 950PR/Ascend 950DT</term>                             |     ×    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 
 ## 功能说明
 
@@ -340,9 +341,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+
 ## 约束说明
-- 确定性计算
-  - aclnnWeightQuantBatchMatmulV3默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 确定性说明：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnWeightQuantBatchMatmulV3默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 - per_channel模式：为提高性能，推荐使用transpose后的weight输入。m范围为[65, 96]时，推荐使用数据类型为UINT64/INT64的antiquantScale。
 
@@ -440,6 +442,7 @@ int main() {
   void* antiquantScaleDeviceAddr = nullptr;
   aclTensor* antiquantScale = nullptr;
   std::vector<float> antiquantScaleHostData(16, 1);
+
 
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

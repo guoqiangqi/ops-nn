@@ -49,6 +49,8 @@ constexpr uint64_t TILING_KEY_NONE = 0;
 constexpr uint64_t TILING_KEY_MEAN = 1;
 constexpr uint64_t TILING_KEY_SUM = 2;
 
+constexpr uint32_t BATCH_MODE = 1;
+
 uint64_t maxUbSize;
 uint64_t coreNum;
 
@@ -92,7 +94,7 @@ inline int64_t GetCeilAlign(const int64_t value1, const int64_t value2) {
 static bool IsRegbaseSocVersion4CELOSSGrad(platform_ascendc::SocVersion version)
 {
     const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
+        platform_ascendc::SocVersion::ASCEND950
     };
 
     return regbaseSocVersions.find(version) != regbaseSocVersions.end();
@@ -280,6 +282,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
   } else if (strcmp(reduction, "mean") == 0) {
     OP_LOGD(nodeName, "Attr reduction is mean.");
     reductionKey = TILING_KEY_MEAN;
+    context->SetScheduleMode(BATCH_MODE);
   } else if (strcmp(reduction, "sum") == 0) {
     OP_LOGD(nodeName, "Attr reduction is sum.");
     reductionKey = TILING_KEY_SUM;

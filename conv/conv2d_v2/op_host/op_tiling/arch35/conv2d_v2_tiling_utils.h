@@ -17,6 +17,7 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_UTILS_H
 
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
+#include "base/err_msg.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -26,6 +27,7 @@ using conv_tiling::DTYPE_TO_STR;
   if ((ptr) != nullptr) {                                                                        \
     const char* name = ((context)->GetNodeName() == nullptr) ? "nil" : (context)->GetNodeName(); \
     OP_LOGE_WITHOUT_REPORT(name, "%s not support now, must be nullptr!", #ptr);                  \
+    REPORT_INNER_ERR_MSG("EZ9999", "op[%s], %s not support now, must be nullptr!", name, #ptr);  \
     return ge::GRAPH_FAILED;                                                                     \
   }
 
@@ -37,6 +39,23 @@ constexpr uint32_t FORMAT_NCHW_W_INDEX = 3;
 constexpr uint32_t FORMAT_NCHW_DIM = 4;
 constexpr uint32_t FORMAT_ND_DIM = 1;
 constexpr uint32_t CONV2D_DIM_SIZE_LIMIT = 4;
+
+constexpr uint32_t ATTR_STRIDE_INDEX = 0;
+constexpr uint32_t ATTR_PAD_INDEX = 1;
+constexpr uint32_t ATTR_DILATION_INDEX = 2;
+constexpr uint32_t ATTR_GROUP_INDEX = 3;
+constexpr uint32_t ATTR_DATAFORMAT_INDEX = 4;
+constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
+constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
+
+constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
+constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
+constexpr uint32_t ATTR_QUANT_PAD_INDEX = 2;
+constexpr uint32_t ATTR_QUANT_DILATION_INDEX = 3;
+constexpr uint32_t ATTR_QUANT_GROUP_INDEX = 4;
+constexpr uint32_t ATTR_QUANT_DATAFORMAT_INDEX = 5;
+constexpr uint32_t ATTR_QUANT_OFFSETX_INDEX = 6;
+constexpr uint32_t ATTR_QUANT_ROUNDMODE_INDEX = 7;
 
 constexpr uint32_t EXTENDCONV_ATTR_STRIDES_INDEX = 0;
 constexpr uint32_t EXTENDCONV_ATTR_PADS_INDEX = 1;
@@ -82,12 +101,27 @@ constexpr uint32_t BASICBLOCK_INIT_VALUE_1024 = 1024;
 constexpr uint32_t COUT_LIMIT_128 = 128;
 constexpr uint32_t ENABLE_MMODE_CONV1D_WO_LIMIT_128 = 128;
 
+// idxList
+constexpr size_t DIS_CONTINUOUS_N_IDX = 2;
+constexpr size_t DIS_CONTINUOUS_C_IDX = 3;
+constexpr size_t DIS_CONTINUOUS_H_IDX = 0;
+constexpr size_t DIS_CONTINUOUS_W_IDX = 1;
+
+// Nd2nzParam's max nValue
+constexpr uint64_t SRC_D_VALUE_MAX = 65535;
+
 struct Conv2dOriginFormatAixsPosInfo {
     uint32_t nIndex = 0;
     uint32_t cIndex = 0;
     uint32_t hIndex = 0;
     uint32_t wIndex = 0;
 };
+
+// the function used by new MDC chip supporting fix-point operation
+inline bool IsMdcSoc(const NpuArch shortSoc)
+{
+    return shortSoc == NpuArch::DAV_5102;
+}
 
 // the function used by judgeing operation type
 inline bool isQuantConv2D(const string& nodeType)

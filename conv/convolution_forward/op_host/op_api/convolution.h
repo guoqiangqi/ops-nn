@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -70,6 +70,10 @@ const aclTensor *Conv3dv2NCDHWFp16(const aclTensor *input, const aclTensor *weig
 const aclTensor *Conv3dv2NCDHWHif8(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                    const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation,
                                    int groups, aclOpExecutor *executor);
+const aclTensor *Conv3dv2L0Func(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
+                                const aclTensor *scale, op::DataType outputDtype, op::Format outputFormat,
+                                const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation,
+                                int groups, bool useHf32, aclOpExecutor *executor);
 
 const aclTensor *QuantConv3d6HdInt8To6HdBf16(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                              const aclTensor *scale, const aclTensor *offset, const aclIntArray *stride,

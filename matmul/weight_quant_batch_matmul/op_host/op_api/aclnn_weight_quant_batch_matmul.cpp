@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -31,6 +31,7 @@
 #include "weightQuantBatchmatmul.h"
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 
 using namespace std;
 using namespace op;
@@ -48,7 +49,7 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataT
 static const int64_t M_THRESHOLD = 64;
 static const int64_t SUPPORT_DIMS = 2;
 
-inline static bool SelectFixPipe (int64_t M, int64_t M_THRESHOLD) {
+inline static bool SelectFixPipe (int64_t M) {
     return M <= M_THRESHOLD;
 }
 
@@ -58,9 +59,11 @@ inline static bool CheckNotNull(const aclTensor *x1, const aclTensor *x2,
                                 const aclTensor *diagonalMatrix, const aclTensor *deqOffset,
                                 const aclTensor *deqScale, const aclTensor *out, bool transposeX1)
 {
+  (void) addOffset;
+  (void) mulScale;
   int64_t dimTensor1 = x1->GetViewShape().GetDimNum();
   int64_t M = transposeX1 ?  x1->GetViewShape().GetDim(dimTensor1 - 1) : x1->GetViewShape().GetDim(dimTensor1 - 2);
-  if (SelectFixPipe(M, M_THRESHOLD)) {
+  if (SelectFixPipe(M)) {
     OP_CHECK_NULL(diagonalMatrix, return false);
     OP_CHECK_NULL(deqOffset, return false);
     OP_CHECK_NULL(deqScale, return false);
@@ -83,7 +86,7 @@ inline static bool CheckDtypeValid(const aclTensor *x1, const aclTensor *x2, con
     OP_CHECK_DTYPE_NOT_SUPPORT(bias, BIAS_DTYPE_SUPPORT_LIST, return false);
   }
 
-  if (SelectFixPipe(M, M_THRESHOLD)) {
+  if (SelectFixPipe(M)) {
     OP_CHECK_DTYPE_NOT_SUPPORT(diagonalMatrix, DIAG_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(deqOffset, DEQOFFSET_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(deqScale, DEQSCALE_DTYPE_SUPPORT_LIST, return false);
@@ -131,7 +134,7 @@ static bool CheckAntiQuantTensorValid(const aclTensor *addOffset, const aclTenso
                                       const aclTensor *diagonalMatrix, const aclTensor *deqOffset,
                                       const aclTensor *deqScale, bool transposeX2,
                                       int64_t M, int64_t N) {
-  if (SelectFixPipe(M, M_THRESHOLD)) {
+  if (SelectFixPipe(M)) {
     if (!CheckOffsetAndScale(deqOffset, false, N)) {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fixpipe Offset's broad cast dim is not equal to one or N, can't broadcast");
       return false;
@@ -141,7 +144,7 @@ static bool CheckAntiQuantTensorValid(const aclTensor *addOffset, const aclTenso
       return false;
     }
     // diagmatrix check shape need equal to [32, 32], length = 2
-    int64_t diagDim = 2;
+    size_t diagDim = 2;
     int64_t diagSize = 32;
     if ((diagonalMatrix->GetViewShape().GetDimNum() != diagDim) ||
         (diagonalMatrix->GetViewShape().GetDim(0) != diagSize) ||
@@ -243,9 +246,8 @@ inline static aclnnStatus CheckParam(const aclTensor *x1, const aclTensor *x2, c
 static const aclTensor* ProcessEmptyTensor(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                            const aclTensor* out, aclOpExecutor* executor)
 {
+  (void) x2;
   // 获取shape信息
-  op::Shape x1Shape = x1->GetViewShape();
-  op::Shape x2Shape = x2->GetViewShape();
   op::Shape outShape = out->GetViewShape();
   auto output = executor->AllocTensor(outShape, x1->GetDataType());
   if (output->IsEmpty()) {
@@ -331,7 +333,7 @@ const aclTensor *WeightQuantMatmulSingleOp(const aclTensor *x1, const aclTensor 
     }
     // matmul 有一个大于等于2 就为batchmatmul
     if ((x1->GetViewShape().GetDimNum() > 2) || (x2->GetViewShape().GetDimNum() > 2)) {
-        matmulOut = ExecBatchMatmulOpWithBiasAndAttrs(x1, antiquantX2, bias, out, transposeX1, transposeX2,
+        matmulOut = Ops::NN::ExecBatchMatmulOpWithBiasAndAttrs(x1, antiquantX2, bias, out, transposeX1, transposeX2,
                                                       0, executor);
     } else {
         // 先直调l0 完成功能
@@ -382,7 +384,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(const aclTensor *x1, con
   // 构建matmul计算图
   int64_t dimTensor1 = x1->GetViewShape().GetDimNum();
   int64_t m = transposeX1 ?  x1->GetViewShape().GetDim(dimTensor1 - 1) : x1->GetViewShape().GetDim(dimTensor1 - 2);
-  if (SelectFixPipe(m, M_THRESHOLD)) {
+  if (SelectFixPipe(m)) {
     auto reformatDeqScale = const_cast<aclTensor *>(deqScale);
     reformatDeqScale->SetStorageFormat(op::Format::FORMAT_NC1HWC0);
     matmulOut = l0op::WeightQuantBatchmatmul(x1, x2, bias, diagonalMatrix, deqOffset, reformatDeqScale,

@@ -4,8 +4,13 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -139,7 +144,7 @@
     <tr>
       <td>groups</td>
       <td>属性</td>
-      <td><ul><li>表示从输入通道到输出通道的阻塞连接数。inC和outC需都可被`groups`数整除，`groups`数大于零。</li><li>默认值为1。</li></ul></td>
+      <td><ul><li>表示从输入通道到输出通道的分组连接数。inC和outC需都可被`groups`数整除，`groups`数大于零。</li><li>默认值为1。</li></ul></td>
       <td>INT32</td>
       <td>-</td>
     </tr>

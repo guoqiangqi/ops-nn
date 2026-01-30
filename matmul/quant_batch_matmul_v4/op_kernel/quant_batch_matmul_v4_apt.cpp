@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,8 +14,7 @@
  */
 
 #define K_MAX_SHAPE_DIM 0
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 // if run with ttk without bias, can't get DTYPE_BIAS macro
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y
@@ -30,8 +29,8 @@
 #include "arch35/quant_batch_matmul_v4_tiling_key.h"
 #include "arch35/quant_batch_matmul_v4_tiling_data.h"
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-// define DTYPE_X2 should before catlass
-#include "arch35/catlass_convertor.h"
+// define DTYPE_X2 should before cmct
+#include "arch35/cmct_convertor.h"
 #include "arch35/quant_batch_matmul_v4_constant.h"
 #include "arch35/quant_batch_matmul_v4_perchannel.h"
 #else
@@ -82,7 +81,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(
             WEIGHTNZ>>(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (QUANT_TYPE == QBMMV4_MX) {
-        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<WEIGHTNZ>(KERNEL_PARAMS);
+        QuantBatchMatmulV4::InvokeKernel<WEIGHTNZ>(KERNEL_PARAMS);
     }
 #else
     GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@
 #include "../../foreach_utils/arch35/foreach_regbase_common.h"
 #include "../../inc/load_store_utils.h"
 #include "../../inc/platform.h"
+#include "kernel_operator.h"
 
 namespace ForeachNorm {
 
@@ -95,7 +96,7 @@ public:
 
         uint16_t tensorNum = tensorEnd_ - tensorStart_ + 1;
         DataCopyExtParams copyParams{1, tensorNum * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(workTensorGM_[coreMiddleOffset_], outLocal, copyParams);
+        DataCopyPad(workTensorGM_[1ULL * coreMiddleOffset_], outLocal, copyParams);
 
         outQueue_.FreeTensor(outLocal);
 
@@ -119,7 +120,7 @@ public:
         // 结构体DataCopyExtParams最后一个参数是rsv保留位
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
-        DataCopyPad(dataLocal, workTensorGM_[offset], copyParams, padParams);
+        DataCopyPad(dataLocal, workTensorGM_[1ULL * offset], copyParams, padParams);
 
         inQueue_.EnQue(dataLocal);
         dataLocal = inQueue_.DeQue<float>();
@@ -300,7 +301,7 @@ public:
         copyInParams.blockLen = dataCount * sizeof(T);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
-        DataCopyPad(dataLocal, inTensorGM_[index * maxDataCount_], copyInParams, dataCopyPadExtParams);
+        DataCopyPad(dataLocal, inTensorGM_[1ULL * index * maxDataCount_], copyInParams, dataCopyPadExtParams);
         inQueue_.EnQue(dataLocal);
     }
 

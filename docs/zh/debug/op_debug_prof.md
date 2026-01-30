@@ -6,7 +6,41 @@
 
 算子运行过程中，如果出现算子执行失败、精度异常等问题，可以打印各阶段信息，如Kernel中间结果，进行问题分析和定位。
 
-以`AddExample`算子为例，常见调试方法如下：
+### 1、Host侧日志获取方式
+
+* **plog获取**
+
+   程序执行结束后，默认可在"$HOME/ascendc/log"下查看，host日志文件存储路径如下：
+
+   ```
+   $HOME/ascend/log/debug/plog/plog-pid_*.log
+   ```
+
+   开启环境变量ASCEND_SLOG_PRINT_TO_STDOUT可以将log日志直接打屏显示(1:开启打屏，0：关闭打屏)，配置示例如下：
+
+   ```
+   export ASCEND_SLOG_PRINT_TO_STDOUT=1
+   ```
+
+   日志相关介绍参见[《日志参考》](https://hiascend.com/document/redirect/CannCommunitylogref)，环境变量介绍参见[《环境变量参考》](https://hiascend.com/document/redirect/CannCommunityEnvRef)。
+
+* **aclnn异常错误信息获取**
+   
+   通过aclGetRecentErrMsg接口（参见[《acl API（C）》](https://hiascend.com/document/redirect/CannCommunityCppApi)）获取aclnn接口调用过程中的异常信息，使用方法如下：
+
+   ```
+   printf(aclGetRecentErrMsg());
+   ```
+
+   打印错误信息样例如下：
+
+   ```
+   [PID:646612] 2026-01-24-11:53:44.671.727 AclNN_Parameter_Error(EZ1001): Expected a proper Tensor but got null for argument addmmTennsor.self.
+   ```
+
+### 2、Kernel调试
+
+常见调试方法如下：
 
 * **printf**
 
@@ -36,7 +70,13 @@
 
 算子运行过程中，如果出现算子执行失败、精度异常等问题，可以打印各阶段信息，如Kernel中间结果，进行问题分析和定位。
 
-以`AddExample`算子为例，常见调试方法如下：
+### 1、Host侧日志获取方式
+
+   见AI Core算子[Host侧日志获取方式](#1host侧日志获取方式)
+
+### 2、Kernel调试
+
+常见调试方法如下：
 
 * **KERNEL\_LOG宏**
 
@@ -71,9 +111,11 @@
 
 ## 性能调优
 
+### 方式一（针对Atlas A2/A3系列产品）
+
 算子运行过程中，如果出现执行精度下降、内存占用异常等问题，可通过[msProf](https://www.hiascend.com/document/redirect/CannCommunityToolMsprof)性能分析工具分析算子各运行阶段指标数据（如吞吐率、内存占用、耗时等），从而确定问题根源，并针对性地优化。
 
-本章以`AddExample`自定义算子为例，主要介绍算子调优中常用的算子上板性能采集和流水图仿真两种方式。通过采集算子上板运行时各项流水指标分析算子Bound场景，了解仿真流水图便于优化算子内部流水。
+本章以[AddExample自定义算子](../../../examples/add_example/)为例，主要介绍算子调优中常用的算子上板性能采集和流水图仿真两种方式。通过采集算子上板运行时各项流水指标分析算子Bound场景，了解仿真流水图便于优化算子内部流水。
 
 1. 前提条件。
 
@@ -118,4 +160,27 @@
    采集结果在本项目`$PWD/pipeline_auto/OPPROF_**`目录中。
    其中流水相关文件路径为`OPPROF**/simulator/visualize_data.bin`，可以借助[MindStudio Insight](https://www.hiascend.com/document/redirect/MindStudioInsight)工具查看。
    
+### 方式二（针对Ascend 950PR）
+
+算子开发过程中，如果出现执行精度下降、内存占用异常等问题，可以通过[CANN Simulator](./cann_simulator.md)仿真工具分析算子的指令流水情况，从而确定问题根源，并针对性地优化。
+
+本章以[AddExample自定义算子](../../../examples/add_example/)为例，主要介绍仿真工具的使用。如何通过仿真工具进行精度和性能调优。
+
+1. 前提条件。
+
+   完成算子开发和编译后，假设采用aclnn接口方式调用，生成的算子可执行文件（test_aclnn_add_example）所在目录为本项目`examples/add_example/examples/build/bin/`。
+
+2. 执行仿真命令，生成仿真数据
+
+   ```
+   cannsim record ./test_aclnn_add_example -s Ascend950 --gen-report
+   ```
+
+   仿真结果在本项目`examples/add_example/examples/build/bin/cannsim_*`目录，流水相关文件为：
+
+   ```
+   trace_core0.json
+   ``` 
+
+3. 在Chrome浏览器中输入“chrome://tracing”地址，并将生成的指令流水图文件（trace_core0.json）拖到空白处打开，具体参数介绍参考CANN Simulator中[“仿真结果解析”](./cann_simulator.md/#仿真结果解析)章节。
 

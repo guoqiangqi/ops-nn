@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include <gtest/gtest.h>
 #include <stdlib.h>
 #include <iostream>
@@ -30,7 +29,7 @@ struct WeightQuantBatchMatmulV2TilingRegBaseTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -70,7 +69,6 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
         {"INT4", ge::DT_INT4},
         {"UINT64", ge::DT_UINT64},
         {"FLOAT4E2M1", ge::DT_FLOAT4_E2M1},
-        {"FLOAT4E1M2", ge::DT_FLOAT4_E1M2},
     };
 
     size_t idx = 0;
@@ -242,7 +240,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
+    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
@@ -253,7 +251,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
     if (expectedStatus == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
     } else {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
     }
@@ -281,6 +279,11 @@ static WeightQuantBatchMatmulV2TilingRegBaseTestParam casesParams[] = {
     {"davidCase_1_8192_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 32, 34410090498UL},
     {"davidCase_304_128_448_0_0_0_0_0_1_96_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 30, 58740738UL},
     {"davidCase_1_8192_2560_1_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_1", 0, 0UL}, // 异常场景
+    {"davidCase_1_60_700_1_0_0_0_0_0_32_BF16_INT4_UINT64_BF16_32_64_0_0", 22, 4345319426UL},
+    {"davidCase_1_60_699_1_0_0_0_0_0_32_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 22, 4345319426UL},
+    {"davidCase_624_192_1344_1_0_0_0_0_0_64_BF16_INT4_UINT64_BF16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_624_192_1344_1_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_1_176_1040_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 22, 34410090498UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2RegBaseTiling, testing::ValuesIn(casesParams));
@@ -448,7 +451,7 @@ TEST_F(TestWeightQuantBatchMatmulV2RegBaseTiling, test_init_compile_info)
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
+    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
