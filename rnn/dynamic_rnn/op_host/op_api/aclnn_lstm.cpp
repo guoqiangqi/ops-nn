@@ -233,7 +233,7 @@ static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor *, const aclTensor
 
 static aclnnStatus ProcessViewCopyOutputHC(FVector<const aclTensor *>& hOut, FVector<const aclTensor *>& cOut, aclTensor *hy, aclTensor *cy, aclOpExecutor* executor) {
 
-    const aclTensorList* outputHList = executor->AllocTensorList(hOut.data(), cOut.size());
+    const aclTensorList* outputHList = executor->AllocTensorList(hOut.data(), hOut.size());
     CHECK_RET(outputHList != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto outputHConcat = l0op::ConcatD(outputHList, 0, executor);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor); 
