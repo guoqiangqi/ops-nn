@@ -227,7 +227,7 @@ static ge::graphStatus InferShapeForEmbeddingBag(gert::InferShapeContext* contex
         OP_LOGE(context, "Cannot get platform info!"), return ge::GRAPH_FAILED);
     OP_LOGD(context, "soc version is %s", platform_info.str_info.short_soc_version.c_str());
     if (platform_info.str_info.short_soc_version == "Ascend950") {
-        return reInferShapeForEmbeddingBag950(context);
+        return InferShapeForEmbeddingBag950(context);
     }
 
     OP_LOGD(context->GetNodeName(), "runtime2.0 EmbeddingBag infershape running.");
