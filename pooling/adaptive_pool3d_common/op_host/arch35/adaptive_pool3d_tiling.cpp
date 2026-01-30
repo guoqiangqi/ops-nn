@@ -51,8 +51,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     auto socVersion = ascendcPlatform.GetSocVersion();
     if (socVersion != SocVersion::ASCEND950){
         return ge::GRAPH_PARAM_INVALID;
-    } 
-
+    }
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
