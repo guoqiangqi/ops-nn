@@ -131,18 +131,10 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     pipe.InitBuffer(Qout_loss, BUFFER_NUM, 32);
     pipe.InitBuffer(Qout_grad, BUFFER_NUM, V * sizeof(T));
     pipe.InitBuffer(B1, V * sizeof(float));
-    if (maxT > maxU) 
-    {
-        pipe.InitBuffer(B2, maxT * sizeof(float));
-        pipe.InitBuffer(B3, maxT * sizeof(float));
-        pipe.InitBuffer(B4, maxT * sizeof(float));
-    }
-    else
-    {
-        pipe.InitBuffer(B2, maxU * sizeof(float));
-        pipe.InitBuffer(B3, maxU * sizeof(float));
-        pipe.InitBuffer(B4, maxU * sizeof(float));
-    }
+    uint64_t buffer_size = (maxT > maxU ? maxT : maxU) * sizeof(float);
+    pipe.InitBuffer(B2, buffer_size);
+    pipe.InitBuffer(B3, buffer_size);
+    pipe.InitBuffer(B4, buffer_size);
     pipe.InitBuffer(B_cast, V * sizeof(float));
 }
 

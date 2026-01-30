@@ -10,6 +10,21 @@
 
 - 算子功能：完成计算输入音频序列与输出文本序列之间的损失。
 
+- 计算公式：
+给定模型输出logits、目标序列targets和长度信息，RNN-T损失计算负对数似然：
+$$\text{Loss} = -\frac{1}{B} \sum_{b=1}^{B} \log P(\mathbf{y}_b | \mathbf{x}_b)$$
+其中对齐概率通过对所有可能对齐路径求和得到：
+$$
+P(\mathbf{y} | \mathbf{x}) = \sum_{\mathbf{a} \in \mathcal{A}(\mathbf{x}, \mathbf{y})} \prod_{t=1}^{T+U} P(a_t | \mathbf{x}, a_{1:t-1})$$
+每个时间步的发射概率通过softmax计算：
+$$P(k | t, u) = \frac{\exp(\text{logits}[t, u, k] / \tau)}{\sum_{k'=0}^{V-1} \exp(\text{logits}[t, u, k'] / \tau)}$$
+
+前向计算使用动态规划的前向算法计算所有对齐路径的总概率：
+$$\alpha(t, u) = \alpha(t - 1, u) \cdot P(\text{blank}|t - 1, u) + \alpha(t, u - 1) \cdot P(y_u|t, u - 1)$$
+反向传播梯度通过前向后向算法传播：
+$$
+\frac{\partial \text{Loss}}{\partial \text{logits}[t, u, k]} = \begin{cases} P(k|t, u) \cdot (\beta_{\text{blank}} - 1) & \text{if } k = \text{blank} \\ P(k|t, u) \cdot (\beta_{\text{label}} - 1) & \text{if } k = y_u \\ P(k|t, u) \cdot \beta_{\text{other}} & \text{otherwise} \end{cases}$$
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
@@ -109,33 +124,3 @@ logits的输入shape需要保证(V + max(T, U)) * 3大小的数据不会超过UB
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_optimized_transducer](./examples/test_aclnn_optimized_transducer.cpp) | 通过aclnnOptimizedTransducer接口方式调用OptimizedTransducer算子。 |
-
-## aclnn算子使用
-logits为输入序列，数据类型是float32或者float16，shape为(B, T, U, V)。
-
-targets为目标序列，数据类型是int32，shape为(B, U - 1)，取值范围是[0, V - 1]，不包括blank取值，例如blank为0，取值范围为[1, V - 1]。
-
-logit_lengths为输入序列中每个batch对应的有效T值，数据类型是int32，shape为(B)，取值范围是[1, T]，其中最大值需要取到T。
-
-target_lengths为输入序列中每个batch对应的有效U值，数据类型是int32，shape为(B)，取值范围是[1, U - 1]，其中最大值需要取到U - 1。
-
-blank为输入参数，参数类型为int32，代表空操作的索引，取值范围是[-V, V - 1]，例如当blank为-1时代表索引是最后一维。
-
-clamp为输入参数，参数类型为float32，代表输入序列的梯度的取值范围，只有当clamp为非负数时有效，例如clamp为0.1梯度的最小值为-0.1，最大值为0.1。
-
-reduction为输入参数，类型为string，代表规约类型，取值范围是["none", "mean", "sum"]。
-
-fused_log_softmax为输入参数，类型为bool，代表输入序列是否是log_softmax后的结果，如果为True，输入序列是原序列，否则输入需要对最后一维进行log_softmax。
-
-requires_grad为输入参数，类型为bool，代表输入序列是否需要计算梯度。
-
-loss为损失输出序列，数据类型是float32或者float16，shape为(B)。
-
-grad为logits的梯度输出序列，数据类型是float32或者float16，shape为(B, T, U, V)，grad输出只有当requires_grad为True时才会返回结果。
-
-在kernel侧计算时按照规约类型为none进行处理，aclnnOptimizedTransducer接口计算时没有根据reduction进行计算，而是按照none类型处理，返回的loss和grad都是none类型结果，需要在host侧根据reduction处理loss和grad。
-
-## pybind算子使用
-pybind侧先调用aclnnOptimizedTransducer核函数得到2个结果张量loss和tensor，注意loss和tensor都是按照none类型计算结果。
-
-接着判断reduction，如果reduction为sum，那么返回{loss.sum(), grad}，如果reduction为mean，那么返回{loss.mean(), grad / logits.size(0)}，如果reduction为none，那么直接返回{loss, grad}。
