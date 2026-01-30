@@ -247,7 +247,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
         .IrInstanceNum({1,1,1,1,1}, {1})
         .InputTensors({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
         .OutputShapes(output_shape_ref)
-        NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
