@@ -118,7 +118,6 @@ ge::graphStatus SegmentSumBaseTiling::GetShapeAttrsInfo()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputY);
     auto yShape = Ops::Base::EnsureNotScalar(outputY->GetStorageShape());
     segmentNum_ = yShape.GetDim(0);
-    std::cout << "\n**********segmentNum_: " << segmentNum_ << std::endl;
     
     return ge::GRAPH_SUCCESS;
 }

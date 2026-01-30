@@ -45,9 +45,6 @@ bool SegmentSumSimdTiling::IsCapable()
     isAtomicSupport_ = IsAtomicSupport();
     isDeterministic_ = context_->GetDeterministic() == 1 && isFloat;
     bool isInnerSimd = innerDim_ * valueTypeBytes_ > SIMD_INNER_THRES;
-    // if (isDeterministic_) {
-    //     return isInnerSimd;
-    // }
     return isInnerSimd && isAtomicSupport_;
 }
 
@@ -105,13 +102,6 @@ void SegmentSumSimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
         return std::make_pair(a[DeltaIndex], a[MIndex]) < std::make_pair(b[DeltaIndex], b[MIndex]);
     });
 
-    for (const auto& tile : allTiling) {
-        std::cout << "m: " << tile[0]
-                    << ", n: " << tile[1]
-                    << ", m*n: " << tile[2]
-                    << ", delta: " << tile[3] << std::endl;
-    }
-
     while (allTiling.size() > 1 && outerDim_ / allTiling[0][0] < std::min(NUM_FOUR, outerDim_)) {
         allTiling.erase(allTiling.begin());
     }
@@ -158,12 +148,6 @@ void SegmentSumSimdTiling::DoUBTiling()
 {
     int64_t availableUbsize =  ubSize_;
 
-    // 确定性或者atomicAdd不支持的类型，需要一块32B buffer放头尾id
-    // if (!isAtomicSupport_ || isDeterministic_) {
-    //     availableUbsize -= ubBlockSize_;
-    // }
-
-    // availableUbsize /= NUM_TWO; // 开Double Buffer
     availableUbsize -= ubBlockSize_ - idTypeBytes_; // 预留给segmentId对齐
     // 如果inner小于512B，分核及切UB均不使用inner
     if (normalCoreInnerNum_ * valueTypeBytes_ <= BLOCK_TILING_THRES) {
@@ -242,7 +226,6 @@ void SegmentSumSimdTiling::DoMultCoreAddTiling()
         tailCoreMultAddInners_ = innerDim_ - (usedCoreNumForMultAdd_ - 1) * normalCoreMultAddInners_;
     }
     int64_t mulAddUbsize =  ubSize_;
-    // mulAddUbsize /=  NUM_TWO; // 开double buffer
     mulAddUbsize /= blockNumInRow_ * NUM_TWO + 1;
     int64_t availableInnerUb = Ops::Base::FloorAlign(mulAddUbsize, static_cast<int64_t>(ubBlockSize_));
 
@@ -329,9 +312,6 @@ void SegmentSumSimdTiling::SetTilingData()
 
 uint64_t SegmentSumSimdTiling::GetTilingKey() const
 {
-    // if (isDeterministic_ || !isAtomicSupport_) {
-    //     return SIMD_DETERM_KEY;
-    // }
     return SIMD_ATOMIC_SUPPORT_KEY;
 }
 
