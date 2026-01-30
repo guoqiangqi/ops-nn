@@ -232,9 +232,9 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
-    map<std::string, std::string> npuarchs = {{"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -293,7 +293,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     
     // workspaces nullptr return failed
