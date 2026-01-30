@@ -437,7 +437,8 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         CHECK_RET(rstdContiguousFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto meanContiguousFp32 = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(meanContiguousFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+        
+        DataType gradWeightType = DataType::DT_FLOAT;
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, weightContiguous, biasContiguous, 
             scaleContiguous, outputMask, gradWeightType, uniqueExecutor.get());
