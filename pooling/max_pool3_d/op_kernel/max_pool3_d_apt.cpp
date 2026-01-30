@@ -12,6 +12,7 @@
  * \brief pool_3d implied
  */
 
+ 
 #include <cstdint>
 #include "kernel_operator.h"
 #include "../pool_3d_common/arch35/max_pool_3d_simt.h"
