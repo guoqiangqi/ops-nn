@@ -57,7 +57,7 @@ namespace ge {
 * @li "ksize" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
 * @li "strides" is a list that has length 0 or 1 or 3(one value for each of D/H/W),
-* length 0 means use default stride (usually 1) for each dimension,
+* length 0 means use default stride for each of D/H/W,
 * every element in the list must be a numeric greater than 0.
 * @li "pads" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than or equal to 0.
