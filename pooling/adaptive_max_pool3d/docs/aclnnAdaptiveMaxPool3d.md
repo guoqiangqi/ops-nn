@@ -5,7 +5,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -102,7 +102,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>self</td>
         <td>输入</td>
         <td>待计算张量。</td>
-        <td>D轴H轴W轴3个维度的乘积D*H*W不能大于int32的最大表示，且与outputOut的数据类型保持一致。</td>
+        <td>D轴H轴W轴3个维度的乘积D*H*W不能大于int32的最大表示(昇腾910_95无此限制)，且与outputOut的数据类型保持一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>NCHW、NCDHW</td>
         <td>4-5</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>输出</td>
         <td>outputOut元素在输入self中的索引位置。</td>
         <td>shape与outputOut一致。</td>
-        <td>INT32</td>
+        <td>INT32，昇腾910_95支持INT32, INT64</td>
         <td>NCHW、NCDHW</td>
         <td>4-5</td>
         <td>√</td>
