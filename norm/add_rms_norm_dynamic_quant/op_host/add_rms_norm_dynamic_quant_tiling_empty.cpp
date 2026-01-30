@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+   * Copyright (c) 2025 Huawei Technologies Co., Ltd.	 
+  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of	 
+  * CANN Open Software License Agreement Version 2.0 (the "License").	 
+  * Please refer to the License for details. You may not use this file except in compliance with the License.	 
+  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,	 
+  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+  * See LICENSE in the root of the software repository for the full text of the License.	 
+  */
 
 /*!
  * \file add_rms_norm_dynamic_quant_tiling_arch35.cpp
@@ -301,9 +301,8 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::CalcTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
+void AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
 {
-    ge::graphStatus result = ge::GRAPH_SUCCESS;
     if (numM_ <= PER_CORE_MAX_SIZE) {
         usedCoreNum_ = 1;
         mPerCore_ = numM_;
@@ -318,9 +317,8 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
         mPerCore_ = Ops::Base::CeilDiv(numM_, usedCoreNum_);
         mPerUB_ = mPerCore_;
         mLastCore_ = numM_ - mPerCore_ * (usedCoreNum_ - 1);
-        result = CalcTilingData();
+        CalcTilingData();
     }
-    return result;
 }
 
 void AddRmsNormDynamicQuantEmptyTiling::LogTilingResult()
@@ -332,10 +330,7 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoOpTiling()
 {
     tilingKey_ = EMPTY_TENSOR_KEY;
     // split cores
-    ge::graphStatus result = CalcUsedCoreNum();
-    OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != result, OP_LOGE(nodeName_.c_str(), "Get used core num failed."),
-        return ge::GRAPH_FAILED);
+    CalcUsedCoreNum();
     tilingData_.set_mPerUB(mPerUB_);
     tilingData_.set_mTailUb(mTailUb_);
     tilingData_.set_coreUbBlockCount(coreUbBlockCount_);
