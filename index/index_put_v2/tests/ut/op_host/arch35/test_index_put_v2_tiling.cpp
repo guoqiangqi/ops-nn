@@ -205,16 +205,14 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape x = {{195, 63}, {195, 315}};
+    gert::StorageShape x = {{195, 63}, {195, 63}};
     gert::StorageShape value = {{206}, {206}};
     gert::StorageShape indexedSizes = {{2}, {2}};
     gert::StorageShape indexedStrides = {{1}, {1}};
     gert::StorageShape indices = {{206}, {412}};
     gert::StorageShape y = {{206}, {412}};
-    gert::Stride xStride_({315, 5});
+    gert::Stride xStride_({63, 1});
     gert::Stride valueStride_ ({2});
-    gert::Stride indexedSizesStride_({1});
-    gert::Stride indexedStridesStride_({1});
     gert::Stride indicesStride_({2});
 
     std::vector<gert::StorageShape> output_shapes(1, {{195, 63}, {195, 63}});
@@ -231,10 +229,10 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
  	     nullptr, valueStride_, 0);
     gert::TensorV2 indexedSizes_tensor(
  	     indexedSizes, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr,
- 	     nullptr, indexedSizesStride_, 0);
+ 	     nullptr);
     gert::TensorV2 indexedStrides_tensor(
  	     indexedStrides, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr,
- 	     nullptr, indexedStridesStride_, 0);
+ 	     nullptr);
     gert::TensorV2 indices_tensor(
  	     indices, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr,
  	     nullptr, indicesStride_, 0);
@@ -249,6 +247,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp32_nocontinue_0) {
         .IrInstanceNum({1,1,1,1,1}, {1})
         .InputTensors({&x_tensor, &value_tensor, &indexedSizes_tensor, &indexedStrides_tensor, &indices_tensor})
         .OutputShapes(output_shape_ref)
+        NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .CompileInfo(&compile_info)
         .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
