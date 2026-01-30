@@ -1,22 +1,33 @@
 # aclnnSwiGlu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swi_glu)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
-- 算子功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+
+- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+
 - 计算公式：  
+
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
   其中，A<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的前半部分张量，B<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的后半部分张量。
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwiGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGlu”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSwiGluGetWorkspaceSize(
   const aclTensor *x,
@@ -85,7 +96,7 @@ aclnnStatus aclnnSwiGlu(
       <td>输出</td>
       <td>表示计算结果，公式中的out<sub>i</sub>。</td>
       <td>数据类型与计算输入x的类型一致。</td>
-      <td>INT8</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>-</td>
       <td>×</td>
@@ -113,10 +124,14 @@ aclnnStatus aclnnSwiGlu(
   </tbody>
   </table>
   
+    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -276,7 +291,7 @@ int main() {
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    
+
   int dim = -1;
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

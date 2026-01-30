@@ -1,15 +1,21 @@
 # aclnnAdvanceStep
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/advance_step)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
   
   vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PageAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。
 
@@ -156,7 +162,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>numSeqs</td>
       <td>输入</td>
       <td>记录输入的seq数量，大小与seqLens的长度一致。</td>
-      <td><ul><li>取值范围是大于0的正整数。</li><li>numSeqs的值大于输入numQueries的值。</li></ul></td>
+      <td><ul><li>取值范围是小于200000000的正整数。</li><li>numSeqs的值大于输入numQueries的值。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -208,7 +214,9 @@ aclnnStatus aclnnAdvanceStep(
 - **返回值：**
 
  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
  第一段接口会完成入参校验，出现以下场景时报错：
+
  <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
  <col style="width: 319px">
  <col style="width: 108px">
@@ -245,7 +253,6 @@ aclnnStatus aclnnAdvanceStep(
 </tbody>
 </table>
 
-  
 ## aclnnAdvanceStep
 
 - **参数说明：**
@@ -285,7 +292,6 @@ aclnnStatus aclnnAdvanceStep(
   </tbody>
   </table>
   
-
 - **返回值：**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -370,7 +376,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;

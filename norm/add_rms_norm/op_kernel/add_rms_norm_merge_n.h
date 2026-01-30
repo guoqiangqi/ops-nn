@@ -19,17 +19,16 @@
 using namespace AscendC;
 using namespace RmsNorm;
 
-template <typename T>
+template <typename T, int32_t MODE>
 class KernelAddRmsNormMergeN {
 public:
     __aicore__ inline KernelAddRmsNormMergeN(TPipe* pipe)
     {
         Ppipe = pipe;
     }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const AddRMSNormTilingData* tiling)
+
+    __aicore__ inline void InitParams(const AddRMSNormTilingData* tiling)
     {
-        ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
         this->numRow = tiling->num_row;
         this->numCol = tiling->num_col;
         this->numColAlign = tiling->num_col_align;
@@ -56,19 +55,31 @@ public:
         this->mulTailFp16 = tiling->mul_tail_fp16;
         this->dstRepStrideFp16 = tiling->dst_rep_stride_fp16;
         this->isPerformance = tiling->is_performance;
+    }
+
+    __aicore__ inline void Init(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, const AddRMSNormTilingData* tiling)
+    {
+        ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
+        this->InitParams(tiling);
         // get start index for current core, core parallel
         x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
         x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
         yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
-        xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        if constexpr (MODE == ADD_RMS_NORM_MODE) {
+            rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
+            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        }
+        if constexpr (MODE == PRE_RMS_NORM_MODE) {
+            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        }
 
         // pipe alloc memory to queue, the unit is Bytes
         Ppipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, ubFactor * sizeof(T));
         Ppipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         Ppipe->InitBuffer(outQueueRstd, BUFFER_NUM, rowFactor * sizeof(float));
 #else
         Ppipe->InitBuffer(rstdBuf, rowFactor * sizeof(float));
@@ -97,12 +108,20 @@ public:
         uint32_t elementNum = calc_row_num * numColAlign;
         CopyInX(gm_bias, calc_row_num);
         LocalTensor<T> xLocal = ComputeX(elementNum);
-        CopyOutX(gm_bias, calc_row_num);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+        if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
+            CopyOutX(gm_bias, calc_row_num);
+        } else {
+            outQueueY.FreeTensor(xLocal);
+        }
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num, elementNum);
-        outQueueRstd.EnQue<float>(rstdLocal);
-        CopyOutRstd(i_o, calc_row_num);
+        if constexpr (MODE == ADD_RMS_NORM_MODE) {
+            outQueueRstd.EnQue<float>(rstdLocal);
+            CopyOutRstd(i_o, calc_row_num);
+        } else {
+            outQueueRstd.FreeTensor(rstdLocal);
+        }
 #else
         LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num, elementNum);
@@ -149,7 +168,9 @@ private:
         }
         inQueueX.FreeTensor(x1Local);
         inQueueX.FreeTensor(x2Local);
-        outQueueY.EnQue(xLocal);
+        if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
+            outQueueY.EnQue(xLocal);
+        }
         PipeBarrier<PIPE_V>();
         return xLocal;
     }
@@ -261,7 +282,7 @@ private:
         outQueueY.FreeTensor(yLocal);
     }
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     __aicore__ inline void CopyOutRstd(uint32_t outer_progress, uint32_t num)
     {
        LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
@@ -335,7 +356,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueGamma;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
     // create queues for output, in this case depth is equal to buffer num
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueRstd;
 #else
     TBuf<TPosition::VECCALC> rstdBuf;
@@ -362,7 +383,11 @@ private:
     float avgFactor;
     int32_t blockIdx_;
     uint32_t rowWork = 1;
+#if (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+    bool isNumColAlign = true;
+#else
     bool isNumColAlign = false;
+#endif
     uint8_t isPerformance = 0;
     uint32_t rowLoop = 1;
     uint32_t rowTail = 0;

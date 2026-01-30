@@ -74,7 +74,7 @@ void GetAttrsInfo(const gert::TilingContext *context, std::shared_ptr<Conv2DV2In
       if (opImplMode != nullptr) {
         // op_impl_mode_enum: 1: default 2: high_performance 4: high_precision 8: super_performance
         // 16: support_of_bound_index  32: enable_float_32_execution  64: enable_hi_float_32_execution
-        conv2dArgs->hf32Flag = (*opImplMode & 0x40) ? 1 : 0;
+        conv2dArgs->hf32Flag = static_cast<bool>(*opImplMode & 0x40);
       }
   }
 }

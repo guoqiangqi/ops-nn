@@ -17,6 +17,7 @@
 
 #include "platform/platform_info.h"
 #include "test_conv2d_v2_ascendc_utils_tiling.h"
+#include <platform/soc_spec.h>
 
 namespace conv_api_tiling_test {
 
@@ -95,7 +96,7 @@ uint64_t CalcUsdL1Size(optiling::TConv2DTiling &tilingData,
     uint32_t weightDtyeSize = DTYPE_SIZE_TAB.at(tiling.descInfo.weightType.dtype);
     uint32_t featuremapDtyeSize = DTYPE_SIZE_TAB.at(tiling.descInfo.fMapType.dtype);
     uint32_t biasDtyeSize = tiling.hasBias ? DTYPE_SIZE_TAB.at(tiling.descInfo.biasType.dtype) : 0;
-    uint32_t scaleDtyeSize = tiling.hasQuantScale ? DTYPE_SIZE_TAB.at(tiling.descInfo.quantScaleType.dtype) : 0;
+    uint32_t scaleDtyeSize = tiling.hasScale ? DTYPE_SIZE_TAB.at(tiling.descInfo.scaleType.dtype) : 0;
     uint64_t curl1Size = 0;
     uint64_t al1Size = 0;
     uint64_t bl1Size = 0;
@@ -134,7 +135,7 @@ uint64_t CalcUsdL1Size(optiling::TConv2DTiling &tilingData,
             }
         }
 
-        if (tiling.hasQuantScale) {
+        if (tiling.hasScale) {
             if (tilingData.get_fixpParamsFullLoadFlag()) {
                 scaleL1Size = ConvCeilDiv(tilingData.get_singleCoreCo(), n0) * n0 * scaleDtyeSize;
             } else {
@@ -408,7 +409,7 @@ void Conv2DCase(vector<uint64_t> fmShape, vector<uint64_t> weightShape,
     }
 
     PlatformInfo platformInfo;
-    platformInfo.socVersion = platform_ascendc::SocVersion::ASCEND910_95;
+    platformInfo.npuArch = NpuArch::DAV_3510;
     platformInfo.l1Size = 524288;
     platformInfo.l0ASize = 65536;
     platformInfo.l0BSize = 65536;
@@ -416,6 +417,7 @@ void Conv2DCase(vector<uint64_t> fmShape, vector<uint64_t> weightShape,
     platformInfo.ubSize = 262144;
     platformInfo.btSize = 4096;
     platformInfo.fbSize = 4096;
+    platformInfo.aivPerAic = 2;
 
     Conv2dTiling testTiling(platformInfo);
     testTiling.SetOrgWeightShape(orgCo, orgKh, orgKw);

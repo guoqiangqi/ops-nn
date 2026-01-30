@@ -1,22 +1,28 @@
 # aclnnTransQuantParam
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/trans_quant_param)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 接口功能：将输入scale数据从FLOAT32类型转换为硬件需要的UNINT64类型，并存储到quantParam中。
+- 接口功能：将输入scale数据从FLOAT32类型转换为硬件需要的UINT64类型，并存储到quantParam中。
 - 计算公式：
   1. `out`为64位格式，初始为0。
 
   2. `scale`按bit位取高19位截断，存储于`out`的bit位32位处，并将46位修改为1。
 
      $$
-     out = out\ |\ (scale\ \&\ 0XFFFFE000)\ |\ (1\ll46)
+     out = out\ |\ (scale\ \&\ 0xFFFFE000)\ |\ (1\ll46)
      $$
 
   3. 根据`offset`取值进行后续计算：
@@ -31,7 +37,7 @@
        2. 再将`offset`按bit位保留9位并存储于out的37到45位。
 
           $$
-          out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0X1FF)\ll37)
+          out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0x1FF)\ll37)
           $$
 
 ## 函数原型
@@ -174,12 +180,12 @@ aclnnStatus aclnnTransQuantParam(
       <td>当offsetArray不为空指针时，参数offsetSize < 1。</td>
     </tr>
     <tr>
-      <td>当offsetArray为空指针时，参数offsetSize != 0。</td>
+      <td>当offsetArray为空指针时，参数offsetSize不等于0。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
       <td>561103</td>
-      <td>*quantParam为空指针。</td>
+      <td>quantParam为空指针。</td>
     </tr>
   </tbody></table>
 
@@ -198,30 +204,31 @@ aclnnStatus aclnnTransQuantParam(
 #include "aclnnop/aclnn_trans_quant_param.h"
 
 #define CHECK_RET(cond, return_expr) \
-  do {                               \
-    if (!(cond)) {                   \
-      return_expr;                   \
-    }                                \
-  } while (0)
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)     \
-  do {                              \
-    printf(message, ##__VA_ARGS__); \
-  } while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int main() {
-  float scaleArray[3] = {1.0, 1.0, 1.0};
-  uint64_t scaleSize = 3;
-  float offsetArray[3] = {1.0, 1.0, 1.0};
-  uint64_t offsetSize = 3;
-  uint64_t *result = nullptr;
-  uint64_t resultSize = 0;
-  auto ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
-  for (auto i = 0; i < resultSize; i++) {
-    LOG_PRINT("result[%ld] is: %ld\n", i, result[i]);
-  }
-  free(result);
-  return 0;
+int main()
+{
+    float scaleArray[3] = {1.0, 1.0, 1.0};
+    uint64_t scaleSize = 3;
+    float offsetArray[3] = {1.0, 1.0, 1.0};
+    uint64_t offsetSize = 3;
+    uint64_t* result = nullptr;
+    uint64_t resultSize = 0;
+    auto ret = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
+    for (auto i = 0; i < resultSize; i++) {
+        LOG_PRINT("result[%d] is: %ld\n", i, result[i]);
+    }
+    free(result);
+    return 0;
 }
 ```

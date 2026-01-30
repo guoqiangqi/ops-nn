@@ -4,8 +4,13 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -16,7 +21,7 @@
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-  $$ 
+  $$
 
   $$
   y_i = x_i - scalar (i=0,1,...n-1)
@@ -51,7 +56,7 @@
       <td>scalar</td>
       <td>输入</td>
       <td>表示减法运算的第二个输入张量，对应公式中的`scalar`。元素个数为1。</td>
-      <td>FLOAT32、FLOAT16、INT32、INT64、DOUBLE</td><!--V2多了INT64/DOUBLE-->
+      <td>FLOAT32、FLOAT16、INT32、INT64、DOUBLE</td>
       <td>ND</td>
     </tr>
     <tr>

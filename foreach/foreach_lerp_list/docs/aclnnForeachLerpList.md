@@ -1,15 +1,22 @@
 # aclnnForeachLerpList
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_lerp_list)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对两个张量列表对应位置元素执行插值计算，其中张量列表weight是插值系数。
+- 接口功能：对两个张量列表对应位置元素执行插值计算，其中张量列表weight是插值系数。
 - 计算公式：
 
   $$
@@ -258,7 +265,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 int Init(int32_t deviceId, aclrtStream *stream)
 {
-    // 固定写法，acl初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -315,7 +322,7 @@ int main() {
   void* weight1DeviceAddr = nullptr;
   void* weight2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclTensor* other1 = nullptr;
@@ -349,7 +356,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建weight2 aclTensor
   ret = CreateAclTensor(weight2HostData, weightShape2, &weight2DeviceAddr, aclDataType::ACL_FLOAT, &weight2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret); 
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

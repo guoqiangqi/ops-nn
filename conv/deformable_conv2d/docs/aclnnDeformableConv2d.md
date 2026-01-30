@@ -1,11 +1,18 @@
 # aclnnDeformableConv2d
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/deformable_conv2d)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -85,6 +92,7 @@ aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(
   uint64_t*          workspaceSize,
   aclOpExecutor**    executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDeformableConv2d(
   void*          workspace,
@@ -202,7 +210,7 @@ aclnnStatus aclnnDeformableConv2d(
     <tr>
       <td>groups</td>
       <td>输入</td>
-      <td>表示从输入通道到输出通道的阻塞连接数。</td>
+      <td>表示从输入通道到输出通道的分组连接数。</td>
       <td>inC和outC需都可被groups数整除，groups数大于零。</td>
       <td>INT64</td>
       <td>-</td>
@@ -248,7 +256,7 @@ aclnnStatus aclnnDeformableConv2d(
       <td>ND、NCHW</td>
       <td>4</td>
       <td>√</td>
-    </tr>    
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -302,10 +310,10 @@ aclnnStatus aclnnDeformableConv2d(
       <td>x、weight、offset、out的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>deformOutOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+      <td>deformOutOptional不为空指针时，数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+      <td>biasOptional不为空指针时，数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x、weight、offset、biasOptional、out、deformOutOptional的shape与参数说明中不一致。</td>
@@ -375,19 +383,21 @@ aclnnStatus aclnnDeformableConv2d(
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_deformable_conv2d.h"
+
 #define CHECK_RET(cond, return_expr) \
-  do {                               \
-    if (!(cond)) {                   \
-      return_expr;                   \
-    }                                \
-  } while (0)
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)     \
-  do {                              \
-    printf(message, ##__VA_ARGS__); \
-  } while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
     int64_t shape_size = 1;
     for (auto i : shape) {
         shape_size *= i;
@@ -395,7 +405,8 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     return shape_size;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream) {
+int Init(int32_t deviceId, aclrtStream* stream)
+{
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
@@ -407,8 +418,10 @@ int Init(int32_t deviceId, aclrtStream* stream) {
 }
 
 template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor) {
+int CreateAclTensor(
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
+    aclTensor** tensor)
+{
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -426,13 +439,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 
     auto format = shape.size() == 1 ? ACL_FORMAT_ND : ACL_FORMAT_NCHW;
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format,
-                              shape.data(), shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
-int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+int main()
+{
+    // 1. （固定写法）device/stream初始化, 参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -464,16 +478,16 @@ int main() {
     aclTensor* bias = nullptr;
     aclTensor* out = nullptr;
     aclTensor* deformOut = nullptr;
-    std::vector<float> xHostData(1*6*2*4,1);
-    std::vector<float> weightHostData(4*3*5*5,1);
-    std::vector<float> offsetHostData(1*75*2*4,1);
-    std::vector<float> biasHostData(4,0);
-    std::vector<float> outHostData(1*4*2*4,0);
-    std::vector<float> deformOutHostData(1*6*10*20,0);
+    std::vector<float> xHostData(1 * 6 * 2 * 4, 1);
+    std::vector<float> weightHostData(4 * 3 * 5 * 5, 1);
+    std::vector<float> offsetHostData(1 * 75 * 2 * 4, 1);
+    std::vector<float> biasHostData(4, 0);
+    std::vector<float> outHostData(1 * 4 * 2 * 4, 0);
+    std::vector<float> deformOutHostData(1 * 6 * 10 * 20, 0);
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
+
     // 创建weight aclTensor
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -491,24 +505,27 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建kernelSize aclIntArray
-    const aclIntArray *kernelSizeArray = aclCreateIntArray(kernelSize.data(), kernelSize.size());
+    const aclIntArray* kernelSizeArray = aclCreateIntArray(kernelSize.data(), kernelSize.size());
     CHECK_RET(kernelSizeArray != nullptr, return ret);
     // 创建stride aclIntArray
-    const aclIntArray *strideArray = aclCreateIntArray(stride.data(), stride.size());
+    const aclIntArray* strideArray = aclCreateIntArray(stride.data(), stride.size());
     CHECK_RET(strideArray != nullptr, return ret);
     // 创建padding aclIntArray
-    const aclIntArray *paddingArray = aclCreateIntArray(padding.data(), padding.size());
+    const aclIntArray* paddingArray = aclCreateIntArray(padding.data(), padding.size());
     CHECK_RET(paddingArray != nullptr, return ret);
     // 创建dilation aclIntArray
-    const aclIntArray *dilationArray = aclCreateIntArray(dilation.data(), dilation.size());
+    const aclIntArray* dilationArray = aclCreateIntArray(dilation.data(), dilation.size());
     CHECK_RET(dilationArray != nullptr, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnDeformableConv2d第一段接口
-    ret = aclnnDeformableConv2dGetWorkspaceSize(x, weight, offset, bias, kernelSizeArray, strideArray, paddingArray, dilationArray, groups, deformableGroups, true, out, deformOut, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnDeformableConv2dGetWorkspaceSize(
+        x, weight, offset, bias, kernelSizeArray, strideArray, paddingArray, dilationArray, groups, deformableGroups,
+        true, out, deformOut, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -524,8 +541,9 @@ int main() {
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);

@@ -4,8 +4,9 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -23,6 +24,7 @@
 
 ## 函数原型
 
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnAddmmWeightNzGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小，再调用 “aclnnAddmmWeightNz”接口执行计算。
 ```cpp
 aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
@@ -32,30 +34,31 @@ aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
   const aclScalar *beta, 
   const aclScalar *alpha, 
   aclTensor       *out, 
-  int8_t           cubeMathType, 
+  int8_t          cubeMathType, 
   uint64_t        *workspaceSize, 
-  aclOpExecutor  **executor)
+  aclOpExecutor   **executor)
 ```
 ```cpp
 aclnnStatus aclnnAddmmWeightNz(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
+
 
 ## aclnnAddmmWeightNzGetWorkspaceSize
 
-- **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
-  <col style="width: 151px">
-  <col style="width: 121px">
-  <col style="width: 301px">
-  <col style="width: 331px">
-  <col style="width: 237px">
-  <col style="width: 111px">
-  <col style="width: 111px">
-  <col style="width: 145px">
+- **参数说明**
+  <table style="undefined;table-layout: fixed; width: 1563px"><colgroup>
+  <col style="width: 153px">
+  <col style="width: 123px">
+  <col style="width: 232px">
+  <col style="width: 437px">
+  <col style="width: 203px">
+  <col style="width: 120px">
+  <col style="width: 149px">
+  <col style="width: 146px">
   </colgroup>
   <thead>
     <tr>
@@ -72,10 +75,21 @@ aclnnStatus aclnnAddmmWeightNz(
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
-      <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-      <li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> </li><li> 在mat1不转置的情况下各个维度表示：（m，k）。</br> </li><li>在mat1转置的情况下各个维度表示：（k，m）。</br> </ul></td>
+      <td>表示bias矩阵，公式中的self。</td>
+      <td><ul><li>数据类型需要与mat1@mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> <li> 在mat1不转置的情况下各个维度表示：（m，k）。</li><li>在mat1转置的情况下各个维度表示：（k，m）。</li> </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mat1</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第一个矩阵，公式中的mat1。</td>
+      <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>需要与self、mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> <li> 在mat1不转置的情况下各个维度表示：（m，k）。</li><li>在mat1转置的情况下各个维度表示：（k，m）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
@@ -84,12 +98,12 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>mat2</td>
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
-      <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li><li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> 
-      </li><li>当mat2矩阵不转置时，AI处理器亲和数据排布格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> 
-     </li><li>当mat2矩阵转置时，AI处理器亲和数据排布格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1</li> 
+      <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> 
+      </li><li>当mat2矩阵不转置时，NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> 
+     </li><li>当mat2矩阵转置时，NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> 
       </td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>NZ</td>
       <td>2</td>
       <td>√</td>
     </tr>
@@ -160,19 +174,20 @@ aclnnStatus aclnnAddmmWeightNz(
     </tr>
   </tbody></table>
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
       - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
       - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
       - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-
-- **返回值：**
+    
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现如下场景时报错：
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-      <col style="width: 257px">
-      <col style="width: 121px">
-      <col style="width: 431px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+      <col style="width: 283px">
+      <col style="width: 120px">
+      <col style="width: 747px">
       </colgroup>
       <thead>
         <tr>
@@ -200,17 +215,18 @@ aclnnStatus aclnnAddmmWeightNz(
       </tbody>
       </table>
 
+
 ## aclnnAddmmWeightNz
 
-- **参数说明：**
+- **参数说明**
 
-  <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-  <col style="width: 250px">
-  <col style="width: 130px">
-  <col style="width: 650px">
+
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 128px">
+  <col style="width: 854px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -235,19 +251,24 @@ aclnnStatus aclnnAddmmWeightNz(
     <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的stream。</td>
+      <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
   </table>
-  </div>
 
-- **返回值：**
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-  
+- 确定性说明：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnAddmmWeightNz默认确定性实现。
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnAddmWeightNz默认非确定性实现，不支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 - 不支持mat1与mat2两个输入中一个输入为BFLOAT16，另一个输入为FLOAT或者FLOAT16的数据类型推导。
+- 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
@@ -418,6 +439,7 @@ aclnnStatus aclnnAddmmWeightNz(
     // 创建beta aclScalar
     beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
     CHECK_RET(beta != nullptr, return ret);
+
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名
     int8_t cubeMathType = 1;

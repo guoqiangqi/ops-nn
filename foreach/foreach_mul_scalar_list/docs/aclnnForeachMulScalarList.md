@@ -1,15 +1,22 @@
 # aclnnForeachMulScalarList
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_mul_scalar_list)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对输入张量列表与标量列表执行逐元素相乘运算。
+- 接口功能：对输入张量列表与标量列表执行逐元素相乘运算。
 
 - 计算公式：
 
@@ -123,12 +130,20 @@ aclnnStatus aclnnForeachMulScalarList(
   </tbody>
   </table>
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
     参数`scalars`的数据类型仅支持FLOAT32和INT64，且与输入参数`x`的数据类型具有一定对应关系：
     - 当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型仅支持FLOAT32。
     - 当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。
   
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - 参数`x`、`out`支持包含的最大Tensor个数均为50。且`out`的TensorList长度需要与`x`的TensorList长度相等。
+    - 参数`scalars`的ScalarList长度需要与`x`的TensorList长度相等。
+    - 参数`scalars`的数据类型支持FLOAT32、DOUBLE、INT64，且与入参`x`的数据类型具有一定对应关系：
+      - 当`x`的数据类型为BFLOAT16、FLOAT32、FLOAT16时，数据类型支持FLOAT32、DOUBLE。
+      - 当`x`的数据类型为INT32时，数据类型支持INT64。
+
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -302,7 +317,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha1 = nullptr;

@@ -5,8 +5,9 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
+|Ascend 950PR/Ascend 950DT|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
 
 ## 功能说明
 
@@ -16,7 +17,6 @@
   $$
   C=op(A) @ op(B) + bias
   $$
-
   其中，$op(A)$，$op(B)$ 和 $op(C)$ 分别是维度为 $(M, K)$, $(K, N)$ 和 $(M, N)$的矩阵。$bias$ 是维度为$(1, N)$或$(N)$的向量。
 
 ## 参数说明
@@ -67,11 +67,13 @@
     </tr>
   </tbody></table>
 
-- Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
+- Atlas A2 训练系列产品/Atlas A2 推理系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
 - Atlas A3 训练系列产品/Atlas A3 推理系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
+- Ascend 950PR/Ascend 950DT：只有输入b支持FRACTAL_NZ格式。
+
 ## 约束说明
 
-- 不支持空tensor。
+- 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../docs/zh/context/非连续的Tensor.md)只支持转置场景。
 
 ## 调用说明

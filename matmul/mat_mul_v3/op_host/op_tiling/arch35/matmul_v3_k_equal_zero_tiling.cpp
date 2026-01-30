@@ -23,7 +23,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3KEqZeroTiling, ASCEND910_95, MATMUL_INPUT_K_EQUAL_ZERO);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3KEqZeroTiling, ASCEND950, MATMUL_INPUT_K_EQUAL_ZERO);
 
 bool MatMulV3KEqZeroTiling::IsCapable()
 {
@@ -44,7 +44,7 @@ ge::graphStatus MatMulV3KEqZeroTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatMulV3KEqZeroTiling::GetBlockDim() const
+uint64_t MatMulV3KEqZeroTiling::GetNumBlocks() const
 {
     return compileInfo_.aivNum;
 }
@@ -55,11 +55,16 @@ uint64_t MatMulV3KEqZeroTiling::GetTilingKey() const
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(false, false)
         .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
-        .SetBatchModel(MatMulV3BatchModel::BATH_MODEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::K_EQUAL_ZERO)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3KEqZeroTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3KEqZeroBasicTilingData>(tiling);
 }
 }
 }

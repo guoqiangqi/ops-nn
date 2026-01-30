@@ -1,15 +1,21 @@
 # aclnnLeakyRelu&aclnnInplaceLeakyRelu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/leaky_relu)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：激活函数，用于解决Relu函数在输入小于0时输出为0的问题，避免神经元无法更新参数。
+- 接口功能：激活函数，用于解决Relu函数在输入小于0时输出为0的问题，避免神经元无法更新参数。
 - 计算公式：
 
   $$
@@ -137,10 +143,14 @@ aclnnStatus aclnnInplaceLeakyRelu(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：FLOAT、FLOAT16、DOUBLE。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -166,6 +176,9 @@ aclnnStatus aclnnInplaceLeakyRelu(
     </tr>
     <tr>
       <td>self的shape超过8维。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型不是self可转换的。</td>
     </tr>
     <tr>
       <td>out的shape与self不一致。</td>
@@ -284,10 +297,14 @@ aclnnStatus aclnnInplaceLeakyRelu(
   </tbody>
   </table>
   
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -430,7 +447,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -453,7 +470,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建negativeSlope aclScalar
   negativeSlope = aclCreateScalar(&negativeSlopeValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(negativeSlope != nullptr, LOG_PRINT("negativeSlope is null!\n", negativeSlope); return false);
+  CHECK_RET(negativeSlope != nullptr, LOG_PRINT("negativeSlope is null!\n"); return false);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -492,7 +509,7 @@ int main() {
   aclDestroyTensor(self);
   aclDestroyScalar(negativeSlope);
   aclDestroyTensor(out);
-    
+
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
   aclrtFree(outDeviceAddr);
@@ -507,6 +524,7 @@ int main() {
 ```
 
 **aclnnInplaceLeakyRelu示例代码：**
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -568,7 +586,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -587,7 +605,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建negativeSlope aclScalar
   negativeSlope = aclCreateScalar(&negativeSlopeValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(negativeSlope != nullptr, LOG_PRINT("negativeSlope is null!\n", negativeSlope); return false);
+  CHECK_RET(negativeSlope != nullptr, LOG_PRINT("negativeSlope is null!\n"); return false);
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
@@ -634,4 +652,3 @@ int main() {
   return 0;
 }
 ```
-

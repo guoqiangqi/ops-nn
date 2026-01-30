@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -686,7 +686,7 @@ TEST_F(l2BatchNormBackwardTest, ascend910B2_l2_batch_norm_backward_train_5d)
     // // ut.TestPrecision();  // comment bcz of timeout in model tests (282616 ms)
 }
 
-TEST_F(l2BatchNormBackwardTest, ascend910_9589_l2_batch_norm_backward_infer)
+TEST_F(l2BatchNormBackwardTest, ascend950PR_9589_l2_batch_norm_backward_infer)
 {
     auto gradOutDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
     auto selfDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
@@ -747,7 +747,7 @@ TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_empty_mask)
     // ut.TestPrecision();
 }
 
-TEST_F(l2BatchNormBackwardTest, ascend910_9589_l2_batch_norm_backward_shape_error)
+TEST_F(l2BatchNormBackwardTest, ascend950PR_9589_l2_batch_norm_backward_shape_error)
 {
     auto gradOutDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
     auto selfDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);

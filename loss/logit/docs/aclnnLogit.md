@@ -1,15 +1,21 @@
 # aclnnLogit
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/logit)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 
   该算子是概率到对数几率（log-odds）转换的一个数学运算，常用于概率值的反变换。它可以将一个介于0和1之间的概率值转换为一个实数值。
 
@@ -22,7 +28,7 @@
   其中：
 
   $$
-  z_i = 
+  z_i =
   \begin{cases} 
   \text{eps}, & \text{if } x_i < \text{eps} \\
   x_i, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
@@ -133,7 +139,9 @@ aclnnStatus aclnnLogit(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -294,7 +302,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> inputShape = {1, 4}; 
+  std::vector<int64_t> inputShape = {1, 4};
 
   std::vector<float> inputHostData = {0.1, 0.2, 0.3, 0.4};
 

@@ -15,8 +15,6 @@
 
 ![原理图](../figures/aclnn调用.png)
 
-aclnn接口调用流程介绍请参考[《应用开发（C&C++）》](https://hiascend.com/document/redirect/CannCommunityInferWizard)中“单算子调用 > 单算子调用流程”章节。
-
 ### 示例代码
 
 `AddExample`算子以aclnn接口形式调用的示例代码如下（详细代码参见[test_aclnn_add_example.cpp](../../../examples/add_example/examples/test_aclnn_add_example.cpp)），**仅为参考**，其他算子接口调用过程类似，请替换为实际aclnn接口。调用前，请按照环境安装的提示信息设置环境变量。
@@ -229,7 +227,6 @@ int main()
 
 ![原理图](../figures/IR调用.png)
 
-构图流程介绍请参考[《图模式开发指南》](https://hiascend.com/document/redirect/CannCommunityAscendGraph)中“构建Graph > 使用图开发接口全新构建Graph > 通过算子原型构建Graph”章节。
 ### 示例代码
 
 `AddExample`算子以图方式调用的示例代码如下（详细代码参见[test_geir_add_example.cpp](../../../examples/add_example/examples/test_geir_add_example.cpp)），**仅为参考**，其他算子的调用过程类似，请替换为实际的算子原型。
@@ -296,6 +293,9 @@ int main() {
    # 设置工程名
    project(GE_IR_EXAMPLE)
    
+   # 设置编译输出目录为当前目录下的bin文件夹
+   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "./bin")
+
    if(NOT "$ENV{ASCEND_OPP_PATH}" STREQUAL "")
        get_filename_component(ASCEND_PATH $ENV{ASCEND_OPP_PATH} DIRECTORY)
    elseif(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
@@ -315,15 +315,17 @@ int main() {
    # 添加可执行文件（请替换为实际算子可执行文件）
    add_executable(test_geir_add_example ${files})      
    
-   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
+   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/lib64")
+   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/lib64")
+   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/lib64")
+   find_library(GE_COMPILER_DIR libge_compiler.so "${ASCEND_PATH}/lib64")
    
    # 链接所需的动态库
    target_link_libraries(test_geir_add_example PRIVATE      
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
+        ${GE_COMPILER_DIR}
    )
    
    # 设置头文件路径
@@ -333,7 +335,13 @@ int main() {
         ${ASCEND_PATH}/opp/built-in/op_proto/inc/
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${ASCEND_PATH}/compiler/include
+        ${ASCEND_PATH}/include/graph/
+        ${ASCEND_PATH}/include/ge/
+        ${ASCEND_PATH}/include/
    )
+
+   # 安装目标文件到bin目录
+   install(TARGETS test_geir_add_example DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
     ```
 
 3. 创建run.sh脚本。
@@ -356,6 +364,7 @@ int main() {
     cd build
     cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE
     make
+    cd bin
     ./test_geir_add_example                  # 替换为实际算子可执行文件名
     ```
 

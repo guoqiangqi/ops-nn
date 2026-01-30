@@ -1,15 +1,22 @@
 # aclnnForeachAddScalarV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_add_scalar)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：将指定的标量值加到张量列表中的每个张量中。本接口相较于[aclnnForeachAddScalar](aclnnForeachAddScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
+- 接口功能：将指定的标量值加到张量列表中的每个张量中。本接口相较于[aclnnForeachAddScalar](aclnnForeachAddScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
 - 计算公式：
   
   $$
@@ -25,17 +32,16 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachAddScalarV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachAddScalarV2”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnForeachAddScalarV2GetWorkspaceSize(
   const aclTensorList *x,
   const aclScalar     *scalar,
   aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
-
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnForeachAddScalarV2(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -122,13 +128,21 @@ aclnnStatus aclnnForeachAddScalarV2(
   </tbody>
   </table>
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
   入参`scalar`与入参`x`的数据类型具有一定对应关系：
 
    - 当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。
    - 当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。
    - 当`x`的数据类型为INT32时，数据类型支持INT32、INT64。
+
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  - 入参`x`支持包含的最大Tensor个数为50。
+  - 入参`scalar`与入参`x`的数据类型具有一定对应关系：
+    - 当`x`的数据类型为BFLOAT16、FLOAT32时，数据类型支持FLOAT32、DOUBLE。
+    - 当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。
+    - 当`x`的数据类型为INT32时，数据类型支持INT32、INT64。
+  - 出参`out`支持包含的最大Tensor个数为50。
 
 - **返回值：**
 
