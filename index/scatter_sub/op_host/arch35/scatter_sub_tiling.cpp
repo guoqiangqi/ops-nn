@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_sub_tiling.cpp
- * \brief
+ * \brief scatter_sub_tiling
  */
 #include "scatter_sub_tiling.h"
 #include "../../../scatter_add/op_host/arch35/scatter_add_tiling_base.h"

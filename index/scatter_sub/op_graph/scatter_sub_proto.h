@@ -39,11 +39,13 @@ namespace ge {
 * @par Third-party framework compatibility
 * Compatible with the TensorFlow operator ScatterSub.
 */
+
+#define SCATTER_SUB_SUPPORT_TYPES {DT_FLOAT16,DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8,DT_BF16}
 REG_OP(ScatterSub)
-    .INPUT(var, TensorType({DT_FLOAT16,DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8,DT_BF16}))
+    .INPUT(var, TensorType(SCATTER_SUB_SUPPORT_TYPES))
     .INPUT(indices, TensorType::IndexNumberType())
-    .INPUT(updates, TensorType({DT_FLOAT16,DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8,DT_BF16}))
-    .OUTPUT(var, TensorType({DT_FLOAT16,DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8,DT_BF16}))
+    .INPUT(updates, TensorType(SCATTER_SUB_SUPPORT_TYPES))
+    .OUTPUT(var, TensorType(SCATTER_SUB_SUPPORT_TYPES))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ScatterSub)
 

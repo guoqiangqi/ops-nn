@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_add.cpp
- * \brief
+ * \brief scatter_add
  */
 
  #include "kernel_operator.h"

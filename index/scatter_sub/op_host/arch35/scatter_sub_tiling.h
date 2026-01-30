@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_sub_tiling.h
- * \brief
+ * \brief scatter_sub_tiling
  */
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_SCATTER_SUB_H_
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_SCATTER_SUB_H_
