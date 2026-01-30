@@ -30,7 +30,8 @@ namespace conv_ops_tiling {
     uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, C0_SIZE);
 
     uint64_t fmapUsedL1Size = 0;
-    uint64_t hoAL1min = shapeInfo_.wo < convOpsConstParams_.m0 ? ConvCeilDiv(convOpsConstParams_.m0, shapeInfo_.wo) : 1;
+    uint64_t hoAL1min = std::min(shapeInfo_.wo < convOpsConstParams_.m0 ?
+                                 ConvCeilDiv(convOpsConstParams_.m0, shapeInfo_.wo) : 1, shapeInfo_.ho);
     uint64_t hiAL1min = ConvInferHiL1(hoAL1min, shapeInfo_.hi, shapeInfo_.kh, attrInfo_.dilationH, attrInfo_.strideH);
     uint64_t kAL1min = convOpsConstParams_.k0;
     uint64_t woAL1min = convOpsConstParams_.m0;
