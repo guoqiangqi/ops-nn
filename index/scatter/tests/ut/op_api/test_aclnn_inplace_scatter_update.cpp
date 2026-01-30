@@ -8,8 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_aclnn_inplace_scatter_update.cpp
+ * \brief
+ */
+
+
 #include "gtest/gtest.h"
-#include "../../../op_host/op_api/aclnn_scatter_update.h"
+#include "../../../op_api/aclnn_scatter_update.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 
