@@ -13,6 +13,8 @@
 #include "../../../op_graph/embedding_bag_proto.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
+#include "platform/platform_info.h"
 
 
 using namespace ge;
@@ -67,7 +69,7 @@ TEST_F(EmbeddingBagProtoTest, infer_dtype_test)
     optiCompilationInfo.soc_version = "Ascend950PR_9589";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    
+
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingBag"), nullptr);
     auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingBag")->infer_datatype;
 
