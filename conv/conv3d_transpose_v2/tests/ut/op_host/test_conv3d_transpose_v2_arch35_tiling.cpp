@@ -162,7 +162,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     string compileInfoPtr = COMPILE_INFO_STR_910B;
 
     if (param.soc_version.compare("3510") == 0) {
-        compileInfoPtr = COMPILE_INFO_STR_910_95;
+        compileInfoPtr = COMPILE_INFO_STR_950;
     }
     GetPlatFormInfos(compileInfoPtr.c_str(), soc_infos, aicore_spec, intrinsics);
     aicore_spec["cube_freq"] = "1800";
