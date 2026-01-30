@@ -25,8 +25,8 @@ extern "C" {
  * @param [in] x2: matmul右矩阵，数据格式支持NZ，数据类型支持：float4_e2m1。
  * @param [in] bias: 偏置，数据类型支持：float。
  * @param [in] x1Level0Scale: 左矩阵一级反量化scale参数，数据类型支持：float。
- * @param [in] x1Level1Scale: 左矩阵二级反量化scale参数，数据类型支持：float8_e8m0。
  * @param [in] x2Level0Scale: 右矩阵一级反量化scale参数，数据类型支持：float。
+ * @param [in] x1Level1Scale: 左矩阵二级反量化scale参数，数据类型支持：float8_e8m0。
  * @param [in] x2Level1Scale: 右矩阵二级反量化scale参数，数据类型支持：float8_e8m0。
  * @param [in] level0GroupSize:
  * 一级量化下，对输入x1和x2进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。
@@ -38,8 +38,8 @@ extern "C" {
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Level0Scale, const aclTensor* x1Level1Scale,
-    const aclTensor* x2Level0Scale, const aclTensor* x2Level1Scale, const aclTensor* optionalBias, bool transposeX1,
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Level0Scale, const aclTensor* x2Level0Scale,
+    const aclTensor* x1Level1Scale, const aclTensor* x2Level1Scale, const aclTensor* optionalBias, bool transposeX1,
     bool transposeX2, int64_t level0GroupSize, int64_t level1GroupSize, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
