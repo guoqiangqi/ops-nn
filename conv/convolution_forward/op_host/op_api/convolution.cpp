@@ -1103,18 +1103,20 @@ static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
             return false;
         }
     }
-    uint64_t weightC = weightShape[C_DIM_NCDHW_INDEX];
-    uint64_t weightD = weightShape[D_DIM_NCDHW_INDEX];
-    uint64_t weightH = weightShape[H_DIM_NCDHW_INDEX];
-    uint64_t weightW = weightShape[W_DIM_NCDHW_INDEX];
+    uint64_t cout = weightShape[N_DIM_NCDHW_INDEX];
+    uint64_t cin = weightShape[C_DIM_NCDHW_INDEX];
+    uint64_t dk = weightShape[D_DIM_NCDHW_INDEX];
+    uint64_t hk = weightShape[H_DIM_NCDHW_INDEX];
+    uint64_t wk = weightShape[W_DIM_NCDHW_INDEX];
 
-    if (weightD * weightH * weightW <= 1) {
+    if (dk * hk * wk <= 1) {
         return false;
     }
-    if ((weightC != 16 && weightC < 32) || weightC <= weightH * weightW) {
+    if ((cin != 16 && cin < 32) || cin <= hk * wk) {
         return false;
     }
-    return true;
+    // 经验值，超出范围计算获得的收益小于引入transpose算子的损耗
+    return (cout > cin) ? (cout <= 1.6f * cin) : (cin <= 1.6f * cout);
 }
 
 static aclnnStatus N2HOptimize(const aclTensor *&input, aclTensor *&output,
