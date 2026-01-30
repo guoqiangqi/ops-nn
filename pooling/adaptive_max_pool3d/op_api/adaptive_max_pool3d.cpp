@@ -37,7 +37,7 @@ static const std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool3dAiCore(
 {
     L0_DFX(AdaptiveMaxPool3dAiCore, self, outputSize, outputOut, indicesOut);
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         int32_t indicesDtype = (indicesOut->GetDataType() == op::DataType::DT_INT64) ? DTYPE_INT64 : DTYPE_INT32;
         ADD_TO_LAUNCHER_LIST_AICORE(
         AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize, indicesDtype));

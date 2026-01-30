@@ -48,8 +48,8 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetCurNpuArch();
-    if (socVersion != NpuArch::DAV_3510){
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    if (socVersion != SocVersion::ASCEND950){
         return ge::GRAPH_PARAM_INVALID;
     } 
 

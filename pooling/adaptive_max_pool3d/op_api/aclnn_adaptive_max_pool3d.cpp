@@ -92,7 +92,7 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out, co
 static inline const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         return dtypeSupportList;
     } 
     return nullSupportList;
@@ -103,7 +103,7 @@ static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, 
     const auto& supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         OP_CHECK_DTYPE_NOT_SUPPORT(indices, indicesDavSupportList, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(indices, indicesSupportList, return false);
@@ -114,7 +114,7 @@ static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, 
 // 校验输入输出格式
 static inline bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW && self->GetStorageFormat() != ge::FORMAT_ND) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "Format of input is not supported, self [%s].",
@@ -169,7 +169,7 @@ static bool CheckOutShape(
     const aclTensor* self, const aclIntArray* outputSize, const aclTensor* out, const aclTensor* indices)
 {
     uint64_t size = outputSize->Size();
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (size != static_cast<uint64_t>(OUTPUT_SIZE_NONE) && size != static_cast<uint64_t>(OUTPUT_SIZE_ONE) && size != static_cast<uint64_t>(OUTPUT_SIZE_THREE)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize length should be 0, 1 or 3.");
             return false;
@@ -193,7 +193,7 @@ static bool CheckOutShape(
         }
     }
     // 检查输出的output size与output tensor shape是否一致
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (!CheckOutputSize4DAV3510(size, outputSize, selfShape, outputShape, offset)) {
             return false;
         }
@@ -225,7 +225,7 @@ static inline bool checkPlatformValid()
 {
     return (
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950);
 } 
 
 static bool checkExceptiveValue(const aclTensor* self, const aclIntArray* outputSize, const aclTensor* indices)
@@ -246,7 +246,7 @@ static bool checkExceptiveValue(const aclTensor* self, const aclIntArray* output
 
     auto selfSize = selfDimW * selfDimH * selfDimD;
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (indices->GetDataType() == op::DataType::DT_INT32) {
             OP_CHECK( (selfSize <= MAX_INT32),
                 OP_LOGE(
@@ -407,7 +407,7 @@ static aclnnStatus DoAdaptiveMaxPool3D(
 static aclnnStatus SelectAdaptiveMaxPool3D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclTensor* indices, aclOpExecutor* executor)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         auto selfShape = self->GetViewShape();
         size_t selfDimNum = selfShape.GetDimNum();
         const aclIntArray& outputRef = *outputSize;
@@ -449,7 +449,7 @@ aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (self->IsEmpty() || 
         (outputSize->Size() == OUTPUT_SIZE_NONE && self->IsEmpty()) || 
         (outputSize->Size() == OUTPUT_SIZE_ONE &&  (*outputSize)[INDEX_DIM0] == 0) ||  
