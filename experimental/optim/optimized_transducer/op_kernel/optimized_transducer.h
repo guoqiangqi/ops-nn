@@ -31,9 +31,7 @@ class OptimizedTransducer {
 public:
     __aicore__ inline OptimizedTransducer(){};
 
-     __aicore__ inline void Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
-        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
-        int blank, float clamp, bool fused_log_softmax, bool requires_grad);
+    __aicore__ inline void Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace, uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum, int blank, float clamp, bool fused_log_softmax, bool requires_grad);
     __aicore__ inline void Process();
 
  private:
@@ -97,9 +95,7 @@ __aicore__ inline void OptimizedTransducer<T>::LogAdd(LocalTensor<float> &a, Loc
 }
 
 template <typename T>
-__aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace,
-        uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum,
-        int blank, float clamp, bool fused_log_softmax, bool requires_grad)
+__aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths, GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad, GM_ADDR workspace, uint64_t maxT, uint64_t maxU, uint64_t V, uint64_t batch_size, uint64_t bigCoreNum, uint64_t bigCoreProcessNum, uint64_t smallCoreProcessNum, int blank, float clamp, bool fused_log_softmax, bool requires_grad)
 {
     uint64_t coreIdx = GetBlockIdx();
     this->maxT = maxT;
