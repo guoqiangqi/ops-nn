@@ -918,7 +918,6 @@ bool QuantMatmulChecker::CheckShape() const
     auto x2DimNum = x2_->GetViewShape().GetDimNum();
 
     CHECK_RET(CheckScaleDimRange(), false);
-    CHECK_RET(InferGroupSize(groupSize_), false);
     CHECK_RET(CheckGroupSize(), false);
     if (isA4W4_ && !CheckShapeInt4()) {
         return false;
@@ -1397,13 +1396,14 @@ but got %s and %s.",
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus QuantMatmulChecker::CheckParams() const
+aclnnStatus QuantMatmulChecker::CheckParams()
 {
     // 1. 分平台校验dtype
     aclnnStatus dtypeRet = CheckDtype();
     CHECK_RET(dtypeRet == ACLNN_SUCCESS, dtypeRet);
 
     // 2. 检查shape是否符合要求
+    CHECK_RET(InferGroupSize(groupSize_), false);
     CHECK_RET(CheckShape(), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查format是否符合要求

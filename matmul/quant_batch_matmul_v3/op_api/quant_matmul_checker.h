@@ -34,7 +34,7 @@ public:
 
     ~QuantMatmulChecker() = default;
     void Init();
-    aclnnStatus CheckParams() const;
+    aclnnStatus CheckParams();
     bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
     bool InferGroupSize(int64_t &groupSize);
 
