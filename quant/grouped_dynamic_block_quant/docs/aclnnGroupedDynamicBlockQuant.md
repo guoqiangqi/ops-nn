@@ -1,5 +1,7 @@
 # aclnnGroupedDynamicBlockQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_dynamic_block_quant)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -16,12 +18,15 @@
 - 接口功能：根据传入的分组索引的起始值（groupList）对各个group以基本块的粒度进行量化，量化为（FP8/HiFP8），并输出量化参数scale（FP32）。
 
 - 计算公式：
+
   $$
    input\_max = block\_reduce\_max(abs(input))
   $$
+
   $$
-   scale = min(input\_max/FP8\_MAX(HiF8\_MAX, 1/min\_scale))
+   scale = min(input\_max/FP8\_MAX(HiF8\_MAX), 1/min\_scale)
   $$
+
   $$
    y = cast\_to\_[HiF8/FP8](input/scale)
   $$
@@ -104,7 +109,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>输入</td>
       <td>表示参与scaleOut计算的最小scale值。对应公式中的min_scale。</td>
       <td>要求该值大于等于0。</td>
-      <td>FLOAT32</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
