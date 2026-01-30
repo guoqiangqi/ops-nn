@@ -896,6 +896,7 @@ uint64_t ScatterAddTiling::GetTilingKey() const
                     TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD);
 
     OP_LOGD("ScatterAddTiling", "tilingKey is %lu", tilingKey);
+
     return tilingKey;
 }
 
@@ -995,6 +996,56 @@ void ScatterAddTiling::DumpTilingInfo()
     info << "ubFactorCol:" << tilingData_.get_ubFactorCol() << std::endl;
     info << "indicesCastMode: " << tilingData_.get_indicesCastMode() << std::endl;
     OP_LOGI(opName, "Tiling inf is: %s", info.str().c_str());
+
+
+    std::cout << "varShape: " << ToString(tilingData_.get_varShape(), VAR_SHAPE_LENGTH).c_str() << std::endl;
+    std::cout << "blockFactor: " << tilingData_.get_blockFactor() << std::endl;
+    std::cout << "tailBlockFactor: " << tilingData_.get_tailBlockFactor() << std::endl;
+    std::cout << "ubFactor: " << tilingData_.get_ubFactor() << std::endl;
+    std::cout << "tailUbFactor: " << tilingData_.get_tailUbFactor() << std::endl;
+    std::cout << "tailCoreTailUbFactor: " << tilingData_.get_tailCoreTailUbFactor() << std::endl;
+    std::cout << "indicesSize: " << tilingData_.get_indicesSize() << std::endl;
+    std::cout << "indicesUbFactor: " << tilingData_.get_indicesUbFactor() << std::endl;
+    std::cout << "indicesLoopSize: " << tilingData_.get_indicesLoopSize() << std::endl;
+    std::cout << "indicesTailUbFactor: " << tilingData_.get_indicesTailUbFactor() << std::endl;
+    std::cout << "tailCoreIndicesLoopSize: " << tilingData_.get_tailCoreIndicesLoopSize() << std::endl;
+    std::cout << "tailCoreIndicesTailUbFactor: " << tilingData_.get_tailCoreIndicesTailUbFactor() << std::endl;
+    std::cout << "updatesUbFactor: " << tilingData_.get_updatesUbFactor() << std::endl;
+    std::cout << "updatesLoopSize: " << tilingData_.get_updatesLoopSize() << std::endl;
+    std::cout << "updatesTailUbFactor: " << tilingData_.get_updatesTailUbFactor() << std::endl;
+    std::cout << "copyCoreNum: " << tilingData_.get_copyCoreNum() << std::endl;
+    std::cout << "perCoreHandleVar: " << tilingData_.get_perCoreHandleVar() << std::endl;
+    std::cout << "atomicAddCoreNum: " << tilingData_.get_atomicAddCoreNum() << std::endl;
+    std::cout << "perCoreHandleIndices: " << tilingData_.get_perCoreHandleIndices() << std::endl;
+    std::cout << "postAxisSize: " << tilingData_.get_postAxisSize() << std::endl;
+    std::cout << "perCoreHandleCol: " << tilingData_.get_perCoreHandleCol() << std::endl;
+    std::cout << "logicCoreNum: " << tilingData_.get_logicCoreNum() << std::endl;
+    std::cout << "isDeterministic: " << tilingData_.get_isDeterministic() << std::endl;
+    std::cout << "tailCoreHandleCol: " << tilingData_.get_tailCoreHandleCol() << std::endl;
+    std::cout << "tailCoreColsLoopSize: " << tilingData_.get_tailCoreColsLoopSize() << std::endl;
+    std::cout << "tailCoreColsTailUbFactor: " << tilingData_.get_tailCoreColsTailUbFactor() << std::endl;
+    std::cout << "perCoreHandleRows: " << tilingData_.get_perCoreHandleRows() << std::endl;
+    std::cout << "tailCoreHandleRows: " << tilingData_.get_tailCoreHandleRows() << std::endl;
+    std::cout << "rowsInUb: " << tilingData_.get_rowsInUb() << std::endl;
+    std::cout << "deQuantizeCoreNum: " << tilingData_.get_deQuantizeCoreNum() << std::endl;
+    std::cout << "isDeterminTemplate:" << tilingData_.get_isDeterminTemplate() << std::endl;
+    std::cout << "dequantizeBranch:" << tilingData_.get_dequantizeBranch() << std::endl;
+    std::cout << "normBlockIndices:" << tilingData_.get_normBlockIndices() << std::endl;
+    std::cout << "indicesFactor:" << tilingData_.get_indicesFactor() << std::endl;
+    std::cout << "normBlockLoop:" << tilingData_.get_normBlockLoop() << std::endl;
+    std::cout << "tailBlockLoop:" << tilingData_.get_tailBlockLoop() << std::endl;
+    std::cout << "tailBlockTail:" << tilingData_.get_tailBlockTail() << std::endl;
+    std::cout << "sortCoreNum:" << tilingData_.get_sortCoreNum() << std::endl;
+    std::cout << "rowTileNum:" << tilingData_.get_rowTileNum() << std::endl;
+    std::cout << "colTileNum:" << tilingData_.get_colTileNum() << std::endl;
+    std::cout << "normBlockRow:" << tilingData_.get_normBlockRow() << std::endl;
+    std::cout << "tailBlockRow:" << tilingData_.get_tailBlockRow() << std::endl;
+    std::cout << "normBlockCol:" << tilingData_.get_normBlockCol() << std::endl;
+    std::cout << "tailBlockCol:" << tilingData_.get_tailBlockCol() << std::endl;
+    std::cout << "ubFactorRow:" << tilingData_.get_ubFactorRow() << std::endl;
+    std::cout << "ubFactorCol:" << tilingData_.get_ubFactorCol() << std::endl;
+    std::cout << "indicesCastMode: " << tilingData_.get_indicesCastMode() << std::endl;
+    std::cout << "tilingKey: " << tilingKey_ << std::endl;
 }
 
 ge::graphStatus ScatterAddTilingForAscendC(gert::TilingContext* context)
