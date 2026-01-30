@@ -15,6 +15,7 @@
 
 #include "./arch35/scatter_nd_add_simt.h"
 #include "./arch35/scatter_nd_add_simd.h"
+#include "./arch35/scatter_nd_add_common.h"
 #include "./arch35/scatter_nd_add_simt_sort.h"
 #include "./arch35/scatter_nd_add_simd_non_sort.h"
 #include "./arch35/scatter_nd_add_determinstic.h"
@@ -55,15 +56,60 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
             op.Init(x, indices, updates, y, workspace);
             op.Process();
         } else if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<float, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
 
         } else {
             if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
-                op.Init(x, indices, updates, y, workspace);
-                op.Process();
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint32_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
+
             } else {
                 ScatterNdAddSimt<float, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -76,15 +122,58 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
             op.Init(x, indices, updates, y, workspace);
             op.Process();
         } else if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<half, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) {
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint32_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<half, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -93,15 +182,60 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         }
     } else if (TILING_KEY_IS(TILING_KEY_INT32_NOT_EXCEED_UINT32)) {
         if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<int32_t, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            // cast添加
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
 
         } else {
             if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
-                op.Init(x, indices, updates, y, workspace);
-                op.Process();
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint32_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<int32_t, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -114,14 +248,59 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BOOL_NOT_EXCEED_UINT32)) {
         if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<bool, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
+            // cast添加
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) {
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint32_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<bool, DTYPE_INDICES, uint32_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -134,15 +313,58 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
             op.Init(x, indices, updates, y, workspace);
             op.Process();
         } else if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<float, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<float, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) {
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<float, DTYPE_INDICES, uint64_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<float, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -155,15 +377,58 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
             op.Init(x, indices, updates, y, workspace);
             op.Process();
         } else if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<half, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<half, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) { 
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<half, DTYPE_INDICES, uint64_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<half, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -172,15 +437,58 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         }
     } else if (TILING_KEY_IS(TILING_KEY_INT32_EXCEED_UINT32)) {
         if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<int32_t, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<int32_t, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) {
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<int32_t, DTYPE_INDICES, uint64_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<int32_t, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
@@ -193,14 +501,58 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BOOL_EXCEED_UINT32)) {
         if (tilingData.isSimdNonDeterminstic == 1) {
-            ScatterNdAddSimd<bool, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
-        } else {
-            if (tilingData.isSort == 1) {
-                ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
                 op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddSimd<bool, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
+        } else {
+            if (tilingData.isSort == 1) {
+                if (tilingData.indiceCastMode == CAST_0) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_1) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, int16_t, CAST_1> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_2) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, int32_t, CAST_2> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_3) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, int16_t, CAST_3> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_4) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, uint8_t, CAST_4> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                } else if (tilingData.indiceCastMode == CAST_5) {
+                    ScatterNdAddSimtSort<bool, DTYPE_INDICES, uint64_t, uint8_t, CAST_5> op(tilingData, pipe);
+                    op.Init(x, indices, updates, y, workspace);
+                    op.Process();
+                }
             } else {
                 ScatterNdAddSimt<bool, DTYPE_INDICES, uint64_t> op(tilingData, pipe);
                 op.Init(x, indices, updates, y, workspace);
