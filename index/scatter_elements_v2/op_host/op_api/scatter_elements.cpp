@@ -413,6 +413,18 @@ static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, int64_
     return true;
 }
 
+static bool CheckDimNum(int64_t dataDimNum, int64_t axis) {
+    if (dataDimNum < TWO_DIM) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for var dims >= 2.");
+        return false;
+    }
+    if (axis != 0 && axis != dataDimNum - 1) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for axis in first dim or last dim.");
+        return false;
+    }
+    return true;
+}
+
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
     if (data == nullptr || indices == nullptr || updates == nullptr) {
@@ -450,12 +462,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
 
     int64_t dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
     axis = axis >= 0 ? axis : axis + dataDimNum;
-    if (dataDimNum < TWO_DIM) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for var dims >= 2.");
-        return false;
-    }
-    if (axis != 0 && axis != dataDimNum - 1) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for axis in first dim or last dim.");
+    if (!CheckDimNum(dataDimNum, axis)) {
         return false;
     }
     if (indicesShape.GetDim(axis) != updatesShape.GetDim(axis)) {
