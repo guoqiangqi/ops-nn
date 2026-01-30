@@ -152,7 +152,7 @@ void MaxPoolV3NHWCBigKernelTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", str.c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(MaxPoolV3, MaxPoolV3NHWCBigKernelTiling, 4);
+REGISTER_OPS_TILING_TEMPLATE(MaxPoolV3, MaxPoolV3NHWCBigKernelTiling, 14);
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolV2, MaxPoolV2NHWCBigKernelTiling, 4);
 
 } // namespace optiling
