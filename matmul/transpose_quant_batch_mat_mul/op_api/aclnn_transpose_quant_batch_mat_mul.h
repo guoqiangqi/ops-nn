@@ -19,9 +19,9 @@ extern "C" {
 /**
  * @brief aclnnTransposeQuantBatchMatmul的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
- * 算子功能：实现TransposeBatchMatMul算子和Quant的融合算子，TransposeBatchMatMul可支持参数为int8。
- * @param [in] x1: matmul左矩阵，数据类型支持：float16、float32、bfloat16。
- * @param [in] x2: matmul右矩阵，数据类型支持：float16、float32、bfloat16。
+ * 算子功能：实现TransposeQuantBatchMatmul计算。
+ * @param [in] x1: matmul左矩阵，数据类型支持：float8_e4m3fn, float8_e5m2。
+ * @param [in] x2: matmul右矩阵，数据类型支持：float8_e4m3fn, float8_e5m2。
  * @param [in] bias: 偏置，当前不支持。
  * @param [in] x1Scale: 量化参数中的缩放因子，数据类型支持：float32。
  * @param [in] x2Scale: 量化参数中的缩放因子，数据类型支持：float32。
@@ -31,7 +31,7 @@ extern "C" {
  * @param [in] permX2: 表示输入x2的转置数组。
  * @param [in] permY: 表示输入y的转置数组。
  * @param [in] batchSplitFactor: 是否重新拆分shape。数据类型支持：int32。
- * @param [out] out: 计算结果，数据类型：float32，float16, bfloat16，int8。
+ * @param [out] out: 计算结果，数据类型：float16, bfloat16。
  * @param [out] workspaceSize: 返回需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码
