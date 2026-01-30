@@ -27,7 +27,7 @@ static const size_t OUTPUT_IDX_TWO = 2;
 static const size_t BASE_WSP_SIZE = 0;
 static const size_t GRAD_OUT_NUM = 3;
 
-bool CheckShapeSame(
+static bool CheckShapeSame(
     const gert::TilingContext* context_, const size_t leftIndex, const size_t rightIndex, const bool isLeftInput,
     const bool isRightInput)
 {
@@ -64,7 +64,7 @@ bool CheckShapeSame(
     return true;
 }
 
-ge::graphStatus InputDtypeCheck(
+static ge::graphStatus InputDtypeCheck(
     gert::TilingContext* context_, ge::DataType dyDtype, ge::DataType xDtype, 
     ge::DataType rstdDtype, ge::DataType meanDtype, ge::DataType gammaDtype)
 {
