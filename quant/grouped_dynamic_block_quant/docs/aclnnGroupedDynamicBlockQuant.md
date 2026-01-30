@@ -1,5 +1,7 @@
 # aclnnGroupedDynamicBlockQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_dynamic_block_quant)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -20,7 +22,7 @@
    input\_max = block\_reduce\_max(abs(input))
   $$
   $$
-   scale = min(input\_max/FP8\_MAX(HiF8\_MAX, 1/min\_scale))
+   scale = min(input\_max/FP8\_MAX(HiF8\_MAX), 1/min\_scale)
   $$
   $$
    y = cast\_to\_[HiF8/FP8](input/scale)
