@@ -323,7 +323,13 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
-    CHECK_RET(IsFormatSupport(x1Level1Scale, Format::FORMAT_NCL, "x1Level1Scale"), false);
+    if (x1Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
+        x1Level1Scale->GetStorageFormat() != Format::FORMAT_NCL) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "x1Level1Scale's format should be ND or NCL. actual is [%s].",
+            op::ToString(x1Level1Scale->GetStorageFormat()).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -345,7 +351,13 @@ static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
-    CHECK_RET(IsFormatSupport(x2Level1Scale, Format::FORMAT_NCL, "x2Level1Scale"), false);
+    if (x2Level1Scale->GetStorageFormat() != Format::FORMAT_ND &&
+        x2Level1Scale->GetStorageFormat() != Format::FORMAT_NCL) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "x2Level1Scale's format should be ND or NCL. actual is [%s].",
+            op::ToString(x2Level1Scale->GetStorageFormat()).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
