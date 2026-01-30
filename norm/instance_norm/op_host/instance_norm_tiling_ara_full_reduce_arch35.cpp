@@ -181,5 +181,5 @@ ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("InstanceNorm", InstanceNormARAFullReduceTiling, IN_ARA_FULL_REDUCE_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARAFullReduceTiling, IN_ARA_FULL_REDUCE_PRIORITY);
 } // namespace optiling

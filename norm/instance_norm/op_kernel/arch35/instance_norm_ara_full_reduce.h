@@ -141,17 +141,17 @@ private:
 
         LocalTensor<T_BETA> betaInUb = betaQueue.template DeQue<T_BETA>();
         LocalTensor<T_BETA> gammaInUb = gammaQueue.template DeQue<T_BETA>();
-        LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanInQueue.template DeQue<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningVarInQueue.template DeQue<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningMeanOutUb = runningMeanOutQueue.AllocTensor<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningVarOutQueue.AllocTensor<T_RUNNING_MEAN>();
+        LocalTensor<T_MEAN> runningMeanInUb = runningMeanInQueue.template DeQue<T_MEAN>();
+        LocalTensor<T_MEAN> runningVarInUb = runningVarInQueue.template DeQue<T_MEAN>();
+        LocalTensor<T_MEAN> runningMeanOutUb = runningMeanOutQueue.AllocTensor<T_MEAN>();
+        LocalTensor<T_MEAN> runningVarOutUb = runningVarOutQueue.AllocTensor<T_MEAN>();
         __local_mem__ T_BETA* betaInUbAddr = (__local_mem__ T_BETA*)betaInUb.GetPhyAddr();
         __local_mem__ T_BETA* gammaInUbAddr = (__local_mem__ T_BETA*)gammaInUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningMeanInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningMeanInUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningVarInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningVarInUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningMeanOutUbAddr =
-            (__local_mem__ T_RUNNING_MEAN*)runningMeanOutUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningVarOutUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningVarOutUb.GetPhyAddr();
+        __local_mem__ T_MEAN* runningMeanInUbAddr = (__local_mem__ T_MEAN*)runningMeanInUb.GetPhyAddr();
+        __local_mem__ T_MEAN* runningVarInUbAddr = (__local_mem__ T_MEAN*)runningVarInUb.GetPhyAddr();
+        __local_mem__ T_MEAN* runningMeanOutUbAddr =
+            (__local_mem__ T_MEAN*)runningMeanOutUb.GetPhyAddr();
+        __local_mem__ T_MEAN* runningVarOutUbAddr = (__local_mem__ T_MEAN*)runningVarOutUb.GetPhyAddr();
 
         CalculateRuningMeanVarVF(
             batchMeanOutUbAddr, batchRstdOutUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
@@ -168,9 +168,9 @@ private:
     }
 
     __aicore__ inline void QueueOperateAfterMeanVar(
-        LocalTensor<T_RUNNING_MEAN>& runningMeanInUb, LocalTensor<T_RUNNING_MEAN>& runningVarInUb,
+        LocalTensor<T_MEAN>& runningMeanInUb, LocalTensor<T_MEAN>& runningVarInUb,
         LocalTensor<float>& batchMeanOutUb, LocalTensor<float>& batchRstdOutUb,
-        LocalTensor<T_RUNNING_MEAN>& runningMeanOutUb, LocalTensor<T_RUNNING_MEAN>& runningVarOutUb)
+        LocalTensor<T_MEAN>& runningMeanOutUb, LocalTensor<T_MEAN>& runningVarOutUb)
     {
         runningMeanInQueue.FreeTensor(runningMeanInUb);
         runningVarInQueue.FreeTensor(runningVarInUb);
@@ -1050,8 +1050,8 @@ private:
 
     __aicore__ inline void CalculateRuningMeanVarVF(
     __local_mem__ float* batchMeanInUb, __local_mem__ float* batchRstdInUb,
-    __local_mem__ T_RUNNING_MEAN* runningMeanInUbAddr, __local_mem__ T_RUNNING_MEAN* runningVarInUbAddr,
-    __local_mem__ T_RUNNING_MEAN* runningMeanOutUbAddr, __local_mem__ T_RUNNING_MEAN* runningVarOutUbAddr,
+    __local_mem__ T_MEAN* runningMeanInUbAddr, __local_mem__ T_MEAN* runningVarInUbAddr,
+    __local_mem__ T_MEAN* runningMeanOutUbAddr, __local_mem__ T_MEAN* runningVarOutUbAddr,
         uint16_t currentANum)
     {
         uint16_t aLoop = CEIL_DIV(currentANum, VL_F32);
@@ -1102,12 +1102,12 @@ private:
                 Duplicate(t1, float(1.5), pregLoop);
                 Duplicate(s, float(1.0), pregLoop);
                 // running var
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningVarTmp;
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        runningVarTmp, ((__local_mem__ T_RUNNING_MEAN*)runningVarInUbAddr + k * VL_F32));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(
+                if constexpr (!IsSameType<T_MEAN, float>::value) {
+                    // 需要把T_MEAN的输入cast到float
+                    AscendC::MicroAPI::RegTensor<T_MEAN> runningVarTmp;
+                    AscendC::MicroAPI::DataCopy<T_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        runningVarTmp, ((__local_mem__ T_MEAN*)runningVarInUbAddr + k * VL_F32));
+                    AscendC::MicroAPI::Cast<float, T_MEAN, castTraitB162B32>(
                         runningVar, runningVarTmp, pregLoop);
                 } else {
                     AscendC::MicroAPI::DataCopy(runningVar, ((__local_mem__ float*)runningVarInUbAddr + k * VL_F32));
@@ -1117,12 +1117,12 @@ private:
                 Muls(saveVar, saveVar, m, pregLoop);
                 Muls(runningVar, runningVar, oneSubM, pregLoop);
                 Add(saveVar, saveVar, runningVar, pregLoop);
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把float的结果cast回T_RUNNING_MEAN
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> saveVarTmp;
-                    AscendC::MicroAPI::Cast<T_RUNNING_MEAN, float, castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                        ((__local_mem__ T_RUNNING_MEAN*)runningVarOutUbAddr + k * VL_F32), saveVarTmp, pregLoop);
+                if constexpr (!IsSameType<T_MEAN, float>::value) {
+                    // 需要把float的结果cast回T_MEAN
+                    AscendC::MicroAPI::RegTensor<T_MEAN> saveVarTmp;
+                    AscendC::MicroAPI::Cast<T_MEAN, float, castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
+                    AscendC::MicroAPI::DataCopy<T_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                        ((__local_mem__ T_MEAN*)runningVarOutUbAddr + k * VL_F32), saveVarTmp, pregLoop);
                 } else {
                     AscendC::MicroAPI::DataCopy(
                         ((__local_mem__ float*)runningVarOutUbAddr + k * VL_F32), saveVar, pregLoop);
@@ -1151,12 +1151,12 @@ private:
 
                 // running mean
                 DataCopy(mean, ((__local_mem__ float*)batchMeanInUb + k * VL_F32));
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        runningMeanTmp, ((__local_mem__ T_RUNNING_MEAN*)runningMeanInUbAddr + k * VL_F32));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(
+                if constexpr (!IsSameType<T_MEAN, float>::value) {
+                    // 需要把T_MEAN的输入cast到float
+                    AscendC::MicroAPI::RegTensor<T_MEAN> runningMeanTmp;
+                    AscendC::MicroAPI::DataCopy<T_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        runningMeanTmp, ((__local_mem__ T_MEAN*)runningMeanInUbAddr + k * VL_F32));
+                    AscendC::MicroAPI::Cast<float, T_MEAN, castTraitB162B32>(
                         runningMean, runningMeanTmp, pregLoop);
                 } else {
                     AscendC::MicroAPI::DataCopy(runningMean, ((__local_mem__ float*)runningMeanInUbAddr + k * VL_F32));
@@ -1164,12 +1164,12 @@ private:
                 Muls(saveMean, mean, m, pregLoop);
                 Muls(runningMean, runningMean, oneSubM, pregLoop);
                 Add(saveMean, saveMean, runningMean, pregLoop);
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把float的结果cast回T_RUNNING_MEAN
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> saveMeanTmp;
-                    AscendC::MicroAPI::Cast<T_RUNNING_MEAN, float, castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                        ((__local_mem__ T_RUNNING_MEAN*)runningMeanOutUbAddr + k * VL_F32), saveMeanTmp, pregLoop);
+                if constexpr (!IsSameType<T_MEAN, float>::value) {
+                    // 需要把float的结果cast回T_MEAN
+                    AscendC::MicroAPI::RegTensor<T_MEAN> saveMeanTmp;
+                    AscendC::MicroAPI::Cast<T_MEAN, float, castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
+                    AscendC::MicroAPI::DataCopy<T_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                        ((__local_mem__ T_MEAN*)runningMeanOutUbAddr + k * VL_F32), saveMeanTmp, pregLoop);
                 } else {
                     AscendC::MicroAPI::DataCopy(
                         ((__local_mem__ float*)runningMeanOutUbAddr + k * VL_F32), saveMean, pregLoop);
