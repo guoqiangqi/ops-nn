@@ -50,6 +50,7 @@ static constexpr int64_t BASE_UPDATES_SIZE = 1024;
 static constexpr int64_t SORT_LIMIT = 5;
 static constexpr int64_t FULL_LOAD_LIMIT = 16;
 static constexpr int64_t CORE_NUM = 64;
+static constexpr float THRESHOLD_FACTOR = 0.1;
 
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
@@ -163,7 +164,7 @@ void ScatterNdAddSimtTiling::SelectTiling(){
         isSimdNonDeterminstic_ = 1;
     }
     //是否排序
-    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT) {
+    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT && updateDtype_ != ge::DT_INT64) {
         isSort_ = 1;
     }
 }
@@ -249,8 +250,8 @@ int64_t ScatterNdAddSimtTiling::GetRestAvailableSize(int64_t sampleNum, int64_t 
 
 void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
 {
-    int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
-    halfUbSize = halfUbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
+    int64_t UbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE));
+    UbSize = UbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
     int64_t alignNum = ALIGN_SIZE / varTypeSize_;
     /* split afterAxis */
     eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
@@ -269,9 +270,9 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                           Ops::Base::CeilAlign(INT32_BYTES, ubBlock) + 
                           Ops::Base::CeilAlign(INT32_BYTES * TWO, ubBlock) +
                           Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +
-                          GetSortTmpSize(indicesType_, 1, false);
+                          GetSortTmpSize(indiceDtype_, 1, false);
     int64_t oneBlockSize = indicesSize + (varTypeSize_ + FP32_BYTES) * eachCoreAfterAxisCount_;
-    indicesFactor_ = halfUbSize / oneBlockSize;
+    indicesFactor_ = UbSize / oneBlockSize;
 
     int64_t occupy = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, ubBlock) +
                      Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +
@@ -281,21 +282,21 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                      Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) + 
                      Ops::Base::CeilAlign(varTypeSize_ * eachCoreAfterAxisCount_, ubBlock) + 
                      Ops::Base::CeilAlign(FP32_BYTES * eachCoreAfterAxisCount_, ubBlock) + 
-                     GetSortTmpSize(indicesType_, 1, false);
-    if (occupy > halfUbSize) {
+                     GetSortTmpSize(indiceDtype_, 1, false);
+    if (occupy > UbSize) {
         int64_t indicesUbSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesSize);
         /* indicesBuf_ + outOfstBuf_ */
         indicesFactor_ = Ops::Base::CeilAlign(indicesUbSize, ALIGN_SIZE) / indicesSize;
-        afterAxisFactor_ = (halfUbSize - indicesFactor_ * indicesSize) / indicesFactor_;
+        afterAxisFactor_ = (UbSize - indicesFactor_ * indicesSize) / indicesFactor_;
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
     } else {
         afterAxisFactor_ = Ops::Base::CeilAlign(eachCoreAfterAxisCount_, alignNum);
-        indicesFactor_ = halfUbSize / (afterAxisFactor_ * (varTypeSize_ + FP32_BYTES) + indicesSize);
+        indicesFactor_ = UbSize / (afterAxisFactor_ * (varTypeSize_ + FP32_BYTES) + indicesSize);
         
         int64_t restSize = static_cast<int64_t>(-1);
         while (restSize <= 0) {
             --indicesFactor_;
-            restSize = halfUbSize - (Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
+            restSize = UbSize - (Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
                                     Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) +
                                     Ops::Base::CeilAlign(indicesFactor_ * (indicesTypeSize_ + TWO * ALIGN_SIZE), ubBlock) + 
                                     Ops::Base::CeilAlign(indicesFactor_ * INT32_BYTES, ubBlock) + 
@@ -303,13 +304,13 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                                     Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) + 
                                     indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * eachCoreAfterAxisCount_, ubBlock) + 
                                     indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES) * eachCoreAfterAxisCount_, ubBlock) + 
-                                    GetSortTmpSize(indicesType_, indicesFactor_, false));
+                                    GetSortTmpSize(indiceDtype_, indicesFactor_, false));
             if (indicesFactor_ > indicesAxis_) {
                 indicesFactor_ = indicesAxis_;
                 break;
             }
         }
-        // indicesFactor_ = ops::CeilAlign(indicesFactor_ * indicesTypeSize_, ALIGN_SIZE) / indicesTypeSize_;
+        // indicesFactor_ = Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ALIGN_SIZE) / indicesTypeSize_;
     }
 
     /* 每个核分的indices相同 */
@@ -358,10 +359,10 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminsticSplitIndices()
     int64_t restSize = static_cast<int64_t>(-1);
     while (restSize <= 0) {
         --indicesFactor_;
-        restSize = GetRestAvailableSize(indicesFactor_, varTypeSize_, halfUbSize, afterAxis_, indicesType_);
+        restSize = GetRestAvailableSize(indicesFactor_, varTypeSize_, halfUbSize, afterAxis_, indiceDtype_);
     }
-    if (indicesFactor_ > indicesAxis_) {
-        indicesFactor_ = indicesAxis_;
+    if (indicesFactor_ > eachCoreIndexCount_) {
+        indicesFactor_ = eachCoreIndexCount_;
     }
 
     /* second step */
@@ -379,8 +380,8 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminsticSplitIndices()
                         ubQuantaIndxFactor_ * Ops::Base::CeilAlign(INT32_BYTES * afterAxis_, ubBlock);
         restSize = halfUbSize - occupy;
     }
-    if (ubQuantaIndxFactor_ > indicesAxis_) {
-        ubQuantaIndxFactor_ = indicesAxis_;   // quantaFactor Align
+    if (ubQuantaIndxFactor_ > eachCoreVarCount_) {
+        ubQuantaIndxFactor_ = eachCoreVarCount_;   // quantaFactor Align
     }
     
     /* third step */
@@ -397,6 +398,27 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminsticSplitIndices()
     }
     if (ubRowFactor_ > eachCoreVarCount_) {
         ubRowFactor_ = eachCoreVarCount_;
+    }
+
+    float xValue = static_cast<float>(indicesAxis_) / varInAxis_;
+    if (xValue < THRESHOLD_FACTOR) {
+        isOpti_ = 1;
+    }
+
+    /* 优化分支 */
+    oneBlockSize = indicesTypeSize_ + (INT32_BYTES + FP32_BYTES + FP32_BYTES) * afterAxisAlignFp32;
+    ubRowOptiFactor_ = halfUbSize / oneBlockSize;
+    restSize = static_cast<int64_t>(-1);
+    while (restSize <= 0) {
+        --ubRowOptiFactor_;
+        int64_t occupy = Ops::Base::CeilAlign(ubRowOptiFactor_ * indicesTypeSize_, ubBlock) +
+                        ubRowOptiFactor_ * Ops::Base::CeilAlign(INT32_BYTES * afterAxis_, ubBlock) + 
+                        ubRowOptiFactor_ * Ops::Base::CeilAlign(FP32_BYTES * afterAxis_, ubBlock) + 
+                        ubRowOptiFactor_ * Ops::Base::CeilAlign(FP32_BYTES * afterAxis_, ubBlock);
+        restSize = halfUbSize - occupy;
+    }
+    if (ubRowOptiFactor_ > eachCoreIndexCount_) {
+        ubRowOptiFactor_ = eachCoreIndexCount_;
     }
 }
 
@@ -427,7 +449,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()
 
       int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) + 
                                 Ops::Base::CeilAlign(FP32_BYTES * afterAxis_, ubBlock) + 
-                                GetSortTmpSize(indicesType_, 1, false);
+                                GetSortTmpSize(indiceDtype_, 1, false);
     if (indicesAlignSize + updateAlignSize > halfUbSize) {
         int64_t indicesSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesAlignSize);
         /* indicesBuf_ + outOfstBuf_ */
@@ -448,7 +470,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()
                             Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) + 
                             indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) + 
                             indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES) * afterAxisFactor_, ubBlock) + 
-                            GetSortTmpSize(indicesType_, indicesFactor_, false);
+                            GetSortTmpSize(indiceDtype_, indicesFactor_, false);
             restSize = halfUbSize - occupy;
             if (indicesFactor_ > indicesAxis_) {
                 indicesFactor_ = indicesAxis_;
@@ -547,12 +569,23 @@ ge::graphStatus ScatterNdAddSimtTiling::PostTiling()
     workspaces[0] = workspaceSize;
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(blockNum);
+    context_->SetScheduleMode(1);
     if (indiceShapeSize == 0 || updateShapeSize == 0) {
         // 输入为空tensor时，设置blockNum为1，在kernel中直接返回
         context_->SetBlockDim(1);
     }
-    if (isDeterminstic_ == 1 || isSimdNonDeterminstic_ == 1 || isSort_ == 1) {
+    if (isSimdNonDeterminstic_ == 1 || isSort_ == 1) {
         context_->SetBlockDim(usedCoreNumBefore_);
+    }
+    if (isDeterminstic_ == 1) {
+        int64_t usedCoreNum = 0;
+        if (isOpti_ == 1) {
+            usedCoreNum = usedCoreNumBefore_;
+        } else {
+            usedCoreNum = usedCoreNumAfter_ > usedCoreNumBefore_ ? 
+                            usedCoreNumAfter_ : usedCoreNumBefore_;
+        }
+        context_->SetBlockDim(usedCoreNum);
     }
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                             context_->GetRawTilingData()->GetCapacity());
@@ -606,6 +639,55 @@ void ScatterNdAddSimtTiling::SetTilingData()
     tilingData.set_isDeterminstic(isDeterminstic_);
     tilingData.set_isSimdNonDeterminstic(isSimdNonDeterminstic_);
     tilingData.set_isSort(isSort_);
+    tilingData.set_ubRowOptiFactor(ubRowOptiFactor_);
+    tilingData.set_isOpti(isOpti_);
+}
+
+void ScatterNdAddSimtTiling::DumpTilingInfo()
+{
+    std::ostringstream info;
+    // 基础分块参数
+    info << "blockNum: " << tilingData.get_blockNum() << std::endl;
+    info << "blockTilingSize: " << tilingData.get_blockTilingSize() << std::endl;
+    info << "tailBlockTilingSize: " << tilingData.get_tailBlockTilingSize() << std::endl;
+    info << "ubTilingSize: " << tilingData.get_ubTilingSize() << std::endl;
+    info << "sliceSize: " << tilingData.get_sliceSize() << std::endl;
+    info << "rankSize: " << tilingData.get_rankSize() << std::endl;
+    info << "strideList: " << tilingData.get_strideList() << std::endl;
+    info << "outPutShape: " << tilingData.get_outPutShape() << std::endl;
+
+    // 轴相关参数
+    info << "varInAxis: " << tilingData.get_varInAxis() << std::endl;
+    info << "indexRankSize: " << tilingData.get_indexRankSize() << std::endl;
+    info << "afterAxis: " << tilingData.get_afterAxis() << std::endl;
+    info << "usedCoreNumBefore: " << tilingData.get_usedCoreNumBefore() << std::endl;
+    info << "usedCoreNumAfter: " << tilingData.get_usedCoreNumAfter() << std::endl;
+    info << "eachCoreAfterAxisCount: " << tilingData.get_eachCoreAfterAxisCount() << std::endl;
+    info << "tailCoreAfterAxisCount: " << tilingData.get_tailCoreAfterAxisCount() << std::endl;
+
+    // 循环与索引相关参数
+    info << "updateLoopSize: " << tilingData.get_updateLoopSize() << std::endl;
+    info << "updateTailNum: " << tilingData.get_updateTailNum() << std::endl;
+    info << "indicesLoopSize: " << tilingData.get_indicesLoopSize() << std::endl;
+    info << "indiceTailNum: " << tilingData.get_indiceTailNum() << std::endl;
+    info << "tailUpdateLoopSize: " << tilingData.get_tailUpdateLoopSize() << std::endl;
+    info << "tailUpdateAxisNum: " << tilingData.get_tailUpdateAxisNum() << std::endl;
+    info << "isSplitAfterAxis: " << tilingData.get_isSplitAfterAxis() << std::endl;
+    info << "eachCoreIndexCount: " << tilingData.get_eachCoreIndexCount() << std::endl;
+    info << "tailCoreIndexCount: " << tilingData.get_tailCoreIndexCount() << std::endl;
+    info << "eachCoreVarCount: " << tilingData.get_eachCoreVarCount() << std::endl;
+    info << "tailCoreVarCount: " << tilingData.get_tailCoreVarCount() << std::endl;
+    info << "indicesFactor: " << tilingData.get_indicesFactor() << std::endl;
+    info << "afterAxisFactor: " << tilingData.get_afterAxisFactor() << std::endl;
+    info << "ubQuantaIndxFactor: " << tilingData.get_ubQuantaIndxFactor() << std::endl;
+    info << "ubRowFactor: " << tilingData.get_ubRowFactor() << std::endl;
+    info << "isDeterminstic: " << tilingData.get_isDeterminstic() << std::endl;
+    info << "isSimdNonDeterminstic: " << tilingData.get_isSimdNonDeterminstic() << std::endl;
+    info << "isSort: " << tilingData.get_isSort() << std::endl;
+    info << "ubRowOptiFactor: " << tilingData.get_ubRowOptiFactor() << std::endl;
+    info << "isOpti: " << tilingData.get_isOpti() << std::endl;
+
+    OP_LOGI(opName, "Tiling inf is: %s", info.str().c_str());
 }
 
 } // namespace optiling
