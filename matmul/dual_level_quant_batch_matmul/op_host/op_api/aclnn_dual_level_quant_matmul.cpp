@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_dual_level_quant_batch_matmul_nz.h"
-#include "dual_level_quant_batch_matmul.h"
+#include "aclnn_dual_level_quant_matmul_nz.h"
+#include "dual_level_quant_matmul.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transdata.h"
@@ -26,8 +26,8 @@
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
 using TupleRequiredTensor = std::tuple<
-    const aclTensor*&, const aclTensor*&, const aclTensor*&, const aclTensor*&,
-    const aclTensor*&, const aclTensor*&, const aclTensor*&, aclTensor*&>;
+    const aclTensor*&, const aclTensor*&, const aclTensor*&, const aclTensor*&, const aclTensor*&, const aclTensor*&,
+    const aclTensor*&, aclTensor*&>;
 using TupleOptionalTensor = std::tuple<const aclTensor*&>;
 using TupleAttr = std::tuple<bool&, bool&, int64_t&, int64_t&>;
 
@@ -177,8 +177,7 @@ static bool SetShapeStrideForNZ(const aclTensor* weight, aclTensor* weightTemp, 
         newStrides[strideSize - SECOND_LAST_DIM] *= FP4_NUMS_IN_INT8;
         weightTemp->SetViewStrides(newStrides);
     }
-    auto newOriginalShape =
-        transposeX2 ? SwapLastTwoDimValue(weightTemp->GetViewShape()) : weightTemp->GetViewShape();
+    auto newOriginalShape = transposeX2 ? SwapLastTwoDimValue(weightTemp->GetViewShape()) : weightTemp->GetViewShape();
     weightTemp->SetOriginalShape(newOriginalShape);
     // storageShape的倒数第一维要放大2倍， 即(n/64,k/16,16,32) -> (n/64,k/16,16,64)
     auto storageShape = weight->GetStorageShape();
@@ -200,7 +199,8 @@ static aclnnStatus ModifyTensorDtype(
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus SetNZC0FormatToNZFormat(aclTensor* input) {
+static aclnnStatus SetNZC0FormatToNZFormat(aclTensor* input)
+{
     if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2) {
         input->SetViewFormat(op::Format::FORMAT_ND);
         input->SetOriginalFormat(op::Format::FORMAT_ND);
@@ -257,8 +257,7 @@ static aclnnStatus InputTensorProcess(TupleRequiredTensor mandatoryTensors, aclO
     auto& x2Ref = std::get<INDEX_X2_REF_IN_MANDTORY_TUPLE>(mandatoryTensors);
     // 将 int8 的输入 x2 dtype 修改为 mxfp4, 同时 ViewShape, ViewStrides 也从 int8 修改为 mxfp4 所对应的
     OP_CHECK(
-        x2->GetDataType() == DataType::DT_INT8,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 are int8."),
+        x2->GetDataType() == DataType::DT_INT8, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 are int8."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InputPreProcess(x2, x2Ref, "x2", executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
@@ -282,9 +281,7 @@ static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr
     // 当 x1 为非转置时，k 作为内轴必须为偶数
     OP_CHECK(
         (static_cast<uint64_t>(kX1) & 1) == 0,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "If x1 is not transposed, k[%ld] should be an even number.",
-            kX1),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "If x1 is not transposed, k[%ld] should be an even number.", kX1),
         return ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -310,8 +307,7 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
 static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level0Scale),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level0Scale is contiguous."),
+        IsContiguous(x1Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level0Scale is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return false);
@@ -322,8 +318,7 @@ static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level1Scale),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level1Scale is contiguous."),
+        IsContiguous(x1Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level1Scale is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
@@ -334,8 +329,7 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level0Scale),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level0Scale is contiguous."),
+        IsContiguous(x2Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level0Scale is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return false);
@@ -346,8 +340,7 @@ static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level1Scale),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level1Scale is contiguous."),
+        IsContiguous(x2Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level1Scale is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return false);
@@ -358,8 +351,7 @@ static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 static aclnnStatus CheckTensorY(const aclTensor* y)
 {
     OP_CHECK(
-        IsContiguous(y),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support y is contiguous."),
+        IsContiguous(y), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support y is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(y, DIM_RANGE_ONLY_TWO_DIM, "y"), false);
     OP_CHECK_DTYPE_NOT_SUPPORT(y, Y_DTYPE_SUPPORT_LIST, return false);
@@ -372,8 +364,7 @@ static aclnnStatus CheckTensorBias(const aclTensor* bias)
         return ACLNN_SUCCESS;
     }
     OP_CHECK(
-        IsContiguous(bias),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support bias is contiguous."),
+        IsContiguous(bias), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support bias is contiguous."),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(bias, DIM_RANGE_OPTIONAL_INPUT, "bias"), false);
     OP_CHECK(
@@ -387,8 +378,8 @@ static aclnnStatus CheckTensorBias(const aclTensor* bias)
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckInputOutputShape(const aclTensor* x1, const aclTensor* x2,
-                                         const aclTensor* bias, const aclTensor* y)
+static aclnnStatus CheckInputOutputShape(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* y)
 {
     int64_t mX1 = x1->GetViewShape().GetDim(FIRST_DIM);
     int64_t kX1 = x1->GetViewShape().GetDim(SECOND_DIM);
@@ -412,7 +403,8 @@ static aclnnStatus CheckInputOutputShape(const aclTensor* x1, const aclTensor* x
     }
 
     if (mY != mX1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y's m and x1's m should be equal, actual y's m is %ld, x1's m is %ld.", mY, mX1);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "y's m and x1's m should be equal, actual y's m is %ld, x1's m is %ld.", mY, mX1);
         return false;
     }
 
@@ -448,21 +440,25 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckAttrs(const bool transposeX1Attr, const bool transposeX2Attr,
-                             const int level0GroupSize, const int level1GroupSize)
+static aclnnStatus CheckAttrs(
+    const bool transposeX1Attr, const bool transposeX2Attr, const int level0GroupSize, const int level1GroupSize)
 {
-    OP_CHECK(!transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),
-             return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(transposeX2Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is transposed."),
-             return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(level0GroupSize == 512, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level0GroupSize must be 512."),
-             return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(level1GroupSize == 32, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level1GroupSize must be 32."),
-             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        !transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),
+        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        transposeX2Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is transposed."),
+        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        level0GroupSize == 512, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level0GroupSize must be 512."),
+        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        level1GroupSize == 32, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "level1GroupSize must be 32."),
+        return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus AclnnDualLevelQuantBatchMatmulGetWorkspaceSizeProcess(
+aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
     TupleRequiredTensor mandatoryTensors, TupleOptionalTensor optionalTensors, TupleAttr attrs, aclOpExecutor* executor)
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -513,20 +509,15 @@ aclnnStatus AclnnDualLevelQuantBatchMatmulGetWorkspaceSizeProcess(
 #ifdef __cplusplus
 extern "C" {
 #endif
-aclnnStatus aclnnDualLevelQuantBatchMatmulWeightNzGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2,
-    const aclTensor* x1Level0Scale, const aclTensor* x2Level0Scale,
-    const aclTensor* x1Level1Scale, const aclTensor* x2Level1Scale,
-    const aclTensor* optionalBias, bool transposeX1, bool transposeX2,
-    int64_t level0GroupSize, int64_t level1GroupSize,
-    aclTensor* out, uint64_t* workspaceSize,
+aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Level0Scale, const aclTensor* x2Level0Scale,
+    const aclTensor* x1Level1Scale, const aclTensor* x2Level1Scale, const aclTensor* optionalBias, bool transposeX1,
+    bool transposeX2, int64_t level0GroupSize, int64_t level1GroupSize, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
-        aclnnDualLevelQuantBatchMatmulWeightNz,
-        DFX_IN(
-            x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias),
-        DFX_OUT(out));
+        aclnnDualLevelQuantMatmulWeightNz,
+        DFX_IN(x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias), DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -534,29 +525,23 @@ aclnnStatus aclnnDualLevelQuantBatchMatmulWeightNzGetWorkspaceSize(
     aclnnStatus socRes = CheckSocValid();
     CHECK_RET(socRes == ACLNN_SUCCESS, socRes);
 
-    CHECK_RET(CheckNotNull(x1, x2, x1Level0Scale, x2Level0Scale,
-                           x1Level1Scale, x2Level1Scale, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(
+        CheckNotNull(x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, out), ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK(
         IsNzFormat(x2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support weight tensor is FRACTAL_NZ."),
         return ACLNN_ERR_PARAM_INVALID);
 
     const aclTensor* x2Ref = x2;
-    aclnnStatus processRes = AclnnDualLevelQuantBatchMatmulGetWorkspaceSizeProcess(
-        std::tie(x1, x2, x2Ref,
-                 x1Level0Scale, x1Level1Scale,
-                 x2Level0Scale, x2Level1Scale,
-                 out),
-        std::tie(optionalBias),
-        std::tie(transposeX1, transposeX2, level0GroupSize, level1GroupSize),
+    aclnnStatus processRes = AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
+        std::tie(x1, x2, x2Ref, x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale, out),
+        std::tie(optionalBias), std::tie(transposeX1, transposeX2, level0GroupSize, level1GroupSize),
         uniqueExecutor.get());
     CHECK_RET(processRes == ACLNN_SUCCESS, processRes);
 
     int64_t dtype = static_cast<int64_t>(out->GetDataType());
-    auto l0Result = l0op::DualLevelQuantBatchMatmul(x1, x2Ref, x1Level0Scale, x2Level0Scale,
-                                                    x1Level1Scale, x2Level1Scale,
-                                                    optionalBias, dtype,
-                                                    transposeX1, transposeX2, level0GroupSize, level1GroupSize,
-                                                    uniqueExecutor.get());
+    auto l0Result = l0op::DualLevelQuantMatmul(
+        x1, x2Ref, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias, dtype, transposeX1,
+        transposeX2, level0GroupSize, level1GroupSize, uniqueExecutor.get());
     CHECK_RET(l0Result != nullptr, ACLNN_ERR_PARAM_INVALID);
 
     auto viewCopyResult = l0op::ViewCopy(l0Result, out, uniqueExecutor.get());
@@ -568,10 +553,10 @@ aclnnStatus aclnnDualLevelQuantBatchMatmulWeightNzGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnDualLevelQuantBatchMatmulWeightNz(
+aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnDualLevelQuantBatchMatmulWeightNz)
+    L2_DFX_PHASE_2(aclnnDualLevelQuantMatmulWeightNz)
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

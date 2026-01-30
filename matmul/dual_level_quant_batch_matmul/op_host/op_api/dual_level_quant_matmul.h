@@ -7,19 +7,17 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_BATCH_MATMUL_H
-#define OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_BATCH_MATMUL_H
+#ifndef OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_MATMUL_H
+#define OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_MATMUL_H
 
 #include "opdev/op_executor.h"
 #include "opdev/make_op_executor.h"
 
 namespace l0op {
-const aclTensor* DualLevelQuantBatchMatmul(
-    const aclTensor* x1, const aclTensor* x2,
-    const aclTensor* x1Level0Scale, const aclTensor* x2Level0Scale,
-    const aclTensor* x1Level1Scale, const aclTensor* x2Level1Scale, const aclTensor* optionalBias,
-    int64_t dtype, bool transposeX1, bool transposeX2, int64_t level0GroupSize, int64_t level1GroupSize,
-    aclOpExecutor* executor);
+const aclTensor* DualLevelQuantMatmul(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Level0Scale, const aclTensor* x2Level0Scale,
+    const aclTensor* x1Level1Scale, const aclTensor* x2Level1Scale, const aclTensor* optionalBias, int64_t dtype,
+    bool transposeX1, bool transposeX2, int64_t level0GroupSize, int64_t level1GroupSize, aclOpExecutor* executor);
 }
 
-#endif // OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_BATCH_MATMUL_H
+#endif // OP_API_COMMON_INC_LEVEL0_OP_DUAL_LEVEL_QUANT_MATMUL_H
