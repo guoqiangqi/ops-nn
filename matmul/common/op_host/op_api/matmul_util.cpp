@@ -109,7 +109,7 @@ static inline bool CheckSocVersionIsSupportBf16(void)
            GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
 }
 
-static inline bool CheckA2SocVersionAndAlignScenario(const aclTensor* mat2)
+static inline bool CheckMMV3NzNzNdSupport(const aclTensor* mat2)
 {
     uint64_t nAxis = static_cast<uint64_t>(mat2->GetViewShape().GetDim(mat2->GetViewShape().GetDimNum() - 1));
     return CheckKEqual1Support() && (nAxis % HALF_ALIGN_UNIT == 0);
@@ -293,7 +293,11 @@ static aclnnStatus SetMatmulOpSupportInfo(
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
             mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
         } else if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910) {
-            mmOpInfo.support_info.output_format = Format::FORMAT_FRACTAL_NZ;
+            if(CheckMMV3NzNzNdSupport(mat2)){
+                mmOpInfo.support_info.output_format = Format::FORMAT_ND;
+            }else{
+                mmOpInfo.support_info.output_format = Format::FORMAT_FRACTAL_NZ;
+            }
             mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
         }
     }
@@ -455,12 +459,11 @@ static const aclTensor* GetMatMulOp(
                 x1, x2, nullptr, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         } else {
             // 对于混精度MMV2NZNZNZ场景，在切换至MMV3NZNZND
-            if (CheckA2SocVersionAndAlignScenario(x2) && 
+            if (CheckMMV3NzNzNdSupport(x2) && 
                 mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
                 mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
-                mmOpInfo.support_info.output_format == ge::FORMAT_FRACTAL_NZ) {
+                mmOpInfo.support_info.output_format == ge::FORMAT_ND) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
-                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
                 x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
                 x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
                 
@@ -483,20 +486,18 @@ static const aclTensor* GetMatMulOp(
         } else {
             OP_LOGD("self format is not ND.");
             if (mmOpInfo.support_info.output_format == ge::FORMAT_ND) {
+                if (CheckMMV3NzNzNdSupport(x2)) {
+                    OP_LOGD("Output format is ND, call MatMulV3NzNzNd.");
+                    x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
+                    x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
+
+                    const aclTensor* mmOut =
+                        l0op::MatMulV3NzNzNd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
+                    return mmOut;
+                }
                 OP_LOGD("Output format is ND, call MatMulNzNzNd.");
                 const aclTensor* mmOut = l0op::MatMulNzNzNd(
                     x1, x2, bias, nullptr, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
-                return mmOut;
-            }
-
-            if (CheckA2SocVersionAndAlignScenario(x2)) {
-                // 检查平台，MMV2 NZNZNZ 场景切 MMV3 NZNZND
-                mmOpInfo.support_info.output_format = ge::FORMAT_ND;
-                x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
-                x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
-
-                const aclTensor* mmOut =
-                    l0op::MatMulV3NzNzNd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
                 return mmOut;
             }
 
@@ -1912,6 +1913,14 @@ aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmO
       mmOpInfo.support_info.mat2_format = Format::FORMAT_FRACTAL_NZ;
       return ACLNN_SUCCESS;
     }
+
+    if (CheckMMV3NzNzNdSupport(mat2)) {
+      mmOpInfo.support_info.output_format = Format::FORMAT_ND;
+      mmOpInfo.support_info.self_format = Format::FORMAT_FRACTAL_NZ;
+      mmOpInfo.support_info.mat2_format = Format::FORMAT_FRACTAL_NZ;
+      return ACLNN_SUCCESS;
+    }
+
     mmOpInfo.support_info.output_format = Format::FORMAT_FRACTAL_NZ;
     mmOpInfo.support_info.self_format = Format::FORMAT_FRACTAL_NZ;
     mmOpInfo.support_info.mat2_format = Format::FORMAT_FRACTAL_NZ;
