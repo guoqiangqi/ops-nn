@@ -19,7 +19,6 @@ namespace optiling {
 
 static constexpr uint64_t SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t TEMPLATE_SIMT = 1000;
-static constexpr uint64_t RESERVED_WORKSPACE_SIZE = static_cast<uint64_t>(16 * 1024 * 1024);
 
 bool SegmentSumSimtTiling::IsCapable()
 {
@@ -53,8 +52,6 @@ uint64_t SegmentSumSimtTiling::GetTilingKey() const
 
 ge::graphStatus SegmentSumSimtTiling::PostTiling()
 {
-    auto workspace = context_->GetWorkspaceSizes(1);
-    workspace[0] = RESERVED_WORKSPACE_SIZE;
     context_->SetBlockDim(totalCoreNum_);
     context_->SetLocalMemorySize(ubSize_);
     context_->SetScheduleMode(1);
