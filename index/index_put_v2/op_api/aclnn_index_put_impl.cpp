@@ -233,19 +233,19 @@ static bool IndexPutV2IndicesNumsLimit(const FVector<const aclTensor*, 8> &indic
     return false;
   }
   // 高维需要进一步细化拦截量
-  if (dims == 5 && indicesNums > 54247424) { // 5 is dims, 54247424 is indices limits
+  if (dims == 5 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM5) { // 5 is dims, 54247424 is indices limits
     OP_LOGD("IndexPutV2 not support indices num greater than 54247424 when indices size is 5.");
     return false;
   }
-  if (dims == 6 && indicesNums > 48611328) { // 6 is dims, 48611328 is indices limits
+  if (dims == 6 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM6) { // 6 is dims, 48611328 is indices limits
     OP_LOGD("IndexPutV2 not support indices num greater than 48611328 when indices size is 6.");
     return false;
   }
-  if (dims == 7 && indicesNums > 44384256) { // 7 is dims, 44384256 is indices limits
+  if (dims == 7 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM7) { // 7 is dims, 44384256 is indices limits
     OP_LOGD("IndexPutV2 not support indices num greater than 44384256 when indices size is 7.");
     return false;
   }
-  if (dims == 8 && indicesNums > 40861696) { // 8 is dims, 40861696 is indices limits
+  if (dims == 8 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM8) { // 8 is dims, 40861696 is indices limits
     OP_LOGD("IndexPutV2 not support indices num greater than 40861696 when indices size is 8.");
     return false;
   }
