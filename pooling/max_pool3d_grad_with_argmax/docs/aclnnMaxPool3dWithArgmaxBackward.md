@@ -82,7 +82,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>输入</td>
     <td>正向的输入数据。</td>
     <td>-</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT32、FLOAT16、BFLOAT16</td>
     <td>ND</td>
     <td>4-5</td>
     <td>√</td>
