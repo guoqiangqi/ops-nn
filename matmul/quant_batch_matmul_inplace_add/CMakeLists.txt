@@ -7,4 +7,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE quant_batch_matmul_inplace_add ACLNNTYPE aclnn_exclude DEPENDENCIES quant_batch_matmul_v3)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE quant_batch_matmul_inplace_add ACLNNTYPE aclnn_exclude DEPENDENCIES quant_batch_matmul_v3 )
