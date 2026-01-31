@@ -132,7 +132,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>输出</td>
         <td>outputOut元素在输入self中的索引位置。</td>
         <td>shape与outputOut一致。</td>
-        <td>INT32、INT64</td>
+        <td>INT32，昇腾950支持INT32, INT64</td>
         <td>NCHW、NCDHW</td>
         <td>4-5</td>
         <td>√</td>
