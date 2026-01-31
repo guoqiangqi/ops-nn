@@ -18,6 +18,7 @@
 #include <numeric>
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
+#include <platform/soc_spec.h>
 #include "error_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/platform_util.h"
@@ -38,7 +39,7 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095()
 {
-    return platformInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_95;
+    return platformInfo_.npuArch == NpuArch::DAV_3510;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::Reset()
@@ -81,6 +82,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
     platformInfo_.l0c_size = compileInfoPtr->l0c_size;
     platformInfo_.l1_size = compileInfoPtr->l1_size;
     platformInfo_.ub_size = compileInfoPtr->ub_size;
+    platformInfo_.npuArch = compileInfoPtr->npuArch;
     OP_LOGD(
         opName_,
         "get platform info success: core_num:%u, l0a_size:%lu, l0b_size:%lu, l0c_size:%lu, l1_size:%lu, ub_size:%lu",
@@ -680,25 +682,20 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     uint64_t bL0Max = platformInfo_.l0b_size / dtypeByte_ / DB_ON;
 
     uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
-    if (alignedKValue < blockTiling_.blockBaseK) {
-        blockTiling_.blockBaseK = alignedKValue;
-    } else {
-        // 根据调小后的BaseM和BaseN调大BaseK
-        uint64_t newBaseKa = std::max(
-                                 aL0Max / blockTiling_.blockBaseM / fractalSize0,
-                                 static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseKb = std::max(
-                                 bL0Max / blockTiling_.blockBaseN / fractalSize0,
-                                 static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
-        blockTiling_.blockBaseK = std::min(newBaseK, static_cast<uint64_t>(blockTiling_.blockBaseK));
-
-        // K在不超过L0约束情况下，优先满足搬运对齐
-        if (static_cast<uint32_t>(blockTiling_.splitWo) < blockTiling_.blockBaseK
-            && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
-            blockTiling_.blockBaseK = blockTiling_.blockBaseK / static_cast<uint32_t>(blockTiling_.splitWo) *
-                                      static_cast<uint32_t>(blockTiling_.splitWo);
-        }
+    // 根据调小后的BaseM和BaseN调大BaseK
+    uint64_t newBaseKa = std::max(
+                             aL0Max / blockTiling_.blockBaseM / fractalSize0,
+                             static_cast<uint64_t>(1)) * fractalSize0;
+    uint64_t newBaseKb = std::max(
+                             bL0Max / blockTiling_.blockBaseN / fractalSize0,
+                             static_cast<uint64_t>(1)) * fractalSize0;
+    uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
+    blockTiling_.blockBaseK = std::min(newBaseK, static_cast<uint64_t>(blockTiling_.blockBaseK));
+    // K在不超过L0约束情况下，优先满足搬运对齐
+    if (static_cast<uint32_t>(blockTiling_.splitWo) < blockTiling_.blockBaseK
+        && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
+        blockTiling_.blockBaseK = blockTiling_.blockBaseK / static_cast<uint32_t>(blockTiling_.splitWo) *
+                                  static_cast<uint32_t>(blockTiling_.splitWo);
     }
 }
 
