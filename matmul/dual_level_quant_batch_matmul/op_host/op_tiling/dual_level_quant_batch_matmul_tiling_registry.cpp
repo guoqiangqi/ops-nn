@@ -21,7 +21,7 @@
 #include "common/inc/error_util.h"
 
 using Ops::NN::TilingPrepareForOpCache;
-using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::Optiling::TilingRegistryNew;
 
 namespace optiling {
 using dual_level_quant_batch_matmul::DualLevelQuantBatchMatmulTilingASW;
@@ -49,8 +49,7 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
         npuArch = compileInfoPtr->npuArch;
     }
     OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
-    std::vector<int32_t> registerList = {ASW_CUBE_BOUND_TEMPLATE};
-    return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    return TilingRegistryNew::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParseContext* context)

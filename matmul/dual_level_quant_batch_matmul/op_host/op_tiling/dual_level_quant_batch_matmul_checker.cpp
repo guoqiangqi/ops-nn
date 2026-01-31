@@ -71,13 +71,13 @@ bool CheckAttrs(
     OP_TILING_CHECK(
         inputParams.level1GroupSize != MICROSCALING_GROUP_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context, "Level1 group size only support %zu, but got %zu", MICROSCALING_GROUP_SIZE,
+            context, "Level1 group size is only supported to be %zu, but got %zu", MICROSCALING_GROUP_SIZE,
             inputParams.level1GroupSize),
         return false);
     OP_TILING_CHECK(
         inputParams.level0GroupSize != DEFAULT_LEVEL0_GROUP_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context, "Level0 group size only support %zu, but got %zu", DEFAULT_LEVEL0_GROUP_SIZE,
+            context, "Level0 group size is only supported to be %zu, but got %zu", DEFAULT_LEVEL0_GROUP_SIZE,
             inputParams.level0GroupSize),
         return false);
     return true;
@@ -90,7 +90,7 @@ bool CheckDtypes(
     OP_TILING_CHECK(
         inputParams.x1Dtype != ge::DT_FLOAT4_E2M1 || inputParams.x2Dtype != ge::DT_FLOAT4_E2M1,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context, "Input x1 and x2 dtype only support float4_e2m1, but x1Dtype: %s x2Dtype: %s",
+            context, "Input x1 and x2 dtype is only supported to be float4_e2m1, but x1Dtype: %s x2Dtype: %s",
             ge::TypeUtils::DataTypeToSerialString(inputParams.x1Dtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams.x2Dtype).c_str()),
         return false);
@@ -98,7 +98,7 @@ bool CheckDtypes(
         inputParams.x1Level0ScaleDtype != ge::DT_FLOAT || inputParams.x2Level0ScaleDtype != ge::DT_FLOAT,
         VECTOR_INNER_ERR_REPORT_TILIING(
             context,
-            "Input x1Level0Scale and x2Level0Scale dtype only support float, "
+            "Input x1Level0Scale and x2Level0Scale dtype is only supported to be float, "
             "but x1Level0ScaleDtype: %s, x2Level0ScaleDtype: %s",
             ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level0ScaleDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level0ScaleDtype).c_str()),
@@ -107,7 +107,7 @@ bool CheckDtypes(
         inputParams.x1Level1ScaleDtype != ge::DT_FLOAT8_E8M0 || inputParams.x2Level1ScaleDtype != ge::DT_FLOAT8_E8M0,
         VECTOR_INNER_ERR_REPORT_TILIING(
             context,
-            "Input x1Level1Scale and x2Level1Scale dtype only support float8_e8m0, "
+            "Input x1Level1Scale and x2Level1Scale dtype is only supported to be float8_e8m0, "
             "but x1Level1ScaleDtype: %s, x2Level1ScaleDtype: %s",
             ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level1ScaleDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level1ScaleDtype).c_str()),
@@ -117,7 +117,7 @@ bool CheckDtypes(
             inputParams.biasDtype != ge::DT_FLOAT,
             VECTOR_INNER_ERR_REPORT_TILIING(
                 context,
-                "Input bias dtype only support float, "
+                "Input bias dtype is only supported to be float, "
                 "but got %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams.biasDtype).c_str()),
             return false);
@@ -125,7 +125,7 @@ bool CheckDtypes(
     OP_TILING_CHECK(
         inputParams.yDtype != ge::DT_FLOAT16 && inputParams.yDtype != ge::DT_BF16,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context, "Output y dtype only support float16 or bfloat16, but got %s",
+            context, "Output y dtype is only supported to be float16 or bfloat16, but got %s",
             ge::TypeUtils::DataTypeToSerialString(inputParams.yDtype).c_str()),
         return false);
     return true;
@@ -176,6 +176,7 @@ bool IsInputsValid(gert::TilingContext* context, const DualLevelQuantBatchMatmul
     OP_TILING_CHECK(
         inputParams.x2Format != ge::FORMAT_FRACTAL_NZ,
         VECTOR_INNER_ERR_REPORT_TILIING(context, "Input x2 weight format shoulde be FRACTAL_NZ"), return false);
+    return true;
 }
 
 bool CheckInputs(
