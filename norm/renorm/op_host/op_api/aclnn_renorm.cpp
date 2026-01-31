@@ -32,6 +32,8 @@ extern "C" {
 
 namespace {
 static const int32_t SELF_SUPPORT_MIN_DIMS = 2;
+constexpr int64_t INT_MAX = 2147483647;
+constexpr float INT_MAX_F = static_cast<float>(INT_MAX);
 }
 
 // 根据API定义，需要列出self和out所能支持的所有dtype
@@ -97,6 +99,21 @@ static inline bool IsSupportPValue(const aclScalar* p)
     }
     return true;
 };
+
+static bool IsFloatEqual(float a, float b, float epsilon = 1e-6f)
+{
+    return std::fabs(a - b) < epsilon;
+}
+
+static float CalculatePValue(const aclScalar* p)
+{
+    float pVal = p->ToFloat();
+    if ((std::isinf(pVal) && pVal > 0) || IsFloatEqual(pVal, INT_MAX_F)) {
+        return INT_MAX_F;
+    } else {
+        return static_cast<float>(pVal);
+    }
+}
 
 static bool CheckValue(const aclTensor* self, const aclScalar* p, int64_t dim, const aclScalar* maxNorm)
 {
@@ -177,8 +194,10 @@ aclnnStatus aclnnRenormGetWorkspaceSize(
         dim += dimNum;
     }
 
+    float pValue = CalculatePValue(p);
+
     // 进行Renorm计算
-    auto renormOpOut = l0op::Renorm(selfContiguous, p->ToFloat(), dim, maxNorm->ToFloat(), uniqueExecutor.get());
+    auto renormOpOut = l0op::Renorm(selfContiguous, pValue, dim, maxNorm->ToFloat(), uniqueExecutor.get());
     CHECK_RET(renormOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行broadcast_to扩维，将renorm计算的结果的shape恢复成和self一致
