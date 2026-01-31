@@ -46,7 +46,6 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
         valueNum = value / factor + 1;
     }
     return valueNum;
-<<<<<<< Updated upstream
 }
 
 bool InstanceNormARAWelfordTiling::IsCapable()
@@ -54,15 +53,6 @@ bool InstanceNormARAWelfordTiling::IsCapable()
     return true;
 }
 
-=======
-}
-
-bool InstanceNormARAWelfordTiling::IsCapable() override
-{
-    return true;
-}
-
->>>>>>> Stashed changes
 // aFactor must be aligned
 ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t aFactor)
 {
@@ -123,19 +113,11 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
 ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
 {
     // dim
-<<<<<<< Updated upstream
     td_.set_r(r);
     td_.set_a1(a1);
     td_.set_a0(a0);
     // attr
     td_.set_epsilon(epsilon);
-=======
-    instanceNormTilingData.set_r(r);
-    instanceNormTilingData.set_a1(a1);
-    instanceNormTilingData.set_a0(a0);
-    // attr
-    instanceNormTilingData.set_epsilon(epsilon);
->>>>>>> Stashed changes
 
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
@@ -145,7 +127,6 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
         gammaElemSize = FP16_BYTE;
     }
-<<<<<<< Updated upstream
 
     int64_t a0TileBase = vectorLength / sizeof(float);
 
@@ -193,49 +174,6 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
         powerOfTwoForR *= BINARY_ADD_COEF;
     }
     td_.set_powerOfTwoForR(powerOfTwoForR);
-=======
-
-    int64_t a0TileBase = vectorLength / sizeof(float);
-
-    // 切a0, 尽量占多核
-    int64_t factorMax = aicoreParams_.ubSize /
-        ((elemSize * DOUBLE_BUFFER + FP32_BYTE * DOUBLE_BUFFER + FP32_BYTE) * r + FP32_BYTE + FP32_BYTE) / a0TileBase;
-
-    OP_CHECK_IF(factorMax <= 0, OP_LOGI(context_->GetNodeName(),
-                        "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                        "tileBase: %ld, ub factor: %ld.", a1, r, a0, aicoreParams_.ubSize, a0TileBase, factorMax),
-                    return ge::GRAPH_PARAM_INVALID);
-
-    int64_t a0FactorMax = CeilDiv(a0, a0TileBase);
-    int64_t totalTilesMax = a1 * a0FactorMax;
-    int64_t a0InnerMax = CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
-    int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
-    a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
-
-    int64_t tileA0Len = a0Inner * a0TileBase;
-    int64_t a0Outer = CeilDiv(a0, tileA0Len);
-    int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
-
-    int64_t a1Inner = 1;
-
-    // 分核
-    int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    int64_t blockNum = CeilDiv(totalTiles, tilesPerCore);
-
-    td_.set_totalTiles(totalTiles);
-    td_.set_tilesPerCore(tilesPerCore);
-    td_.set_blockNum(blockNum);
-    td_.set_totalA1Len(a1);
-    td_.set_totalRLen(r);
-    td_.set_totalA0Len(a0);
-    td_.set_a1Outer(a1);
-    td_.set_a0Outer(a0Outer);
-    td_.set_tileA1Len(a1Inner);
-    td_.set_tileA1Tail(a1);
-    td_.set_tileA0Len(tileA0Len);
-    td_.set_tileA0Tail(tileA0Tail);
->>>>>>> Stashed changes
 
     return BinaryAddTiling(elemSize, gammaElemSize, tileA0Len);
 }
