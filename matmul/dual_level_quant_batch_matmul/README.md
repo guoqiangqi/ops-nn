@@ -6,7 +6,7 @@
 | :----------------------------------------------------------- |:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    ×    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
 | <term>Atlas 推理系列产品 </term>                             |    ×    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
@@ -15,7 +15,6 @@
 
 - 算子功能：完成二级量化mxfp4的矩阵乘计算
 - 计算公式
-  - <term>Ascend 950PR/Ascend 950DT</term>：
     - x1和x2为FLOAT4_E2M1，x1Levl0Scale和x2Levl0Scale为FLOAT32，x1Levl1Scale和x2Levl1Scale为FLOAT8_E8M0，out为FLOAT16/BFLOAT16, bias为可选参数类型为FLOAT32：
       $$
       out =\sum_{i}^{level0GroupSize} x1Levl0Scale @ x2Levl0Scale \sum_{ij}^{level1GroupSize} ((x1Levl1Scale @ x1_{ij})@ (x2Levl1Scale @ x2_{ij})) + bias
@@ -132,58 +131,6 @@
   </tr>
 </tbody></table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
-</style>
-<table class="tg" style="undefined;table-layout: fixed; width: 900px"><colgroup>
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-</colgroup>
-<thead>
-  <tr>
-    <th class="tg-i7zr">x1</th>
-    <th class="tg-j5n6">x2</th>
-    <th class="tg-i7zr">x1_level0_scale</th>
-    <th class="tg-i7zr">x1_level1_scale</th>
-    <th class="tg-i7zr">x2_level0_scale</th>
-    <th class="tg-i7zr">x2_level1_scale</th>
-    <th class="tg-i7zr">bias</th>
-    <th class="tg-i7zr">y</th>
-    <th class="tg-i7zr">dtype</th>
-    <th class="tg-i7zr">transpose_x1</th>
-    <th class="tg-i7zr">transpose_x2</th>
-    <th class="tg-i7zr">level0_group_size</th>
-    <th class="tg-i7zr">level1_group_size</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td class="tg-0lax">FLOAT4_E2M1</td>
-    <td class="tg-0pky">FLOAT4_E2M1</td>
-    <td class="tg-0lax">FLOAT32</td>
-    <td class="tg-0lax">FLOAT_E8M0</td>
-    <td class="tg-0lax">FLOAT32</td>
-    <td class="tg-0lax">FLOAT_E8M0</td>
-    <td class="tg-0lax">FLOAT32/NULL</td>
-    <td class="tg-0lax">BFLOAT16/FLOAT16</td>
-    <td class="tg-0lax">INT64</td>
-    <td class="tg-0lax">BOOL</td>
-    <td class="tg-0lax">BOOL</td>
-    <td class="tg-0lax">INT64</td>
-    <td class="tg-0lax">INT64</td>
-  </tr>
-</tbody>
-</table>
-
 ## 约束说明
 
 - 不支持空tensor。
@@ -193,4 +140,4 @@
 
 | 调用方式      | 调用样例                 | 说明                                                         |
 |--------------|-------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_grouped_matmul](examples/test_aclnn_dual_level_quant_matmul.cpp) | 通过接口方式调用[GroupedMatmul](docs/aclnnDualLevelQuantMatmul.md)算子。 |
+| aclnn调用 | [test_aclnn_dual_level_quant_matmul_weight_nz](examples/test_aclnn_dual_level_quant_matmul_weight_nz.cpp) | 通过[aclnnDualLevelQuantMatmulWeightNz](docs/aclnnDualLevelQuantMatmulWeightNz.md)接口方式调用DualLevelQuantBatchMatmul算子。 |

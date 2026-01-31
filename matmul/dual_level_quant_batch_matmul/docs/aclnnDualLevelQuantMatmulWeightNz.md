@@ -6,28 +6,28 @@
 | :----------------------------------------------------------- |:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    ×    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
 | <term>Atlas 推理系列产品 </term>                             |    ×    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
 
-- 算子功能：完成二级量化mxfp4的矩阵乘计算
-  - <term>Ascend 950PR/Ascend 950DT</term>：推理系列产品，支持矩阵乘二级量化，提升精度。
+- 接口功能：完成二级量化mxfp4的矩阵乘计算，其中参数x2需为NZ格式，可通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式。
 - 计算公式
-  - <term>Ascend 950PR/Ascend 950DT</term>：
-      $$
-      out =\sum_{i}^{level0GroupSize} x1Levl0Scale @ x2Levl0Scale \sum_{ij}^{level1GroupSize} ((x1Levl1Scale @ x1_{ij})@ (x2Levl1Scale @ x2_{ij})) + bias
-      $$
-      - x1、x2分别为矩阵计算的左右矩阵，数据类型为FLOAT4_E2M1
-      - x1Levl0Scale、x2Levl0Scale一级量化参数，数据类型为FLOAT32
-      - x1Levl1Scale、x2Levl1Scale二级量化参数，数据类型为FLOAT8_E8M0
-      - bias可选参数，矩阵乘运算后累加的偏置，数据类型为FLOAT32
-      - level0GroupSize为一级量化groupsize的大小，仅支持512
-      - level1GroupSize为一级量化groupsize的大小，仅支持32
 
-## 算子原型
+  $$
+  out =\sum_{i}^{level0GroupSize} x1Levl0Scale @ x2Levl0Scale \sum_{ij}^{level1GroupSize} ((x1Levl1Scale @ x1_{ij})@ (x2Levl1Scale @ x2_{ij})) + bias
+  $$
+
+  - x1、x2分别为矩阵计算的左右矩阵，数据类型为FLOAT4_E2M1
+  - x1Levl0Scale、x2Levl0Scale一级量化参数，数据类型为FLOAT32
+  - x1Levl1Scale、x2Levl1Scale二级量化参数，数据类型为FLOAT8_E8M0
+  - bias可选参数，矩阵乘运算后累加的偏置，数据类型为FLOAT32
+  - level0GroupSize为一级量化groupsize的大小，仅支持512
+  - level1GroupSize为一级量化groupsize的大小，仅支持32
+
+## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDualLevelQuantMatmulWeightNz”接口执行计算。
 
@@ -272,7 +272,43 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
   </tbody></table>
 
 - **返回值**
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <col style="width: 281px">
+  <col style="width: 119px">
+  <col style="width: 749px">
+  </colgroup>
+  <thead>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>传入的x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out是空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="5">161002</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize是空tensor。</td>
+      </tr>
+      <tr>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的数据类型和数据格式不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的shape不满足校验条件。</td>
+      </tr>
+      <tr>
+        <td>传入的level0GroupSize或level1GroupSize不满足校验条件。</td>
+      </tr>
+    </tbody></table>
 
 ## aclnnDualLevelQuantMatmulWeightNz
 
@@ -318,52 +354,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
 
 ## 约束说明
 
-- 确定性计算：
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnDualLevelQuantMatmulWeightNz默认确定性实现。
-- <term>Ascend 950PR/Ascend 950DT</term>：
-</style>
-<table class="tg" style="undefined;table-layout: fixed; width: 900px"><colgroup>
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-<col style="width: 60px">
-</colgroup>
-<thead>
-  <tr>
-    <th class="tg-i7zr">x1</th>
-    <th class="tg-j5n6">x2</th>
-    <th class="tg-i7zr">x1Level0Scale</th>
-    <th class="tg-i7zr">x1Level1Scale</th>
-    <th class="tg-i7zr">x2Level0Scale</th>
-    <th class="tg-i7zr">x2Level1Scale</th>
-    <th class="tg-i7zr">optionalBias</th>
-    <th class="tg-i7zr">level0GroupSize</th>
-    <th class="tg-i7zr">level1GroupSize</th>
-    <th class="tg-i7zr">out</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td class="tg-0lax">FLOAT4_E2M1</td>
-    <td class="tg-0pky">FLOAT4_E2M1</td>
-    <td class="tg-0lax">FLOAT32</td>
-    <td class="tg-0lax">FLOAT_E8M0</td>
-    <td class="tg-0lax">FLOAT32</td>
-    <td class="tg-0lax">FLOAT_E8M0</td>
-    <td class="tg-0lax">FLOAT32/NULL</td>
-    <td class="tg-0lax">INT64</td>
-    <td class="tg-0lax">INT64</td>
-    <td class="tg-0lax">BFLOAT16/FLOAT16</td>
-  </tr>
-  </tbody></table>
+  确定性计算：aclnnDualLevelQuantMatmulWeightNz默认确定性实现。
 
 ## 调用示例
 
