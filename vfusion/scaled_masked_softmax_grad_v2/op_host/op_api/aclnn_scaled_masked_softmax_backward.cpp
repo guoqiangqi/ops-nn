@@ -20,6 +20,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/data_type_utils.h"
 #include "op_api/aclnn_util.h"
+#include "aclnnInner_scaled_masked_softmax_backward.h"
 
 using namespace op;
 
@@ -32,13 +33,6 @@ namespace {
     constexpr int32_t D_LIMIT = 4096;
     constexpr int32_t D_LIMIT_D = 8192;
 }
-
-extern aclnnStatus aclnnInnerScaledMaskedSoftmaxGradV2GetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, double scale, bool fixTriuMask,
-    aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
-
-extern aclnnStatus aclnnInnerScaledMaskedSoftmaxGradV2(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 static const std::initializer_list<op::DataType> TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
