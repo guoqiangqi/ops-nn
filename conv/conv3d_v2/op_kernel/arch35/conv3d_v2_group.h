@@ -150,8 +150,7 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
     if constexpr (isMMode) {
         DimDataToFill mToFill(this->singleCoreM, this->mIdxStart, this->isMDimTail);
         uint64_t totalM = conv3dRunInfo->hout * conv3dRunInfo->wout;
-        isRealDim = convCommon.CalcDimData(this->hoBlockNums, conv3dRunInfo->hoDim, convCommon.AlignB(totalM, M0),
-                                           totalM, mToFill);
+        isRealDim = convCommon.CalcDimDataAlign(this->hoBlockNums, conv3dRunInfo->hoDim, totalM, mToFill);
     } else {
         DimDataToFill hoToFill(this->singleCoreHo, this->hoIdxStart, this->isHoDimTail);
         isRealDim = convCommon.CalcDimData(this->hoBlockNums, conv3dRunInfo->hoDim, conv3dRunInfo->hout,
@@ -180,8 +179,7 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
     }
 
     DimDataToFill nToFill(this->singleCoreN, this->nIdxStart, this->isNDimTail);
-    isRealDim = convCommon.CalcDimData(this->nBlockNums, conv3dRunInfo->nDim, convCommon.AlignB(coPerGroup, N0),
-                                       coPerGroup, nToFill);
+    isRealDim = convCommon.CalcDimDataAlign(this->nBlockNums, conv3dRunInfo->nDim, coPerGroup, nToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
@@ -201,8 +199,8 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
     }
 
     DimDataToFill nToFill(singleCoOpt, this->nIdxStart, this->isNDimTail);
-    isRealDim = convCommon.CalcDimData(this->nBlockNums, conv3dRunInfo->nDim,
-                                       convCommon.AlignB(conv3dRunInfo->coutOpt, N0), conv3dRunInfo->coutOpt, nToFill);
+    isRealDim = convCommon.CalcDimDataAlign(this->nBlockNums, conv3dRunInfo->nDim,
+                                            conv3dRunInfo->coutOpt, nToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }

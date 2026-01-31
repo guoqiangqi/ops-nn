@@ -227,8 +227,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
             convCommon.CalcNDimDataWeightNZ(blockPerNDim, conv2dRunInfo->nDim,
                                             convCommon.AlignB(conv2dRunInfo->cout, N0), conv2dRunInfo->cout, nToFill);
     } else {
-        isRealDim = convCommon.CalcDimData(blockPerNDim, conv2dRunInfo->nDim,
-                                           convCommon.AlignB(conv2dRunInfo->cout, N0), conv2dRunInfo->cout, nToFill);
+        isRealDim = convCommon.CalcDimDataAlign(blockPerNDim, conv2dRunInfo->nDim, conv2dRunInfo->cout, nToFill);
     }
     if (unlikely(!isRealDim)) {
         return false;
@@ -237,8 +236,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
     if constexpr (isMMode) {
         DimDataToFill mToFill(singleCoreM, mIdxStart, isMDimTail);
         uint64_t totalM = conv2dRunInfo->hout * conv2dRunInfo->wout;
-        isRealDim = convCommon.CalcDimData(blockPerMDim, conv2dRunInfo->mDim, convCommon.AlignB(totalM, M0),
-                                           totalM, mToFill);
+        isRealDim = convCommon.CalcDimDataAlign(blockPerMDim, conv2dRunInfo->mDim, totalM, mToFill);
         if (unlikely(!isRealDim)) {
             return false;
         }

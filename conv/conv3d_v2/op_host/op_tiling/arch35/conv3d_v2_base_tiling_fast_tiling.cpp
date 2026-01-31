@@ -206,7 +206,8 @@ void Conv3dBaseTilingV2::Conv3dOpTilingSetShape()
     uint64_t curCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
          oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
-    int64_t singleCoreCo = ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), blockDimRes.nDim);
+    int64_t singleCoreCo = ConvAlignB(ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), blockDimRes.nDim),
+                           convOpsConstParams_.n0);
     int64_t singleCoreDo = ConvCeilDiv(shapeInfo_.dout, blockDimRes.doDim);
     int64_t singleCoreBatch = ConvCeilDiv(shapeInfo_.batch, blockDimRes.batchDim);
     int64_t singleCoreHo = 0;
