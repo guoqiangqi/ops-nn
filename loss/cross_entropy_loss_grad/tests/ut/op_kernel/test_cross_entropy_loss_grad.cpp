@@ -59,7 +59,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_not_none_fp16) {
 
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 224);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize + 32);
-  uint32_t blockDim = 30;
+  uint32_t numBlocks = 30;
 
   CrossEntropyLossGradTilingData* tilingDatafromBin = reinterpret_cast<CrossEntropyLossGradTilingData*>(tiling);
 
@@ -87,7 +87,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_not_none_fp16) {
   tilingDatafromBin->tBuf3Size = 192;
 
   ICPU_SET_TILING_KEY(21);
-  ICPU_RUN_KF(cross_entropy_loss_grad, blockDim, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
+  ICPU_RUN_KF(cross_entropy_loss_grad, numBlocks, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
               x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(grad_loss);
@@ -119,7 +119,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_none_bf16) {
 
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize + 32);
-  uint32_t blockDim = 30;
+  uint32_t numBlocks = 30;
 
   CrossEntropyLossGradTilingData* tilingDatafromBin = reinterpret_cast<CrossEntropyLossGradTilingData*>(tiling);
 
@@ -147,7 +147,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_none_bf16) {
   tilingDatafromBin->tBuf3Size = 192;
 
   ICPU_SET_TILING_KEY(10);
-  ICPU_RUN_KF(cross_entropy_loss_grad, blockDim, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
+  ICPU_RUN_KF(cross_entropy_loss_grad, numBlocks, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
               x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(grad_loss);
@@ -179,7 +179,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_none_fp32) {
 
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize + 32);
-  uint32_t blockDim = 30;
+  uint32_t numBlocks = 30;
 
   CrossEntropyLossGradTilingData* tilingDatafromBin = reinterpret_cast<CrossEntropyLossGradTilingData*>(tiling);
 
@@ -207,7 +207,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_none_fp32) {
   tilingDatafromBin->tBuf3Size = 192;
 
   ICPU_SET_TILING_KEY(30);
-  ICPU_RUN_KF(cross_entropy_loss_grad, blockDim, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
+  ICPU_RUN_KF(cross_entropy_loss_grad, numBlocks, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
               x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(grad_loss);
@@ -239,7 +239,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_not_none_fp32) {
 
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize + 32);
-  uint32_t blockDim = 30;
+  uint32_t numBlocks = 30;
 
   CrossEntropyLossGradTilingData* tilingDatafromBin = reinterpret_cast<CrossEntropyLossGradTilingData*>(tiling);
 
@@ -267,7 +267,7 @@ TEST_F(cross_entropy_loss_grad_test, test_case_weight_not_none_fp32) {
   tilingDatafromBin->tBuf3Size = 192;
 
   ICPU_SET_TILING_KEY(31);
-  ICPU_RUN_KF(cross_entropy_loss_grad, blockDim, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
+  ICPU_RUN_KF(cross_entropy_loss_grad, numBlocks, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
               x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(grad_loss);

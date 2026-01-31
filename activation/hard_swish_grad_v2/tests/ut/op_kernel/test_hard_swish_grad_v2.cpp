@@ -53,7 +53,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
     uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -72,7 +72,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
     tilingDatafromBin->elementNumEachCore = 8 * 1024;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(hard_swish_grad_v2, blockDim, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(hard_swish_grad_v2, numBlocks, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
     std::string outFileName = "./hard_swish_grad_v2_data/float32_npuout.bin";
     WriteFile(outFileName, out, inputShapeSize);
 
@@ -100,7 +100,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
     uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -119,7 +119,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
     tilingDatafromBin->elementNumEachCore = 8 * 1024;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(hard_swish_grad_v2, blockDim, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(hard_swish_grad_v2, numBlocks, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
     std::string outFileName = "./hard_swish_grad_v2_data/float16_npuout.bin";
     WriteFile(outFileName, out, inputShapeSize);
 
@@ -147,7 +147,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
     uint8_t *out = (uint8_t *)AscendC::GmAlloc(inputShapeSize);
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HardSwishGradV2TilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -166,7 +166,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
     tilingDatafromBin->elementNumEachCore = 8 * 1024;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(hard_swish_grad_v2, blockDim, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(hard_swish_grad_v2, numBlocks, gradOutput, self, out, workspace, (uint8_t*)tilingDatafromBin);
     std::string outFileName = "./hard_swish_grad_v2_data/bfloat16_t_npuout.bin";
     WriteFile(outFileName, out, inputShapeSize);
 

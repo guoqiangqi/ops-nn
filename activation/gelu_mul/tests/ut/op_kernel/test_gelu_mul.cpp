@@ -54,7 +54,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 2;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(GeluMulTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -69,7 +69,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(gelu_mul, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(gelu_mul, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./gelu_mul_data/float32_output_gelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -100,7 +100,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(GeluMulTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -115,7 +115,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(gelu_mul, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(gelu_mul, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./gelu_mul_data/float16_output_gelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -146,7 +146,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 3;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(GeluMulTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -161,7 +161,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(gelu_mul, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(gelu_mul, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./gelu_mul_data/bfloat16_t_output_gelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 

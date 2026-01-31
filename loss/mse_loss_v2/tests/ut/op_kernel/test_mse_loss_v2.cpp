@@ -55,7 +55,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -78,7 +78,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     tilingDatafromBin->tailTileLengthForLastCore = 3840;
 
     ICPU_SET_TILING_KEY(32);
-    ICPU_RUN_KF(mse_loss_v2, blockDim, input, target, output, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(mse_loss_v2, numBlocks, input, target, output, workspace, (uint8_t*)(tilingDatafromBin));
 
     WriteFile(path + "/gen_data/out.bin", output, outputByteSize);
 

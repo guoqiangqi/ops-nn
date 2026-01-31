@@ -59,7 +59,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
 
     *((float*)threshold) = 0.1;
     uint64_t tilingKey = 2;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(FatreluMulTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -74,7 +74,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(fatrelu_mul, blockDim, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(fatrelu_mul, numBlocks, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./fatrelu_mul_data/float32_output_fatrelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -109,7 +109,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
 
     *((float*)threshold) = 0.15;
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(FatreluMulTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -124,7 +124,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(fatrelu_mul, blockDim, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(fatrelu_mul, numBlocks, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./fatrelu_mul_data/float16_output_fatrelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -159,7 +159,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
 
     *((float*)threshold) = 0.15;
     uint64_t tilingKey = 3;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(FatreluMulTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -174,7 +174,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
     tilingDatafromBin->batchSize = 2;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(fatrelu_mul, blockDim, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(fatrelu_mul, numBlocks, x, threshold, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./fatrelu_mul_data/bfloat16_t_output_fatrelu_mul.bin";
     WriteFile(fileName, y, yFileSize);
 

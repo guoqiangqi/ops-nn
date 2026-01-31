@@ -47,7 +47,7 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_0)
     size_t outputByteSize = 1 * 24 * 6912 * sizeof(int8_t);
     size_t scaleOutByteSize = 6912 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(GeluQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* scale_input = (uint8_t*)AscendC::GmAlloc(scaleInputByteSzie);
@@ -82,31 +82,31 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_0)
     ICPU_SET_TILING_KEY(1001);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1002);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1003);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1004);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1005);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x_input);
@@ -125,7 +125,7 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_1)
     size_t outputByteSize = 1 * 24 * 6912 * sizeof(int8_t);
     size_t scaleOutByteSize = 6912 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(GeluQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* scale_input = (uint8_t*)AscendC::GmAlloc(scaleInputByteSzie);
@@ -160,31 +160,31 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_1)
     ICPU_SET_TILING_KEY(1011);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1012);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1013);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1014);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1015);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x_input);
@@ -203,7 +203,7 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_2)
     size_t outputByteSize = 1 * 24 * 6912 * sizeof(int8_t);
     size_t scaleOutByteSize = 6912 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(GeluQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* scale_input = (uint8_t*)AscendC::GmAlloc(scaleInputByteSzie);
@@ -238,31 +238,31 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_2)
     ICPU_SET_TILING_KEY(1021);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1022);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1023);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1024);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1025);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x_input);
@@ -281,7 +281,7 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_3)
     size_t outputByteSize = 1 * 24 * 6912 * sizeof(int8_t);
     size_t scaleOutByteSize = 6912 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(GeluQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* scale_input = (uint8_t*)AscendC::GmAlloc(scaleInputByteSzie);
@@ -316,31 +316,31 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_3)
     ICPU_SET_TILING_KEY(1031);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1032);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1033);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1034);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1035);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x_input);
@@ -360,7 +360,7 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_4)
     size_t outputByteSize = 1 * 24 * 6912 * sizeof(int8_t);
     size_t scaleOutByteSize = 6912 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(GeluQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* x_input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* scale_input = (uint8_t*)AscendC::GmAlloc(scaleInputByteSzie);
@@ -395,31 +395,31 @@ TEST_F(gelu_quant_test, test_case_gelu_quant_4)
     ICPU_SET_TILING_KEY(1041);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1042);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1043);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1044);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(1045);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        gelu_quant, blockDim, x_input, scale_input, offset_input, y, scale_out, workSpace,
+        gelu_quant, numBlocks, x_input, scale_input, offset_input, y, scale_out, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x_input);

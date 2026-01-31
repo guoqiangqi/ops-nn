@@ -60,7 +60,7 @@ TEST_F(CTCLossV3GradKernel, ctc_loss_v3_grad_case_float_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     CTCLossV3GradTilingDataTest* tilingDatafromBin = reinterpret_cast<CTCLossV3GradTilingDataTest*>(tiling);
 
@@ -83,7 +83,7 @@ TEST_F(CTCLossV3GradKernel, ctc_loss_v3_grad_case_float_0)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_RUN_KF(
-        ctc_loss_v3_grad, blockDim, gradoutput, logProbs, targets, inputLengths, targetLength, loss, logAlpha, grad,
+        ctc_loss_v3_grad, numBlocks, gradoutput, logProbs, targets, inputLengths, targetLength, loss, logAlpha, grad,
         workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(gradoutput);
     AscendC::GmFree(logProbs);

@@ -88,7 +88,7 @@ TEST_F(silu_mul_test, test_silu_mul_dynamic)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(SiluMulTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -105,7 +105,7 @@ TEST_F(silu_mul_test, test_silu_mul_dynamic)
     tilingDatafromBin->needCoreNum = 1;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(silu_mul, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(silu_mul, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
 
     fileName = std::string("./silu_mul_data/") + dtypeStr + "_output_silu_mul.bin";
     WriteFile(fileName, y, yFileSize);
