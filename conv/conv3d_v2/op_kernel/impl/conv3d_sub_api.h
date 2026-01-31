@@ -315,9 +315,9 @@ public:
         uint64_t offset = CalcQuantFixpipeOffset(mIter * self_->ctx.conv3dTiling->mUB + self_->ctx.outMoffset,
                                                  nIter * self_->ctx.conv3dTiling->nUB + self_->ctx.outNoffset);
         DataCopyExtParams copyParams(nLen,
-                                     mLen * 2,
+                                     mLen * sizeof(typename Intf::OutputT),
                                      0,
-                                     (self_->ctx.orgDo * valueHoWo_ - mLen) * 2,
+                                     (self_->ctx.orgDo * valueHoWo_ - mLen) * sizeof(typename Intf::OutputT),
                                      0);
         DataCopyPad(output[offset], ubOut, copyParams);
     }
