@@ -1021,6 +1021,7 @@ struct End {
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
         }
+        pipe_barrier(PIPE_ALL);
     }
 };
 }  // namespace Convolution3DBackpropFunc
