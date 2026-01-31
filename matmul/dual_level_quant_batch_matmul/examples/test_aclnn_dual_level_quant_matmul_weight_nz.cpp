@@ -140,61 +140,41 @@ int main()
     ret = CreateAclTensorWithFormat(
         x1HostData, x1Shape, x1Shape.data(), x1Shape.size(), &x1DeviceAddr, aclDataType::ACL_FLOAT4_E2M1, &x1,
         aclFormat::ACL_FORMAT_ND);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2 aclTensor
     ret = CreateAclTensorWithFormat(
         x2HostData, x2Shape, x2StorageShape.data(), x2StorageShape.size(), &x2DeviceAddr, aclDataType::ACL_INT8, &x2,
         aclFormat::ACL_FORMAT_FRACTAL_NZ);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x2DeviceAddrPtr(x2DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x1Level0Scale aclTensor
     ret = CreateAclTensorWithFormat(
         x1Level0ScaleHostData, x1Level0ScaleShape, x1Level0ScaleShape.data(), x1Level0ScaleShape.size(),
         &x1Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x1Level0Scale, aclFormat::ACL_FORMAT_ND);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1Level0ScaleTensorPtr(
-        x1Level0Scale, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x1Level0ScaleDeviceAddrPtr(x1Level0ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x1Level1Scale aclTensor
     ret = CreateAclTensorWithFormat(
         x1Level1ScaleHostData, x1Level1ScaleShape, x1Level1ScaleShape.data(), x1Level1ScaleShape.size(),
         &x1Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x1Level1Scale, aclFormat::ACL_FORMAT_NCL);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1Level1ScaleTensorPtr(
-        x1Level1Scale, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x1Level1ScaleDeviceAddrPtr(x1Level1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2Level0Scale aclTensor
     ret = CreateAclTensorWithFormat(
         x2Level0ScaleHostData, x2Level0ScaleShape, x2Level0ScaleShape.data(), x2Level0ScaleShape.size(),
         &x2Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x2Level0Scale, aclFormat::ACL_FORMAT_ND);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2Level0ScaleTensorPtr(
-        x2Level0Scale, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x2Level0ScaleDeviceAddrPtr(x2Level0ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2Level1Scale aclTensor
     ret = CreateAclTensorWithFormat(
         x2Level1ScaleHostData, x2Level1ScaleShape, x2Level1ScaleShape.data(), x2Level1ScaleShape.size(),
         &x2Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Level1Scale, aclFormat::ACL_FORMAT_NCL);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2Level1ScaleTensorPtr(
-        x2Level1Scale, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x2Level1ScaleDeviceAddrPtr(x2Level1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建bias aclTensor
     ret = CreateAclTensorWithFormat(
         biasHostData, biasShape, biasShape.data(), biasShape.size(), &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias,
         aclFormat::ACL_FORMAT_ND);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> biasTensorPtr(bias, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> biasDeviceAddrPtr(biasDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
     ret = CreateAclTensorWithFormat(
         outHostData, outShape, outShape.data(), outShape.size(), &outDeviceAddr, aclDataType::ACL_FLOAT16, &out,
         aclFormat::ACL_FORMAT_ND);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     bool transposeX1 = false;
     bool transposeX2 = true;
@@ -235,6 +215,26 @@ int main()
         LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
     }
     
+    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    aclDestroyTensor(x1);
+    aclDestroyTensor(x2);
+    aclDestroyTensor(bias);
+    aclDestroyTensor(x1Level0Scale);
+    aclDestroyTensor(x1Level1Scale);
+    aclDestroyTensor(x2Level0Scale);
+    aclDestroyTensor(x2Level1Scale);
+    aclDestroyTensor(out);
+
+    // 7. 释放device资源
+    aclrtFree(x1DeviceAddr);
+    aclrtFree(x2DeviceAddr);
+    aclrtFree(biasDeviceAddr);
+    aclrtFree(x1Level0ScaleDeviceAddr);
+    aclrtFree(x1Level1ScaleDeviceAddr);
+    aclrtFree(x2Level0ScaleDeviceAddr);
+    aclrtFree(x2Level1ScaleDeviceAddr);
+    aclrtFree(outDeviceAddr);
+
     Finalize(deviceId, stream);
     return 0;
 }
