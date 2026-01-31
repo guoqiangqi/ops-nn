@@ -68,8 +68,7 @@ int CreateAclTensor(
 
     // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(), shape.size(),
-        *deviceAddr);
+        shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -111,11 +110,11 @@ int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> x1Shape = {256, 1024};
-    std::vector<int64_t> x2Shape = {2048, 512};
+    std::vector<int64_t> x2Shape = {2048, 512}; // 一个int8的数据包含两个4bit数据在
     std::vector<int64_t> biasShape = {2048};
     std::vector<int64_t> x1Level0ScaleShape = {256, 2};
     std::vector<int64_t> x1Level1ScaleShape = {256, 16, 2};
-    std::vector<int64_t> x2Level0ScaleShape = {2048, 2};
+    std::vector<int64_t> x2Level0ScaleShape = {2, 2048};
     std::vector<int64_t> x2Level1ScaleShape = {2048, 16, 2};
     std::vector<int64_t> outShape = {256, 2048};
     int32_t level0GroupSize = 512;
@@ -148,7 +147,8 @@ int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<float> x2Level1ScaleHostData(2048 * 32, 1);
     std::vector<uint16_t> outHostData(256 * 2048, 1); // 实际上是float16半精度方式
     // 创建x1 aclTensor
-    ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT4_E2M1, &x1, aclFormat::ACL_FORMAT_ND);
+    ret = CreateAclTensor(
+        x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT4_E2M1, &x1, aclFormat::ACL_FORMAT_ND);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -159,46 +159,52 @@ int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x1Level0Scale aclTensor
     ret = CreateAclTensor(
-        x1Level0ScaleHostData, x1Level0ScaleShape, &x1Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x1Level0Scale, aclFormat::ACL_FORMAT_ND);
+        x1Level0ScaleHostData, x1Level0ScaleShape, &x1Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x1Level0Scale,
+        aclFormat::ACL_FORMAT_ND);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1Level0ScaleTensorPtr(
         x1Level0Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1Level0ScaleDeviceAddrPtr(x1Level0ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x1Level1Scale aclTensor
     ret = CreateAclTensor(
-        x1Level1ScaleHostData, x1Level1ScaleShape, &x1Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x1Level1Scale, aclFormat::ACL_FORMAT_NCL);
+        x1Level1ScaleHostData, x1Level1ScaleShape, &x1Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+        &x1Level1Scale, aclFormat::ACL_FORMAT_NCL);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1Level1ScaleTensorPtr(
         x1Level1Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x1Level1ScaleDeviceAddrPtr(x1Level1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2Level0Scale aclTensor
     ret = CreateAclTensor(
-        x2Level0ScaleHostData, x2Level0ScaleShape, &x2Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x2Level0Scale, aclFormat::ACL_FORMAT_ND);
+        x2Level0ScaleHostData, x2Level0ScaleShape, &x2Level0ScaleDeviceAddr, aclDataType::ACL_FLOAT, &x2Level0Scale,
+        aclFormat::ACL_FORMAT_ND);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2Level0ScaleTensorPtr(
         x2Level0Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2Level0ScaleDeviceAddrPtr(x2Level0ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建x2Level1Scale aclTensor
     ret = CreateAclTensor(
-        x2Level1ScaleHostData, x2Level1ScaleShape, &x2Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Level1Scale, aclFormat::ACL_FORMAT_NCL);
+        x2Level1ScaleHostData, x2Level1ScaleShape, &x2Level1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+        &x2Level1Scale, aclFormat::ACL_FORMAT_NCL);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2Level1ScaleTensorPtr(
         x2Level1Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2Level1ScaleDeviceAddrPtr(x2Level1ScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建bias aclTensor
-    ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias, aclFormat::ACL_FORMAT_ND);
+    ret = CreateAclTensor(
+        biasHostData, biasShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias, aclFormat::ACL_FORMAT_ND);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> biasTensorPtr(bias, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> biasDeviceAddrPtr(biasDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out, aclFormat::ACL_FORMAT_ND);
+    ret = CreateAclTensor(
+        outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out, aclFormat::ACL_FORMAT_ND);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     bool transposeX1 = false;
     bool transposeX2 = true;
 
-    // 将x2转NZ
+    // 将x2转从ND转NZ
     int64_t* i8NzShape = nullptr;
     uint64_t i8NzShapeDim = 0;
     int i8NzFormat;
@@ -238,7 +244,7 @@ int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     aclOpExecutor* executorDualLevel = nullptr;
     // 调用aclnnDualLevelQuantMatmulWeightNz第一段接口
     ret = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-        x1, x2NzTensor, x1Level0Scale, x2Level0Scale,x1Level1Scale, x2Level1Scale, bias, transposeX1, transposeX2,
+        x1, x2NzTensor, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, bias, transposeX1, transposeX2,
         level0GroupSize, level1GroupSize, out, &workspaceSizeDualLevel, &executorDualLevel);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
