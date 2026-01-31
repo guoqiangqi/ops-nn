@@ -128,7 +128,7 @@ static inline bool IsA8W8Perblock(const aclTensor *x1, const aclTensor *x2, cons
             x1Scale->GetViewShape().GetDimNum() > 1 && x2Scale->GetViewShape().GetDimNum() > 1);
 }
 
-static inline bool CheckA8W4IntGroupSize(cconst aclTensor *x2Scale, int64_t groupSize) {
+static inline bool CheckA8W4IntGroupSize(const aclTensor *x2Scale, int64_t groupSize) {
     if (x2Scale->GetViewShape().GetDimNum() == 1) {
         if (groupSize != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [int8/4] perchannel only support groupSize equal to 0.");
