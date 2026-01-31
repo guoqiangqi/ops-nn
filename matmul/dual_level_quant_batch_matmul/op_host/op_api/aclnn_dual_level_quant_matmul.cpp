@@ -459,18 +459,6 @@ static aclnnStatus CheckAttrs(
     return ACLNN_SUCCESS;
 }
 
-static inline bool CreateTransposedView(const aclTensor*& contiguousTensor, aclOpExecutor* executor)
-{
-    // 创建一个连续的Tensor，其ViewShape是输入Tensor ViewShape后两维度的转置
-    if (contiguousTensor == nullptr || contiguousTensor->GetViewShape().GetDimNum() == 1) {
-        return true;
-    }
-    contiguousTensor = executor->CreateView(
-        contiguousTensor, SwapLastTwoDimValue(contiguousTensor->GetViewShape()), contiguousTensor->GetViewOffset());
-    CHECK_RET(contiguousTensor != nullptr, false);
-    return true;
-}
-
 static inline bool CreateContiguous(const aclTensor*& contiguousTensor, aclOpExecutor* executor)
 {
     // 根据输入Tensor的ViewShape，创建一个连续的Tensor
@@ -482,20 +470,9 @@ static inline bool CreateContiguous(const aclTensor*& contiguousTensor, aclOpExe
     return true;
 }
 
-static inline bool TensorContiguousProcess(const aclTensor*& contiguousTensor, bool transpose, aclOpExecutor* executor)
-{
-    // 对于支持带Transpose的非连续输入Tensor做连续处理
-    if (transpose) {
-        return CreateTransposedView(contiguousTensor, executor);
-    } else {
-        return CreateContiguous(contiguousTensor, executor);
-    }
-}
-
 aclnnStatus EnableContiguous(
-    const aclTensor*& x1, const aclTensor*& x2, const aclTensor*& x1Level0Scale, const aclTensor*& x2Level0Scale,
-    const aclTensor*& x1Level1Scale, const aclTensor*& x2Level1Scale, const aclTensor*& bias, bool& transposeX1,
-    bool& transposeX2, aclOpExecutor* executor)
+    const aclTensor*& x1, const aclTensor*& x1Level0Scale, const aclTensor*& x2Level0Scale,
+    const aclTensor*& x1Level1Scale, const aclTensor*& x2Level1Scale, const aclTensor*& bias, aclOpExecutor* executor)
 {
     CHECK_RET(CreateContiguous(x1, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CreateContiguous(x1Level0Scale, executor), ACLNN_ERR_INNER_NULLPTR);
