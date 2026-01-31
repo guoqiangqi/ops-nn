@@ -254,6 +254,12 @@ class GenOpResourceIni:
             ops_info = self._build_dir / "tbe/op_info_cfg/ai_core" / self._soc_version
             ops_info = list(ops_info.glob(f"aic-{self._soc_version}-ops-info*.json"))
             self._ops_info = ops_info[0] if len(ops_info) != 0 else None
+        tbe_path_asc = self._build_dir / "asc_install/packages/vendors/custom_nn/op_impl/ai_core/tbe"
+        binary_path_asc = tbe_path_asc / "kernel"
+        ops_info_asc = tbe_path_asc / "config" / self._soc_version / f"aic-{self._soc_version}-ops-info.json"
+        self._binary_path_asc = binary_path_asc if binary_path_asc.is_dir() and ops_info_asc.is_file() else None
+        self._ops_info_asc = ops_info_asc if binary_path_asc.is_dir() and ops_info_asc.is_file() else None
+
         self._op_resource_path = self._build_dir / "autogen" / self._soc_version / "aclnnop_resource"
         self._op_res: Dict[str, OpResource] = defaultdict(OpResource)
         self._l0op_list = []
@@ -385,7 +391,7 @@ namespace l0op {{
             if suffix:
                 op_type = op_type[:-len(suffix)]
             yield op_type, symbol
-    
+
 
     @staticmethod
     def _extract_op_symbol_pair_v2(symbol_file: str, search_key: str, prefix: str):
@@ -400,7 +406,7 @@ namespace l0op {{
                 op_type = op_type[len(prefix):]
             op_type = op_type.split("_")[0]
             yield op_type, symbol
-    
+
 
     @staticmethod
     def _extract_register_symbol(register_symbol: str):
@@ -414,7 +420,7 @@ namespace l0op {{
         func_name = symbol_data[-1]
         reference_code = f"&{register_symbol}"
         return namespace, func_name, reference_code
-    
+
 
     @staticmethod
     def _gen_binary_res_code(files):
@@ -444,7 +450,7 @@ extern const uint8_t _binary_{binary_name}_end[];
                 continue
             ini_content = self.generate_op_resouce_ini(op_type)
             self._save_op_resource(op_type, ini_content)
-    
+
 
     def generate_op_resouce_ini(self, op_type: str) -> str:
         value_dict = {
@@ -467,26 +473,44 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
 
 
     def analyze_ops_files(self):
-        if not self._ops_info:
-            return self._op_res
-        with open(self._ops_info, "r") as autogen_fd:
-            ops_info_json = json.load(autogen_fd)
+        # asc切换是个过程，全切后这里就是无效值；或者编译已经切到asc编译工程的自定义算子
+        if self._ops_info:
+            with open(self._ops_info, "r") as autogen_fd:
+                ops_info_json = json.load(autogen_fd)
 
-        for ops in ops_info_json:
-            o_lists = list(Path(self._binary_path).rglob(f"{self._soc_version}/**/{ops}_*"))
-            if len(o_lists) == 0:
-                continue
-            if 'opFile' in ops_info_json[ops]:
-                json_file = f"{ops_info_json[ops]['opFile']['value']}.json"
-            else:
-                json_file = f"{os.path.basename(os.path.dirname(o_lists[0]))}.json"
-            json_path = self._binary_path / "config" / self._soc_version / "ops_nn" / json_file
-            if not os.path.exists(json_path):
-                json_path = self._binary_path / "config" / self._soc_version / json_file
+            for ops in ops_info_json:
+                o_lists = list(Path(self._binary_path).rglob(f"{self._soc_version}/**/{ops}_*"))
+                if len(o_lists) == 0:
+                    continue
+                if 'opFile' in ops_info_json[ops]:
+                    json_file = f"{ops_info_json[ops]['opFile']['value']}.json"
+                else:
+                    json_file = f"{os.path.basename(os.path.dirname(o_lists[0]))}.json"
+                json_path = self._binary_path / "config" / self._soc_version / "ops_nn" / json_file
+                if not os.path.exists(json_path):
+                    json_path = self._binary_path / "config" / self._soc_version / json_file
+                    if not os.path.exists(json_path):
+                        continue
+                self._op_res[ops].binary_config_files.append(json_path)
+                self._op_res[ops].kernel_files.extend(sorted(o_lists))
+        if self._ops_info_asc:
+            with open(self._ops_info_asc, "r") as autogen_fd:
+                ops_info_json = json.load(autogen_fd)
+
+            for ops in ops_info_json:
+                o_lists = list(Path(self._binary_path_asc).rglob(f"{self._soc_version}/**/{ops}_*"))
+                if len(o_lists) == 0:
+                    continue
+                if 'opFile' in ops_info_json[ops]:
+                    json_file = f"{ops_info_json[ops]['opFile']['value']}.json"
+                else:
+                    json_file = f"{os.path.basename(os.path.dirname(o_lists[0]))}.json"
+                json_path = self._binary_path_asc / "config" / self._soc_version / json_file
                 if not os.path.exists(json_path):
                     continue
-            self._op_res[ops].binary_config_files.append(json_path)
-            self._op_res[ops].kernel_files.extend(sorted(o_lists))
+                self._op_res[ops].binary_config_files.append(json_path)
+                self._op_res[ops].kernel_files.extend(sorted(o_lists))
+
         if not self._tuning_basic_path.exists():
             return self._op_res
         for kb_json in list(Path(self._tuning_basic_path).rglob(f"*_AiCore_*_runtime_kb.json")):
@@ -494,18 +518,18 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
             self._op_res[ops].runtime_kb_files.append(kb_json)
             self._op_res[ops].runtime_kb_files.sort(key=lambda p: p.name)
         return self._op_res
-    
+
 
     def _analyze_ops_l0op(self):
         opapi_symbol = self._build_dir / "opapi_nn.txt"
         if not os.path.exists(opapi_symbol):
             return
         # infershape
-        conv_3d_cache = ['optiling::cachetiling::g_CacheTilingFactorykConv3D', 
-                        'optiling::cachetiling::g_CacheTilingFactorykConv3DBackpropFilter', 
-                        'optiling::cachetiling::g_CacheTilingFactorykConv3DBackpropFilterV2', 
+        conv_3d_cache = ['optiling::cachetiling::g_CacheTilingFactorykConv3D',
+                        'optiling::cachetiling::g_CacheTilingFactorykConv3DBackpropFilter',
+                        'optiling::cachetiling::g_CacheTilingFactorykConv3DBackpropFilterV2',
                         'optiling::cachetiling::g_CacheTilingFactorykConv3DBackpropInput']
-        conv_2d_cache = ['optiling::cachetiling::g_CacheTilingFactorykConv2DBackpropFilter', 
+        conv_2d_cache = ['optiling::cachetiling::g_CacheTilingFactorykConv2DBackpropFilter',
                         'optiling::cachetiling::g_CacheTilingFactorykConv2DBackpropInput']
         for op_type, _ in self._extract_op_symbol_pair(
                 opapi_symbol, "_kernelName_Be_Defined_Multi_Times__", "", ""
@@ -517,7 +541,7 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
                 self._op_res[op_type].extend_register.extend(conv_2d_cache)
             self._l0op_list.append(op_type)
         self._l0op_list.sort()
-    
+
 
     def _save_op_resource(self, op_type, res_content):
         res_cpp_file = self._op_resource_path / f"{op_type}_op_resource.cpp"
@@ -654,7 +678,7 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
             "tuning_helper_declaration": tuning_helper_declaration,
             "tuning_reg_func": tuning_reg_func,
         }
-    
+
     def _gen_binary_resource_code(self, op_type: str) -> str:
         """二进制"""
         # kernel
