@@ -244,7 +244,7 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
     }
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     for (uint64_t loopIndex = 0; loopIndex < block_.params_.loopTimes; loopIndex++) {
         block_.GetMultiBatchInfo(loopIndex);
@@ -444,7 +444,7 @@ Process()
     MatmulV3::ctx.inputDtypeSize = sizeof(typename A_TYPE::T);
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     bool reverse = true;
     for (uint64_t mTileIndex = 0; mTileIndex < block_.params_.mTileCntL2; mTileIndex++) {
@@ -964,7 +964,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
     }
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     for (uint64_t loopIndex = 0; loopIndex < block_.params_.loopTimes; loopIndex++) {
         block_.GetMultiBatchInfo(loopIndex);

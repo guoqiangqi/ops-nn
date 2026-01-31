@@ -213,7 +213,7 @@ __aicore__ inline void MatmulAswKernelABL1FullLoad<A_TYPE, B_TYPE, C_TYPE, BIAS_
         CopyInBias(*(block_.matmulTilingData_), isNMultiCore);
     }
     mm_.SetSubBlockIdx(0);
-    mm_.SetHF32(block_.matmulTilingData_->isHf32, 1);
+    mm_.SetHF32(false, 0);
     mm_.Init(&block_.matmulTilingData_->tCubeTiling, pipe_);
     SetMMLayoutTransform(true);  // fixp使用n搬出，达到cube和fixp并行的效果
     SetAtomicNone();

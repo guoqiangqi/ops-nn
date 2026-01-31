@@ -219,8 +219,8 @@ public:
         }
         // come from the block_mmad_pingpong_without_que.h
         if (isHf32) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
+            AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
             problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetSliceParams());

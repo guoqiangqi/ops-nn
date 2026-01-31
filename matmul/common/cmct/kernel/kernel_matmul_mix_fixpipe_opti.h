@@ -165,8 +165,8 @@ public:
         }
         // come from the block_mmad_pingpong_without_que.h
         if (isHf32) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
+            AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
         epilogueOp.Init(params.epilogueParams, problemShape_);
         if ASCEND_IS_AIC {

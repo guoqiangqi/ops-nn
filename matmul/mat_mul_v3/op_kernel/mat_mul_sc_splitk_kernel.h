@@ -280,7 +280,7 @@ MatMulBaseKernelSingleCoreSplitK<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BIAS_TYP
 {
     block_.InitBlockIndex();
     if ASCEND_IS_AIC {
-        mm_.SetHF32(block_.params_.isHf32, 1); // 1: round mode is round to the nearest tie away from zero
+        mm_.SetHF32(false, 0); // 1: round mode is round to the nearest tie away from zero
         //  SetL2CacheHint 的逻辑: 左、右矩阵仅搬运一次的情形
         if (IS_NKM && (block_.matmulTilingData_->matmulTiling.stepN *
             block_.matmulTilingData_->matmulTiling.baseN == block_.matmulTilingData_->matmulTiling.N)) {
@@ -376,7 +376,7 @@ MatMulBaseKernelSingleCoreSplitK<A_TYPE, B_TYPE, L0C_TYPE, OUTPUT_TYPE, BIAS_TYP
     }
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
 
     block_.InitBlockIndex();

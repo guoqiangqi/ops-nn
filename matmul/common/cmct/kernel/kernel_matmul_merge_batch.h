@@ -199,8 +199,8 @@ public:
         }
         blockMmadOp.Init(problemShape_, iterBatchTuple, tileL1, tileL0);
         if (bs.GetHf32Flag()) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
+            AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
         // Process tiles in ping-pong mode
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {

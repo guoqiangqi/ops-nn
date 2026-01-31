@@ -97,7 +97,7 @@ MatmulBaseUnalignedNKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG
                           this->block_.matmulTilingData_->matmulTiling.singleCoreK, this->block_.params_.alignedKbSize,
                           this->alignedN_);
     if (this->block_.params_.isHf32) {
-        this->mm_.SetHF32(true, 1);
+        this->mm_.SetHF32(false, 0);
     } else {
         this->mm_.SetHF32(false, 0);
     }

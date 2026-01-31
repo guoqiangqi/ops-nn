@@ -129,7 +129,7 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
     }
 
     SetAtomicNone();
-    mm_.SetHF32(block_.batchMatmulTilingData_->matMulTilingData.isHf32, 1);
+    mm_.SetHF32(false, 0);
     for (uint64_t j = 0; j < block_.params_.round; j++) {
         uint64_t newBlockIdx = GetBlockIdx();
         block_.UpdateBasicIndex(j, newBlockIdx); // 使能错位分核更新Index

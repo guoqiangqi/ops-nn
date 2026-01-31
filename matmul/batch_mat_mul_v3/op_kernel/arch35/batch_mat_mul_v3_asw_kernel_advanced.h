@@ -102,7 +102,7 @@ __aicore__ inline void BatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, B
     SetAtomicNone();
     mm_.SetHF32(false, 0);
     if (block_.batchMatmulTilingData_->matMulTilingData.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     for (uint64_t j = 0; j < block_.params_.round; j++) {
         uint64_t newBlockIdx = GetCurrentBlockIdx();

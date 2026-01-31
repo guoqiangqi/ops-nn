@@ -535,7 +535,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
         } else {
             mmnk.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmnk.SetHF32(true, 1) : mmnk.SetHF32(false, 0);
+        mmnk.SetHF32(false, 0);
     } else {
         if (is33MK) {
             mmmk_33.SetSubBlockIdx(0);
@@ -550,7 +550,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
             } else {
                 mmmk_33.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.N);
             }
-            isHf32 ? mmmk_33.SetHF32(true, 1) : mmmk_33.SetHF32(false, 0);
+            mmmk_33.SetHF32(false, 0);
         } else {
             mmmk.SetSubBlockIdx(0);
             PRELOAD(4); // preload commands
@@ -564,7 +564,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
             } else {
                 mmmk.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.N);
             }
-            isHf32 ? mmmk.SetHF32(true, 1) : mmmk.SetHF32(false, 0);
+            mmmk.SetHF32(false, 0);
         }
     }
 
@@ -1134,7 +1134,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
         } else {
             mmNM.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmNM.SetHF32(true, 1) : mmNM.SetHF32(false, 0);
+        mmNM.SetHF32(false, 0);
     } else {
         mmMN.SetSubBlockIdx(0);
         PRELOAD(4); // preload commands
@@ -1148,7 +1148,7 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
         } else {
             mmMN.SetOrgShape(tiling.M, tiling.N, tiling.Ka, tiling.Kb, tiling.singleCoreN);
         }
-        isHf32 ? mmMN.SetHF32(true, 1) : mmMN.SetHF32(false, 0);
+        mmMN.SetHF32(false, 0);
     }
 
     uint64_t offsetA = 0;

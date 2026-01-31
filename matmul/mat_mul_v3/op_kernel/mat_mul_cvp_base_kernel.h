@@ -253,7 +253,7 @@ __aicore__ inline void MatmulCvpBaseKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BL
 {
     this->mm_.SetHF32(false, 0);
     if (this->block_.params_.isHf32) {
-        this->mm_.SetHF32(true, 1);
+        this->mm_.SetHF32(false, 0);
     }
     ctx.isFirst = true;
     ctx.inputDtypeSize = sizeof(A_T);

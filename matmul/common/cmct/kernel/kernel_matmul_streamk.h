@@ -195,8 +195,8 @@ public:
                 return;
             }
             if (isHf32) {
-                AscendC::SetHF32Mode(1);
-                AscendC::SetHF32TransMode(1);
+                AscendC::SetHF32Mode(0);
+                AscendC::SetHF32TransMode(0);
             }
             SetMMLayoutTransform(true); // copy out with nfirst, try to make cube and fixp pairing.
             blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_);

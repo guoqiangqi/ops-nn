@@ -224,8 +224,8 @@ public:
         }
         blockMmadOp.Init(problemShape_, bs.GetInnerBatch());
         if (bs.GetHf32Flag()) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
+            AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
         // Process tiles in ping-pong mode
         bool isPreLoadRound = true; // records if first loop, which need copy double buffer data parts to L1.

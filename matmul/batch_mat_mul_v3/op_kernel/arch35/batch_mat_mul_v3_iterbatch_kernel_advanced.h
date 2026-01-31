@@ -112,7 +112,7 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
     }
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     for (uint64_t loopIndex = 0; loopIndex < block_.params_.LoopTimes; loopIndex++) {
         block_.GetMultiBatchInfo(loopIndex);

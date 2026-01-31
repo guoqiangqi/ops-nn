@@ -150,7 +150,7 @@ __aicore__ inline void MatmulBaseKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK
     }
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
-        mm_.SetHF32(true, 1);
+        mm_.SetHF32(false, 0);
     }
     bool reverse = true;
     for (uint64_t mTileIndex = 0; mTileIndex < block_.params_.mTileCntL2; mTileIndex++) {

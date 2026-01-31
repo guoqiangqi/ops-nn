@@ -176,7 +176,7 @@ __aicore__ inline void MatmulBaseKernelAL1FullLoad<A_TYPE, B_TYPE, C_TYPE, BIAS_
     CopyInA1(*(block_.matmulTilingData_), al1Local);
     al1Local = InQueueAL1_.DeQue<A_T>();
 
-    mm_.SetHF32(block_.params_.isHf32, 1);
+    mm_.SetHF32(false, 0);
     mm_.Init(&block_.matmulTilingData_->matmulTiling, pipe_);
     SetAtomicNone();
     block_.UpdateBlockCnt(0, 0);
@@ -346,7 +346,7 @@ __aicore__ inline void MatmulBaseKernelBL1FullLoad<A_TYPE, B_TYPE, C_TYPE, BIAS_
     pipe_->InitBuffer(InQueueBL1_, 1, nAligned * kbAligned * sizeof(B_T));
     this->mm_.SetHF32(false, 0);
     if (this->block_.params_.isHf32) {
-        this->mm_.SetHF32(true, 1);
+        this->mm_.SetHF32(false, 0);
     }
     this->mm_.Init(&this->block_.matmulTilingData_->matmulTiling, this->pipe_);
     for (uint64_t mTileIndex = 0; mTileIndex < this->block_.params_.mTileCntL2; mTileIndex++) {

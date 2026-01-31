@@ -76,7 +76,7 @@ __aicore__ inline void AswAL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
     mm.SetSubBlockIdx(0);
     mm.Init(&matmulv3TilingData->tCubeTiling, GetTPipePtr());
     SetAtomicNone();
-    mm.SetHF32(matmulv3TilingData->isHf32, 1);
+    mm.SetHF32(false, 0);
 
     for (uint64_t j = 0; j < block.params_.round; j++) {
         uint64_t newBlockIdx =
@@ -191,7 +191,7 @@ __aicore__ inline void AswBL1FullLoadKernelMainLoop(MatmulImpl<A_TYPE, B_TYPE, C
     TQue<QuePosition::B1, 1> &InQueueBL1, LocalTensor<typename B_TYPE::T> &bl1Local, uint8_t enAtomic)
 {
     mm.SetSubBlockIdx(0);
-    mm.SetHF32(matmulv3TilingData->isHf32, 1);
+    mm.SetHF32(false, 0);
     mm.Init(&matmulv3TilingData->tCubeTiling, GetTPipePtr());
     SetMMLayoutTransform(true);  // fixp使用n搬出，达到cube和fixp并行的效果
     SetAtomicNone();
