@@ -36,11 +36,11 @@ bool MaxPoolV3SIMTTiling::IsCapable()
 uint64_t MaxPoolV3SIMTTiling::GetTilingKey() const
 {   
     outPutDataCount = inputData.batches * inputData.channels * inputData.inputShape[H_DIM] * inputData.inputShape[W_DIM];
-    if (inputData.inputFormat == ge::Format::FORMAT_NHWC && outPutDataCount < MAX_INT32) {
+    if (inputData.inputFormat == ge::Format::FORMAT_NHWC && outPutDataCount <= MAX_INT32) {
         return MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT32;
     } else if (inputData.inputFormat == ge::Format::FORMAT_NHWC && outPutDataCount > MAX_INT32) {
         return MAX_POOL_V3_TILING_KEY_SIMT_NHWC_INT64;
-    } else if (inputData.inputFormat == ge::Format::FORMAT_NCHW && outPutDataCount < MAX_INT32) {
+    } else if (inputData.inputFormat == ge::Format::FORMAT_NCHW && outPutDataCount <= MAX_INT32) {
         return MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT32;
     } else if (inputData.inputFormat == ge::Format::FORMAT_NCHW && outPutDataCount > MAX_INT32) {
         return MAX_POOL_V3_TILING_KEY_SIMT_NCHW_INT64;
