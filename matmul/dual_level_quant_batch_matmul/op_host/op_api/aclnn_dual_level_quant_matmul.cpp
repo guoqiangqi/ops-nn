@@ -528,9 +528,7 @@ aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
     res = CheckAttrs(transposeX1Attr, transposeX2Attr, level0GroupSize, level1GroupSize);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
-    res = EnableContiguous(
-        x1, x2Ref, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale,
-        bias, transposeX1Attr, transposeX2Attr, executor);
+    res = EnableContiguous(x1, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, bias, executor);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     return ACLNN_SUCCESS;
