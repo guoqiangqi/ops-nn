@@ -117,7 +117,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX1为true情况下各个维度表示：（batch，k，m），batch可不存在。</li>
           </ul>
       </td>
-        <td>INT8、FLOAT8_E4M3FN</td>
+        <td>INT4、INT8、FLOAT8_E4M3FN</td>
         <td>ND</td>
         <td>2-6</td>
         <td>x</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16， n0 = 32， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1, x2 shape中的n1与out的n满足以下关系: ceil(n / n0) = n1。</li>
           </ul>
         </td>
-        <td>INT8、FLOAT4_E2M1、FLOAT32</td>
+        <td>INT4、INT8、FLOAT4_E2M1、FLOAT32</td>
         <td>NZ</td>
         <td>4-8</td>
         <td>x</td>
@@ -327,7 +327,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - x1支持的数据类型INT8。
-    - x2支持的数据类型INT8，x2不支持非连续的tensor。
+    - x2支持的数据类型INT8，x2不支持[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - x1Scale数据类型支持FLOAT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
     - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
@@ -454,6 +454,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null          | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
   | INT8 | INT8 | FLOAT32      | FLOAT32          | null          | null/INT32/FLOAT16/FLOAT32  | FLOAT16  |
   | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
+  | INT4 | INT4 | null/FLOAT32 | FLOAT32          | null          | null/BFLOAT16               | BFLOAT16 |
+  | INT4 | INT4 | null         | FLOAT32          | null          | null/BFLOAT16               | FLOAT16  |
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
 以下数据类型组合在x1Scale为null时，支持T-C && T-T && T-CG[量化模式](../../../docs/zh/context/量化介绍.md)，
