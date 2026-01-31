@@ -78,8 +78,12 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
+int main()
 {
+    // 1.（固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
@@ -220,19 +224,7 @@ int aclnnDualLevelQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
     }
-    return ACL_SUCCESS;
-}
-
-int main()
-{
-    // 1.（固定写法）device/stream初始化，参考acl API手册
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = aclnnDualLevelQuantMatmulWeightNzTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDualLevelQuantMatmulWeightNzTest failed. ERROR: %d\n", ret);
-                   return ret);
-
+    
     Finalize(deviceId, stream);
     return 0;
 }

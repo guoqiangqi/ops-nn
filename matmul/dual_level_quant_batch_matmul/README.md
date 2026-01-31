@@ -190,3 +190,7 @@
 - 支持连续tensor，[非连续tensor](../../docs/zh/context/非连续的Tensor.md)只支持转置场景。
 
 ## 调用说明
+
+| 调用方式      | 调用样例                 | 说明                                                         |
+|--------------|-------------------------|--------------------------------------------------------------|
+| aclnn调用 | [test_aclnn_grouped_matmul](examples/test_aclnn_dual_level_quant_matmul.cpp) | 通过接口方式调用[GroupedMatmul](docs/aclnnDualLevelQuantMatmul.md)算子。 |
