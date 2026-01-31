@@ -161,7 +161,7 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, context_, "Set PlatformInfoFortiling fail");
     // 检查context必要参数是否存在，避免重复判断
     OP_TILING_CHECK(
-        checker::CheckContext(context_, context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
+        checker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Invalid context."), return ge::GRAPH_FAILED);
 
     // 获取并检查参数信息
@@ -226,7 +226,7 @@ bool DualLevelQuantBatchMatmulBaseTiling::SetPlatformInfoForTiling()
         const auto* mmCompileInfo =
             reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(
-            mmCompileInfo == nullptr, CUBE_INNER_ERR_REPORT(context, "GetCompileInfo is null"), return false);
+            mmCompileInfo == nullptr, CUBE_INNER_ERR_REPORT(context_, "GetCompileInfo is null"), return false);
         compileInfo_ = *mmCompileInfo;
     }
 
