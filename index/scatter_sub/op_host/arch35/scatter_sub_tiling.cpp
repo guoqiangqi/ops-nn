@@ -16,12 +16,11 @@
 #include "../../../scatter_add/op_host/arch35/scatter_add_tiling_base.h"
 
 namespace optiling {
-// -----------------ScatterAdd Util START------------------
+// -----------------ScatterSub Util START------------------
 static ge::graphStatus TilingPrepare4ScatterSub(gert::TilingParseContext* context) {
   return ge::GRAPH_SUCCESS;
 }
 
-// -----------------ScatterSub Util START------------------
 static ge::graphStatus Tiling4ScatterSub(gert::TilingContext* context) 
 {
   OP_LOGD(context->GetNodeName(), "ScatterSubTiling running begin");

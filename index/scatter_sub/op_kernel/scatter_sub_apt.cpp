@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file scatter_add.cpp
- * \brief scatter_add
+ * \file scatter_sub.cpp
+ * \brief scatter_sub
  */
 
  #include "kernel_operator.h"
