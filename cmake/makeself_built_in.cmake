@@ -32,6 +32,16 @@ if(NOT INSTALL_RESULT EQUAL 0)
     message(FATAL_ERROR "Installation to staging directory failed: ${INSTALL_RESULT}")
 endif()
 
+set(merge_script ${CPACK_CMAKE_SOURCE_DIR}/scripts/kernel/binary_script/merge_binary_build_artifacts.sh)
+execute_process(
+    COMMAND bash ${merge_script} ${CPACK_CMAKE_BINARY_DIR}/asc_install ${STAGING_DIR}
+    RESULT_VARIABLE code
+)
+
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "Merge binary build artifacts failed: ${code}")
+endif()
+
 # 生成安装配置文件
 set(CSV_OUTPUT ${CPACK_CMAKE_BINARY_DIR}/filelist.csv)
 execute_process(
