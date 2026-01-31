@@ -39,7 +39,8 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(MaxPoolV3_511110, MaxPoolV3SIMTTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV3_611110, MaxPoolV3SIMTTilingData);
-
+REGISTER_TILING_DATA_CLASS(MaxPoolV3_711110, MaxPoolV3SIMTTilingData);
+REGISTER_TILING_DATA_CLASS(MaxPoolV3_811110, MaxPoolV3SIMTTilingData);
 class MaxPoolV3SIMTTiling : public MaxPoolV3BaseTiling {
 public:
     explicit MaxPoolV3SIMTTiling(gert::TilingContext* context) : MaxPoolV3BaseTiling(context)
