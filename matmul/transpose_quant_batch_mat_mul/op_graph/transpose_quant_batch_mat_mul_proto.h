@@ -31,7 +31,7 @@ namespace ge {
 * @li x1_scale: A matrix tensor, quantization parameter.
              Must be one of the following types: float32. The format
              supports ND. The shape is 1D (t,), with t equal to m, where m is the same as that of x1.
-* @li x2_scale: B matrix tensor, quantization parameter.
+* @li x2_scale: A matrix tensor, quantization parameter.
              Must be one of the following types: float32. The format
              supports ND. The shape is 1D (t,), with t equal to n, where n is the same as that of x2.
 
@@ -39,15 +39,15 @@ namespace ge {
 * Six attributes, including:
 * @li dtype: An int. Declare the output type, supports  1(float16), 27(bfloat16). Default: 1(float16).
 * @li group_size: An optional int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization.
-* @li perm_x1: A list int. "x1" is permuted to shape [B, M, K] before multiplication, the default value is no permutation.
-* @li perm_x2: A list int. "x2" is permuted to shape [B, K, N] before multiplication, the default value is no permutation.
-* @li perm_y: A list int. "y" is permuted after multiplication.
+* @li perm_x1: A list int. "x1" is permuted to shape [B, M, K] before multiplication, the default value is [1, 0, 2].
+* @li perm_x2: A list int. "x2" is permuted to shape [B, K, N] before multiplication, the default value is [0, 1, 2].
+* @li perm_y: A list int. "y" is permuted after multiplication, the default value is [1, 0, 2].
 * @li batch_split_factor: An optional int. Declares factor of output_batch. Default to be 1.
 
 * @par Outputs:
 * One output, including:
 * y: A matrix Tensor. Must be one of the following types: float16, bfloat16. 
-  The format supports ND. The shape ranges from 3D. \n
+  The format supports ND. The shape dim must be 3D. \n
 */
 REG_OP(TransposeQuantBatchMatMul)
     .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
@@ -58,9 +58,9 @@ REG_OP(TransposeQuantBatchMatMul)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(dtype, Int, 1)
     .ATTR(group_size, Int, 0)
-    .ATTR(perm_x1, ListInt, {})
-    .ATTR(perm_x2, ListInt, {})
-    .ATTR(perm_y, ListInt, {})
+    .ATTR(perm_x1, ListInt, {1, 0, 2})
+    .ATTR(perm_x2, ListInt, {0, 1, 2})
+    .ATTR(perm_y, ListInt, {1, 0, 2})
     .ATTR(batch_split_factor, Int, 1)
     .OP_END_FACTORY_REG(TransposeQuantBatchMatMul)
 } // namespace ge
