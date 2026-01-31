@@ -13,13 +13,8 @@
  * \brief
  */
 
-<<<<<<< Updated upstream
 #ifndef INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 #define INSTANCE_NORM_ARA_WELFORD_REGBASE_H
-=======
-#ifndef INSTANCE_NORM_RA_WELFORD_REGBASE_H
-#define INSTANCE_NORM_RA_WELFORD_REGBASE_H
->>>>>>> Stashed changes
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
