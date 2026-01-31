@@ -254,7 +254,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::DoOpTiling()
         sizePerElem <= 0, OP_LOGE(context_, "The datatype size is neg: %ld.", sizePerElem), return ge::GRAPH_FAILED);
     int64_t elementsPerBlock = SINGLE_CORE_PROCESS_DATA / sizePerElem;
 
-    blockDim_ = std::min<uint64_t>(aicoreParams_.blockDim, MAX_CORE_CONT_910D);
+    blockDim_ = std::min<uint64_t>(aicoreParams_.numBlocks, MAX_CORE_CONT_910D);
     uint32_t tempCoreNum = Ops::Base::CeilDiv(totalDataCount_, elementsPerBlock);
     if (tempCoreNum < blockDim_) {
         blockDim_ = tempCoreNum;
