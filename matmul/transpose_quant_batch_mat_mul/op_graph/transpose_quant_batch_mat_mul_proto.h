@@ -29,10 +29,10 @@ namespace ge {
 * @li bias: An optional tensor. Bias for batchmatmul. Must be one of the following types:
 * float32, float16, bfloat16. 1D. Has format ND.
 * @li x1_scale: A matrix tensor, quantization parameter.
-             Must be one of the following types: float. The format
+             Must be one of the following types: float32. The format
              supports ND. The shape is 1D (t,), with t equal to m, where m is the same as that of x1.
 * @li x2_scale: B matrix tensor, quantization parameter.
-             Must be one of the following types: float. The format
+             Must be one of the following types: float32. The format
              supports ND. The shape is 1D (t,), with t equal to n, where n is the same as that of x2.
 
 * @par Attributes:
@@ -45,8 +45,9 @@ namespace ge {
 * @li batch_split_factor: An optional int. Declares factor of output_batch. Default to be 1.
 
 * @par Outputs:
-* y: The result matrix tensor. 3D. Must be one of the following
-* types: float16, bfloat16. 3D. Has format ND. \n
+* One output, including:
+* y: A matrix Tensor. Must be one of the following types: float16, bfloat16. 
+  The format supports ND. The shape ranges from 3D. \n
 */
 REG_OP(TransposeQuantBatchMatMul)
     .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
