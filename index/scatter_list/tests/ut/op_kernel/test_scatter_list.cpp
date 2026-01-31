@@ -64,7 +64,7 @@ TEST_F(scatter_list_test, test_case_200)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -96,7 +96,7 @@ TEST_F(scatter_list_test, test_case_200)
 
     ICPU_SET_TILING_KEY(200);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -130,7 +130,7 @@ TEST_F(scatter_list_test, test_case_210)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -162,7 +162,7 @@ TEST_F(scatter_list_test, test_case_210)
 
     ICPU_SET_TILING_KEY(210);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -196,7 +196,7 @@ TEST_F(scatter_list_test, test_case_211)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 31;
+    uint32_t numBlocks = 31;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -228,7 +228,7 @@ TEST_F(scatter_list_test, test_case_211)
 
     ICPU_SET_TILING_KEY(211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -262,7 +262,7 @@ TEST_F(scatter_list_test, test_case_220)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -294,7 +294,7 @@ TEST_F(scatter_list_test, test_case_220)
 
     ICPU_SET_TILING_KEY(220);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -328,7 +328,7 @@ TEST_F(scatter_list_test, test_case_230)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -360,7 +360,7 @@ TEST_F(scatter_list_test, test_case_230)
 
     ICPU_SET_TILING_KEY(230);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -394,7 +394,7 @@ TEST_F(scatter_list_test, test_case_231)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -426,7 +426,7 @@ TEST_F(scatter_list_test, test_case_231)
 
     ICPU_SET_TILING_KEY(231);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -460,7 +460,7 @@ TEST_F(scatter_list_test, test_case_100)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -502,7 +502,7 @@ TEST_F(scatter_list_test, test_case_100)
 
     ICPU_SET_TILING_KEY(100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -536,7 +536,7 @@ TEST_F(scatter_list_test, test_case_101)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -578,7 +578,7 @@ TEST_F(scatter_list_test, test_case_101)
 
     ICPU_SET_TILING_KEY(101);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);
@@ -611,7 +611,7 @@ TEST_F(scatter_list_test, test_case_107)
     uint8_t* varOut = var;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     ScatterListTilingData* tilingData = reinterpret_cast<ScatterListTilingData*>(tiling);
 
@@ -653,7 +653,7 @@ TEST_F(scatter_list_test, test_case_107)
 
     ICPU_SET_TILING_KEY(107);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scatter_list, blockDim, var, indice, updates, mask, varOut, workspace, tiling);
+    ICPU_RUN_KF(scatter_list, numBlocks, var, indice, updates, mask, varOut, workspace, tiling);
 
     FreeTensorList<int8_t>(var, varShape);
     AscendC::GmFree(indice);

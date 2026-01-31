@@ -49,7 +49,7 @@ TEST_F(glu_test, test_case_1)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");
     system("chmod -R 755 ./glu_data/");
     system("cd ./glu_data/ && rm -rf ./*bin");
@@ -75,7 +75,7 @@ TEST_F(glu_test, test_case_1)
     ReadFile(path + "/glu_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(glu, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(glu, numBlocks, x, y, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/glu_data/output.bin", y, outputByteSize);
 
     AscendC::GmFree(x);
@@ -99,7 +99,7 @@ TEST_F(glu_test, test_case_2)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");
     system("chmod -R 755 ./glu_data/");
     system("cd ./glu_data/ && rm -rf ./*bin");
@@ -125,7 +125,7 @@ TEST_F(glu_test, test_case_2)
     ReadFile(path + "/glu_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(glu, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(glu, numBlocks, x, y, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/glu_data/output.bin", y, outputByteSize);
 
     AscendC::GmFree(x);
@@ -149,7 +149,7 @@ TEST_F(glu_test, test_case_3)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");
     system("chmod -R 755 ./glu_data/");
     system("cd ./glu_data/ && rm -rf ./*bin");
@@ -175,7 +175,7 @@ TEST_F(glu_test, test_case_3)
     ReadFile(path + "/glu_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(glu, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(glu, numBlocks, x, y, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/glu_data/output.bin", y, outputByteSize);
 
     AscendC::GmFree(x);

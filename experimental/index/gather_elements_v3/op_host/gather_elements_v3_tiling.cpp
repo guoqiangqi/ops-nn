@@ -128,7 +128,7 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     tiling->tileSize    = tileSize;
     tiling->usedCores   = usedCore;
 
-    // ---------- 9. workspace / blockDim ----------
+    // ---------- 9. workspace / numBlocks ----------
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"),

@@ -74,7 +74,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_align)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -120,7 +120,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_align)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -172,7 +172,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_not_align)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -218,7 +218,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_not_align)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -270,7 +270,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -316,7 +316,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode1)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -367,7 +367,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode3)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -413,7 +413,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode3)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -464,7 +464,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_bf16)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -510,7 +510,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode0_bf16)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -562,7 +562,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode1_bf16)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -608,7 +608,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode1_bf16)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(11);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);
@@ -660,7 +660,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode3_bf16)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     system(
         "cp -r "
@@ -706,7 +706,7 @@ TEST_F(group_norm_swish_grad_test, test_case_mode3_bf16)
     tilingDatafromBin->swish_scale = 1.0;            // 25
     ICPU_SET_TILING_KEY(12);
     ICPU_RUN_KF(
-        group_norm_swish_grad, blockDim, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
+        group_norm_swish_grad, numBlocks, dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(dy);
     AscendC::GmFree(mean);

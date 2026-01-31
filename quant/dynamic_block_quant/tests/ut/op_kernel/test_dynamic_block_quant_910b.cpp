@@ -49,7 +49,7 @@ TEST_F(dynamic_block_quant_910b, test_case_float16_1)
     size_t yByteSize = 1 * 128 * sizeof(int8_t);
     size_t scaleByteSize = 1 * 1 * sizeof(float);
     size_t workspaceSize = 32;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
@@ -78,7 +78,7 @@ TEST_F(dynamic_block_quant_910b, test_case_float16_1)
 
     ICPU_SET_TILING_KEY(0);
 
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./dynamic_block_quant_data_910b/float16_output_scale_dynamic_block_quant.bin", scale, scaleByteSize);
 

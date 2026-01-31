@@ -22,7 +22,7 @@ class AddExampleCpuKernel : public CpuKernel {
   uint32_t AddCompute(CpuKernelContext &ctx);
   template<typename T>
   uint32_t AddComputeWithBlock(CpuKernelContext &ctx,
-                               uint32_t blockid, uint32_t blockdim);
+                               uint32_t blockid, uint32_t numBlocks);
 };
 }  // namespace aicpu
 #endif

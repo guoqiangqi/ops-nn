@@ -54,7 +54,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_fp32_001)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputYByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -62,7 +62,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_fp32_001)
     MseLossGradV2TilingData* tilingDatafromBin = reinterpret_cast<MseLossGradV2TilingData*>(tiling);
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(mse_loss_grad_v2, blockDim, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(mse_loss_grad_v2, numBlocks, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(label);
@@ -89,7 +89,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_fp16_001)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputYByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -104,7 +104,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_fp16_001)
     tilingDatafromBin->usedDb = 0;
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(mse_loss_grad_v2, blockDim, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(mse_loss_grad_v2, numBlocks, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(label);
@@ -131,7 +131,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_bp16_001)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputYByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -146,7 +146,7 @@ TEST_F(mse_loss_grad_v2_test, test_case_mode_1_bp16_001)
     tilingDatafromBin->usedDb = 0;
 
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(mse_loss_grad_v2, blockDim, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(mse_loss_grad_v2, numBlocks, predict, label, dout, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(label);

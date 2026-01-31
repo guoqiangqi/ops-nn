@@ -28,7 +28,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -247,7 +247,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 
     auto bmmTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2IterbatchTiling(tilingContext);
     // gcd

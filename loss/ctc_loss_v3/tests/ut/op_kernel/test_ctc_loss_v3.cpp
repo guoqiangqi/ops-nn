@@ -43,7 +43,7 @@ template <typename T>
 void TestCTCLossV3Kernel(
     vector<uint64_t>& logProbsShape, vector<uint64_t>& targetsShape, vector<uint64_t>& inputLengthsShape,
     vector<uint64_t>& targetLengthsShape, vector<uint64_t>& lossShape, vector<uint64_t>& logAlphaShape,
-    uint64_t workspaceSize, uint64_t blockDim, uint64_t tilingKey)
+    uint64_t workspaceSize, uint64_t numBlocks, uint64_t tilingKey)
 {
     uint64_t N = logProbsShape[1];
     uint64_t Time = logProbsShape[0];
@@ -100,7 +100,7 @@ void TestCTCLossV3Kernel(
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        ctc_loss_v3, blockDim, log_probs, targets, input_lengths, target_lengths, loss, log_alpha, workspace,
+        ctc_loss_v3, numBlocks, log_probs, targets, input_lengths, target_lengths, loss, log_alpha, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(log_probs);
@@ -123,11 +123,11 @@ TEST_F(CTCLossV3Kernel, ctc_loss_v3_case_float_0)
     vector<uint64_t> lossShape = {1};
     vector<uint64_t> logAlphaShape = {1, 32, 65};
     uint64_t workspaceSize = (65 + 32) * 4 * 4 * 1;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 0;
     TestCTCLossV3Kernel<float>(
         logProbsShape, targetsShape, inputLengthsShape, targetLengthsShape, lossShape, logAlphaShape, workspaceSize,
-        blockDim, tilingKey);
+        numBlocks, tilingKey);
 }
 
 TEST_F(CTCLossV3Kernel, ctc_loss_v3_case_float_large_symbleSet_0)
@@ -139,9 +139,9 @@ TEST_F(CTCLossV3Kernel, ctc_loss_v3_case_float_large_symbleSet_0)
     vector<uint64_t> lossShape = {1};
     vector<uint64_t> logAlphaShape = {1, 32, 65};
     uint64_t workspaceSize = (65 + 32) * 4 * 4 * 1;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 0;
     TestCTCLossV3Kernel<float>(
         logProbsShape, targetsShape, inputLengthsShape, targetLengthsShape, lossShape, logAlphaShape, workspaceSize,
-        blockDim, tilingKey);
+        numBlocks, tilingKey);
 }

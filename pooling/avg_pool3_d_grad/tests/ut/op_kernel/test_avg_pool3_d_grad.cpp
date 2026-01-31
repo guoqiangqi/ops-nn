@@ -43,7 +43,7 @@ TEST_F(avg_pool3_d_grad_test, test_case_float32) {
   uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
 
   AvgPool3dGradTilingParam* tilingData = reinterpret_cast<AvgPool3dGradTilingParam*>(tiling);
 
@@ -80,7 +80,7 @@ TEST_F(avg_pool3_d_grad_test, test_case_float32) {
 
   ICPU_SET_TILING_KEY(2000);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(avg_pool3_d_grad, blockDim, origInputShape, grads, output, workspace, tiling);
+  ICPU_RUN_KF(avg_pool3_d_grad, numBlocks, origInputShape, grads, output, workspace, tiling);
 
   AscendC::GmFree(grads);
   AscendC::GmFree(output);
@@ -98,7 +98,7 @@ TEST_F(avg_pool3_d_grad_test, test_case_float32_normal_ncdhw) {
   uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
 
   AvgPool3dGradTilingParam* tilingData = reinterpret_cast<AvgPool3dGradTilingParam*>(tiling);
 
@@ -146,7 +146,7 @@ TEST_F(avg_pool3_d_grad_test, test_case_float32_normal_ncdhw) {
 
   ICPU_SET_TILING_KEY(5000);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(avg_pool3_d_grad, blockDim, origInputShape, grads, output, workspace, tiling);
+  ICPU_RUN_KF(avg_pool3_d_grad, numBlocks, origInputShape, grads, output, workspace, tiling);
 
   AscendC::GmFree(grads);
   AscendC::GmFree(output);

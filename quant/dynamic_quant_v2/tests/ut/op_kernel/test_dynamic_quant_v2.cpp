@@ -48,7 +48,7 @@ TEST_F(dynamic_quant_v2_test, test_case_fp16_bf16)
     size_t scaleByteSize = 1 * 128 * sizeof(uint32_t);
     size_t offsetByteSize = 1 * 128 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = (uint8_t*)AscendC::GmAlloc(smoothScalesByteSzie);
@@ -97,43 +97,43 @@ TEST_F(dynamic_quant_v2_test, test_case_fp16_bf16)
     // bf16
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales, group_index, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales, group_index, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // fp16
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales, group_index, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales, group_index, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // bf16 db
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales, group_index, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales, group_index, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // fp16 db
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales, group_index, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales, group_index, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // large shape
     ICPU_SET_TILING_KEY(6);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales, group_index, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales, group_index, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // large shape
     ICPU_SET_TILING_KEY(7);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales_moe, group_index_moe, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales_moe, group_index_moe, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     // large shape
     ICPU_SET_TILING_KEY(8);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, smooth_scales_moe, group_index_moe, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, smooth_scales_moe, group_index_moe, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
@@ -154,7 +154,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_01)
     size_t scaleByteSize = 8 * sizeof(uint32_t);
     size_t offsetByteSize = 8 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
@@ -169,7 +169,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_01)
 
     DynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<DynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->rowLen = 0;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 0;
@@ -200,7 +200,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_01)
     ICPU_SET_TILING_KEY(10100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, nullptr, nullptr, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, nullptr, nullptr, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
@@ -219,7 +219,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_02)
     size_t scaleByteSize = 10 * sizeof(uint32_t);
     size_t offsetByteSize = 10 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
@@ -234,7 +234,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_02)
 
     DynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<DynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->rowLen = 0;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 0;
@@ -265,7 +265,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_02)
     ICPU_SET_TILING_KEY(11000);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, nullptr, nullptr, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, nullptr, nullptr, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
@@ -284,7 +284,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_03)
     size_t scaleByteSize = 8 * sizeof(uint32_t);
     size_t offsetByteSize = 8 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputByteSize);
@@ -299,7 +299,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_03)
 
     DynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<DynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->rowLen = 0;
     tilingDatafromBin->headCoreNum = 0;
     tilingDatafromBin->rowPerHeadCore = 0;
@@ -330,7 +330,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_03)
     ICPU_SET_TILING_KEY(11001);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        dynamic_quant_v2, blockDim, input, nullptr, nullptr, output, scale, offset, workSpace,
+        dynamic_quant_v2, numBlocks, input, nullptr, nullptr, output, scale, offset, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);

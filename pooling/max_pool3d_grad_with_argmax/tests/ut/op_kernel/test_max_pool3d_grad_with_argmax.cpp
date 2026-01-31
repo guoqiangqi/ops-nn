@@ -40,7 +40,7 @@ protected:
 template <typename T>
 void TestMaxPool3dGradWithArgmaxKernel(
     vector<uint64_t>& xShape, vector<uint64_t>& gradShape, vector<uint64_t>& ksize, vector<uint64_t>& strides,
-    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t blockDim, uint64_t tilingKey)
+    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t numBlocks, uint64_t tilingKey)
 {
     uint64_t ncDim = xShape[0] * xShape[1];
     uint64_t diDim = xShape[2];
@@ -86,20 +86,20 @@ void TestMaxPool3dGradWithArgmaxKernel(
     tilingDatafromBin->padDBottom = 0;
     tilingDatafromBin->padHBottom = 0;
     tilingDatafromBin->padWBottom = 0;
-    tilingDatafromBin->baseNc = ncDim / blockDim;
+    tilingDatafromBin->baseNc = ncDim / numBlocks;
     tilingDatafromBin->baseDo = 1;
     tilingDatafromBin->baseHo = 1;
     tilingDatafromBin->baseWo = 1;
-    tilingDatafromBin->ncTail = ncDim / blockDim;
+    tilingDatafromBin->ncTail = ncDim / numBlocks;
     tilingDatafromBin->doTail = 1;
     tilingDatafromBin->hoTail = 1;
     tilingDatafromBin->woTail = 1;
-    tilingDatafromBin->ncCnt = blockDim;
+    tilingDatafromBin->ncCnt = numBlocks;
     tilingDatafromBin->doCnt = 1;
     tilingDatafromBin->hoCnt = 1;
     tilingDatafromBin->woCnt = 1;
-    tilingDatafromBin->totalCnt = blockDim;
-    tilingDatafromBin->usedCoreNum = blockDim;
+    tilingDatafromBin->totalCnt = numBlocks;
+    tilingDatafromBin->usedCoreNum = numBlocks;
     tilingDatafromBin->totalUBSize = 196352;
     tilingDatafromBin->singleCoreNc = ncDim;
     tilingDatafromBin->singleCoreDo = doDim;
@@ -113,7 +113,7 @@ void TestMaxPool3dGradWithArgmaxKernel(
     // normal fp16
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(grad);
@@ -126,7 +126,7 @@ void TestMaxPool3dGradWithArgmaxKernel(
 template <typename T>
 void TestMaxPool3dGradWithArgmaxKernelNew(
     vector<uint64_t>& xShape, vector<uint64_t>& gradShape, vector<uint64_t>& ksize, vector<uint64_t>& strides,
-    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t blockDim, uint64_t tilingKey)
+    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t numBlocks, uint64_t tilingKey)
 {
     uint64_t ncDim = xShape[0] * xShape[1];
     uint64_t diDim = xShape[2];
@@ -308,16 +308,16 @@ void TestMaxPool3dGradWithArgmaxKernelNew(
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     if (tilingKey == 100000 || tilingKey == 100001 || tilingKey == 100002) {
         ICPU_RUN_KF(
-            max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinNo));
+            max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinNo));
     } else if (tilingKey == 110000 || tilingKey == 110001 || tilingKey == 110002) {
         ICPU_RUN_KF(
-            max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinD));
+            max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinD));
     } else if (tilingKey == 111000 || tilingKey == 111001 || tilingKey == 111002) {
         ICPU_RUN_KF(
-            max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinH));
+            max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinH));
     } else {
         ICPU_RUN_KF(
-            max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinW));
+            max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBinW));
     }
 
     AscendC::GmFree(x);
@@ -337,10 +337,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_normal_case_0)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 0;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_normal_case_tail_empty_kernel)
@@ -352,10 +352,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_normal_case_ta
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 0;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_case)
@@ -367,10 +367,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 51;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_overlap_case)
@@ -382,10 +382,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_overlap_
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 151;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_overlap_case)
@@ -397,10 +397,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_overlap
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 161;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdhw_overlap_case)
@@ -412,10 +412,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdhw_overla
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 171;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_1_case)
@@ -427,10 +427,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_1_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 1;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_21_case)
@@ -442,10 +442,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_21_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 21;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_31_case)
@@ -457,10 +457,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_31_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 31;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_41_case)
@@ -472,10 +472,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_41_case
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 41;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_101_case)
@@ -487,10 +487,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_101_case
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 101;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_121_case)
@@ -502,10 +502,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_121_case
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 121;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_131_case)
@@ -517,10 +517,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkd_131_case
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 131;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_141_case)
@@ -532,10 +532,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_141_cas
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 141;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdhw_case)
@@ -547,10 +547,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdhw_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 71;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_case)
@@ -562,10 +562,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_cutkdh_case)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 61;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_normal_case_1)
@@ -577,10 +577,10 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_normal_case_1)
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 92160;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 100;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_scatter_case_0)
@@ -592,16 +592,16 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_scatter_case_0
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {2, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 40;
+    uint64_t numBlocks = 40;
     uint64_t tilingKey = 2;
     TestMaxPool3dGradWithArgmaxKernel<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }
 
 template <typename T>
 void TestMaxPool3dGradWithArgmaxKernelScatterOverlap(
     vector<uint64_t>& xShape, vector<uint64_t>& gradShape, vector<uint64_t>& ksize, vector<uint64_t>& strides,
-    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t blockDim, uint64_t tilingKey)
+    vector<uint64_t>& pads, vector<uint64_t>& dilation, uint64_t workspaceSize, uint64_t numBlocks, uint64_t tilingKey)
 {
     uint64_t ncDim = xShape[0] * xShape[1];
     uint64_t diDim = xShape[2];
@@ -647,20 +647,20 @@ void TestMaxPool3dGradWithArgmaxKernelScatterOverlap(
     tilingDatafromBin->padDBottom = 0;
     tilingDatafromBin->padHBottom = 0;
     tilingDatafromBin->padWBottom = 0;
-    tilingDatafromBin->baseNc = ncDim / blockDim;
+    tilingDatafromBin->baseNc = ncDim / numBlocks;
     tilingDatafromBin->baseDo = 2;
     tilingDatafromBin->baseHo = 2;
     tilingDatafromBin->baseWo = 2;
-    tilingDatafromBin->ncTail = ncDim / blockDim;
+    tilingDatafromBin->ncTail = ncDim / numBlocks;
     tilingDatafromBin->doTail = 2;
     tilingDatafromBin->hoTail = 2;
     tilingDatafromBin->woTail = 2;
-    tilingDatafromBin->ncCnt = blockDim;
+    tilingDatafromBin->ncCnt = numBlocks;
     tilingDatafromBin->doCnt = 1;
     tilingDatafromBin->hoCnt = 1;
     tilingDatafromBin->woCnt = 1;
-    tilingDatafromBin->totalCnt = blockDim;
-    tilingDatafromBin->usedCoreNum = blockDim;
+    tilingDatafromBin->totalCnt = numBlocks;
+    tilingDatafromBin->usedCoreNum = numBlocks;
     tilingDatafromBin->totalUBSize = 196352;
     tilingDatafromBin->singleCoreNc = 0;
     tilingDatafromBin->singleCoreDo = 0;
@@ -674,7 +674,7 @@ void TestMaxPool3dGradWithArgmaxKernelScatterOverlap(
     // normal fp16
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(max_pool3d_grad_with_argmax, blockDim, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_grad_with_argmax, numBlocks, x, grad, argmax, dy, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(grad);
@@ -693,8 +693,8 @@ TEST_F(MaxPool3dGradWithArgmaxKernel, max_pool3d_grad_with_argmax_scatter_overla
     vector<uint64_t> pads = {0, 0, 0};
     vector<uint64_t> dilation = {1, 1, 1};
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 102;
     TestMaxPool3dGradWithArgmaxKernelScatterOverlap<float>(
-        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, blockDim, tilingKey);
+        xShape, gradShape, ksize, strides, pads, dilation, workspaceSize, numBlocks, tilingKey);
 }

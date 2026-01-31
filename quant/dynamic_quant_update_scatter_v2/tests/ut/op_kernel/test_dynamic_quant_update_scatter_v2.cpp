@@ -48,7 +48,7 @@ protected:
 //     size_t varScaleByteSize = 192 * 4 * sizeof(float);
 //     size_t varOffsetByteSize = 192 * 4 * sizeof(float);
 //     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterV2TilingData);
-//     uint32_t blockDim = 48;
+//     uint32_t numBlocks = 48;
 
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
 //     // uint8_t* xBf16 = (uint8_t*)AscendC::GmAlloc(xBf16ByteSize);
@@ -76,12 +76,12 @@ protected:
 //     tilingDatafromBin->dstSeqLen = 4;
 
 //     // ICPU_SET_TILING_KEY(0);
-//     // ICPU_RUN_KF(dynamic_quant_update_scatter_v2, blockDim, xBf16, indices, var, varScale, varOffset, workSpace,
+//     // ICPU_RUN_KF(dynamic_quant_update_scatter_v2, numBlocks, xBf16, indices, var, varScale, varOffset, workSpace,
 //     // (uint8_t*)(tilingDatafromBin));
 
 //     ICPU_SET_TILING_KEY(1);
 //     ICPU_RUN_KF(
-//         dynamic_quant_update_scatter_v2, blockDim, x, indices, var, varScale, varOffset, var, varScale, varOffset,
+//         dynamic_quant_update_scatter_v2, numBlocks, x, indices, var, varScale, varOffset, var, varScale, varOffset,
 //         workSpace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
@@ -103,7 +103,7 @@ TEST_F(dynamic_quant_update_scatter_v2_test, test_case_1)
     size_t varScaleByteSize = 192 * 1075 * sizeof(float);
     size_t varOffsetByteSize = 192 * 1075 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterV2TilingData);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     // uint8_t* xBf16 = (uint8_t*)AscendC::GmAlloc(xBf16ByteSize);
@@ -131,12 +131,12 @@ TEST_F(dynamic_quant_update_scatter_v2_test, test_case_1)
     tilingDatafromBin->dstSeqLen = 1075;
 
     // ICPU_SET_TILING_KEY(2);
-    // ICPU_RUN_KF(dynamic_quant_update_scatter_v2, blockDim, xBf16, indices, var, varScale, varOffset, workSpace,
+    // ICPU_RUN_KF(dynamic_quant_update_scatter_v2, numBlocks, xBf16, indices, var, varScale, varOffset, workSpace,
     // (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter_v2, blockDim, x, indices, var, varScale, varOffset, var, varScale, varOffset,
+        dynamic_quant_update_scatter_v2, numBlocks, x, indices, var, varScale, varOffset, var, varScale, varOffset,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);

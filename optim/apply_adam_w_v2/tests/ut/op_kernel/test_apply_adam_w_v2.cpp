@@ -69,7 +69,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_true_maximize_true)
     size_t inputSize = GetShapeSize(shape) * bytes;
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -114,7 +114,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey105);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -146,7 +146,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_false_maximize_false)
     size_t inputSize = GetShapeSize(shape) * bytes;
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
     size_t stepSize = 8;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -191,7 +191,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_false_maximize_false)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey106);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -224,7 +224,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_true_maximize_true)
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t stepSize = 4;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -268,7 +268,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey103);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -301,7 +301,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_false_maximize_true)
     size_t inputSize = GetShapeSize(shape) * bytes;
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -345,7 +345,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_false_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey104);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -378,7 +378,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_true_maximize_true)
     size_t inputSize = GetShapeSize(shape) * bytes;
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -422,7 +422,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey101);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -455,7 +455,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_false_maximize_false)
     size_t inputSize = GetShapeSize(shape) * bytes;
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -499,7 +499,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_false_maximize_false)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey102);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -534,7 +534,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t outputSize2 = GetShapeSize(shape) * bytes2;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -578,7 +578,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey107);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -614,7 +614,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t outputSize2 = GetShapeSize(shape) * bytes2;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -658,7 +658,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey108);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -693,7 +693,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t outputSize2 = GetShapeSize(shape) * bytes2;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -737,7 +737,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey109);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -773,7 +773,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     size_t outputSize = GetShapeSize(shape) * bytes;
     size_t outputSize2 = GetShapeSize(shape) * bytes2;
     size_t workspaceBytesSize = 16 * 1024 * 1024 + 48 * sizeof(int32_t);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputSize);
     uint8_t* m = (uint8_t*)AscendC::GmAlloc(inputSize);
@@ -817,7 +817,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey110);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, numBlocks, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);

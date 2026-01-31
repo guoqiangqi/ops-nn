@@ -75,7 +75,7 @@ struct BatchNormGradV3RARRecomputeTilingData {
 struct BatchNormGradV3RAFullLoadTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData binaryAddTilingData;
-    int64_t blockDim = 0;
+    int64_t numBlocks = 0;
     int64_t mainBlockFactor = 0;
     int64_t tailBlockFactor = 0;
     int64_t mainBlockCount = 0;
@@ -97,7 +97,7 @@ struct BatchNormGradV3RAFullLoadTilingData {
 struct BatchNormGradV3RARecomputeTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData binaryAddTilingData;
-    int64_t blockDim = 0;
+    int64_t numBlocks = 0;
     int64_t mainBlockFactor = 0;
     int64_t tailBlockFactor = 0;
     int64_t mainBlockCount = 0;

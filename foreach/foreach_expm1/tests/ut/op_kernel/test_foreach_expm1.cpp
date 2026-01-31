@@ -48,7 +48,7 @@ TEST_F(foreach_expm1_test, test_case_float16_2)
     system("chmod -R 755 ./expm1_data/");
     system("cd ./expm1_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -56,14 +56,14 @@ TEST_F(foreach_expm1_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 1); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachExpm1<half>(shapeInfos, "float16"); // input tensor
     uint8_t* x2 = CreateTensorListForeachExpm1<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_expm1, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_expm1, numBlocks, x1, x2, workspace, tiling);
 
     FreeTensorListForeachExpm1<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);

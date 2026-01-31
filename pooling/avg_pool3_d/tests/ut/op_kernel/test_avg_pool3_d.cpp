@@ -99,10 +99,10 @@ TEST_P(AvgPool3DTest, test_case_avg_pool3d) {
     tilingData->usedCoreNum = tilingParam.usedCoreNum;
   }
 
-  uint32_t blockDim = tilingParam.formerNum + tilingParam.tailNum;
+  uint32_t numBlocks = tilingParam.formerNum + tilingParam.tailNum;
   ICPU_SET_TILING_KEY(tilingKey);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(avg_pool3_d, blockDim, x, y, workspace, tiling);
+  ICPU_RUN_KF(avg_pool3_d, numBlocks, x, y, workspace, tiling);
 
   AscendC::GmFree((void *)x);
   AscendC::GmFree((void *)y);

@@ -48,7 +48,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16)
     size_t outputByteSize = 1 * 128 * 1024 * sizeof(int8_t);
     size_t scaleByteSize = 1 * 128 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t numBlocks = 64;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = (uint8_t*)AscendC::GmAlloc(smoothScalesByteSzie);
@@ -128,7 +128,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth)
     size_t outputByteSize = 1 * 128 * 1024 * sizeof(int8_t);
     size_t scaleByteSize = 1 * 128 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t numBlocks = 64;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = nullptr;
@@ -202,7 +202,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth_use_db)
     size_t outputByteSize = 1 * 72 * 128 * sizeof(int8_t);
     size_t scaleByteSize = 1 * 72 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = nullptr;
@@ -218,7 +218,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth_use_db)
 
     DynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<DynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->rowLen = 128;
     tilingDatafromBin->headCoreNum = 3;
     tilingDatafromBin->rowPerHeadCore = 3;
@@ -249,7 +249,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth_use_db)
     ICPU_SET_TILING_KEY(100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace, (uint8_t*)(tilingDatafromBin));
+        dynamic_quant, numBlocks, input, smooth_scales, group_index, output, scale, workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(output);
@@ -266,7 +266,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_1)
     size_t outputByteSize = 8 * 9 * 27185 * sizeof(int8_t);
     size_t scaleByteSize = 8 * 9 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t numBlocks = 64;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = (uint8_t*)AscendC::GmAlloc(smoothScalesByteSzie);
@@ -322,7 +322,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_1)
     tilingDatafromBin->ubSize = 191*1024;
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(
-        dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace,
+        dynamic_quant, numBlocks, input, smooth_scales, group_index, output, scale, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
@@ -340,7 +340,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_2)
     size_t outputByteSize = 8 * 9 * 34961 * sizeof(int8_t);
     size_t scaleByteSize = 8 * 9 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t numBlocks = 64;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = nullptr;
@@ -395,7 +395,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_2)
     tilingDatafromBin->ubSize = 191*1024;
     ICPU_SET_TILING_KEY(210);
     ICPU_RUN_KF(
-        dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace,
+        dynamic_quant, numBlocks, input, smooth_scales, group_index, output, scale, workSpace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);

@@ -48,7 +48,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -58,7 +58,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -66,7 +66,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 5;
@@ -79,12 +79,12 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3100);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(3000);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -111,7 +111,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
 //     size_t yOutByteSize = N * D * sizeof(char);
 //     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
 //     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
 //     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -121,7 +121,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
 //     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
 //     char* path_ = get_current_dir_name();
@@ -129,7 +129,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
 
 //     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-//     tilingDatafromBin->numCore = blockDim;
+//     tilingDatafromBin->numCore = numBlocks;
 //     tilingDatafromBin->numLastDim = D;
 //     tilingDatafromBin->numFirstDim = N;
 //     tilingDatafromBin->firstDimPerCore = 5;
@@ -142,12 +142,12 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
 //     // single row bf16 per channel
 //     ICPU_SET_TILING_KEY(2100);
 //     ICPU_RUN_KF(
-//         quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+//         quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 
 //     ICPU_SET_TILING_KEY(2000);
 //     ICPU_RUN_KF(
-//         quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+//         quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
@@ -174,7 +174,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_channel)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -184,7 +184,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_channel)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -192,7 +192,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_channel)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 5;
@@ -205,11 +205,11 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_channel)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(1100);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(1000);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -236,7 +236,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_tensor)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -246,7 +246,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_tensor)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -254,7 +254,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_tensor)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 5;
@@ -267,7 +267,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_tensor)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(1101);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -294,7 +294,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_tensor)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -304,7 +304,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_tensor)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -312,7 +312,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_tensor)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 5;
@@ -325,7 +325,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_tensor)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3101);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -352,7 +352,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_tensor)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -362,7 +362,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_tensor)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -370,7 +370,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_tensor)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 5;
@@ -383,7 +383,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_tensor)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(2101);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -410,7 +410,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -420,7 +420,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     char* path_ = get_current_dir_name();
@@ -428,7 +428,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
 
     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 1;
@@ -441,19 +441,19 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3002);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(3102);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(1002);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(1102);
     ICPU_RUN_KF(
-        quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+        quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -480,7 +480,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
 //     size_t yOutByteSize = N * D * sizeof(char);
 //     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-//     uint32_t blockDim = 8;
+//     uint32_t numBlocks = 8;
 //     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
 //     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
 //     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -490,7 +490,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
 //     uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yOutByteSize);
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xOutByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * blockDim * sizeof(float) * 4);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(D * numBlocks * sizeof(float) * 4);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
 //     char* path_ = get_current_dir_name();
@@ -498,7 +498,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
 
 //     QuantizeAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<QuantizeAddLayerNormTilingData*>(tiling);
 
-//     tilingDatafromBin->numCore = blockDim;
+//     tilingDatafromBin->numCore = numBlocks;
 //     tilingDatafromBin->numLastDim = D;
 //     tilingDatafromBin->numFirstDim = N;
 //     tilingDatafromBin->firstDimPerCore = 1;
@@ -511,11 +511,11 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
 //     // single row bf16 per channel
 //     ICPU_SET_TILING_KEY(2002);
 //     ICPU_RUN_KF(
-//         quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+//         quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 //     ICPU_SET_TILING_KEY(2102);
 //     ICPU_RUN_KF(
-//         quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+//         quantize_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);

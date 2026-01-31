@@ -45,7 +45,7 @@ TEST_F(foreach_cos_test, test_case_float_1) {
     system("chmod -R 755 ./cos_data/");
     system("cd ./cos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -53,14 +53,14 @@ TEST_F(foreach_cos_test, test_case_float_1) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 5); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCosTensorList<float>(shapeInfos, "float32"); // input tensor
     uint8_t* x2 = CreateCosTensorList<float>(shapeInfos, "float32"); // output tensor
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_cos, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_cos, numBlocks, x1, x2, workspace, tiling);
 
     FreeCosTensorList<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
@@ -78,7 +78,7 @@ TEST_F(foreach_cos_test, test_case_float16_2) {
     system("chmod -R 755 ./cos_data/");
     system("cd ./cos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -86,14 +86,14 @@ TEST_F(foreach_cos_test, test_case_float16_2) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 5); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCosTensorList<half>(shapeInfos, "float16"); // input tensor
     uint8_t* x2 = CreateCosTensorList<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_cos, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_cos, numBlocks, x1, x2, workspace, tiling);
 
     FreeCosTensorList<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
@@ -111,7 +111,7 @@ TEST_F(foreach_cos_test, test_case_bfloat16_3) {
     system("chmod -R 755 ./cos_data/");
     system("cd ./cos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -119,14 +119,14 @@ TEST_F(foreach_cos_test, test_case_bfloat16_3) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 5); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCosTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // input tensor
     uint8_t* x2 = CreateCosTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // output tensor
 
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_cos, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_cos, numBlocks, x1, x2, workspace, tiling);
 
     FreeCosTensorList<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)x1);

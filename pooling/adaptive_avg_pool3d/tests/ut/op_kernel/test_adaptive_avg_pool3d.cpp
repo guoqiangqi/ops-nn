@@ -106,10 +106,10 @@ TEST_P(AdaptiveAvgPool3dTest, test_case_adaptive_avg_pool3d)
     tilingData->inputTileNum = tilingParam.inputTileNum;
     tilingData->atomicAddNum = tilingParam.atomicAddNum;
 
-    uint32_t blockDim = tilingParam.formerNum + tilingParam.tailNum;
+    uint32_t numBlocks = tilingParam.formerNum + tilingParam.tailNum;
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_avg_pool3d, blockDim, x, y, workspace, tiling);
+    ICPU_RUN_KF(adaptive_avg_pool3d, numBlocks, x, y, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);

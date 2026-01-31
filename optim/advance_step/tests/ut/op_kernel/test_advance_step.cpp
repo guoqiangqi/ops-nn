@@ -58,7 +58,7 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     uint8_t* block_tables = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     int64_t needCoreNum = 40;
     int64_t blockTablesStride = 1;
@@ -92,7 +92,7 @@ TEST_F(advance_step_test, test_advance_step_int_0)
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
+        advance_step, numBlocks, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
          nullptr, nullptr, workspace, (uint8_t*)tilingDatafromBin);
     fileName1 = "./advance_step_data/1_output_advance_step.bin";
     fileName2 = "./advance_step_data/2_output_advance_step.bin";
@@ -135,7 +135,7 @@ TEST_F(advance_step_test, test_advance_step_int_2)
     uint8_t* spec_token = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
 
     uint64_t tilingKey = 2;
-    uint32_t blockDim = 16;
+    uint32_t numBlocks = 16;
     size_t workspaceFileSize = 16781184;
     int64_t needCoreNum = 16;
     int64_t blockTablesStride = 10000;
@@ -159,7 +159,7 @@ TEST_F(advance_step_test, test_advance_step_int_2)
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
+        advance_step, numBlocks, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
         spec_token, accepted_num, workspace, (uint8_t*)tilingDatafromBin);
 
     AscendC::GmFree((void*)input_tokens);

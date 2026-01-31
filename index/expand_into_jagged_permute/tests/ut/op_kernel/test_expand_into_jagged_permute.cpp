@@ -63,7 +63,7 @@ TEST_F(expand_into_jagged_permute_test, test_int32)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize + 32);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -85,7 +85,7 @@ TEST_F(expand_into_jagged_permute_test, test_int32)
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        expand_into_jagged_permute, blockDim, permute, inputOffsets, outputOffsets, outputPermute, workspace, tiling);
+        expand_into_jagged_permute, numBlocks, permute, inputOffsets, outputOffsets, outputPermute, workspace, tiling);
 
     AscendC::GmFree(permute);
     AscendC::GmFree(inputOffsets);

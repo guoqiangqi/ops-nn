@@ -49,7 +49,7 @@ TEST_F(dynamic_dual_level_mx_quant_test, test_case_100)
     size_t level0ScaleSize = 128 * 1 * sizeof(float);
     size_t level1ScaleSize = 128 * 8 * 2 * sizeof(int8_t);
     size_t tiling_data_size = sizeof(DynamicDualLevelMxQuantTilingData);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputXSize);
     uint8_t* smoothScale = (uint8_t*)AscendC::GmAlloc(smoothScaleSize);
@@ -101,7 +101,7 @@ TEST_F(dynamic_dual_level_mx_quant_test, test_case_100)
         ::dynamic_dual_level_mx_quant<4>(x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
     };
     ICPU_RUN_KF(
-        dynamic_dual_level_mx_quant_kernel, blockDim, x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
+        dynamic_dual_level_mx_quant_kernel, numBlocks, x, smoothScale, y, level0Scale, level1Scale, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(smoothScale);

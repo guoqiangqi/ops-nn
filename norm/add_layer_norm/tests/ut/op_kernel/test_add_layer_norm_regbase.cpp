@@ -69,7 +69,7 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -103,17 +103,17 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     // normal fp32
     ICPU_SET_TILING_KEY(8000);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(8001);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(8002);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     
     std::string outFilePath = "./add_layer_norm_data/float32_output_";
@@ -164,7 +164,7 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -198,17 +198,17 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     // normal fp32
     ICPU_SET_TILING_KEY(8100);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(8101);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     ICPU_SET_TILING_KEY(8102);
     ICPU_RUN_KF(
-        add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     
     std::string outFilePath = "./add_layer_norm_data/float32_output_";

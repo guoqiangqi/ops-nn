@@ -44,7 +44,7 @@ protected:
 
 template <typename T>
 void TestThnnFusedLstmCellGradKernel(
-    uint64_t batchSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
+    uint64_t batchSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t numBlocks,
     uint64_t tilingKey)
 {
     size_t inithBits= batchSize * hiddenSize * sizeof(T);
@@ -113,7 +113,7 @@ void TestThnnFusedLstmCellGradKernel(
     tilingDatafromBin->isBias = 1;
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        thnn_fused_lstm_cell_grad, blockDim, dhy, dc, cx, cy, storage, dgates, dcPrev, db, workspace,
+        thnn_fused_lstm_cell_grad, numBlocks, dhy, dc, cx, cy, storage, dgates, dcPrev, db, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dhy);
@@ -131,9 +131,9 @@ void TestThnnFusedLstmCellGradKernel(
 TEST_F(ThnnFusedLstmCellGradKernel, thnn_fused_lstm_cell_grad_case_float_0)
 {
     uint64_t workspaceSize = 0;
-    uint64_t blockDim = 1;
+    uint64_t numBlocks = 1;
     uint64_t tilingKey = 0;
     TestThnnFusedLstmCellGradKernel<float>(
-        1, 8, workspaceSize, blockDim, tilingKey);
+        1, 8, workspaceSize, numBlocks, tilingKey);
 }
 

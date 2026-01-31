@@ -50,7 +50,7 @@ TEST_F(batch_norm_v3_test, test_case_1000)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -96,7 +96,7 @@ TEST_F(batch_norm_v3_test, test_case_1000)
 
     ICPU_SET_TILING_KEY(1000);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -120,7 +120,7 @@ TEST_F(batch_norm_v3_test, test_case_1001)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -166,7 +166,7 @@ TEST_F(batch_norm_v3_test, test_case_1001)
 
     ICPU_SET_TILING_KEY(1001);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -190,7 +190,7 @@ TEST_F(batch_norm_v3_test, test_case_1002)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -236,7 +236,7 @@ TEST_F(batch_norm_v3_test, test_case_1002)
 
     ICPU_SET_TILING_KEY(1002);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -260,7 +260,7 @@ TEST_F(batch_norm_v3_test, test_case_1012)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -306,7 +306,7 @@ TEST_F(batch_norm_v3_test, test_case_1012)
 
     ICPU_SET_TILING_KEY(1012);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -330,7 +330,7 @@ TEST_F(batch_norm_v3_test, test_case_1003)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -376,7 +376,7 @@ TEST_F(batch_norm_v3_test, test_case_1003)
 
     ICPU_SET_TILING_KEY(1003);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -400,7 +400,7 @@ TEST_F(batch_norm_v3_test, test_case_1013)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3WelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -446,7 +446,7 @@ TEST_F(batch_norm_v3_test, test_case_1013)
 
     ICPU_SET_TILING_KEY(1013);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -470,7 +470,7 @@ TEST_F(batch_norm_v3_test, test_case_2000)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3FullReduceTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -515,7 +515,7 @@ TEST_F(batch_norm_v3_test, test_case_2000)
 
     ICPU_SET_TILING_KEY(2000);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -539,7 +539,7 @@ TEST_F(batch_norm_v3_test, test_case_2001)
     size_t weightByteSize = 1 * sizeof(float);
 
     size_t tiling_data_size = sizeof(BatchNormV3FullReduceTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -584,7 +584,7 @@ TEST_F(batch_norm_v3_test, test_case_2001)
 
     ICPU_SET_TILING_KEY(2001);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
+        batch_norm_v3, numBlocks, x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);

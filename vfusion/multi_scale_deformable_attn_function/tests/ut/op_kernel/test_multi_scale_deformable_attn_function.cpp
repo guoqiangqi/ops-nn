@@ -66,7 +66,7 @@ TEST_F(multi_scale_deformable_attn_function_test, msda_test_high_perf) {
 
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     memset(workspace, 0, 16 * 1024 * 1024);
     system("cp -rf ../../../../vfusion/multi_scale_deformable_attn_function/tests/ut/op_kernel/multi_scale_deformable_attn_function_data/ ./");
@@ -90,7 +90,7 @@ TEST_F(multi_scale_deformable_attn_function_test, msda_test_high_perf) {
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     std::cout<<"ICPU_RUN_KF start:"<<tiling<<std::endl;
-    ICPU_RUN_KF(multi_scale_deformable_attn_function, blockDim, value, value_spatial_shape, level_start_index,
+    ICPU_RUN_KF(multi_scale_deformable_attn_function, numBlocks, value, value_spatial_shape, level_start_index,
         sample_loc, attention_weight, output, workspace, tiling);
     std::cout<<"ICPU_RUN_KF Finsh:"<<tiling<<std::endl;
 

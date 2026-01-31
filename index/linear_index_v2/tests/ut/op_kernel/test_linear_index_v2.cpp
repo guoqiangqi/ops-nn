@@ -68,7 +68,7 @@ TEST_F(linear_index_v2_test, test_case_0)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 
     memset(workspace, 0, 16 * 1024 * 1024);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -78,7 +78,7 @@ TEST_F(linear_index_v2_test, test_case_0)
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(linear_index_v2, blockDim, idx_list, stride, value, output, workspace, tiling);
+    ICPU_RUN_KF(linear_index_v2, numBlocks, idx_list, stride, value, output, workspace, tiling);
 
     FreeTensorList<int32_t>(idx_list, idx_shape);
     AscendC::GmFree(stride);

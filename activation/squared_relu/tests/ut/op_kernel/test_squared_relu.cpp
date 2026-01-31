@@ -55,7 +55,7 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 2;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(SquaredReluTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -69,7 +69,7 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
     tilingDatafromBin->elementNum = 8;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(squared_relu, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(squared_relu, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./squared_relu_data/float32_output_squared_relu.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -99,7 +99,7 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(SquaredReluTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -113,7 +113,7 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
     tilingDatafromBin->elementNum = M * N;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(squared_relu, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(squared_relu, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./squared_relu_data/float16_output_squared_relu.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -143,7 +143,7 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 3;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(SquaredReluTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -157,7 +157,7 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
     tilingDatafromBin->elementNum = M * N;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(squared_relu, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(squared_relu, numBlocks, x, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./squared_relu_data/bfloat16_t_output_squared_relu.bin";
     WriteFile(fileName, y, yFileSize);
 

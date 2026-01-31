@@ -60,7 +60,7 @@ TEST_F(add_rms_norm_cast_regbase_test, test_case_dynamic_dual_smooth)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -82,7 +82,7 @@ TEST_F(add_rms_norm_cast_regbase_test, test_case_dynamic_dual_smooth)
 
     ICPU_SET_TILING_KEY(100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(add_rms_norm_cast, blockDim, x1, x2, gamma, y1, y2, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(add_rms_norm_cast, numBlocks, x1, x2, gamma, y1, y2, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);

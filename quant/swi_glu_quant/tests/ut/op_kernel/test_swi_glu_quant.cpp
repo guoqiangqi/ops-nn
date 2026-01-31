@@ -57,7 +57,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_bf16)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     char* path_ = get_current_dir_name();
     string path(path_);
 
@@ -78,7 +78,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_bf16)
     ICPU_SET_TILING_KEY(206);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -113,7 +113,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_channel)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -132,7 +132,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_channel)
     ICPU_SET_TILING_KEY(205);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -166,7 +166,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_tensor)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -185,7 +185,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_tensor)
     ICPU_SET_TILING_KEY(204);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -217,7 +217,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp16)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     char* path_ = get_current_dir_name();
     string path(path_);
 
@@ -238,7 +238,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp16)
     ICPU_SET_TILING_KEY(106);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -273,7 +273,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_channel)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -292,7 +292,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_channel)
     ICPU_SET_TILING_KEY(105);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -326,7 +326,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_tensor)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -345,7 +345,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_tensor)
     ICPU_SET_TILING_KEY(104);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -377,7 +377,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp32)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
 
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
@@ -396,7 +396,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp32)
     ICPU_SET_TILING_KEY(306);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -430,7 +430,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_channel)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -449,7 +449,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_channel)
     ICPU_SET_TILING_KEY(305);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -483,7 +483,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_tensor)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     SwiGluQuantTilingData* tilingDatafromBin = reinterpret_cast<SwiGluQuantTilingData*>(tiling);
 
     tilingDatafromBin->groupLen = 16;
@@ -502,7 +502,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_tensor)
     ICPU_SET_TILING_KEY(304);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
+        swi_glu_quant, numBlocks, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);

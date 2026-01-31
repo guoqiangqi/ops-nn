@@ -63,7 +63,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 4096 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -71,7 +71,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
 
     AddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<AddRmsNormDynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -92,11 +92,11 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     // dual normal bf16/fp16
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta,  y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, beta,  y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -140,7 +140,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_case_3)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 4096 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -148,7 +148,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_case_3)
 
     AddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<AddRmsNormDynamicQuantTilingData*>(tiling);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = D;
@@ -169,7 +169,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_case_3)
     // dual normal bf16/fp16
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);

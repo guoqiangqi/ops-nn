@@ -59,7 +59,7 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxFileSize);
 
     uint64_t tilingKey = 2;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -76,7 +76,7 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
     tilingDatafromBin->eps = -1.0;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(logit_grad, blockDim, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(logit_grad, numBlocks, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
     std::string dxFileName = "./logit_grad_data/float32_output_logit_grad.bin";
     WriteFile(dxFileName, dx, dxFileSize);
 
@@ -111,7 +111,7 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -128,7 +128,7 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
     tilingDatafromBin->eps = -1.0;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(logit_grad, blockDim, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(logit_grad, numBlocks, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
     std::string dxFileName = "./logit_grad_data/float16_output_logit_grad.bin";
     WriteFile(dxFileName, dx, dxFileSize);
 
@@ -163,7 +163,7 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
     uint8_t* dx = (uint8_t*)AscendC::GmAlloc(dxFileSize);
 
     uint64_t tilingKey = 3;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -180,7 +180,7 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
     tilingDatafromBin->eps = -1.0;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(logit_grad, blockDim, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(logit_grad, numBlocks, x, dy, dx, workspace, (uint8_t*)tilingDatafromBin);
     std::string dxFileName = "./logit_grad_data/bfloat16_t_output_logit_grad.bin";
     WriteFile(dxFileName, dx, dxFileSize);
 

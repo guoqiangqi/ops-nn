@@ -48,7 +48,7 @@ TEST_F(foreach_minimum_list_test, test_case_float_1)
     system("chmod -R 755 ./minimum_list_data/");
     system("cd ./minimum_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -56,7 +56,7 @@ TEST_F(foreach_minimum_list_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 3);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = ForeachMinimumList::CreateTensorList<float>(shapeInfos, "float32", 1);
@@ -64,7 +64,7 @@ TEST_F(foreach_minimum_list_test, test_case_float_1)
 
     uint8_t* y = ForeachMinimumList::CreateTensorList<float>(shapeInfos, "float32", 0);
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_minimum_list, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_list, numBlocks, x1, x2, y, workspace, tiling);
 
     ForeachMinimumList::FreeTensorList<float>(y, shapeInfos, "float32");
     AscendC::GmFree((void*)workspace);
@@ -82,7 +82,7 @@ TEST_F(foreach_minimum_list_test, test_case_float16_2)
     system("chmod -R 755 ./minimum_list_data/");
     system("cd ./minimum_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -90,7 +90,7 @@ TEST_F(foreach_minimum_list_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 3);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = ForeachMinimumList::CreateTensorList<half>(shapeInfos, "float16", 1);
@@ -98,7 +98,7 @@ TEST_F(foreach_minimum_list_test, test_case_float16_2)
 
     uint8_t* y = ForeachMinimumList::CreateTensorList<half>(shapeInfos, "float16", 0);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_minimum_list, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_list, numBlocks, x1, x2, y, workspace, tiling);
 
     ForeachMinimumList::FreeTensorList<half>(y, shapeInfos, "float16");
     AscendC::GmFree((void*)workspace);
@@ -116,7 +116,7 @@ TEST_F(foreach_minimum_list_test, test_case_int32_3)
     system("chmod -R 755 ./minimum_list_data/");
     system("cd ./minimum_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -124,7 +124,7 @@ TEST_F(foreach_minimum_list_test, test_case_int32_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 3, 3);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = ForeachMinimumList::CreateTensorList<int32_t>(shapeInfos, "int32", 1);
@@ -132,7 +132,7 @@ TEST_F(foreach_minimum_list_test, test_case_int32_3)
 
     uint8_t* y = ForeachMinimumList::CreateTensorList<int32_t>(shapeInfos, "int32", 0);
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(foreach_minimum_list, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_list, numBlocks, x1, x2, y, workspace, tiling);
 
     ForeachMinimumList::FreeTensorList<int32_t>(y, shapeInfos, "int32");
     AscendC::GmFree((void*)workspace);
@@ -150,7 +150,7 @@ TEST_F(foreach_minimum_list_test, test_case_bfloat_4)
     system("chmod -R 755 ./minimum_list_data/");
     system("cd ./minimum_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -158,7 +158,7 @@ TEST_F(foreach_minimum_list_test, test_case_bfloat_4)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 3);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = ForeachMinimumList::CreateTensorList<bfloat16_t>(shapeInfos, "bfloat16_t", 1);
@@ -166,7 +166,7 @@ TEST_F(foreach_minimum_list_test, test_case_bfloat_4)
 
     uint8_t* y = ForeachMinimumList::CreateTensorList<bfloat16_t>(shapeInfos, "bfloat16_t", 0);
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_minimum_list, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_list, numBlocks, x1, x2, y, workspace, tiling);
 
     ForeachMinimumList::FreeTensorList<bfloat16_t>(y, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);

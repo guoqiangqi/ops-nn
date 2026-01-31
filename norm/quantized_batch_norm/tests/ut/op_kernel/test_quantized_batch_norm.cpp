@@ -51,7 +51,7 @@ TEST_F(quantized_batch_norm_test, test_case_1000)
     size_t zeroPointByteSize = 24624 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -94,7 +94,7 @@ TEST_F(quantized_batch_norm_test, test_case_1000)
 
     ICPU_SET_TILING_KEY(1000);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -120,7 +120,7 @@ TEST_F(quantized_batch_norm_test, test_case_1001)
     size_t zeroPointByteSize = 1 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -163,7 +163,7 @@ TEST_F(quantized_batch_norm_test, test_case_1001)
 
     ICPU_SET_TILING_KEY(1001);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -189,7 +189,7 @@ TEST_F(quantized_batch_norm_test, test_case_1002)
     size_t zeroPointByteSize = 1 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -232,7 +232,7 @@ TEST_F(quantized_batch_norm_test, test_case_1002)
 
     ICPU_SET_TILING_KEY(1002);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -258,7 +258,7 @@ TEST_F(quantized_batch_norm_test, test_case_1012)
     size_t zeroPointByteSize = 1 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -301,7 +301,7 @@ TEST_F(quantized_batch_norm_test, test_case_1012)
 
     ICPU_SET_TILING_KEY(1012);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -327,7 +327,7 @@ TEST_F(quantized_batch_norm_test, test_case_1003)
     size_t zeroPointByteSize = 1 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -370,7 +370,7 @@ TEST_F(quantized_batch_norm_test, test_case_1003)
 
     ICPU_SET_TILING_KEY(1003);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -396,7 +396,7 @@ TEST_F(quantized_batch_norm_test, test_case_1013)
     size_t zeroPointByteSize = 1 * sizeof(int32_t);
 
     size_t tiling_data_size = sizeof(QuantizedBatchNormWelfordTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -439,7 +439,7 @@ TEST_F(quantized_batch_norm_test, test_case_1013)
 
     ICPU_SET_TILING_KEY(1013);
     ICPU_RUN_KF(
-        quantized_batch_norm, blockDim, x, mean, variance, input_scale, input_zero_point, output_scale,
+        quantized_batch_norm, numBlocks, x, mean, variance, input_scale, input_zero_point, output_scale,
         output_zero_point, weight, bias, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);

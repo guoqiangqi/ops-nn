@@ -91,9 +91,9 @@ void run_masked_softmax_with_rel_pos_bias_case(
     ReadFile(curPath + "masked_softmax_with_rel_pos_bias_data/golden_y.bin", expect_ySize, expect_y, expect_ySize);
     ICPU_SET_TILING_KEY(tiling_key);
 
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
     ICPU_RUN_KF(
-        masked_softmax_with_rel_pos_bias, blockDim, x, atten_mask, bias, y, workSpace, (uint8_t*)(tilingDatafromBin));
+        masked_softmax_with_rel_pos_bias, numBlocks, x, atten_mask, bias, y, workSpace, (uint8_t*)(tilingDatafromBin));
     WriteFile(curPath + "/masked_softmax_with_rel_pos_bias_data/y.bin", y, xSize);
 
     std::string compare_cmd =

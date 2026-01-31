@@ -129,10 +129,10 @@ TEST_P(AdaptiveMaxPool3dTest, test_case_adaptive_max_pool3d)
     tilingData->hoTail = tilingParam.hoTail;
     tilingData->woTail = tilingParam.woTail;
 
-    uint32_t blockDim = tilingData->useCoreNum;
+    uint32_t numBlocks = tilingData->useCoreNum;
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_max_pool3d, blockDim, x, y, indices, workspace, tiling);
+    ICPU_RUN_KF(adaptive_max_pool3d, numBlocks, x, y, indices, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);
@@ -194,10 +194,10 @@ TEST_P(AdaptiveMaxPool3dBigKernelTest, test_case_adaptive_max_pool3d_big_kernel)
     tilingData->blockFactor = tilingParam.blockFactor;
     tilingData->blockTail = tilingParam.blockTail;
 
-    uint32_t blockDim = tilingData->useCoreNum;
+    uint32_t numBlocks = tilingData->useCoreNum;
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_max_pool3d, blockDim, x, y, indices, workspace, tiling);
+    ICPU_RUN_KF(adaptive_max_pool3d, numBlocks, x, y, indices, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)y);

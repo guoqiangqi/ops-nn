@@ -66,7 +66,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 0;
@@ -88,7 +88,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 
     ICPU_SET_TILING_KEY(102);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);
@@ -136,7 +136,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 1;
@@ -158,7 +158,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 
     ICPU_SET_TILING_KEY(102);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);
@@ -206,7 +206,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 0;
@@ -228,7 +228,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 
     ICPU_SET_TILING_KEY(101);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);
@@ -276,7 +276,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 1;
@@ -298,7 +298,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 
     ICPU_SET_TILING_KEY(101);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);
@@ -346,7 +346,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 0;
@@ -368,7 +368,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 
     ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);
@@ -416,7 +416,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     ApplyFusedEmaAdamUtTilingData* tilingData = reinterpret_cast<ApplyFusedEmaAdamUtTilingData*>(tiling);
     tilingData->mode = 1;
@@ -438,7 +438,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
 
     ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        apply_fused_ema_adam, blockDim, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
+        apply_fused_ema_adam, numBlocks, grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, workspace, tiling);
 
     WriteFile("./apply_fused_ema_adam_data/out_var.bin", var_ref, outputSize);
     WriteFile("./apply_fused_ema_adam_data/out_m.bin", m_ref, outputSize);

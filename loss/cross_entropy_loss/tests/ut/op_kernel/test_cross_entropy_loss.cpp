@@ -66,7 +66,7 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -96,7 +96,7 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持_f用l_zss占位
 
     AscendC::GmFree(input);
@@ -131,7 +131,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -161,7 +161,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持
 
     AscendC::GmFree(input);
@@ -196,7 +196,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -227,7 +227,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持_f用l_zss占位
 
     AscendC::GmFree(input);
@@ -262,7 +262,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -293,7 +293,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持_f用l_zss占位
 
     AscendC::GmFree(input);
@@ -328,7 +328,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -358,7 +358,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持
 
     AscendC::GmFree(input);
@@ -393,7 +393,7 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -422,7 +422,7 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持_f用l_zss占位
 
     AscendC::GmFree(input);
@@ -457,7 +457,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 4096;
@@ -486,7 +486,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight)
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持
 
     AscendC::GmFree(input);
@@ -516,7 +516,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_no_weight_big_shape)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 40960;
@@ -542,7 +542,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_no_weight_big_shape)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持
 
     AscendC::GmFree(input);
@@ -572,7 +572,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight_big_shape)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
     tilingData->targetNum = 81920;
@@ -598,7 +598,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight_big_shape)
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        cross_entropy_loss, blockDim, input, target, weight, loss, log_prob, loss, loss, workspace,
+        cross_entropy_loss, numBlocks, input, target, weight, loss, log_prob, loss, loss, workspace,
         tiling); // zloss和lseForZloss暂不支持
 
     AscendC::GmFree(input);

@@ -48,7 +48,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float_1)
     system("chmod -R 755 ./pow_scalar_and_tensor_data/");
     system("cd ./pow_scalar_and_tensor_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -57,7 +57,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float_1)
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(
         shapeInfos, 1, optiling::FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachPowScalarAndTensor<float>(shapeInfos, "float32"); // input tensor
@@ -66,7 +66,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float_1)
     *((float*)x3) = 3;
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, blockDim, x3, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, numBlocks, x3, x1, x2, workspace, tiling);
 
     FreeTensorListForeachPowScalarAndTensor<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
@@ -86,7 +86,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float16_2)
     system("chmod -R 755 ./pow_scalar_and_tensor_data/");
     system("cd ./pow_scalar_and_tensor_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -94,7 +94,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, optiling::FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachPowScalarAndTensor<half>(shapeInfos, "float16"); // input tensor
@@ -103,7 +103,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float16_2)
     *((float*)x3) = 3;
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, blockDim, x3, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, numBlocks, x3, x1, x2, workspace, tiling);
 
     FreeTensorListForeachPowScalarAndTensor<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
@@ -123,7 +123,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_blofat16_4)
     system("chmod -R 755 ./pow_scalar_and_tensor_data/");
     system("cd ./pow_scalar_and_tensor_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -131,7 +131,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_blofat16_4)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, optiling::FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachPowScalarAndTensor<bfloat16_t>(shapeInfos, "bfloat16_t"); // input tensor
@@ -140,7 +140,7 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_blofat16_4)
     *((float*)x3) = 3;
 
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, blockDim, x3, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, numBlocks, x3, x1, x2, workspace, tiling);
 
     FreeTensorListForeachPowScalarAndTensor<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)x1);

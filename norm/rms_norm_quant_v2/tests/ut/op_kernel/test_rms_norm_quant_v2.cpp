@@ -57,7 +57,7 @@ TEST_F(rms_norm_quant_v2_test, test_case_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 38;
+    uint32_t numBlocks = 38;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     RmsNormQuantV2RegbaseFullLoadTilingData* tilingDatafromBin =
         reinterpret_cast<RmsNormQuantV2RegbaseFullLoadTilingData*>(tiling);
@@ -77,7 +77,7 @@ TEST_F(rms_norm_quant_v2_test, test_case_0)
 
     ICPU_SET_TILING_KEY(5000);
     ICPU_RUN_KF(
-        rms_norm_quant_v2, blockDim, x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, workspace,
+        rms_norm_quant_v2, numBlocks, x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -112,7 +112,7 @@ TEST_F(rms_norm_quant_v2_test, test_case_1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 61;
+    uint32_t numBlocks = 61;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     RmsNormQuantV2RegbaseRecomputeTilingData* tilingDatafromBin =
         reinterpret_cast<RmsNormQuantV2RegbaseRecomputeTilingData*>(tiling);
@@ -136,7 +136,7 @@ TEST_F(rms_norm_quant_v2_test, test_case_1)
 
     ICPU_SET_TILING_KEY(6000);
     ICPU_RUN_KF(
-        rms_norm_quant_v2, blockDim, x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, workspace,
+        rms_norm_quant_v2, numBlocks, x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);

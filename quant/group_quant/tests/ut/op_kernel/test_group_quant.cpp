@@ -53,7 +53,7 @@ TEST_F(GroupQuantTest, op_demo_case)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 6;
+    uint32_t numBlocks = 6;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -71,7 +71,7 @@ TEST_F(GroupQuantTest, op_demo_case)
     reinterpret_cast<int32_t*>(groupIndex)[tilingDatafromBin->dimE - 1] = tilingDatafromBin->dimS;
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(group_quant, blockDim, x, scale, groupIndex, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(group_quant, numBlocks, x, scale, groupIndex, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(scale);
@@ -99,7 +99,7 @@ TEST_F(GroupQuantTest, op_demo_case)
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-//     uint32_t blockDim = 6;
+//     uint32_t numBlocks = 6;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -116,7 +116,7 @@ TEST_F(GroupQuantTest, op_demo_case)
 //     tilingDatafromBin->xRowNumPostCore = 1;
 
 //     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(group_quant, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(group_quant, numBlocks, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(scale);
@@ -144,7 +144,7 @@ TEST_F(GroupQuantTest, op_demo_case)
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-//     uint32_t blockDim = 6;
+//     uint32_t numBlocks = 6;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -161,7 +161,7 @@ TEST_F(GroupQuantTest, op_demo_case)
 //     tilingDatafromBin->xRowNumPostCore = 1;
 
 //     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(group_quant, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(group_quant, numBlocks, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(scale);

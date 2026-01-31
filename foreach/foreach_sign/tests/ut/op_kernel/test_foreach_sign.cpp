@@ -48,7 +48,7 @@ TEST_F(foreach_sign_test, test_case_float_1)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -56,14 +56,14 @@ TEST_F(foreach_sign_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<float>(shapeInfos, "float32"); // input tensor
     uint8_t* x2 = CreateSignTensorList<float>(shapeInfos, "float32"); // output tensor
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
@@ -82,7 +82,7 @@ TEST_F(foreach_sign_test, test_case_float16_2)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -90,14 +90,14 @@ TEST_F(foreach_sign_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<half>(shapeInfos, "float16"); // input tensor
     uint8_t* x2 = CreateSignTensorList<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
@@ -116,7 +116,7 @@ TEST_F(foreach_sign_test, test_case_int_3)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -124,14 +124,14 @@ TEST_F(foreach_sign_test, test_case_int_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 3, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<float>(shapeInfos, "int32"); // input tensor
     uint8_t* x2 = CreateSignTensorList<float>(shapeInfos, "int32"); // output tensor
 
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<int>(x2, shapeInfos, "int32");
     AscendC::GmFree((void*)x1);
@@ -150,7 +150,7 @@ TEST_F(foreach_sign_test, test_case_bfloat16_4)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -158,14 +158,14 @@ TEST_F(foreach_sign_test, test_case_bfloat16_4)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // input tensor
     uint8_t* x2 = CreateSignTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // output tensor
 
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)x1);
@@ -184,7 +184,7 @@ TEST_F(foreach_sign_test, test_case_int8_5)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int8'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -192,14 +192,14 @@ TEST_F(foreach_sign_test, test_case_int8_5)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 7, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<int8_t>(shapeInfos, "int8"); // input tensor
     uint8_t* x2 = CreateSignTensorList<int8_t>(shapeInfos, "int8"); // output tensor
 
     ICPU_SET_TILING_KEY(7);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<int8_t>(x2, shapeInfos, "int8");
     AscendC::GmFree((void*)x1);
@@ -218,7 +218,7 @@ TEST_F(foreach_sign_test, test_case_int64_6)
     system("chmod -R 755 ./sign_data/");
     system("cd ./sign_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int64'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -226,14 +226,14 @@ TEST_F(foreach_sign_test, test_case_int64_6)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 10, 33); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateSignTensorList<int64_t>(shapeInfos, "int64"); // input tensor
     uint8_t* x2 = CreateSignTensorList<int64_t>(shapeInfos, "int64"); // output tensor
 
     ICPU_SET_TILING_KEY(10);
-    ICPU_RUN_KF(foreach_sign, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_sign, numBlocks, x1, x2, workspace, tiling);
 
     FreeSignTensorList<int64_t>(x2, shapeInfos, "int64");
     AscendC::GmFree((void*)x1);

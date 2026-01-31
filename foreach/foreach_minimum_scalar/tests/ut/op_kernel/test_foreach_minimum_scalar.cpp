@@ -48,7 +48,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float_1)
     system("chmod -R 755 ./minimum_scalar_data/");
     system("cd ./minimum_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -56,7 +56,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, optiling::FOREACH_BINARY_SCALAR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x = CreateTensorListForeachMinimumScalar<float>(shapeInfos, "float32", 1);
@@ -64,7 +64,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float_1)
     *((float*)xs) = 64;
     uint8_t* y = CreateTensorListForeachMinimumScalar<float>(shapeInfos, "float32", 0);
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_minimum_scalar, blockDim, x, xs, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_scalar, numBlocks, x, xs, y, workspace, tiling);
 
     FreeTensorListForeachMinimumScalar<float>(y, shapeInfos, "float32", 0);
     FreeTensorListForeachMinimumScalar<float>(x, shapeInfos, "float32", 1);
@@ -83,7 +83,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float16_2)
     system("chmod -R 755 ./minimum_scalar_data/");
     system("cd ./minimum_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -91,7 +91,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, optiling::FOREACH_BINARY_SCALAR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x = CreateTensorListForeachMinimumScalar<half>(shapeInfos, "float16", 1);
@@ -99,7 +99,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_float16_2)
     *((float*)xs) = 64;
     uint8_t* y = CreateTensorListForeachMinimumScalar<half>(shapeInfos, "float16", 0);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_minimum_scalar, blockDim, x, xs, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_scalar, numBlocks, x, xs, y, workspace, tiling);
 
     FreeTensorListForeachMinimumScalar<half>(y, shapeInfos, "float16", 0);
     FreeTensorListForeachMinimumScalar<half>(x, shapeInfos, "float16", 1);
@@ -119,7 +119,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_int32_3)
     system("chmod -R 755 ./minimum_scalar_data/");
     system("cd ./minimum_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -127,7 +127,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_int32_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 3, optiling::FOREACH_BINARY_SCALAR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x = CreateTensorListForeachMinimumScalar<int32_t>(shapeInfos, "int32", 1);
@@ -135,7 +135,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_int32_3)
     *((float*)xs) = 64;
     uint8_t* y = CreateTensorListForeachMinimumScalar<int32_t>(shapeInfos, "int32", 0);
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(foreach_minimum_scalar, blockDim, x, xs, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_scalar, numBlocks, x, xs, y, workspace, tiling);
 
     FreeTensorListForeachMinimumScalar<int32_t>(y, shapeInfos, "int32", 0);
     FreeTensorListForeachMinimumScalar<int32_t>(x, shapeInfos, "int32", 1);
@@ -154,7 +154,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_bfloat16_4)
     system("chmod -R 755 ./minimum_scalar_data/");
     system("cd ./minimum_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -162,7 +162,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_bfloat16_4)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, optiling::FOREACH_BINARY_SCALAR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x = CreateTensorListForeachMinimumScalar<bfloat16_t>(shapeInfos, "bfloat16_t", 1);
@@ -170,7 +170,7 @@ TEST_F(foreach_minimum_scalar_test, test_case_bfloat16_4)
     *((float*)xs) = 64;
     uint8_t* y = CreateTensorListForeachMinimumScalar<bfloat16_t>(shapeInfos, "bfloat16_t", 0);
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_minimum_scalar, blockDim, x, xs, y, workspace, tiling);
+    ICPU_RUN_KF(foreach_minimum_scalar, numBlocks, x, xs, y, workspace, tiling);
 
     FreeTensorListForeachMinimumScalar<bfloat16_t>(y, shapeInfos, "bfloat16_t", 0);
     FreeTensorListForeachMinimumScalar<bfloat16_t>(x, shapeInfos, "bfloat16_t", 1);

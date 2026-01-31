@@ -42,7 +42,7 @@ protected:
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_no_pad_float32)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     size_t inputByteSize = 1 * 16 * 32 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 16 * 16 * 16 * 16 * sizeof(float);
     size_t indicesByteSize = 1 * 16 * 16 * 16 * 16 * sizeof(int32_t);
@@ -102,7 +102,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_no_pad_float32)
 
     ICPU_SET_TILING_KEY(300001UL);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -115,7 +115,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_no_pad_float32)
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_with_pad_float32)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     size_t inputByteSize = 1 * 1 * 6 * 6 * 6 * sizeof(float);
     size_t outByteSize = 1 * 1 * 4 * 4 * 4 * sizeof(float);
     size_t indicesByteSize = 1 * 1 * 4 * 4 * 4 * sizeof(int32_t);
@@ -175,7 +175,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_with_pad_float32)
 
     ICPU_SET_TILING_KEY(300002UL);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -188,7 +188,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_with_pad_float32)
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwContinue_dhw_bigger_than_10240)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t inputByteSize = 1 * 1 * 12 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(float);
     size_t indicesByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(int32_t);
@@ -230,7 +230,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 
     ICPU_SET_TILING_KEY(311110);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -243,7 +243,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwContinue_dhw_smaller_than_10240)
 {   
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t inputByteSize = 1 * 1 * 8 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(float);
     size_t indicesByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(int32_t);
@@ -285,7 +285,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 
     ICPU_SET_TILING_KEY(311110);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -298,7 +298,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_hwContinue_dhw_smaller_than_10240)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 6;
+    uint32_t numBlocks = 6;
     size_t inputByteSize = 1 * 1 * 3 * 64 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(float);
     size_t indicesByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(int32_t);
@@ -340,7 +340,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_hwCo
 
     ICPU_SET_TILING_KEY(311110);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -353,7 +353,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_hwCo
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwContinue_hw_bigger_than_10240)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t inputByteSize = 1 * 1 * 9 * 4409 * 3 * sizeof(half);
     size_t outByteSize = 1 * 1 * 4 * 1 * 1 * sizeof(half);
     size_t indicesByteSize = 1 * 1 * 4 * 1 * 1 * sizeof(int32_t);
@@ -395,7 +395,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 
     ICPU_SET_TILING_KEY(311111);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -408,7 +408,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwContinue_hw_smaller_than_10240_padding)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
     size_t inputByteSize = 1 * 1 * 40 * 69 * 35 * sizeof(half);
     size_t outByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(half);
     size_t indicesByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(int32_t);
@@ -450,7 +450,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 
     ICPU_SET_TILING_KEY(311111);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -463,7 +463,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_dhw_smaller_than_10240_padding)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 10;
+    uint32_t numBlocks = 10;
     size_t inputByteSize = 1 * 1 * 8 * 78 * 11 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 5 * 1 * 2 * sizeof(bfloat16_t);
     size_t indicesByteSize = 1 * 1 * 5 * 1 * 2 * sizeof(int32_t);
@@ -505,7 +505,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
     ICPU_SET_TILING_KEY(311112);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -518,7 +518,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_w_bigger_than_10240)
 {
     AscendC:: SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 9;
+    uint32_t numBlocks = 9;
     size_t inputByteSize = 1 * 1 * 3 * 3 * 10245 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 3 * 3 * 1 * sizeof(bfloat16_t);
     size_t indicesByteSize = 1 * 1 * 3 * 3 * 1 * sizeof(int32_t);
@@ -560,7 +560,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
     ICPU_SET_TILING_KEY(311112);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -572,7 +572,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_hw_bigger_than_10240)
 {
-    uint32_t blockDim = 6;
+    uint32_t numBlocks = 6;
     size_t inputByteSize = 1 * 1 * 9 * 4409 * 9 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 2 * 1 * 3 * sizeof(bfloat16_t);
     size_t indicesByteSize = 1 * 1 * 2 * 1 * 3 * sizeof(int32_t);
@@ -614,7 +614,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
     ICPU_SET_TILING_KEY(311112);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
@@ -626,7 +626,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_dhw_bigger_than_10240)
 {
-    uint32_t blockDim = 20;
+    uint32_t numBlocks = 20;
     size_t inputByteSize = 1 * 1 * 300 * 500 * 500 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 7 * 3 * 3 * sizeof(bfloat16_t);
     size_t indicesByteSize = 1 * 1 * 7 * 3 * 3 * sizeof(int32_t);
@@ -668,7 +668,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
     ICPU_SET_TILING_KEY(311112);
 
-    ICPU_RUN_KF(max_pool3d_with_argmax_v2, blockDim, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool3d_with_argmax_v2, numBlocks, input, out, indices, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);

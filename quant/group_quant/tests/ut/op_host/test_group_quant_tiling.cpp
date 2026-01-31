@@ -159,8 +159,8 @@ void GroupQuantTilingSimpleTest(
 
     EXPECT_EQ(tilingFunc(tilingContext), expectStatus);
 
-    auto blockDim = tilingContext->GetBlockDim();
-    ASSERT_EQ(blockDim, expectBlockDim);
+    auto numBlocks = tilingContext->GetBlockDim();
+    ASSERT_EQ(numBlocks, expectBlockDim);
 
     auto tilingDataResult = TilingData2Str(tilingContext->GetRawTilingData());
     ASSERT_EQ(tilingDataResult, expectTilingData);

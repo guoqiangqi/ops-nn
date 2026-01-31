@@ -74,11 +74,11 @@ TEST_F(flat_quant_test, test_case_float16_1)
     tilingDatafromBin->N = 128;
     tilingDatafromBin->clipRatio = 1.0f;
 
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(
-        flat_quant, blockDim, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
+        flat_quant, numBlocks, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -130,11 +130,11 @@ TEST_F(flat_quant_test, test_case_float16_2)
     tilingDatafromBin->N = 16;
     tilingDatafromBin->clipRatio = 1.0f;
 
-    uint32_t blockDim = 8;
+    uint32_t numBlocks = 8;
     ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(
-        flat_quant, blockDim, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
+        flat_quant, numBlocks, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -186,11 +186,11 @@ TEST_F(flat_quant_test, test_case_float16_3)
     tilingDatafromBin->N = 128;
     tilingDatafromBin->clipRatio = 1.0f;
 
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(
-        flat_quant, blockDim, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
+        flat_quant, numBlocks, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -290,11 +290,11 @@ TEST_F(flat_quant_test, test_case_float16_4)
     tilingDatafromBin->matmulTilingR.singleBatchM = 1;
     tilingDatafromBin->matmulTilingR.singleBatchN = 1;
     tilingDatafromBin->matmulTilingR.transLength = 0;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     ICPU_SET_TILING_KEY(4);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(
-        flat_quant, blockDim, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
+        flat_quant, numBlocks, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -346,11 +346,11 @@ TEST_F(flat_quant_test, test_case_float16_5)
     tilingDatafromBin->N = 16;
     tilingDatafromBin->clipRatio = 1.0f;
 
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     ICPU_SET_TILING_KEY(5);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(
-        flat_quant, blockDim, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
+        flat_quant, numBlocks, x, kronecker_p1, kronecker_p2, out, quant_scale, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);

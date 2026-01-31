@@ -51,7 +51,7 @@ TEST_F(group_norm_silu_quant_test, test_case_dtype16_perchannel) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
 
   char* path_ = get_current_dir_name();
   string path(path_);
@@ -78,7 +78,7 @@ TEST_F(group_norm_silu_quant_test, test_case_dtype16_perchannel) {
 
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
   ICPU_SET_TILING_KEY(1031);
-  ICPU_RUN_KF(group_norm_silu_quant, blockDim, x, gamma, beta, quantScale, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu_quant, numBlocks, x, gamma, beta, quantScale, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -107,7 +107,7 @@ TEST_F(group_norm_silu_quant_test, test_case_dtype16_pertensor) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
 
   char* path_ = get_current_dir_name();
   string path(path_);
@@ -134,7 +134,7 @@ TEST_F(group_norm_silu_quant_test, test_case_dtype16_pertensor) {
 
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
   ICPU_SET_TILING_KEY(1031);
-  ICPU_RUN_KF(group_norm_silu_quant, blockDim, x, gamma, beta, quantScale, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu_quant, numBlocks, x, gamma, beta, quantScale, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);

@@ -48,7 +48,7 @@ TEST_F(foreach_lerp_list_test, test_case_float_1)
     system("chmod -R 755 ./lerp_list_data/");
     system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -56,7 +56,7 @@ TEST_F(foreach_lerp_list_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 20);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* tensor1 = ForeachLerpList::CreateTensorList<float>(shapeInfos, "float32", 1);
@@ -65,7 +65,7 @@ TEST_F(foreach_lerp_list_test, test_case_float_1)
     uint8_t* out = ForeachLerpList::CreateTensorList<float>(shapeInfos, "float32", 0);
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_lerp_list, blockDim, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_lerp_list, numBlocks, tensor1, tensor2, scalar, out, workspace, tiling);
 
     ForeachLerpList::FreeTensorList<float>(out, shapeInfos, "float32", 0);
     AscendC::GmFree((void*)scalar);
@@ -86,7 +86,7 @@ TEST_F(foreach_lerp_list_test, test_case_float16_2)
     system("chmod -R 755 ./lerp_list_data/");
     system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -94,7 +94,7 @@ TEST_F(foreach_lerp_list_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 20);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* tensor1 = ForeachLerpList::CreateTensorList<half>(shapeInfos, "float16", 1);
@@ -103,7 +103,7 @@ TEST_F(foreach_lerp_list_test, test_case_float16_2)
     uint8_t* out = ForeachLerpList::CreateTensorList<half>(shapeInfos, "float16", 0);
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_lerp_list, blockDim, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_lerp_list, numBlocks, tensor1, tensor2, scalar, out, workspace, tiling);
 
     ForeachLerpList::FreeTensorList<half>(out, shapeInfos, "float16", 0);
     AscendC::GmFree((void*)scalar);
@@ -124,7 +124,7 @@ TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
     system("chmod -R 755 ./lerp_list_data/");
     system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -132,7 +132,7 @@ TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 20);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* tensor1 = ForeachLerpList::CreateTensorList<bfloat16_t>(shapeInfos, "bfloat16_t", 1);
@@ -141,7 +141,7 @@ TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
     uint8_t* out = ForeachLerpList::CreateTensorList<bfloat16_t>(shapeInfos, "bfloat16_t", 0);
 
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_lerp_list, blockDim, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_lerp_list, numBlocks, tensor1, tensor2, scalar, out, workspace, tiling);
 
     ForeachLerpList::FreeTensorList<bfloat16_t>(out, shapeInfos, "bfloat16_t", 0);
     AscendC::GmFree((void*)scalar);
