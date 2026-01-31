@@ -36,19 +36,16 @@ namespace ge {
 * @par Attributes:
 * @li ksize: A required list of int8, int16, int32, or int64 values,
 * specifying the size of the window for each dimension (D/H/W) of the input tensor.
-* No default value.
 * @li strides: A required list of int8, int16, int32, or int64 values,
 * specifying the strides of the sliding window for each dimension (D/H/W) of the input tensor.
-* No default value.
 * @li pads: A required list of int8, int16, int32, or int64 values,
-* specifying the pads of the sliding window for each dimension of
-* the input tensor. No default value.
-* @li dilation: A required list of int8, int16, int32, or int64 values,
-* specifying the dilation of the sliding window for each dimension of
-* the input tensor. No default value.
-* @li ceil_mode: An optional bool. Default value is false.
-* @li data_format: A required string, supported values: ["NCDHW", "NDHWC"],
-* Default value: ["NCDHW"]. \n
+* specifying the pads of the sliding window for each dimension of the input tensor.
+* @li dilation: An optional list of int8, int16, int32, or int64 values,
+* specifying the dilation of the sliding window for each dimension of the input tensor, default value [1, 1, 1].
+* @li ceil_mode: An optional Boolean value. When true, will use ceil instead of floor
+* in the formula to compute the output shape. Defaults to false.
+* @li data_format: An optional string, supported values: ["NCDHW", "NDHWC"],
+* default value: ["NCDHW"]. \n
 
 * @par Outputs:
 * y: A Tensor. Has the same dtype, shape and format as input "x".
@@ -57,13 +54,13 @@ namespace ge {
 * @li "ksize" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
 * @li "strides" is a list that has length 0 or 1 or 3(one value for each of D/H/W),
-* length 0 means use default stride for each of D/H/W,
+* length 0 means use default ksize for each of D/H/W,
 * every element in the list must be a numeric greater than 0.
 * @li "pads" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than or equal to 0.
-* additionally, two strict size limits apply:
-* 1. Each pads value (pD/pH/pW for D/H/W dimensions) must be less than or equal to half of the corresponding "ksize" value (kD/kH/kW / 2).
-* 2. Each pads value (pD/pH/pW) must be less than or equal to ((corresponding ksize - 1) * corresponding dilation + 1) / 2 
+* additionally, two strict size limits apply: \n
+* 1. Each pads value (pD/pH/pW for D/H/W dimensions) must be less than or equal to half of the corresponding "ksize" value (kD/kH/kW / 2). \n
+* 2. Each pads value (pD/pH/pW) must be less than or equal to ((corresponding ksize - 1) * corresponding dilation + 1) / 2
 * (i.e., pD ≤ ((kD - 1) * dD + 1) / 2, pH ≤ ((kH - 1) * dH + 1) / 2, pW ≤ ((kW - 1) * dW + 1) / 2).
 * @li "dilation" is a list that has length 1 or 3(one value for each of D/H/W),
 * every element in the list must be a numeric greater than 0.
