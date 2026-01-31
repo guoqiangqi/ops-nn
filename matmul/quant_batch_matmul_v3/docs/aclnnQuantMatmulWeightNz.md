@@ -345,10 +345,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 不支持groupSize，groupSize传0。
     - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
   - <term>Ascend 950PR/Ascend 950DT</term>：
-    - x1支持的数据类型INT8、FLOAT8_E4M3FN。
-    - x2支持的数据类型INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN。x2支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
-    - x1Scale数据类型支持FLOAT32、FLOAT8_E8M0，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0。
+    - x1支持的数据类型INT8、FLOAT8\_E4M3FN。
+    - x2支持的数据类型INT8、FLOAT4\_E2M1、FLOAT32、FLOAT8\_E4M3FN。x2支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
+    - x1Scale数据类型支持FLOAT32、FLOAT8\_E8M0，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+    - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8\_E8M0。
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
     - yScale数据类型支持INT64、UINT64。
     - 支持groupSize传非0。
