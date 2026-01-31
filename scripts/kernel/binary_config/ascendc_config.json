@@ -8,6 +8,7 @@
     {"name":"AddLora", "compute_units": ["ascend310p", "ascend910b"], "auto_sync":true},
     {"name":"AddExample", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync":true, "impl_mode" : ""},
     {"name":"AvgPool3DGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
+    {"name":"AvgPoolV2Grad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend910_95":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ForeachNonFiniteCheckAndUnscale", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"AdamApplyOne", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"AdamApplyOneWithDecayAssign", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
@@ -389,7 +390,7 @@
     {"name": "LayerNormGradV3", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name": "LayerNormGrad", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"MaxPool3DWithArgmaxV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"MaxPool3DGradWithArgmax", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
+    {"name":"MaxPool3DGradWithArgmax", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false},
     {"name":"AdaptiveMaxPool3DGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false},
     {"name":"LinSpace", "compute_units": ["ascend910_93", "ascend910b", "ascend910", "ascend310p", "ascend950"], "auto_sync" : true},
     {"name":"ApplyCamePart3", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
@@ -453,7 +454,7 @@
     {"name":"SubMulConcat", "compute_units": ["ascend910b"], "auto_sync" : false},
     {"name":"DynamicQuantUpdateScatter", "compute_units": ["ascend910b", "ascend910_93", "kirinx90"], "auto_sync" : true},
     {"name":"DynamicQuantUpdateScatterV2", "compute_units": ["ascend910b", "ascend910_93", "kirinx90"], "auto_sync" : true},
-    {"name":"DynamicQuant", "compute_units": ["ascend310p", "ascend910b", "ascend910", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": true, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"DynamicQuant", "compute_units": ["ascend310p", "ascend910b", "ascend910", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": {"ascend310p": true, "ascend910b": false,"ascend910": true, "ascend910_93": false, "ascend950": true, "kirinx90": true}, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"DynamicQuantV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": true, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"GroupedBiasAddGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"BroadcastTo", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode":""},
@@ -463,6 +464,7 @@
     {"name":"DequantSwigluQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": true, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"QuantBatchMatmulV3", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": false, "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false", "-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name":"QuantBatchMatmulV4", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"QuantBatchMatmulInplaceAdd", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode":""},
     {"name":"MatMulV3", "compute_units": ["ascend910b", "ascend310p", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": false, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"], "ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false", "-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name":"MirrorPad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"PadV3", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode" : ""},
@@ -557,6 +559,7 @@
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"GemmV3", "compute_units": ["ascend950", "ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"TransposeBatchMatMul", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90"], "auto_sync": false, "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"TransposeQuantBatchMatMul", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false", "-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name":"FusedMatMul", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false", "-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name": "FusedLinearOnlineMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"MoeDistributeDispatch", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync": false, "compile_options": {"ascend910_93":["-DAICORE_EXCEPTION_RESTART"]}},
@@ -572,6 +575,7 @@
     {"name":"MoeDistributeDispatchTeardown", "compute_units": ["ascend910_93"], "auto_sync": false, "compile_options": {"ascend910_93":["-DAICORE_EXCEPTION_RESTART"]}},
     {"name":"PreRmsNorm", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"RmsNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p", "kirinx90"], "auto_sync": true},
+    {"name":"RmsNormQuantV2", "compute_units": ["ascend950"], "auto_sync": true, "impl_mode" : ""},
     {"name":"PreRmsNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"PostLayerNorm", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync": true},
     {"name":"ReshapeAndCache", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync": true},
@@ -614,7 +618,8 @@
     {"name":"UnfoldGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"Bincount", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Addr", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"SparseTensorDenseMatMul", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}}
+    {"name":"SparseTensorDenseMatMul", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"TopKTopPSampleV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true}
 ]
 
 
