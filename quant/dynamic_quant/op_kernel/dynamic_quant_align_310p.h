@@ -111,10 +111,13 @@ public:
             offsetLocal = offsetQueue_.DeQue<float>();
         }
         // copy progress_th tile from local tensor to global tensor
+        uint32_t realNumRowAlign = (calCount / sizeH_ + DYNAMIC_QUANT_ALIGN_NUM_SCALE - 1) /
+                                   DYNAMIC_QUANT_ALIGN_NUM_SCALE * DYNAMIC_QUANT_ALIGN_NUM_SCALE;
+
         DataCopy(outGm_[progress * lenCopyRow_], outLocal, calCount);
-        DataCopy(scaleGm_[progress * numCopyRow_], scaleLocal, numCopyRow_);
+        DataCopy(scaleGm_[progress * numCopyRow_], scaleLocal, realNumRowAlign);
         if (asymmetric_) {
-            DataCopy(offsetGm_[progress * numCopyRow_], offsetLocal, numCopyRow_);
+            DataCopy(offsetGm_[progress * numCopyRow_], offsetLocal, realNumRowAlign);
             offsetQueue_.FreeTensor(offsetLocal);
         }
         // free output tensor for reuse
