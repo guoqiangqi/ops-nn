@@ -29,7 +29,6 @@ constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 8;
 
-const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
 } // namespace
 
 namespace optiling {
@@ -101,6 +100,13 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
+    // dim
+    instanceNormTilingData.set_r(r);
+    instanceNormTilingData.set_a1(a1);
+    instanceNormTilingData.set_a0(a0);
+    // attr
+    instanceNormTilingData.set_epsilon(epsilon);
+
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
