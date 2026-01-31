@@ -4,7 +4,7 @@ set(elewise_common_tiling_files
 )
 # 算子自己的tiling文件路径
 set(log_sigmoid_tiling_files
-    ${CANN_ROOT}/activation/logsigmoid/op_host/arch35/logsigmoid_tiling_arch35.cpp
+    ${CANN_ROOT}/activation/log_sigmoid/op_host/arch35/log_sigmoid_tiling_arch35.cpp
     ${elewise_common_tiling_files}
 )
 # 使用AddOpTestCase
@@ -12,4 +12,4 @@ set(log_sigmoid_tiling_files
 # param2：soc版本，多个以分号分隔，例如："ascend950PR_9599;AscendB1"
 # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
 # param4：该算子依赖的所有tiling源码文件
-AddOpTestCase(logsigmoid "ascend950PR_9599" "" "${log_sigmoid_tiling_files}")
+AddOpTestCase(log_sigmoid "ascend950PR_9599" "" "${log_sigmoid_tiling_files}")

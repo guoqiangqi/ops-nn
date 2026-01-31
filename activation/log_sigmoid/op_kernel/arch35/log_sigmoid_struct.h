@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file logsigmoid_struct.h
+ * \file log_sigmoid_struct.h
  * \brief
  */
 

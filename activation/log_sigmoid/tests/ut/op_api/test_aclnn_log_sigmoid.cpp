@@ -11,7 +11,7 @@
 #include <vector>
 #include "gtest/gtest.h"
 
-#include "../../../../op_api/aclnn_logsigmoid.h"
+#include "../../../../op_api/aclnn_log_sigmoid.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -19,18 +19,18 @@
 
 using namespace std;
 
-class l2_logsigmoid_test : public testing::Test {
+class l2_log_sigmoid_test : public testing::Test {
  protected:
   static void SetUpTestCase() {
-    cout << "logsigmoid_test SetUp" << endl;
+    cout << "log_sigmoid_test SetUp" << endl;
   }
 
   static void TearDownTestCase() {
-    cout << "logsigmoid_test TearDown" << endl;
+    cout << "log_sigmoid_test TearDown" << endl;
   }
 };
 
-TEST_F(l2_logsigmoid_test, case_nullptr_input) {
+TEST_F(l2_log_sigmoid_test, case_nullptr_input) {
   auto tensor_desc = TensorDesc({1, 1, 1, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
   auto ut = OP_API_UT(aclnnLogSigmoid, INPUT((aclTensor*)nullptr), OUTPUT(tensor_desc));
@@ -41,7 +41,7 @@ TEST_F(l2_logsigmoid_test, case_nullptr_input) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_logsigmoid_test, case_nullptr_output) {
+TEST_F(l2_log_sigmoid_test, case_nullptr_output) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
 
   auto ut = OP_API_UT(aclnnLogSigmoid, INPUT(self_tensor_desc), OUTPUT((aclTensor*)nullptr));
@@ -52,7 +52,7 @@ TEST_F(l2_logsigmoid_test, case_nullptr_output) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_logsigmoid_test, case_dtype_notsupport_double) {
+TEST_F(l2_log_sigmoid_test, case_dtype_notsupport_double) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_DOUBLE, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc);
 
@@ -64,7 +64,7 @@ TEST_F(l2_logsigmoid_test, case_dtype_notsupport_double) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_dtype_notsupport_complex64) {
+TEST_F(l2_log_sigmoid_test, case_dtype_notsupport_complex64) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_COMPLEX64, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc);
 
@@ -76,7 +76,7 @@ TEST_F(l2_logsigmoid_test, case_dtype_notsupport_complex64) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_dtype_notsupport_int32) {
+TEST_F(l2_log_sigmoid_test, case_dtype_notsupport_int32) {
   auto self_tensor_desc = TensorDesc({2, 3, 4, 5}, ACL_INT32, ACL_FORMAT_NHWC).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc);
 
@@ -88,7 +88,7 @@ TEST_F(l2_logsigmoid_test, case_dtype_notsupport_int32) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_dtype_fp32) {
+TEST_F(l2_log_sigmoid_test, case_dtype_fp32) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -103,7 +103,7 @@ TEST_F(l2_logsigmoid_test, case_dtype_fp32) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_forward) {
+TEST_F(l2_log_sigmoid_test, case_forward) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
   auto buffer_tensor_desc = TensorDesc(self_tensor_desc);
@@ -119,7 +119,7 @@ TEST_F(l2_logsigmoid_test, case_forward) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_dtype_fp16) {
+TEST_F(l2_log_sigmoid_test, case_dtype_fp16) {
   auto self_tensor_desc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -134,7 +134,7 @@ TEST_F(l2_logsigmoid_test, case_dtype_fp16) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_format_HWCN) {
+TEST_F(l2_log_sigmoid_test, case_format_HWCN) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_HWCN).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -149,7 +149,7 @@ TEST_F(l2_logsigmoid_test, case_format_HWCN) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_format_NDHWC) {
+TEST_F(l2_log_sigmoid_test, case_format_NDHWC) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4, 5}, ACL_FLOAT16, ACL_FORMAT_NDHWC).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -164,7 +164,7 @@ TEST_F(l2_logsigmoid_test, case_format_NDHWC) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_format_NCDHW) {
+TEST_F(l2_log_sigmoid_test, case_format_NCDHW) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4, 5}, ACL_FLOAT16, ACL_FORMAT_NCDHW).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -179,7 +179,7 @@ TEST_F(l2_logsigmoid_test, case_format_NCDHW) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_shape_1d) {
+TEST_F(l2_log_sigmoid_test, case_shape_1d) {
   auto self_tensor_desc = TensorDesc({2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -194,7 +194,7 @@ TEST_F(l2_logsigmoid_test, case_shape_1d) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_shape_3d) {
+TEST_F(l2_log_sigmoid_test, case_shape_3d) {
   auto self_tensor_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_NCL).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -209,7 +209,7 @@ TEST_F(l2_logsigmoid_test, case_shape_3d) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_shape_4d) {
+TEST_F(l2_log_sigmoid_test, case_shape_4d) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -224,7 +224,7 @@ TEST_F(l2_logsigmoid_test, case_shape_4d) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_shape_8d) {
+TEST_F(l2_log_sigmoid_test, case_shape_8d) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4, 5, 6, 7, 8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -239,7 +239,7 @@ TEST_F(l2_logsigmoid_test, case_shape_8d) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_shape_9d) {
+TEST_F(l2_log_sigmoid_test, case_shape_9d) {
   auto self_tensor_desc = TensorDesc({1, 2, 3, 4, 5, 6, 7, 8, 9}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
   auto out_tensor_desc = TensorDesc(self_tensor_desc).Precision(0.001, 0.001);
 
@@ -254,7 +254,7 @@ TEST_F(l2_logsigmoid_test, case_shape_9d) {
   ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_empty_empty) {
+TEST_F(l2_log_sigmoid_test, case_empty_empty) {
   auto self_tensor_desc = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -268,7 +268,7 @@ TEST_F(l2_logsigmoid_test, case_empty_empty) {
   // ut.TestPrecision();
 }
 
-TEST_F(l2_logsigmoid_test, case_noempty_empty) {
+TEST_F(l2_log_sigmoid_test, case_noempty_empty) {
   auto self_tensor_desc = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({1, 0}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -280,7 +280,7 @@ TEST_F(l2_logsigmoid_test, case_noempty_empty) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_empty_noempty) {
+TEST_F(l2_log_sigmoid_test, case_empty_noempty) {
   auto self_tensor_desc = TensorDesc({1, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -292,7 +292,7 @@ TEST_F(l2_logsigmoid_test, case_empty_noempty) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_different_shape) {
+TEST_F(l2_log_sigmoid_test, case_different_shape) {
   auto self_tensor_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({4, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -304,7 +304,7 @@ TEST_F(l2_logsigmoid_test, case_different_shape) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_different_dtype) {
+TEST_F(l2_log_sigmoid_test, case_different_dtype) {
   auto self_tensor_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -316,7 +316,7 @@ TEST_F(l2_logsigmoid_test, case_different_dtype) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, case_different_dim) {
+TEST_F(l2_log_sigmoid_test, case_different_dim) {
   auto self_tensor_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
@@ -328,7 +328,7 @@ TEST_F(l2_logsigmoid_test, case_different_dim) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_logsigmoid_test, ascend910B2_case_bf16) {
+TEST_F(l2_log_sigmoid_test, ascend910B2_case_bf16) {
   auto self_tensor_desc = TensorDesc({1, 2, 3}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
   auto out_tensor_desc = TensorDesc({1, 2, 3}, ACL_BF16, ACL_FORMAT_ND).Precision(0.004, 0.004);
 
