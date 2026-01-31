@@ -47,7 +47,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -75,7 +75,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(101);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -96,7 +96,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -123,7 +123,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(201);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -144,7 +144,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -172,7 +172,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(301);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -193,7 +193,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -222,7 +222,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(103);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -243,7 +243,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -271,7 +271,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(203);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -292,7 +292,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -320,7 +320,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(303);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -341,7 +341,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -369,7 +369,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(111);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -390,7 +390,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -418,7 +418,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(211);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -439,7 +439,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -467,7 +467,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(311);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -488,7 +488,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -517,7 +517,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(113);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -538,7 +538,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -566,7 +566,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(213);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);
@@ -587,7 +587,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 40;
+//     uint32_t numBlocks = 40;
 //     system("cp -r ../../../../activation/ge_glu_v2/tests/ut/op_kernel/ge_glu_v2_data ./");
 //     system("chmod -R 755 ./ge_glu_v2_data/");
 //     system("cd ./ge_glu_v2_data/ && rm -rf ./*bin");
@@ -616,7 +616,7 @@ protected:
 //     ReadFile(path + "/ge_glu_v2_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(313);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_RUN_KF(ge_glu_v2, blockDim, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ge_glu_v2, numBlocks, x, y, gelu, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(y);

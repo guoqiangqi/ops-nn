@@ -53,7 +53,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_10)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -76,7 +76,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_10)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -105,7 +105,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_20)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -128,7 +128,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_20)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(20);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -157,7 +157,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_30)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -180,7 +180,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_30)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -209,7 +209,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_11)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -232,7 +232,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_11)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(11);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -261,7 +261,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -284,7 +284,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(21);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);
@@ -313,7 +313,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -336,7 +336,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(31);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -365,7 +365,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -388,7 +388,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(12);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -417,7 +417,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -440,7 +440,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(22);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -469,7 +469,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -492,7 +492,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(32);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -521,7 +521,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -544,7 +544,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(13);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -573,7 +573,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -596,7 +596,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(23);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -625,7 +625,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 //     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
 //     // system("chmod -R 755 ./rms_norm_data/");
 //     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -648,7 +648,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
 //     ICPU_SET_TILING_KEY(33);
-//     ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x1);
 //     AscendC::GmFree(x2);
@@ -677,7 +677,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_14)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -713,7 +713,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_14)
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(14);
-    ICPU_RUN_KF(inplace_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(inplace_add_rms_norm, numBlocks, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
     AscendC::GmFree(x2);

@@ -47,7 +47,7 @@ TEST_F(foreach_neg_test, test_case_float_1)
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -55,14 +55,14 @@ TEST_F(foreach_neg_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 7); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<float>(shapeInfos, "float32"); // input tensor
     uint8_t* x2 = CreateTensorListForeachNeg<float>(shapeInfos, "float32"); // output tensor
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_neg, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_neg, numBlocks, x1, x2, workspace, tiling);
 
     FreeTensorListForeachNeg<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
@@ -81,7 +81,7 @@ TEST_F(foreach_neg_test, test_case_float16_2)
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -89,14 +89,14 @@ TEST_F(foreach_neg_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 7); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<half>(shapeInfos, "float16"); // input tensor
     uint8_t* x2 = CreateTensorListForeachNeg<half>(shapeInfos, "float16"); // output tensor
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_neg, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_neg, numBlocks, x1, x2, workspace, tiling);
 
     FreeTensorListForeachNeg<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
@@ -115,7 +115,7 @@ TEST_F(foreach_neg_test, test_case_int32_3)
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -123,14 +123,14 @@ TEST_F(foreach_neg_test, test_case_int32_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 3, 7);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<int32_t>(shapeInfos, "int32");
     uint8_t* x2 = CreateTensorListForeachNeg<int32_t>(shapeInfos, "int32");
 
     ICPU_SET_TILING_KEY(3); // int32
-    ICPU_RUN_KF(foreach_neg, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_neg, numBlocks, x1, x2, workspace, tiling);
 
     FreeTensorListForeachNeg<int32_t>(x2, shapeInfos, "int32");
     AscendC::GmFree((void*)workspace);
@@ -148,7 +148,7 @@ TEST_F(foreach_neg_test, test_case_bfloat16_4)
     system("chmod -R 755 ./neg_data/");
     system("cd ./neg_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -156,14 +156,14 @@ TEST_F(foreach_neg_test, test_case_bfloat16_4)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 7);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachNeg<bfloat16_t>(shapeInfos, "bfloat16_t");
     uint8_t* x2 = CreateTensorListForeachNeg<bfloat16_t>(shapeInfos, "bfloat16_t");
 
     ICPU_SET_TILING_KEY(4); // bfloat16_t
-    ICPU_RUN_KF(foreach_neg, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_neg, numBlocks, x1, x2, workspace, tiling);
 
     FreeTensorListForeachNeg<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);

@@ -61,7 +61,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
     uint8_t* mask = (uint8_t*)AscendC::GmAlloc(mask_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     system(
         "cp -r "
@@ -92,7 +92,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        fake_quant_affine_cachemask, blockDim, x, scale, zero_point, y, mask, workspace, (uint8_t*)(tilingDatafromBin));
+        fake_quant_affine_cachemask, numBlocks, x, scale, zero_point, y, mask, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(scale);
@@ -124,7 +124,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
     uint8_t* mask = (uint8_t*)AscendC::GmAlloc(mask_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     system(
         "cp -r "
@@ -155,7 +155,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        fake_quant_affine_cachemask, blockDim, x, scale, zero_point, y, mask, workspace, (uint8_t*)(tilingDatafromBin));
+        fake_quant_affine_cachemask, numBlocks, x, scale, zero_point, y, mask, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(scale);

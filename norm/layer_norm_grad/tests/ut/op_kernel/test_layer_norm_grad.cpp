@@ -115,11 +115,11 @@ TEST_F(layer_norm_grad_test, test_case_float32_recompute)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    uint32_t blockDim = tilingDatafromBin->backwardBlockDim;
+    uint32_t numBlocks = tilingDatafromBin->backwardBlockDim;
 
     ICPU_SET_TILING_KEY(500);
     ICPU_RUN_KF(
-        layer_norm_grad, blockDim, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
+        layer_norm_grad, numBlocks, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -209,11 +209,11 @@ TEST_F(layer_norm_grad_test, test_case_float32_big_m)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    uint32_t blockDim = 64;
+    uint32_t numBlocks = 64;
 
     ICPU_SET_TILING_KEY(600);
     ICPU_RUN_KF(
-        layer_norm_grad, blockDim, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
+        layer_norm_grad, numBlocks, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -309,11 +309,11 @@ TEST_F(layer_norm_grad_test, test_case_float32_big_n)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    uint32_t blockDim = tilingDatafromBin->backwardBlockDim;
+    uint32_t numBlocks = tilingDatafromBin->backwardBlockDim;
 
     ICPU_SET_TILING_KEY(700);
     ICPU_RUN_KF(
-        layer_norm_grad, blockDim, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
+        layer_norm_grad, numBlocks, dy, x, variance, mean, gamma, dx, dgamma, dbeta, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);

@@ -52,7 +52,7 @@ protected:
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+//     uint32_t numBlocks = 48;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -76,7 +76,7 @@ protected:
 //     tilingDatafromBin->reserve1 = 0;
 
 //     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ascend_quant_v2, numBlocks, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(scale);
@@ -100,7 +100,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16781184);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 16;
+    uint32_t numBlocks = 16;
 
     AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
     
@@ -111,7 +111,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 
     ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, nullptr, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(ascend_quant_v2, numBlocks, x, scale, nullptr, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(scale);
@@ -136,7 +136,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+//     uint32_t numBlocks = 48;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -160,7 +160,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 //     tilingDatafromBin->reserve1 = 0;
 
 //     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ascend_quant_v2, numBlocks, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(scale);
@@ -187,7 +187,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 //     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+//     uint32_t numBlocks = 48;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -211,7 +211,7 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 //     tilingDatafromBin->reserve1 = 0;
 
 //     ICPU_SET_TILING_KEY(2);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(ascend_quant_v2, numBlocks, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(scale);

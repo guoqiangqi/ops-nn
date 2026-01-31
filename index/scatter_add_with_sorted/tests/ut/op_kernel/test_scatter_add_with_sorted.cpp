@@ -61,7 +61,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(output_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     system(
         "cp -r "
@@ -85,7 +85,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     ICPU_SET_TILING_KEY(11);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        scatter_add_with_sorted, blockDim, var, src, ind, pos, output, workspace, (uint8_t*)(tilingDatafromBin));
+        scatter_add_with_sorted, numBlocks, var, src, ind, pos, output, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
     AscendC::GmFree(src);

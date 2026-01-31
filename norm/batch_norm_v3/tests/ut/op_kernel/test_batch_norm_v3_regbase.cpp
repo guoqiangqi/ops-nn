@@ -54,7 +54,7 @@ TEST_F(batch_norm_v3_test, test_case_0001)
     size_t meanByteSize = 1 * 4 * sizeof(float);
     size_t rstdByteSize = 1 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(BatchNormV3WelfordRegbaseTilingData);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -99,7 +99,7 @@ TEST_F(batch_norm_v3_test, test_case_0001)
 
     ICPU_SET_TILING_KEY(30000);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
+        batch_norm_v3, numBlocks, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -126,7 +126,7 @@ TEST_F(batch_norm_v3_test, test_case_0002)
     size_t meanByteSize = 1 * 4 * sizeof(float);
     size_t rstdByteSize = 1 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(BatchNormV3WelfordRegbaseTilingData);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -171,7 +171,7 @@ TEST_F(batch_norm_v3_test, test_case_0002)
 
     ICPU_SET_TILING_KEY(30000);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
+        batch_norm_v3, numBlocks, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -198,7 +198,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
     size_t meanByteSize = 1 * 4 * sizeof(float);
     size_t rstdByteSize = 1 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(BatchNormV3FullReduceRegbaseTilingData);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -235,7 +235,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
 
     ICPU_SET_TILING_KEY(200000);
     ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
+        batch_norm_v3, numBlocks, x, gamma, gamma, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -262,7 +262,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
 //     size_t meanByteSize = 24 * sizeof(half);
 //     size_t varByteSize = 24 * sizeof(half);
 //     size_t tiling_data_size = sizeof(BatchNormV3InferTilingData);
-//     uint32_t blockDim = 43;
+//     uint32_t numBlocks = 43;
 
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
 //     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -312,7 +312,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
 
 //     ICPU_SET_TILING_KEY(910000);
 //     ICPU_RUN_KF(
-//         batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
+//         batch_norm_v3, numBlocks, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 
 //     WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);
@@ -341,7 +341,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
 //     size_t meanByteSize = 128 * sizeof(half);
 //     size_t varByteSize = 128 * sizeof(half);
 //     size_t tiling_data_size = sizeof(BatchNormV3InferLastChannelTilingData);
-//     uint32_t blockDim = 1;
+//     uint32_t numBlocks = 1;
 
 //     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
 //     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -386,7 +386,7 @@ TEST_F(batch_norm_v3_test, test_case_0003)
 
 //     ICPU_SET_TILING_KEY(900000);
 //     ICPU_RUN_KF(
-//         batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
+//         batch_norm_v3, numBlocks, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
 //         (uint8_t*)(tilingDatafromBin));
 
 //     WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);

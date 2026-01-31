@@ -60,7 +60,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HeavisideTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -76,7 +76,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
     tilingDatafromBin->valuesType = false;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(heaviside, blockDim, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(heaviside, numBlocks, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./heaviside_data/float32_output_heaviside.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -112,7 +112,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HeavisideTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -128,7 +128,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
     tilingDatafromBin->valuesType = false;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(heaviside, blockDim, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(heaviside, numBlocks, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./heaviside_data/float16_output_heaviside.bin";
     WriteFile(fileName, y, yFileSize);
 
@@ -164,7 +164,7 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t workspaceFileSize = 16781184;
     size_t tilingDataSize = sizeof(HeavisideTilingData);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
@@ -180,7 +180,7 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
     tilingDatafromBin->valuesType = false;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(heaviside, blockDim, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
+    ICPU_RUN_KF(heaviside, numBlocks, x, values, y, workspace, (uint8_t*)tilingDatafromBin);
     fileName = "./heaviside_data/bfloat16_t_output_heaviside.bin";
     WriteFile(fileName, y, yFileSize);
 

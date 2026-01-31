@@ -49,7 +49,7 @@ TEST_F(foreach_norm_test, test_case_float_1)
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachReduceTilingData);
@@ -57,7 +57,7 @@ TEST_F(foreach_norm_test, test_case_float_1)
 
     optiling::ForeachNormTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
     uint8_t* x1 = CreateNormTensorList<float>(shapeInfos, "float32");
@@ -66,7 +66,7 @@ TEST_F(foreach_norm_test, test_case_float_1)
     *((float*)scalar) = 2.0;
 
     ICPU_SET_TILING_KEY(2); // float
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_norm, numBlocks, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
     FreeNormTensorList<float>(x2, shapeInfos_out, "float32");
     AscendC::GmFree((void*)x1);
@@ -86,7 +86,7 @@ TEST_F(foreach_norm_test, test_case_float16_1)
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachReduceTilingData);
@@ -94,7 +94,7 @@ TEST_F(foreach_norm_test, test_case_float16_1)
 
     optiling::ForeachNormTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
     uint8_t* x1 = CreateNormTensorList<half>(shapeInfos, "float16");
@@ -103,7 +103,7 @@ TEST_F(foreach_norm_test, test_case_float16_1)
     *((float*)scalar) = 2.0;
 
     ICPU_SET_TILING_KEY(1); // half
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_norm, numBlocks, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
     FreeNormTensorList<half>(x2, shapeInfos_out, "float16");
     AscendC::GmFree((void*)x1);
@@ -123,7 +123,7 @@ TEST_F(foreach_norm_test, test_case_float16_2)
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachReduceTilingData);
@@ -131,7 +131,7 @@ TEST_F(foreach_norm_test, test_case_float16_2)
 
     optiling::ForeachNormTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
     uint8_t* x1 = CreateNormTensorList<half>(shapeInfos, "float16");
@@ -140,7 +140,7 @@ TEST_F(foreach_norm_test, test_case_float16_2)
     *((float*)scalar) = 1.0;
 
     ICPU_SET_TILING_KEY(1); // half
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_norm, numBlocks, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
     FreeNormTensorList<half>(x2, shapeInfos_out, "float16");
     AscendC::GmFree((void*)x1);
@@ -160,7 +160,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_1)
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachReduceTilingData);
@@ -168,7 +168,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_1)
 
     optiling::ForeachNormTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
     uint8_t* x1 = CreateNormTensorList<bfloat16_t>(shapeInfos, "bfloat16_t");
@@ -177,7 +177,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_1)
     *((float*)scalar) = 2.0;
 
     ICPU_SET_TILING_KEY(4); // bfloat16
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_norm, numBlocks, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
     FreeNormTensorList<bfloat16_t>(x2, shapeInfos_out, "bfloat16_t");
     AscendC::GmFree((void*)x1);
@@ -197,7 +197,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_2)
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachReduceTilingData);
@@ -205,7 +205,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_2)
 
     optiling::ForeachNormTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
     uint8_t* x1 = CreateNormTensorList<bfloat16_t>(shapeInfos, "bfloat16_t");
@@ -214,7 +214,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_2)
     *((float*)scalar) = 1.0;
 
     ICPU_SET_TILING_KEY(4); // bfloat16
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_norm, numBlocks, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
     FreeNormTensorList<bfloat16_t>(x2, shapeInfos_out, "bfloat16_t");
     AscendC::GmFree((void*)x1);

@@ -46,7 +46,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_100)
     size_t outputByteSize = 24 * 1 * 128 * sizeof(int8_t);
     size_t scaleByteSize = 24 * 1 * 1 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -97,7 +97,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_100)
 
     ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
@@ -122,7 +122,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_101)
     size_t outputByteSize = 2048 * 256 * 8 * 128 * sizeof(int8_t);
     size_t scaleByteSize = 2048 * 256 * 8 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -173,7 +173,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_101)
 
     ICPU_SET_TILING_KEY(101);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
@@ -198,7 +198,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_102)
     size_t outputByteSize = 24 * 1 * 64 * 2048 * sizeof(int8_t);
     size_t scaleByteSize = 24 * 1 * 64 * 1 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -249,7 +249,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_102)
 
     ICPU_SET_TILING_KEY(102);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
@@ -274,7 +274,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_103)
     size_t outputByteSize = 1 * 24 * 12800 * sizeof(int8_t);
     size_t scaleByteSize = 24 * 1 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -325,7 +325,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_103)
 
     ICPU_SET_TILING_KEY(103);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
@@ -350,7 +350,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_105)
     size_t outputByteSize = 48 * 24 * 12800 * sizeof(int8_t);
     size_t scaleByteSize = 48 * 24 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -401,7 +401,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_105)
 
     ICPU_SET_TILING_KEY(105);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);
@@ -426,7 +426,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_106)
     size_t outputByteSize = 24 * 16384 * 128 * sizeof(int8_t);
     size_t scaleByteSize = 24 * 16384 * 1 * sizeof(float);
     size_t tiling_data_size = sizeof(DynamicQuantUpdateScatterTilingData);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(inputVarByteSize);
     uint8_t* varScale = (uint8_t*)AscendC::GmAlloc(inputVarScaleByteSize);
@@ -477,7 +477,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_106)
 
     ICPU_SET_TILING_KEY(106);
     ICPU_RUN_KF(
-        dynamic_quant_update_scatter, blockDim, var, varScale, indices, inputUpdates, smoothScales, output, scale,
+        dynamic_quant_update_scatter, numBlocks, var, varScale, indices, inputUpdates, smoothScales, output, scale,
         workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(var);

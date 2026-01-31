@@ -70,7 +70,7 @@ static void InitEnv(std::string caseName, std::string dtype)
 TEST_F(cross_v2_test, test_case_float_0)
 {
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     string caseName = "test_case_float_0";
     string dtype = "float";
     std::vector<int64_t> input_x1{320, 3};
@@ -97,7 +97,7 @@ TEST_F(cross_v2_test, test_case_float_0)
     ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(cross_v2, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(cross_v2, numBlocks, x1, x2, y, workspace, tiling);
     WriteFile(path + "/cross_v2_data/y.bin", y, ySize);
 
     AscendC::GmFree((void*)x1);
@@ -112,7 +112,7 @@ TEST_F(cross_v2_test, test_case_float_0)
 TEST_F(cross_v2_test, test_case_float_1)
 {
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     string caseName = "test_case_float_1";
     string dtype = "float";
     std::vector<int64_t> input_x1{3, 320};
@@ -139,7 +139,7 @@ TEST_F(cross_v2_test, test_case_float_1)
     ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(cross_v2, blockDim, x1, x2, y, workspace, tiling);
+    ICPU_RUN_KF(cross_v2, numBlocks, x1, x2, y, workspace, tiling);
     WriteFile(path + "/cross_v2_data/y.bin", y, ySize);
 
     AscendC::GmFree((void*)x1);

@@ -47,7 +47,7 @@ TEST_F(ada_layer_norm_quant_test, test_case_bfloat16_1)
     size_t weightByteSize = 128 * sizeof(bfloat16_t);
     size_t outByteSize = 4 * 16 * 128 * sizeof(int8_t);
     size_t quantScaleByteSize = 4 * 16 * sizeof(float);
-    uint32_t blockDim = 20;
+    uint32_t numBlocks = 20;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -78,7 +78,7 @@ TEST_F(ada_layer_norm_quant_test, test_case_bfloat16_1)
 
     ICPU_SET_TILING_KEY(1);
 
-    ICPU_RUN_KF(ada_layer_norm_quant, blockDim, x, scale, shift, weight, bias, smoothScales, out, quantScale, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(ada_layer_norm_quant, numBlocks, x, scale, shift, weight, bias, smoothScales, out, quantScale, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)scale);
@@ -99,7 +99,7 @@ TEST_F(ada_layer_norm_quant_test, test_case_bfloat16_2)
     size_t weightByteSize = 10000 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 10000 * sizeof(int8_t);
     size_t quantScaleByteSize = 1 * 1* sizeof(float);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
@@ -130,7 +130,7 @@ TEST_F(ada_layer_norm_quant_test, test_case_bfloat16_2)
 
     ICPU_SET_TILING_KEY(1);
 
-    ICPU_RUN_KF(ada_layer_norm_quant, blockDim, x, scale, shift, weight, bias, smoothScales, out, quantScale, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(ada_layer_norm_quant, numBlocks, x, scale, shift, weight, bias, smoothScales, out, quantScale, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)scale);

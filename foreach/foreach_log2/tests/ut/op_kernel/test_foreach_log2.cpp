@@ -47,7 +47,7 @@ TEST_F(foreach_log2_test, test_case_float_1)
     system("chmod -R 755 ./log2_data/");
     system("cd ./log2_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -55,7 +55,7 @@ TEST_F(foreach_log2_test, test_case_float_1)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 6); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachLog2<float>(shapeInfos, "float32"); // input tensor
@@ -80,7 +80,7 @@ TEST_F(foreach_log2_test, test_case_float16_2)
     system("chmod -R 755 ./log2_data/");
     system("cd ./log2_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -88,7 +88,7 @@ TEST_F(foreach_log2_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 6); // shape info, dataType, the tiling code
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachLog2<half>(shapeInfos, "float16"); // input tensor
@@ -113,7 +113,7 @@ TEST_F(foreach_log2_test, test_case_bfloat16_3)
     system("chmod -R 755 ./log2_data/");
     system("cd ./log2_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -121,7 +121,7 @@ TEST_F(foreach_log2_test, test_case_bfloat16_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 6);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachLog2<bfloat16_t>(shapeInfos, "bfloat16_t");

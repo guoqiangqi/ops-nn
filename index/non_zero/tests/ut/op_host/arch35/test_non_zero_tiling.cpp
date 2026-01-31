@@ -500,11 +500,11 @@ TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_001)
 
     // todo check tiling result
     auto tilingKey = tilingContext->GetTilingKey();
-    auto blockDim = tilingContext->GetBlockDim();
+    auto numBlocks = tilingContext->GetBlockDim();
     auto rawTilingData = tilingContext->GetRawTilingData();
     // auto tilingDataResult = to_string<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingKey, 40001);
-    EXPECT_EQ(blockDim, 1);
+    EXPECT_EQ(numBlocks, 1);
 }
 
 TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_002)
@@ -564,11 +564,11 @@ TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_002)
 
     // todo check tiling result
     auto tilingKey = tilingContext->GetTilingKey();
-    auto blockDim = tilingContext->GetBlockDim();
+    auto numBlocks = tilingContext->GetBlockDim();
     auto rawTilingData = tilingContext->GetRawTilingData();
     // auto tilingDataResult = to_string<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingKey, 40002);
-    EXPECT_EQ(blockDim, 1);
+    EXPECT_EQ(numBlocks, 1);
 }
 
 TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_003)
@@ -628,11 +628,11 @@ TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_003)
 
     // todo check tiling result
     auto tilingKey = tilingContext->GetTilingKey();
-    auto blockDim = tilingContext->GetBlockDim();
+    auto numBlocks = tilingContext->GetBlockDim();
     auto rawTilingData = tilingContext->GetRawTilingData();
     // auto tilingDataResult = to_string<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingKey, 40003);
-    EXPECT_EQ(blockDim, 1);
+    EXPECT_EQ(numBlocks, 1);
 }
 
 TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_004)
@@ -692,9 +692,9 @@ TEST_F(NonZeroTilingAscendcTest, NonZeroTiling_ascendc_full_load_004)
 
     // todo check tiling result
     auto tilingKey = tilingContext->GetTilingKey();
-    auto blockDim = tilingContext->GetBlockDim();
+    auto numBlocks = tilingContext->GetBlockDim();
     auto rawTilingData = tilingContext->GetRawTilingData();
     // auto tilingDataResult = to_string<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingKey, 40004);
-    EXPECT_EQ(blockDim, 1);
+    EXPECT_EQ(numBlocks, 1);
 }

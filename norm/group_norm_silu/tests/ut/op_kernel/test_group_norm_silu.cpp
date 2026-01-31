@@ -48,7 +48,7 @@ TEST_F(group_norm_silu_test, test_case_102) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -81,7 +81,7 @@ TEST_F(group_norm_silu_test, test_case_102) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(102);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -107,7 +107,7 @@ TEST_F(group_norm_silu_test, test_case_102_2) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -140,7 +140,7 @@ TEST_F(group_norm_silu_test, test_case_102_2) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(102);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -166,7 +166,7 @@ TEST_F(group_norm_silu_test, test_case_104) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -199,7 +199,7 @@ TEST_F(group_norm_silu_test, test_case_104) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(104);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -225,7 +225,7 @@ TEST_F(group_norm_silu_test, test_case_1061) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -258,7 +258,7 @@ TEST_F(group_norm_silu_test, test_case_1061) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(106);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -284,7 +284,7 @@ TEST_F(group_norm_silu_test, test_case_1062) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -317,7 +317,7 @@ TEST_F(group_norm_silu_test, test_case_1062) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(106);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -343,7 +343,7 @@ TEST_F(group_norm_silu_test, test_case_108_1) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -376,7 +376,7 @@ TEST_F(group_norm_silu_test, test_case_108_1) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(108);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -402,7 +402,7 @@ TEST_F(group_norm_silu_test, test_case_108_2) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -435,7 +435,7 @@ TEST_F(group_norm_silu_test, test_case_108_2) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(108);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -461,7 +461,7 @@ TEST_F(group_norm_silu_test, test_case_108_3) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(meanByteSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 48;
+  uint32_t numBlocks = 48;
   system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
   system("chmod -R 755 ./group_norm_silu_data/");
   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
@@ -494,7 +494,7 @@ TEST_F(group_norm_silu_test, test_case_108_3) {
   ReadFile(path + "/group_norm_silu_data/input_beta.bin", inputByteSize, gamma, inputByteSize);
   ICPU_SET_TILING_KEY(108);
   AscendC::SetKernelMode(KernelMode::AIV_MODE);
-  ICPU_RUN_KF(group_norm_silu, blockDim, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_silu, numBlocks, x, gamma, beta, silu, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);

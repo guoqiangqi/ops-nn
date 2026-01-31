@@ -48,7 +48,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_100)
     size_t outputY2 = 128 * 256 * sizeof(int8_t);
     size_t outputScale2 = 2 * 256 * 2 * sizeof(int8_t);
     size_t tiling_data_size = sizeof(DynamicMxQuantWithDualAxisTilingData);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputXSize);
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outputY1);
@@ -99,7 +99,7 @@ TEST_F(dynamic_mx_quant_with_dual_axis_test, test_case_100)
         ::dynamic_mx_quant_with_dual_axis<0, 4, 0>(x, y1, scale1, y2, scale2, workSpace, tiling);
     };
     ICPU_RUN_KF(
-        dynamic_mx_quant_with_dual_axis_kernel, blockDim, x, y1, scale1, y2, scale2, workSpace, tiling);
+        dynamic_mx_quant_with_dual_axis_kernel, numBlocks, x, y1, scale1, y2, scale2, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y1);

@@ -66,7 +66,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_1)
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(inDimx * 1 * sizeof(int32_t));
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -88,7 +88,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_1)
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -135,7 +135,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_2)
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
     uint64_t tilingKey = 100000000;
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -157,7 +157,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_2)
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -206,7 +206,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_3)
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
     uint64_t tilingKey = 100000200;
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -228,7 +228,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_3)
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -277,7 +277,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_4)
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
     uint64_t tilingKey = 100000100;
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -299,7 +299,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_4)
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -348,7 +348,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_dynamic)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -369,7 +369,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_dynamic)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -415,7 +415,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -436,7 +436,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -482,7 +482,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static_quantIsOne)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -503,7 +503,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static_quantIsOne)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -536,7 +536,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_fp16) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -558,7 +558,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_fp16) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
@@ -587,7 +587,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_bf16) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -609,7 +609,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_bf16) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10001);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
@@ -638,7 +638,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_bf16_2) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -660,7 +660,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_bf16_2) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10002);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
@@ -689,7 +689,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_fp16_2) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -711,7 +711,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_fp16_2) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10003);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -739,7 +739,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasInt32) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -761,7 +761,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasInt32) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10004);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -789,7 +789,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasInt32_2) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -811,7 +811,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasInt32_2) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10005);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -839,7 +839,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_0) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -861,7 +861,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_0) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10006);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -889,7 +889,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_1) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -911,7 +911,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_1) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10007);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -939,7 +939,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_2) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -961,7 +961,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_2) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10008);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -989,7 +989,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_3) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1011,7 +1011,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_3) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10009);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1039,7 +1039,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_4) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1061,7 +1061,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_4) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10010);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1089,7 +1089,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_5) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1111,7 +1111,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_StaticBiasFloat_5) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10011);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1139,7 +1139,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_31) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1161,7 +1161,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_31) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30001);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1189,7 +1189,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_32) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1211,7 +1211,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_32) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30002);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1239,7 +1239,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_33) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1261,7 +1261,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_33) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30003);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1289,7 +1289,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_34) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1311,7 +1311,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_34) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30004);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1339,7 +1339,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_35) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1361,7 +1361,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_35) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30005);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1389,7 +1389,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1411,7 +1411,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30006);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1443,7 +1443,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36_perf) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -1459,7 +1459,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36_perf) {
     tilingDatafromBin->activateLeft = 0;
 
     ICPU_SET_TILING_KEY(30013);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, x2, x3, nullptr, x4, nullptr, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, x2, x3, nullptr, x4, nullptr, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1488,7 +1488,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_37) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1510,7 +1510,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_37) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30007);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1538,7 +1538,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_38) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1560,7 +1560,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_38) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30008);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1588,7 +1588,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_39) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1610,7 +1610,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_39) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30009);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1638,7 +1638,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_310) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1660,7 +1660,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_310) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30010);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1688,7 +1688,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_311) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1710,7 +1710,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_311) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30011);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1738,7 +1738,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_312) {
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 14;
+    uint32_t numBlocks = 14;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -1760,7 +1760,7 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_312) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30012);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks, x, nullptr, nullptr, nullptr, x1, x2, nullptr,
                 y, y1,
                 workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -1800,7 +1800,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_f32)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -1822,7 +1822,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_f32)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100003000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -1867,7 +1867,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_f16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -1889,7 +1889,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_f16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100003100);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -1934,7 +1934,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_bf16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -1956,7 +1956,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_int32_qs_bf16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100003200);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2001,7 +2001,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_f32)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2023,7 +2023,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_f32)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100002000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2068,7 +2068,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_f16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2090,7 +2090,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_f16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100002100);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2135,7 +2135,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_bf16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2157,7 +2157,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f32_qs_bf16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100002200);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2202,7 +2202,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_f32)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2224,7 +2224,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_f32)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100001000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2269,7 +2269,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_f16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2291,7 +2291,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_f16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100001100);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2336,7 +2336,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_bf16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2358,7 +2358,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_f16_qs_bf16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100001200);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2403,7 +2403,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_f32)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2425,7 +2425,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_f32)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000000);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2470,7 +2470,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_f16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2492,7 +2492,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_f16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000100);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2537,7 +2537,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_bf16)
     uint8_t *y = (uint8_t *)AscendC::GmAlloc(ySize);
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(scaleSize);
 
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2559,7 +2559,7 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_bf16)
     ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
     ICPU_SET_TILING_KEY(100000200);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, nullptr, groupIndex,
                 y, scale,
                 workspace, tiling);
@@ -2603,7 +2603,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_more_expert_fewer_to
     uint8_t *scale = (uint8_t *)AscendC::GmAlloc(inDimx * 1 * sizeof(int32_t));
 
     uint64_t tilingKey = 0;
-    uint32_t blockDim = 36;
+    uint32_t numBlocks = 36;
     size_t workspaceFileSize = 32;
     size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
@@ -2626,7 +2626,7 @@ TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_more_expert_fewer_to
     ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
 
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+    ICPU_RUN_KF(dequant_swiglu_quant, numBlocks,
                 x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
                 y, scale,
                 workspace, tiling);

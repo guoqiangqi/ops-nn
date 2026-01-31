@@ -44,7 +44,7 @@ TEST_F(swish_grad_test, test_case_0)
     size_t yByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t grad_xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(SwishGradTilingData);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     uint8_t* grad = (uint8_t*)AscendC::GmAlloc(gradByteSize);
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
@@ -75,7 +75,7 @@ TEST_F(swish_grad_test, test_case_0)
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(SwishGradKernel, blockDim, grad, x, y, grad_x, workspace, (uint8_t *)(tilingDatafromBin));
+    ICPU_RUN_KF(SwishGradKernel, numBlocks, grad, x, y, grad_x, workspace, (uint8_t *)(tilingDatafromBin));
 
     AscendC::GmFree(grad);
     AscendC::GmFree(x);

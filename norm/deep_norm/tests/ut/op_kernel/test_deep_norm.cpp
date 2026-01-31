@@ -44,7 +44,7 @@ TEST_F(deep_norm_test, test_case_1)
     size_t D = 2560;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 1;
     size_t inputByteSize = N * D * byteNum;
     size_t gammaByteSize = D * byteNum;
@@ -69,7 +69,7 @@ TEST_F(deep_norm_test, test_case_1)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -84,7 +84,7 @@ TEST_F(deep_norm_test, test_case_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -105,7 +105,7 @@ TEST_F(deep_norm_test, test_case_0)
     size_t D = 2560;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 0;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -131,7 +131,7 @@ TEST_F(deep_norm_test, test_case_0)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -146,7 +146,7 @@ TEST_F(deep_norm_test, test_case_0)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -167,7 +167,7 @@ TEST_F(deep_norm_test, test_case_2)
     size_t D = 2560;
     size_t byteNum = sizeof(float);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 2;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -193,7 +193,7 @@ TEST_F(deep_norm_test, test_case_2)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -208,7 +208,7 @@ TEST_F(deep_norm_test, test_case_2)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -229,7 +229,7 @@ TEST_F(deep_norm_test, test_case_5)
     size_t D = 5000;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 5;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -255,7 +255,7 @@ TEST_F(deep_norm_test, test_case_5)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -270,7 +270,7 @@ TEST_F(deep_norm_test, test_case_5)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -291,7 +291,7 @@ TEST_F(deep_norm_test, test_case_4)
     size_t D = 5000;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 4;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -317,7 +317,7 @@ TEST_F(deep_norm_test, test_case_4)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -332,7 +332,7 @@ TEST_F(deep_norm_test, test_case_4)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -353,7 +353,7 @@ TEST_F(deep_norm_test, test_case_6)
     size_t D = 5000;
     size_t byteNum = sizeof(float);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 6;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -379,7 +379,7 @@ TEST_F(deep_norm_test, test_case_6)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -394,7 +394,7 @@ TEST_F(deep_norm_test, test_case_6)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -415,7 +415,7 @@ TEST_F(deep_norm_test, test_case_13)
     size_t D = 16000;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 13;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -441,7 +441,7 @@ TEST_F(deep_norm_test, test_case_13)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -456,7 +456,7 @@ TEST_F(deep_norm_test, test_case_13)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -477,7 +477,7 @@ TEST_F(deep_norm_test, test_case_12)
     size_t D = 16000;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 12;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -503,7 +503,7 @@ TEST_F(deep_norm_test, test_case_12)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -518,7 +518,7 @@ TEST_F(deep_norm_test, test_case_12)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -539,7 +539,7 @@ TEST_F(deep_norm_test, test_case_14)
     size_t D = 9000;
     size_t byteNum = sizeof(float);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 14;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -565,7 +565,7 @@ TEST_F(deep_norm_test, test_case_14)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -580,7 +580,7 @@ TEST_F(deep_norm_test, test_case_14)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -601,7 +601,7 @@ TEST_F(deep_norm_test, test_case_17)
     size_t D = 256;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 17;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -627,7 +627,7 @@ TEST_F(deep_norm_test, test_case_17)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -642,7 +642,7 @@ TEST_F(deep_norm_test, test_case_17)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -663,7 +663,7 @@ TEST_F(deep_norm_test, test_case_16)
     size_t D = 256;
     size_t byteNum = sizeof(int16_t);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 16;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -689,7 +689,7 @@ TEST_F(deep_norm_test, test_case_16)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -704,7 +704,7 @@ TEST_F(deep_norm_test, test_case_16)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);
@@ -725,7 +725,7 @@ TEST_F(deep_norm_test, test_case_18)
     size_t D = 256;
     size_t byteNum = sizeof(float);
     size_t floatNum = sizeof(float);
-    uint32_t blockDim = 24;
+    uint32_t numBlocks = 24;
     uint8_t tiling_key = 18;
     //
     size_t inputByteSize = N * D * byteNum;
@@ -751,7 +751,7 @@ TEST_F(deep_norm_test, test_case_18)
     DeepNormTilingData* tilingDatafromBin = reinterpret_cast<DeepNormTilingData*>(tiling);
 
     // need calc
-    tilingDatafromBin->num_core = blockDim;
+    tilingDatafromBin->num_core = numBlocks;
     tilingDatafromBin->num_last_dim = D;
     tilingDatafromBin->num_first_dim = N;
     tilingDatafromBin->nl_firstdim_per_core = 1;
@@ -766,7 +766,7 @@ TEST_F(deep_norm_test, test_case_18)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(tiling_key);
-    ICPU_RUN_KF(deep_norm, blockDim, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deep_norm, numBlocks, x, gx, beta, gamma, mean, rstd, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gx);

@@ -111,10 +111,10 @@ TEST_P(AdaptiveAvgPool3dGradTest, test_case_adaptive_avg_pool3d_grad)
     tilingData->isAtomicAdd = tilingParam.isAtomicAdd;
     tilingData->deterministicFlag = tilingParam.deterministicFlag;
 
-    uint32_t blockDim = tilingParam.taskCoreUsed;
+    uint32_t numBlocks = tilingParam.taskCoreUsed;
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_avg_pool3d_grad, blockDim, yGrad, x, xGrad, workspace, tiling);
+    ICPU_RUN_KF(adaptive_avg_pool3d_grad, numBlocks, yGrad, x, xGrad, workspace, tiling);
 
     AscendC::GmFree((void*)yGrad);
     AscendC::GmFree((void*)x);

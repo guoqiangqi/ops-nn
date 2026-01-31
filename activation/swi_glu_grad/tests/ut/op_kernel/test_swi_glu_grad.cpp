@@ -47,7 +47,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -68,7 +68,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -91,7 +91,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -112,7 +112,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -135,7 +135,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -156,7 +156,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(27);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -179,7 +179,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -200,7 +200,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -223,7 +223,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -244,7 +244,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -267,7 +267,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -288,7 +288,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(27);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -311,7 +311,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -332,7 +332,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -355,7 +355,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(32 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -376,7 +376,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -399,7 +399,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -420,7 +420,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(27);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -443,7 +443,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -464,7 +464,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -487,7 +487,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 32;
+    uint32_t numBlocks = 32;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -508,7 +508,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);
@@ -531,7 +531,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
     uint8_t* x_grad = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 28;
+    uint32_t numBlocks = 28;
     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
     // system("chmod -R 755 ./rms_norm_data/");
     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
@@ -552,7 +552,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(27);
-    ICPU_RUN_KF(swi_glu_grad, blockDim, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(swi_glu_grad, numBlocks, y_grad, x, x_grad, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(y_grad);
     AscendC::GmFree(x);

@@ -66,7 +66,7 @@ TEST_F(deep_norm_grad_test, test_case_0)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -88,7 +88,7 @@ TEST_F(deep_norm_grad_test, test_case_0)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -136,7 +136,7 @@ TEST_F(deep_norm_grad_test, test_case_1)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(36 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -158,7 +158,7 @@ TEST_F(deep_norm_grad_test, test_case_1)
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -206,7 +206,7 @@ TEST_F(deep_norm_grad_test, test_case_10)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -228,7 +228,7 @@ TEST_F(deep_norm_grad_test, test_case_10)
 
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -276,7 +276,7 @@ TEST_F(deep_norm_grad_test, test_case_11)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(36 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -298,7 +298,7 @@ TEST_F(deep_norm_grad_test, test_case_11)
 
     ICPU_SET_TILING_KEY(11);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -346,7 +346,7 @@ TEST_F(deep_norm_grad_test, test_case_22)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(36 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -368,7 +368,7 @@ TEST_F(deep_norm_grad_test, test_case_22)
 
     ICPU_SET_TILING_KEY(22);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -416,7 +416,7 @@ TEST_F(deep_norm_grad_test, test_case_20)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -438,7 +438,7 @@ TEST_F(deep_norm_grad_test, test_case_20)
 
     ICPU_SET_TILING_KEY(20);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -486,7 +486,7 @@ TEST_F(deep_norm_grad_test, test_case_21)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -508,7 +508,7 @@ TEST_F(deep_norm_grad_test, test_case_21)
 
     ICPU_SET_TILING_KEY(21);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -556,7 +556,7 @@ TEST_F(deep_norm_grad_test, test_case_2)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 10;
+    uint32_t numBlocks = 10;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -578,7 +578,7 @@ TEST_F(deep_norm_grad_test, test_case_2)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);
@@ -626,7 +626,7 @@ TEST_F(deep_norm_grad_test, test_case_12)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(50 * 32 + 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -648,7 +648,7 @@ TEST_F(deep_norm_grad_test, test_case_12)
 
     ICPU_SET_TILING_KEY(12);
     ICPU_RUN_KF(
-        deep_norm_grad, blockDim, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
+        deep_norm_grad, numBlocks, dy, x, gx, gamma, mean, rstd, dx, dgx, dbeta, dgamma, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(dy);

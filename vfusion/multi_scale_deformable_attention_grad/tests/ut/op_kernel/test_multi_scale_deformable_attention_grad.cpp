@@ -74,7 +74,7 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32) {
 
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tiling_data_size + 16);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
@@ -99,7 +99,7 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32) {
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(multi_scale_deformable_attention_grad, blockDim, value, value_spatial_shape, level_start_index,
+    ICPU_RUN_KF(multi_scale_deformable_attention_grad, numBlocks, value, value_spatial_shape, level_start_index,
         sample_loc, attention_weight, grad_output, grad_value, grad_sample_loc, grad_attn_weight, workspace, tiling);
 
     AscendC::GmFree(value);

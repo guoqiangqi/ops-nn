@@ -61,7 +61,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -69,7 +69,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16)
 
     InplaceAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<InplaceAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 3;
@@ -83,32 +83,32 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16)
     // normal fp16
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     // big_n fp16
     ICPU_SET_TILING_KEY(40);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(140);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(42);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 3;
@@ -123,32 +123,32 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16)
     // single fp16
     ICPU_SET_TILING_KEY(20);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(120);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(22);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     // singleext fp16
     ICPU_SET_TILING_KEY(30);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(130);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(32);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 3;
@@ -162,29 +162,29 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16)
     // slice fp16
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(110);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(12);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     // sliceext fp16
     ICPU_SET_TILING_KEY(50);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(150);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(52);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -224,7 +224,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -232,7 +232,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special)
 
     InplaceAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<InplaceAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 1;
@@ -247,11 +247,11 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special)
     // normal fp16
     ICPU_SET_TILING_KEY(162);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(62);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -291,7 +291,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -299,7 +299,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce)
 
     InplaceAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<InplaceAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 26;
@@ -314,19 +314,19 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce)
     // special reduce
     ICPU_SET_TILING_KEY(70);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(72);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(170);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(172);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -366,7 +366,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce_big_N)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     char* path_ = get_current_dir_name();
@@ -374,7 +374,7 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce_big_N)
 
     InplaceAddLayerNormTilingData* tilingDatafromBin = reinterpret_cast<InplaceAddLayerNormTilingData*>(tiling);
 
-    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numCore = numBlocks;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->firstDimPerCore = 52;
@@ -389,19 +389,19 @@ TEST_F(inplace_add_layer_norm_test, test_case_fp16_special_reduce_big_N)
     // special reduce big n
     ICPU_SET_TILING_KEY(80);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(82);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(180);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(182);
     ICPU_RUN_KF(
-        inplace_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
+        inplace_add_layer_norm, numBlocks, x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace,
         (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);

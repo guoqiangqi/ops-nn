@@ -46,7 +46,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float_1) {
     system("chmod -R 755 ./addcmul_scalar_data/");
     system("cd ./addcmul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -54,7 +54,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float_1) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 1, 4);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachAddcmulScalar<float>(shapeInfos, "float32", "input");
@@ -65,7 +65,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float_1) {
     *((float*)scalar) = 3;
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(foreach_addcmul_scalar, blockDim, x1, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_addcmul_scalar, numBlocks, x1, tensor1, tensor2, scalar, out, workspace, tiling);
 
     FreeTensorListForeachAddcmulScalar<float>(out, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
@@ -86,7 +86,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float16_2) {
     system("chmod -R 755 ./addcmul_scalar_data/");
     system("cd ./addcmul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -94,7 +94,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float16_2) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 4);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachAddcmulScalar<half>(shapeInfos, "float16", "input");
@@ -105,7 +105,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_float16_2) {
     *((float*)scalar) = 3;
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(foreach_addcmul_scalar, blockDim, x1, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_addcmul_scalar, numBlocks, x1, tensor1, tensor2, scalar, out, workspace, tiling);
 
     FreeTensorListForeachAddcmulScalar<half>(out, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
@@ -126,7 +126,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_int32_3) {
     system("chmod -R 755 ./addcmul_scalar_data/");
     system("cd ./addcmul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -134,7 +134,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_int32_3) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 4);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachAddcmulScalar<int32_t>(shapeInfos, "int32", "input");
@@ -145,7 +145,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_int32_3) {
     *((float*)scalar) = 3;
 
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(foreach_addcmul_scalar, blockDim, x1, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_addcmul_scalar, numBlocks, x1, tensor1, tensor2, scalar, out, workspace, tiling);
 
     FreeTensorListForeachAddcmulScalar<int32_t>(out, shapeInfos, "int32");
     AscendC::GmFree((void*)x1);
@@ -166,7 +166,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_bfloat16_4) {
     system("chmod -R 755 ./addcmul_scalar_data/");
     system("cd ./addcmul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -174,7 +174,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_bfloat16_4) {
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 4);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachAddcmulScalar<bfloat16_t>(shapeInfos, "bfloat16_t", "input");
@@ -185,7 +185,7 @@ TEST_F(foreach_addcmul_scalar_test, test_case_bfloat16_4) {
     *((float*)scalar) = 3;
 
     ICPU_SET_TILING_KEY(4);
-    ICPU_RUN_KF(foreach_addcmul_scalar, blockDim, x1, tensor1, tensor2, scalar, out, workspace, tiling);
+    ICPU_RUN_KF(foreach_addcmul_scalar, numBlocks, x1, tensor1, tensor2, scalar, out, workspace, tiling);
 
     FreeTensorListForeachAddcmulScalar<bfloat16_t>(out, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)x1);

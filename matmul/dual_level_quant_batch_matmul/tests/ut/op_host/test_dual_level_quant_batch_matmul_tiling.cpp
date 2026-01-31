@@ -77,7 +77,7 @@ public:
 
     // output
     bool result; // false means tiling fail
-    uint64_t blockDim;
+    uint64_t numBlocks;
     uint64_t tilingKey;
     std::string tilingData;
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
@@ -305,7 +305,7 @@ static std::vector<DualLevelQuantBatchMatmulTilingTestParam> GetParams(const std
         param.hasBias = testParam[idx++] == "true";
         param.weightNz = testParam[idx++] == "true";
         param.result = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        param.blockDim = stol(testParam[idx++]);
+        param.numBlocks = stol(testParam[idx++]);
         param.tilingKey = stol(testParam[idx++]);
         param.tilingData = testParam[idx++];
         param.tilingStub = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
@@ -495,7 +495,7 @@ void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBa
             return;
         }
         EXPECT_EQ(tilingContext->GetTilingKey(), hasBias ? 0x38D0000 : 0x28D0000);
-        EXPECT_EQ(tilingContext->GetBlockDim(), blockDim);
+        EXPECT_EQ(tilingContext->GetBlockDim(), numBlocks);
 
         DualLevelQuantBatchMatmulBasicTilingData& actualTilingData =
             *reinterpret_cast<DualLevelQuantBatchMatmulBasicTilingData*>(tilingContext->GetRawTilingData()->GetData());

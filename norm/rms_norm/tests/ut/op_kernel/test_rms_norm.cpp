@@ -51,7 +51,7 @@ TEST_F(rms_norm_test, test_case_0)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -68,7 +68,7 @@ TEST_F(rms_norm_test, test_case_0)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -93,7 +93,7 @@ TEST_F(rms_norm_test, test_case_1)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -110,7 +110,7 @@ TEST_F(rms_norm_test, test_case_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -135,7 +135,7 @@ TEST_F(rms_norm_test, test_case_2_1)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -162,7 +162,7 @@ TEST_F(rms_norm_test, test_case_2_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -187,7 +187,7 @@ TEST_F(rms_norm_test, test_case_2_2)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -214,7 +214,7 @@ TEST_F(rms_norm_test, test_case_2_2)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(2);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -241,7 +241,7 @@ TEST_F(rms_norm_test, test_case_mixdtype_3)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -259,7 +259,7 @@ TEST_F(rms_norm_test, test_case_mixdtype_3)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -284,7 +284,7 @@ TEST_F(rms_norm_test, test_case_1110)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 256);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -312,7 +312,7 @@ TEST_F(rms_norm_test, test_case_1110)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(1110);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -337,7 +337,7 @@ TEST_F(rms_norm_test, test_case_1120)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -365,7 +365,7 @@ TEST_F(rms_norm_test, test_case_1120)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(1120);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -390,7 +390,7 @@ TEST_F(rms_norm_test, test_case_1120)
 //     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -418,7 +418,7 @@ TEST_F(rms_norm_test, test_case_1120)
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
 //     ICPU_SET_TILING_KEY(1130);
-//     ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(gamma);
@@ -443,7 +443,7 @@ TEST_F(rms_norm_test, test_case_1120)
 //     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+//     uint32_t numBlocks = 2;
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -471,7 +471,7 @@ TEST_F(rms_norm_test, test_case_1120)
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
 //     ICPU_SET_TILING_KEY(1030);
-//     ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+//     ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(gamma);
@@ -496,7 +496,7 @@ TEST_F(rms_norm_test, test_case_1020)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -524,7 +524,7 @@ TEST_F(rms_norm_test, test_case_1020)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(1020);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -549,7 +549,7 @@ TEST_F(rms_norm_test, test_case_1010)
     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 2;
+    uint32_t numBlocks = 2;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -577,7 +577,7 @@ TEST_F(rms_norm_test, test_case_1010)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(1010);
-    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(rms_norm, numBlocks, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);

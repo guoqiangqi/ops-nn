@@ -62,7 +62,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp32)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     ChamferDistanceGradTilingDataTest* tilingDatafromBin = reinterpret_cast<ChamferDistanceGradTilingDataTest*>(tiling);
 
     tilingDatafromBin->batch_size = 2;
@@ -75,7 +75,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp32)
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
-        chamfer_distance_grad, blockDim, xyz1, xyz2, idx1, idx2, grad_dist1, grad_dist2, grad_xyz1, grad_xyz2,
+        chamfer_distance_grad, numBlocks, xyz1, xyz2, idx1, idx2, grad_dist1, grad_dist2, grad_xyz1, grad_xyz2,
         workspace, tiling);
     AscendC::GmFree(xyz1);
     AscendC::GmFree(xyz2);
@@ -112,7 +112,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp16)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
     ChamferDistanceGradTilingDataTest* tilingDatafromBin = reinterpret_cast<ChamferDistanceGradTilingDataTest*>(tiling);
 
     tilingDatafromBin->batch_size = 2;
@@ -124,7 +124,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp16)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        chamfer_distance_grad, blockDim, xyz1, xyz2, idx1, idx2, grad_dist1, grad_dist2, grad_xyz1, grad_xyz2,
+        chamfer_distance_grad, numBlocks, xyz1, xyz2, idx1, idx2, grad_dist1, grad_dist2, grad_xyz1, grad_xyz2,
         workspace, tiling);
     AscendC::GmFree(xyz1);
     AscendC::GmFree(xyz2);

@@ -57,7 +57,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -104,7 +104,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
 
     ICPU_SET_TILING_KEY(1111);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -127,7 +127,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_002)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -174,7 +174,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_002)
 
     ICPU_SET_TILING_KEY(1121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -197,7 +197,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_003)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -244,7 +244,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_003)
 
     ICPU_SET_TILING_KEY(1134);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -267,7 +267,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_004)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -313,7 +313,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_004)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(1137);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -336,7 +336,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_005)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -381,7 +381,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_005)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2111);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -404,7 +404,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_006)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -449,7 +449,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_006)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -472,7 +472,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_007)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -517,7 +517,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_007)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2134);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -540,7 +540,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_008)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -585,7 +585,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_008)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2137);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -608,7 +608,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_001)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -655,7 +655,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_001)
 
     ICPU_SET_TILING_KEY(1211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -678,7 +678,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_002)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -725,7 +725,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_002)
 
     ICPU_SET_TILING_KEY(1221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -748,7 +748,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_003)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -795,7 +795,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_003)
 
     ICPU_SET_TILING_KEY(1234);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -818,7 +818,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_004)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -865,7 +865,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_004)
 
     ICPU_SET_TILING_KEY(1237);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -888,7 +888,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_005)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -933,7 +933,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_005)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -956,7 +956,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_006)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1001,7 +1001,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_006)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -1024,7 +1024,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_007)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1069,7 +1069,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_007)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2234);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);
@@ -1092,7 +1092,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_008)
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1137,7 +1137,7 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_008)
     ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
     ICPU_SET_TILING_KEY(2237);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
+    ICPU_RUN_KF(grouped_dynamic_block_quant, numBlocks, x, groupList, y, scale, workspace, tiling);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)groupList);

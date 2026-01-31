@@ -10,7 +10,7 @@
 
 /*!
  * \file test_conv3d_tiling_engine.cpp
- * \brief Unit tests for Conv3dTilingEngine (attr limits, blockDim vs legacy).
+ * \brief Unit tests for Conv3dTilingEngine (attr limits, numBlocks vs legacy).
  */
 
 #include <gtest/gtest.h>
@@ -898,10 +898,10 @@ TEST(TestConv3dTilingEngine, PerformanceTest_BlockDimDecisionComplexShape)
     engine.SetGroups(1);
     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
 
-    // Test that BlockDim decision completes successfully
+    // Test that numBlocks decision completes successfully
     EXPECT_TRUE(engine.ComputeBlockDim());
 
-    // Verify we get valid BlockDim values
+    // Verify we get valid numBlocks values
     uint32_t batchDim, mDim, nDim, doDim, groupDim;
     engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
 
@@ -917,7 +917,7 @@ TEST(TestConv3dTilingEngine, ComputeBlockDim_TieBreakerPreference)
     Conv3dTilingEngine engine;
     InitConv3dEngineWithPlatform(engine);
 
-    // Setup shape that creates multiple equal-cost BlockDim combinations
+    // Setup shape that creates multiple equal-cost numBlocks combinations
     // This test ensures the preference order: batch > group > do
     std::vector<int64_t> fmapShape = {8, 32, 16, 32, 32};
     std::vector<int64_t> weightShape = {64, 1, 3, 3, 3};
@@ -933,7 +933,7 @@ TEST(TestConv3dTilingEngine, ComputeBlockDim_TieBreakerPreference)
 
     EXPECT_TRUE(engine.ComputeBlockDim());
 
-    // Verify BlockDim values follow the documented preference
+    // Verify numBlocks values follow the documented preference
     uint32_t batchDim, mDim, nDim, doDim, groupDim;
     engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
 

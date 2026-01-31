@@ -60,7 +60,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_v2/tests/ut/op_kernel/scaled_masked_softmax_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_v2_data/");
@@ -73,7 +73,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
     ReadFile(path + "/scaled_masked_softmax_v2_data/input_mask.bin", mask_size, mask, mask_size);
 
     ScaledMaskedSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<ScaledMaskedSoftmaxV2TilingData*>(tiling);
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->batch = N;
     tilingDatafromBin->channel = C;
     tilingDatafromBin->height = H;
@@ -119,7 +119,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(scaled_masked_softmax_v2, numBlocks, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);
@@ -152,7 +152,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastC)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_v2/tests/ut/op_kernel/scaled_masked_softmax_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_v2_data/");
@@ -165,7 +165,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastC)
     ReadFile(path + "/scaled_masked_softmax_v2_data/input_mask.bin", mask_size, mask, mask_size);
 
     ScaledMaskedSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<ScaledMaskedSoftmaxV2TilingData*>(tiling);
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->batch = N;
     tilingDatafromBin->channel = C;
     tilingDatafromBin->height = H;
@@ -211,7 +211,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastC)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(scaled_masked_softmax_v2, numBlocks, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);
@@ -244,7 +244,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastN)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_v2/tests/ut/op_kernel/scaled_masked_softmax_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_v2_data/");
@@ -257,7 +257,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastN)
     ReadFile(path + "/scaled_masked_softmax_v2_data/input_mask.bin", mask_size, mask, mask_size);
 
     ScaledMaskedSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<ScaledMaskedSoftmaxV2TilingData*>(tiling);
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->batch = N;
     tilingDatafromBin->channel = C;
     tilingDatafromBin->height = H;
@@ -303,7 +303,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastN)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(scaled_masked_softmax_v2, numBlocks, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);
@@ -336,7 +336,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastNC)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_v2/tests/ut/op_kernel/scaled_masked_softmax_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_v2_data/");
@@ -349,7 +349,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastNC)
     ReadFile(path + "/scaled_masked_softmax_v2_data/input_mask.bin", mask_size, mask, mask_size);
 
     ScaledMaskedSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<ScaledMaskedSoftmaxV2TilingData*>(tiling);
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->batch = N;
     tilingDatafromBin->channel = C;
     tilingDatafromBin->height = H;
@@ -395,7 +395,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align_broadcastNC)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(scaled_masked_softmax_v2, numBlocks, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);
@@ -428,7 +428,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_float_align)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 48;
+    uint32_t numBlocks = 48;
 
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_v2/tests/ut/op_kernel/scaled_masked_softmax_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_v2_data/");
@@ -441,7 +441,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_float_align)
     ReadFile(path + "/scaled_masked_softmax_v2_data/input_mask.bin", mask_size, mask, mask_size);
 
     ScaledMaskedSoftmaxV2TilingData* tilingDatafromBin = reinterpret_cast<ScaledMaskedSoftmaxV2TilingData*>(tiling);
-    tilingDatafromBin->coreNum = blockDim;
+    tilingDatafromBin->coreNum = numBlocks;
     tilingDatafromBin->batch = N;
     tilingDatafromBin->channel = C;
     tilingDatafromBin->height = H;
@@ -487,7 +487,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_float_align)
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(scaled_masked_softmax_v2, numBlocks, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);

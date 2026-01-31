@@ -43,7 +43,7 @@ protected:
 
 TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey100_true)
 {
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t int64_t_bytes = 8;
     size_t varSize = 96 * 256 * sizeof(float);
     size_t gradSize = 96 * 256 * sizeof(float);
@@ -93,7 +93,7 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey100_true)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        apply_adam_w_quant, blockDim, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
+        apply_adam_w_quant, numBlocks, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
         out_m_ref, out_v_ref, out_absmax_m_ref, out_absmax_v_ref, workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)varRef);
@@ -115,7 +115,7 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey100_true)
 
 TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey200_true)
 {
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t int64_t_bytes = 8;
     size_t varSize = 96 * 256 * sizeof(int16_t);
     size_t gradSize = 96 * 256 * sizeof(int16_t);
@@ -165,7 +165,7 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey200_true)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(200);
     ICPU_RUN_KF(
-        apply_adam_w_quant, blockDim, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
+        apply_adam_w_quant, numBlocks, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
         out_m_ref, out_v_ref, out_absmax_m_ref, out_absmax_v_ref, workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)varRef);
@@ -188,7 +188,7 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey200_true)
 
 TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey300_true)
 {
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
     size_t int64_t_bytes = 8;
     size_t varSize = 96 * 256 * sizeof(int16_t);
     size_t gradSize = 96 * 256 * sizeof(int16_t);
@@ -238,7 +238,7 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey300_true)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(300);
     ICPU_RUN_KF(
-        apply_adam_w_quant, blockDim, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
+        apply_adam_w_quant, numBlocks, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, out_var_ref,
         out_m_ref, out_v_ref, out_absmax_m_ref, out_absmax_v_ref, workSpace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)varRef);

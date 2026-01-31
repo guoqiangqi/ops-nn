@@ -61,7 +61,7 @@ TEST_F(group_norm_swish_test, test_case_211) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(outputMeanSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
   system("cp -r ../../../../norm/group_norm_swish/tests/ut/op_kernel/group_norm_swish_data ./");
   system("chmod -R 755 ./group_norm_swish_data/");
   system("cd ./group_norm_swish_data/ && rm -rf ./*bin");
@@ -81,8 +81,8 @@ TEST_F(group_norm_swish_test, test_case_211) {
   tilingDatafromBin->shapeCAlign = (C + 15) / 16 * 16;
   tilingDatafromBin->shapeD = tilingDatafromBin->shapeC / tilingDatafromBin->numGroups;
   tilingDatafromBin->numPerGroup = tilingDatafromBin->shapeD * tilingDatafromBin->hwNum;
-  tilingDatafromBin->groupPerCore = CeilDiv(N * G, blockDim);
-  tilingDatafromBin->groupLastCore = N * G - (blockDim - 1) * tilingDatafromBin->groupPerCore;
+  tilingDatafromBin->groupPerCore = CeilDiv(N * G, numBlocks);
+  tilingDatafromBin->groupLastCore = N * G - (numBlocks - 1) * tilingDatafromBin->groupPerCore;
   tilingDatafromBin->groupPerCoreAlign = CeilInt(tilingDatafromBin->groupPerCore, 8);
   tilingDatafromBin->numPerLoop = 8192;
   tilingDatafromBin->loopTimes = CeilDiv(tilingDatafromBin->numPerGroup, 8192);
@@ -93,7 +93,7 @@ TEST_F(group_norm_swish_test, test_case_211) {
   ReadFile(path + "/group_norm_swish_data/input_gamma.bin", inputGammaSize, beta, inputGammaSize);
   ReadFile(path + "/group_norm_swish_data/input_beta.bin", inputGammaSize, gamma, inputGammaSize);
   ICPU_SET_TILING_KEY(211);
-  ICPU_RUN_KF(group_norm_swish, blockDim / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_swish, numBlocks / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -125,7 +125,7 @@ TEST_F(group_norm_swish_test, test_case_212) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(outputMeanSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
   system("cp -r ../../../../norm/group_norm_swish/tests/ut/op_kernel/group_norm_swish_data ./");
   system("chmod -R 755 ./group_norm_swish_data/");
   system("cd ./group_norm_swish_data/ && rm -rf ./*bin");
@@ -145,8 +145,8 @@ TEST_F(group_norm_swish_test, test_case_212) {
   tilingDatafromBin->shapeCAlign = (C + 15) / 16 * 16;
   tilingDatafromBin->shapeD = tilingDatafromBin->shapeC / tilingDatafromBin->numGroups;
   tilingDatafromBin->numPerGroup = tilingDatafromBin->shapeD * tilingDatafromBin->hwNum;
-  tilingDatafromBin->groupPerCore = CeilDiv(N * G, blockDim);
-  tilingDatafromBin->groupLastCore = N * G - (blockDim - 1) * tilingDatafromBin->groupPerCore;
+  tilingDatafromBin->groupPerCore = CeilDiv(N * G, numBlocks);
+  tilingDatafromBin->groupLastCore = N * G - (numBlocks - 1) * tilingDatafromBin->groupPerCore;
   tilingDatafromBin->groupPerCoreAlign = CeilInt(tilingDatafromBin->groupPerCore, 8);
   tilingDatafromBin->numPerLoop = 8192;
   tilingDatafromBin->loopTimes = CeilDiv(tilingDatafromBin->numPerGroup, 8192);
@@ -157,7 +157,7 @@ TEST_F(group_norm_swish_test, test_case_212) {
   ReadFile(path + "/group_norm_swish_data/input_gamma.bin", inputGammaSize, beta, inputGammaSize);
   ReadFile(path + "/group_norm_swish_data/input_beta.bin", inputGammaSize, gamma, inputGammaSize);
   ICPU_SET_TILING_KEY(212);
-  ICPU_RUN_KF(group_norm_swish, blockDim / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_swish, numBlocks / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -191,7 +191,7 @@ TEST_F(group_norm_swish_test, test_case_213) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(outputMeanSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
   system("cp -r ../../../../norm/group_norm_swish/tests/ut/op_kernel/group_norm_swish_data ./");
   system("chmod -R 755 ./group_norm_swish_data/");
   system("cd ./group_norm_swish_data/ && rm -rf ./*bin");
@@ -223,7 +223,7 @@ TEST_F(group_norm_swish_test, test_case_213) {
   ReadFile(path + "/group_norm_swish_data/input_gamma.bin", inputGammaSize, beta, inputGammaSize);
   ReadFile(path + "/group_norm_swish_data/input_beta.bin", inputGammaSize, gamma, inputGammaSize);
   ICPU_SET_TILING_KEY(213);
-  ICPU_RUN_KF(group_norm_swish, blockDim / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_swish, numBlocks / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);
@@ -257,7 +257,7 @@ TEST_F(group_norm_swish_test, test_case_214) {
   uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(outputMeanSize);
   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-  uint32_t blockDim = 32;
+  uint32_t numBlocks = 32;
   system("cp -r ../../../../norm/group_norm_swish/tests/ut/op_kernel/group_norm_swish_data ./");
   system("chmod -R 755 ./group_norm_swish_data/");
   system("cd ./group_norm_swish_data/ && rm -rf ./*bin");
@@ -289,7 +289,7 @@ TEST_F(group_norm_swish_test, test_case_214) {
   ReadFile(path + "/group_norm_swish_data/input_gamma.bin", inputGammaSize, beta, inputGammaSize);
   ReadFile(path + "/group_norm_swish_data/input_beta.bin", inputGammaSize, gamma, inputGammaSize);
   ICPU_SET_TILING_KEY(214);
-  ICPU_RUN_KF(group_norm_swish, blockDim / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+  ICPU_RUN_KF(group_norm_swish, numBlocks / 2, x, gamma, beta, swish, mean, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
   AscendC::GmFree(x);
   AscendC::GmFree(gamma);

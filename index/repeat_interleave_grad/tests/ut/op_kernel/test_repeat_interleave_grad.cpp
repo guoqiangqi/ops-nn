@@ -62,7 +62,7 @@ TEST_F(repeat_interleave_grad_test, test_case_0)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize + 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -88,7 +88,7 @@ TEST_F(repeat_interleave_grad_test, test_case_0)
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(repeat_interleave_grad, blockDim, x, repeats, y, workspace, tiling);
+    ICPU_RUN_KF(repeat_interleave_grad, numBlocks, x, repeats, y, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(repeats);
@@ -118,7 +118,7 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize + 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -144,7 +144,7 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(repeat_interleave_grad, blockDim, x, repeats, y, workspace, tiling);
+    ICPU_RUN_KF(repeat_interleave_grad, numBlocks, x, repeats, y, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(repeats);
@@ -174,7 +174,7 @@ TEST_F(repeat_interleave_grad_test, test_case_2)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize + 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -200,7 +200,7 @@ TEST_F(repeat_interleave_grad_test, test_case_2)
 
     ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(repeat_interleave_grad, blockDim, x, repeats, y, workspace, tiling);
+    ICPU_RUN_KF(repeat_interleave_grad, numBlocks, x, repeats, y, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(repeats);
@@ -230,7 +230,7 @@ TEST_F(repeat_interleave_grad_test, test_case_10)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize + 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -256,7 +256,7 @@ TEST_F(repeat_interleave_grad_test, test_case_10)
 
     ICPU_SET_TILING_KEY(10);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(repeat_interleave_grad, blockDim, x, repeats, y, workspace, tiling);
+    ICPU_RUN_KF(repeat_interleave_grad, numBlocks, x, repeats, y, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(repeats);
@@ -286,7 +286,7 @@ TEST_F(repeat_interleave_grad_test, test_case_11)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize + 32);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 32);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size + 32);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -312,7 +312,7 @@ TEST_F(repeat_interleave_grad_test, test_case_11)
 
     ICPU_SET_TILING_KEY(11);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(repeat_interleave_grad, blockDim, x, repeats, y, workspace, tiling);
+    ICPU_RUN_KF(repeat_interleave_grad, numBlocks, x, repeats, y, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(repeats);

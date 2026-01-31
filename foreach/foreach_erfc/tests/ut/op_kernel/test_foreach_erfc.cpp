@@ -47,7 +47,7 @@ TEST_F(foreach_erfc_test, test_case_float16_2)
     system("chmod -R 755 ./erfc_data/");
     system("cd ./erfc_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -55,14 +55,14 @@ TEST_F(foreach_erfc_test, test_case_float16_2)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 2, 16);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateErfcTensorList<half>(shapeInfos, "float16");
     uint8_t* x2 = CreateErfcTensorList<half>(shapeInfos, "float16");
 
     ICPU_SET_TILING_KEY(1); // half
-    ICPU_RUN_KF(foreach_erfc, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_erfc, numBlocks, x1, x2, workspace, tiling);
 
     FreeErfcTensorList<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)workspace);
@@ -80,7 +80,7 @@ TEST_F(foreach_erfc_test, test_case_bfloat16_3)
     system("chmod -R 755 ./erfc_data/");
     system("cd ./erfc_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     size_t tilingSize = sizeof(ForeachCommonTilingData);
@@ -88,14 +88,14 @@ TEST_F(foreach_erfc_test, test_case_bfloat16_3)
 
     optiling::ForeachCommonTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, 4, 16);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.RunBigKernelTiling(numBlocks);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateErfcTensorList<bfloat16_t>(shapeInfos, "bfloat16_t");
     uint8_t* x2 = CreateErfcTensorList<bfloat16_t>(shapeInfos, "bfloat16_t");
 
     ICPU_SET_TILING_KEY(4); // bfloat16
-    ICPU_RUN_KF(foreach_erfc, blockDim, x1, x2, workspace, tiling);
+    ICPU_RUN_KF(foreach_erfc, numBlocks, x1, x2, workspace, tiling);
 
     FreeErfcTensorList<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);

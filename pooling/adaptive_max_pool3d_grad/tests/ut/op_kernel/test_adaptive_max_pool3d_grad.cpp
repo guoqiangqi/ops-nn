@@ -39,7 +39,7 @@ struct AdaptiveMaxPool3DGradTestParam {
     int64_t outH = 0;
     int64_t outW = 0;
 
-    int64_t blockDim = 0;
+    int64_t numBlocks = 0;
 
     size_t dataTypeSize = 4;
 
@@ -73,7 +73,7 @@ TEST_P(AdaptiveMaxPool3DGradTest, test_case_adaptive_max_pool3d_grad)
     int64_t outD = param.outD;
     int64_t outH = param.outH;
     int64_t outW = param.outW;
-    int64_t blockDim = param.blockDim;
+    int64_t numBlocks = param.numBlocks;
 
     uint32_t tilingKey = param.tilingKey;
     AdaptiveMaxPool3DGradTilingData tilingParam = param.tiling;
@@ -136,7 +136,7 @@ TEST_P(AdaptiveMaxPool3DGradTest, test_case_adaptive_max_pool3d_grad)
 
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(adaptive_max_pool3d_grad, blockDim, x, grad, argmax, dx, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(adaptive_max_pool3d_grad, numBlocks, x, grad, argmax, dx, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(grad);

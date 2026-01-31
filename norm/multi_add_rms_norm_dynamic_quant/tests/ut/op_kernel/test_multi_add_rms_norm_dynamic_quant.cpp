@@ -76,7 +76,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_001_5add_fp16_normal)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     std::string path = ".";
 
@@ -88,7 +88,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_001_5add_fp16_normal)
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1, weightBetaByteSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2, weightBetaByteSize);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -106,7 +106,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_001_5add_fp16_normal)
     // dual normal fp16
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
 
@@ -155,7 +155,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     std::string path = ".";
 
@@ -167,7 +167,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1, weightBetaByteSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2, weightBetaByteSize);
 
-  tilingDatafromBin->useCore = blockDim;
+  tilingDatafromBin->useCore = numBlocks;
   tilingDatafromBin->numFirstDim = N;
   tilingDatafromBin->numLastDim = D;
   tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -185,7 +185,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
     // dual normal bf16
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
@@ -233,7 +233,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     std::string path = ".";
 
@@ -245,7 +245,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1, weightBetaByteSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2, weightBetaByteSize);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -263,7 +263,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row
     // dual normal fp16
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
@@ -311,7 +311,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 3;
+    uint32_t numBlocks = 3;
 
     std::string path = ".";
 
@@ -323,7 +323,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1, weightBetaByteSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2, weightBetaByteSize);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -341,7 +341,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row
     // dual normal bf16
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
@@ -387,7 +387,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 22;
+    uint32_t numBlocks = 22;
 
     std::string path = ".";
 
@@ -397,7 +397,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", xSize, x2, xSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", gammaSize, gamma, gammaSize);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -416,7 +416,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
     // dual normal fp16
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, nullptr, nullptr, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, nullptr, nullptr, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
@@ -461,7 +461,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
-    uint32_t blockDim = 41;
+    uint32_t numBlocks = 41;
 
     std::string path = ".";
 
@@ -473,7 +473,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", smoothSize, smooth1, smoothSize);
     ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", smoothSize, smooth2, smoothSize);
 
-    tilingDatafromBin->useCore = blockDim;
+    tilingDatafromBin->useCore = numBlocks;
     tilingDatafromBin->numFirstDim = N;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numLastDimAligned = (D + 32 - 1) / 32 * 32;
@@ -492,7 +492,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
     // dual normal bf16
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
+        multi_add_rms_norm_dynamic_quant, numBlocks, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
 

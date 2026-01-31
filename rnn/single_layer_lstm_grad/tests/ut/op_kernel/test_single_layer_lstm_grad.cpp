@@ -46,7 +46,7 @@ protected:
 
 template <typename T>
 void TestSingleLayerLstmGradKernel(
-    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
+    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t numBlocks,
     uint64_t tilingKey)
 {
     size_t xBits = batchSize * inputSize * timeStep * sizeof(T);
@@ -309,7 +309,7 @@ void TestSingleLayerLstmGradKernel(
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        single_layer_lstm_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
+        single_layer_lstm_grad, numBlocks, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
         dhPrev, dcPrev, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -339,7 +339,7 @@ void TestSingleLayerLstmGradKernel(
 
 template <typename T>
 void TestSingleLayerLstmGradKernelLarge(
-    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
+    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t numBlocks,
     uint64_t tilingKey)
 {
     size_t xBits = batchSize * inputSize * timeStep * sizeof(T);
@@ -602,7 +602,7 @@ void TestSingleLayerLstmGradKernelLarge(
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        single_layer_lstm_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
+        single_layer_lstm_grad, numBlocks, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
         dhPrev, dcPrev, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -632,7 +632,7 @@ void TestSingleLayerLstmGradKernelLarge(
 
 template <typename T>
 void TestSingleLayerLstmGradKernelLargeSeq(
-    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
+    uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t numBlocks,
     uint64_t tilingKey, bool isSeqLength=false)
 {
     size_t xBits = batchSize * inputSize * timeStep * sizeof(T);
@@ -900,7 +900,7 @@ void TestSingleLayerLstmGradKernelLargeSeq(
     ICPU_SET_TILING_KEY(tilingKey);
     auto seqLengthTensor = isSeqLength ? seqLength : nullptr;
     ICPU_RUN_KF(
-        single_layer_lstm_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc,
+        single_layer_lstm_grad, numBlocks, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc,
             seqLengthTensor, dw, db, dx, dhPrev, dcPrev, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -932,26 +932,26 @@ void TestSingleLayerLstmGradKernelLargeSeq(
 TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_0)
 {
     uint64_t workspaceSize = 5120;
-    uint64_t blockDim = 20;
+    uint64_t numBlocks = 20;
     uint64_t tilingKey = 0;
     TestSingleLayerLstmGradKernel<float>(
-        20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
+        20, 1, 8, 8, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1100)
 {
     uint64_t workspaceSize = 5120;
-    uint64_t blockDim = 20;
+    uint64_t numBlocks = 20;
     uint64_t tilingKey = 1100;
     TestSingleLayerLstmGradKernelLarge<float>(
-        20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
+        20, 1, 8, 8, workspaceSize, numBlocks, tilingKey);
 }
 
 TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1)
 {
     uint64_t workspaceSize = 5120;
-    uint64_t blockDim = 20;
+    uint64_t numBlocks = 20;
     uint64_t tilingKey = 0;
     TestSingleLayerLstmGradKernelLargeSeq<float>(
-        20, 1, 8, 8, workspaceSize, blockDim, tilingKey, true);
+        20, 1, 8, 8, workspaceSize, numBlocks, tilingKey, true);
 }

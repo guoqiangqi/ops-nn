@@ -74,7 +74,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0100000001)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -96,7 +96,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0100000001)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0100000001);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -134,7 +134,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0101000001)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -156,7 +156,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0101000001)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0101000001);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -194,7 +194,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0000000001)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -216,7 +216,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0000000001)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0000000001);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -254,7 +254,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001000001)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -276,7 +276,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001000001)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0001000001);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -314,7 +314,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0100011011)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -336,7 +336,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0100011011)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0100011011);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -374,7 +374,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0000011011)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -396,7 +396,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0000011011)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0000011011);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -434,7 +434,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0101011011)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -456,7 +456,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0101011011)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0101011011);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -494,7 +494,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001011011)
     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -516,7 +516,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001011011)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(0b0001011011);
-    ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, beta, scale, offset, result, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
@@ -552,7 +552,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001011011)
 //     uint8_t* result = (uint8_t*)AscendC::GmAlloc(result_size);
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024); // 待定，如何计算
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 1;
+//     uint32_t numBlocks = 1;
 
 //     NormCommonTilingData1* tilingData = reinterpret_cast<NormCommonTilingData1*>(tiling);
 
@@ -574,7 +574,7 @@ TEST_F(rms_norm_atb_test, test_rms_norm_quant_fp16_tilingKey_0b0001011011)
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
 //     ICPU_SET_TILING_KEY(0b0001000001);
-//     ICPU_RUN_KF(rms_norm_quant, blockDim, x, gamma, nullptr, scale, offset, result, workspace, (uint8_t*)tilingData);
+//     ICPU_RUN_KF(rms_norm_quant, numBlocks, x, gamma, nullptr, scale, offset, result, workspace, (uint8_t*)tilingData);
 
 //     AscendC::GmFree(x);
 //     AscendC::GmFree(gamma);

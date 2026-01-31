@@ -55,7 +55,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_001) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -93,7 +93,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_001) {
 
     ICPU_SET_TILING_KEY(1100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -112,7 +112,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_002) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -150,7 +150,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_002) {
 
     ICPU_SET_TILING_KEY(1110);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -169,7 +169,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_003) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -207,7 +207,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_003) {
 
     ICPU_SET_TILING_KEY(4120);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -226,7 +226,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_004) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -264,7 +264,7 @@ TEST_F(dynamic_block_quant_test, test_case_half_004) {
 
     ICPU_SET_TILING_KEY(7120);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -283,7 +283,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_001) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -321,7 +321,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_001) {
 
     ICPU_SET_TILING_KEY(1200);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -340,7 +340,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_002) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -378,7 +378,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_002) {
 
     ICPU_SET_TILING_KEY(1210);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -397,7 +397,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_003) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -435,7 +435,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_003) {
 
     ICPU_SET_TILING_KEY(4220);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -454,7 +454,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_004) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -492,7 +492,7 @@ TEST_F(dynamic_block_quant_test, test_case_bfloat_004) {
 
     ICPU_SET_TILING_KEY(7220);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -511,7 +511,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_001) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -549,7 +549,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_001) {
 
     ICPU_SET_TILING_KEY(1101);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -568,7 +568,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_002) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -606,7 +606,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_002) {
 
     ICPU_SET_TILING_KEY(1111);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -625,7 +625,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_003) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -663,7 +663,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_003) {
 
     ICPU_SET_TILING_KEY(4121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -682,7 +682,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_004) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -720,7 +720,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_half_004) {
 
     ICPU_SET_TILING_KEY(7121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -739,7 +739,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_001) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -777,7 +777,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_001) {
 
     ICPU_SET_TILING_KEY(1201);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -796,7 +796,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_002) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -834,7 +834,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_002) {
 
     ICPU_SET_TILING_KEY(1211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -853,7 +853,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_003) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -891,7 +891,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_003) {
 
     ICPU_SET_TILING_KEY(4221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -910,7 +910,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_004) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -948,7 +948,7 @@ TEST_F(dynamic_block_quant_test, test_case_one_row_bfloat_004) {
 
     ICPU_SET_TILING_KEY(7221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -967,7 +967,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_001) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1005,7 +1005,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_001) {
 
     ICPU_SET_TILING_KEY(1100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -1024,7 +1024,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_002) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1062,7 +1062,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_002) {
 
     ICPU_SET_TILING_KEY(1100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);
@@ -1081,7 +1081,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_003) {
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t numBlocks = 1;
 
     std::string path_ = get_current_dir_name();
     string path(path_);
@@ -1119,7 +1119,7 @@ TEST_F(dynamic_block_quant_test, test_case_large_shape_half_003) {
 
     ICPU_SET_TILING_KEY(1100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_block_quant, blockDim, x, y, scale, workspace, tiling);
+    ICPU_RUN_KF(dynamic_block_quant, numBlocks, x, y, scale, workspace, tiling);
 
     AscendC::GmFree((void *)x);
     AscendC::GmFree((void *)y);

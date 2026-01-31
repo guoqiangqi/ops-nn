@@ -48,7 +48,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -70,7 +70,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -93,7 +93,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -115,7 +115,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -138,7 +138,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -160,7 +160,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -183,7 +183,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -205,7 +205,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -228,7 +228,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -250,7 +250,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -273,7 +273,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_ungrouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -295,7 +295,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_ungrouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, nullptr, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -318,7 +318,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -340,7 +340,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -363,7 +363,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -385,7 +385,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -408,7 +408,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -430,7 +430,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -453,7 +453,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -475,7 +475,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -498,7 +498,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -520,7 +520,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -543,7 +543,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_shortH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -565,7 +565,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_shortH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -588,7 +588,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -610,7 +610,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_half_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -633,7 +633,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -655,7 +655,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_half_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -678,7 +678,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -700,7 +700,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_half_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -723,7 +723,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -745,7 +745,7 @@ TEST_F(clipped_swiglu_test, test_case_bf16_interleaved_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -768,7 +768,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -790,7 +790,7 @@ TEST_F(clipped_swiglu_test, test_case_fp16_interleaved_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
@@ -813,7 +813,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_longH)
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 40;
+    uint32_t numBlocks = 40;
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(ClippedSwigluTilingData);
 
@@ -835,7 +835,7 @@ TEST_F(clipped_swiglu_test, test_case_fp32_interleaved_grouped_longH)
     
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(clipped_swiglu, blockDim,
+    ICPU_RUN_KF(clipped_swiglu, numBlocks,
                 x, groupIndex, y, workspace, tiling);
 
     AscendC::GmFree((void *)x);
