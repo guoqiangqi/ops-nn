@@ -25,20 +25,20 @@ namespace ge {
 
 * @par Inputs:
 * One input, including:
-* @li x: A Tensor. Must be one of the following data types:
+* x: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
 
 * @par Attributes:
-* @li output_size: A required list of 0, 1 or 3 ints.
-* 0 specifies the shape of the output tensor is the same as x.
-* 1 specifies the size (D,D,D) of the output tensor.
+* @li output_size: A required list of 0, 1 or 3 ints. \n
+* 0 specifies the shape of the output tensor is the same as x. \n
+* 1 specifies the size (D,D,D) of the output tensor. \n
 * 3 specifies the size (D,H,W) of the output tensor. \n
 * @li indices_dtype: An optional int, default value is 3.
 * (3 is int32, 9 is int64) \n
 
 * @par Outputs:
-* @li y: A Tensor. Has the same data type as "x" \n
-* @li indices: A Tensor. Has the same shape as "x" \n
+* @li y: A Tensor. Has the same data type as "x". \n
+* @li indices: A Tensor. Has the same shape as "x". \n
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator AdaptiveMaxPool3d.

@@ -132,7 +132,7 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>输出</td>
         <td>outputOut元素在输入self中的索引位置。</td>
         <td>shape与outputOut一致。</td>
-        <td>INT32，昇腾950支持INT32, INT64</td>
+        <td>INT32、INT64</td>
         <td>NCHW、NCDHW</td>
         <td>4-5</td>
         <td>√</td>
@@ -158,6 +158,8 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>-</td>
       </tr>
     </tbody></table>
+
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>： 参数`indicesOut`的数据类型支持INT64，
 
 - **返回值：**
 
