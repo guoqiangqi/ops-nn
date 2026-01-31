@@ -131,7 +131,7 @@ TransposeBatchMatMulKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, 
         uint64_t mergeBatchK = block_.params_.batchCnt * block_.tbmmTilingData_->matmulTiling.matmulTiling.Kb;
         if constexpr (B_TYPE::format == CubeFormat::NZ) {
             mm_.SetOrgShape(block_.tbmmTilingData_->matmulTiling.matmulTiling.M,
-                            block_.params_.alignedOriN, mergeBatchK, block_.params_.batchCnt * block_.params_.alignedKbSize,
+                            block_.params_.alignedOriN, mergeBatchK, block_.params_.alignedKbSize,
                             block_.tbmmTilingData_->matmulTiling.matmulTiling.N * block_.params_.batchCnt /
                             block_.batchSplitFactor_);
         } else {
@@ -140,6 +140,7 @@ TransposeBatchMatMulKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, 
                             block_.tbmmTilingData_->matmulTiling.matmulTiling.N * block_.params_.batchCnt /
                             block_.batchSplitFactor_);
         }
+    }
     if constexpr (MODE == static_cast<int>(TBMM_MODE::BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS)) {
         if constexpr (B_TYPE::format == CubeFormat::NZ) {
             mm_.SetOrgShape(block_.params_.batchCnt * block_.tbmmTilingData_->matmulTiling.matmulTiling.M,
