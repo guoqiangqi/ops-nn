@@ -1979,11 +1979,11 @@ static bool CheckN2HEnable(const aclTensor *weight, aclTensor *&output,
 
 static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     OP_LOGD("Enter CheckPreTransposeEnable.");
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    // 当前仅支持ASCEND910_95
-    if (socVersion != SocVersion::ASCEND910_95) {
-        return false;
-    }
+    // SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    // // 当前仅支持ASCEND910_95
+    // if (socVersion != SocVersion::ASCEND910_95) {
+    //     return false;
+    // }
     if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
         return false;
     }
