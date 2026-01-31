@@ -84,7 +84,7 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
                 isMask2ND ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                             SELF_OUT_DTYPE_SUPPORT_910B_LIST);
         }
-        case SocVersion::ASCEND950: {
+        case SocVersion::Ascend910_95: {
             return SELF_OUT_DTYPE_SUPPORT_950_LIST;
         }
         case SocVersion::ASCEND910: {
@@ -100,7 +100,7 @@ static const inline std::initializer_list<op::DataType> GetIndicesDtypeSupportLi
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
-        case SocVersion::ASCEND950:
+        case SocVersion::Ascend910_95:
             return INDICES_DTYPE_SUPPORT_950_LIST;
         case SocVersion::ASCEND910_93:
         case SocVersion::ASCEND910B:
@@ -164,7 +164,7 @@ static bool CheckFormat(
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(gradInput->GetStorageFormat()) ||
         op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(indices->GetStorageFormat())) {
-        if (socVersion == SocVersion::ASCEND950) {
+        if (socVersion == SocVersion::Ascend910_95) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW or NHWC");
         } else {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCHW");
@@ -422,7 +422,7 @@ static bool CheckShape(
     const aclIntArray& dilationRef = *dilation;
     const int64_t dilationH = dilationRef[0];
     const int64_t dilationW = (dilationRef.Size() == 1) ? dilationH : dilationRef[1];
-    if (socVersion == SocVersion::ASCEND950) {
+    if (socVersion == SocVersion::Ascend910_95) {
         OP_CHECK(
             ((dilationH > 0) && (dilationW > 0)),
             OP_LOGE(
@@ -983,7 +983,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     OP_CHECK(
-        socVersion != SocVersion::ASCEND950,
+        socVersion != SocVersion::Ascend910_95,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Please use aclnnMaxPool2dWithIndicesBackward."),
         return ACLNN_ERR_PARAM_INVALID);
     // 如果kernelSize符合切ND要求，在这里把isMask设置为false
@@ -1038,7 +1038,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize(
         aclnnMaxPool2dWithIndicesBackward,
         DFX_IN(gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode), DFX_OUT(gradInput));
 
-    if (socVersion == SocVersion::ASCEND950) {
+    if (socVersion == SocVersion::Ascend910_95) {
         ret = ExecMaxPool2dWithIndicesBackwardGetWorkspaceSizeV3(
             gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode, gradInput, workspaceSize,
             executor);
