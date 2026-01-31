@@ -13,9 +13,13 @@
  * \brief
  */
 
-/*
+<<<<<<< Updated upstream
+#ifndef INSTANCE_NORM_ARA_WELFORD_REGBASE_H
+#define INSTANCE_NORM_ARA_WELFORD_REGBASE_H
+=======
 #ifndef INSTANCE_NORM_RA_WELFORD_REGBASE_H
 #define INSTANCE_NORM_RA_WELFORD_REGBASE_H
+>>>>>>> Stashed changes
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
@@ -46,19 +50,17 @@ public:
     __aicore__ inline InstanceNormARAWelford(const InstanceNormARAWelfordTilingData* tilingData)
     {
         this->r = tilingData->r;
-        this->rFactor = tilingData->rFactor;
-        this->a = tilingData->a;
+        this->a = tilingData->a1 * tilingData->a0;
 
         this->blockNum = tilingData->blockNum;
-        this->aBlockFactor = tilingData->aBlockFactor;
-        this->aFactor = tilingData->aFactor;
+        this->rFactor = tilingData->welfordrFactor;
+        this->aBlockFactor = tilingData->tilesPerCore * tilingData->tileA0Len;
 
         this->binaryAddQuotient = tilingData->binaryAddQuotient;
         this->binaryAddK = tilingData->binaryAddK;
         this->binaryAddLast = tilingData->binaryAddLast;
 
         this->epsilon = tilingData->epsilon;
-
         this->besselCorrectionFactor = (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
@@ -70,7 +72,6 @@ public:
         GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
     {
         auto blockIdx = GetBlockIdx();
-
         this->singleA = (blockIdx == this->blockNum - 1) ? (this->a - this->aBlockFactor * (this->blockNum - 1)) :
                                                            this->aBlockFactor;
         int64_t aGmOffset = this->aBlockFactor * blockIdx;
@@ -896,5 +897,3 @@ private:
 };
 } // namespace InstanceNormOps
 #endif
-
-*/
