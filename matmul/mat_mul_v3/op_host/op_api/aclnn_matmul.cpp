@@ -79,6 +79,14 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
 
 static bool CheckWeightNzDtype(const aclTensor* self, const aclTensor* mat2)
 {
+    std::string selfFormatStr = op::ToString(self->GetStorageFormat()).GetString();
+    std::string mat2FormatStr = op::ToString(mat2->GetStorageFormat()).GetString();
+    if(selfFormatStr == "UNDEFINED" || mat2FormatStr == "UNDEFINED") {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Parameter format error: The 'self', 'mat2' tensors must all have defined storage formats.");
+        return false;
+    }
     if (mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
         // only support fp16|bf16 weightNZ

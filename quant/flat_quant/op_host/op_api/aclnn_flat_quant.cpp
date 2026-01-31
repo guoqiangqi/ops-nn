@@ -316,7 +316,7 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto outResult = l0op::ViewCopy(outTensor, out, uniqueExecutor.get());
-    CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(outResult != nullptr, ACLNN_ERR_PARAM_INVALID);
     auto scaleResult = l0op::ViewCopy(quantScaleTensor, quantScale, uniqueExecutor.get());
     CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
