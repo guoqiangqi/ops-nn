@@ -22,7 +22,6 @@ if(UT_TEST_ALL OR OP_API_UT)
       add_subdirectory(${SUBDIR})
     endif()
   endforeach()
-  gen_aclnn_with_opdef()
 
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED

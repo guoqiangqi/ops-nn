@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_scaled_masked_softmax_backward.h"
+#include "aclnnInner_scaled_masked_softmax_grad_v2.h"
 #include <dlfcn.h>
 #include <acl/acl.h>
 #include "aclnn_kernels/common/op_error_check.h"
@@ -20,7 +21,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/data_type_utils.h"
 #include "op_api/aclnn_util.h"
-#include "aclnnInner_scaled_masked_softmax_backward.h"
 
 using namespace op;
 

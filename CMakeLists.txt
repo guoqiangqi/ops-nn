@@ -141,10 +141,10 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 add_category_subdirectory()
+gen_aclnn_with_opdef()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
-    include(cmake/opbuild.cmake)
     include(cmake/gen_ops_info.cmake)
  	  include(cmake/symbol.cmake)
     set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
