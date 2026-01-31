@@ -72,12 +72,12 @@ public:
         }
         uint32_t nowCoreRConut = (blockIdx == (usedCoreNum - 1)) ? tilingData->rUbFactor * rLoop + tilingData->tailR :
                                                                    tilingData->rUbFactor * rLoop;
-        uint32_t nowCoreRConutPowOfTwo = FindCofFactor(nowCoreRConut);
-        uint32_t rPowOfTwo = FindCofFactor(tilingData->patternR);
-        this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTwo);
-        this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTwo) / static_cast<float>(nowCoreRConut);
-        this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTwo);
-        this->lastNCorrectionFactor = static_cast<float>(rPowOfTwo) / static_cast<float>(tilingData->patternR);
+        uint32_t nowCoreRConutPowOfTow = FindCofFactor(nowCoreRConut);
+        uint32_t rPowOfTow = FindCofFactor(tilingData->patternR);
+        this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTow);
+        this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTow) / static_cast<float>(nowCoreRConut);
+        this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTow);
+        this->lastNCorrectionFactor = static_cast<float>(rPowOfTow) / static_cast<float>(tilingData->patternR);
 
         xGm.SetGlobalBuffer((__gm__ T*)x + rBlockOffset * tilingData->patternA);
         betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
