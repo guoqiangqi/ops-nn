@@ -96,13 +96,13 @@ struct DualLevelQuantBatchMatmulInfo {
     uint64_t libApiWorkSpaceSize = 0UL;
     QuantType level1QuantType = QuantType::MX;
     QuantType level0QuantType = QuantType::PER_GROUP;
-    const char* opName = nullptr;
+    ge::Format x1Format = ge::FORMAT_ND;
     ge::Format x2Format = ge::FORMAT_FRACTAL_NZ;
 };
 
 namespace checker {
 
-ge::graphStatus CheckContext(gert::TilingContext* context, const char* opName, uint64_t tilingDataSize);
+ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSize);
 
 bool CheckAttrs(
     [[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
