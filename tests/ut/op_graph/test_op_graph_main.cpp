@@ -16,6 +16,12 @@
 
 using namespace std;
 
+#ifdef __aarch64__
+const string CPU_ARCH_STR = "aarch64";
+#elif define(__x86_64__)
+const string CPU_ARCH_STR = "x86_64";
+#endif
+
 class OpGraphUtEnvironment : public testing::Environment {
 public:
     OpGraphUtEnvironment()
@@ -46,7 +52,7 @@ public:
         }
         string ascendRoot(ascendToolkitHome);
         mathHostSoPath = ascendRoot + "/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/"
-                        + std::string(__aarch64__ ? "aarch64" : "x86_64")
+                        + CPU_ARCH_STR
                         + "/libophost_math.so";
         if(access(mathHostSoPath.c_str(), R_OK) == -1) {
             cout << "libophost_math.so could not be found. Please install ops-math package." << endl;
