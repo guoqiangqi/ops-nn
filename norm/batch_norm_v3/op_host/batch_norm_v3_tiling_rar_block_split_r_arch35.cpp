@@ -261,7 +261,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
     int64_t ubSizeCanUse = static_cast<int64_t>(aicoreParams_.ubSize) - runningMeanVarSize - saveMeanRstdSize - betaGammaSize - blockDimAlignSize - tmpbuffer3AlignSize;
     OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: ubSizeCanUse is %lu !", ubSizeCanUse);
     OP_CHECK_IF(
-        ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
+        ubSizeCanUse <= 0, OP_LOGI(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
         return ge::GRAPH_PARAM_INVALID);
 
     // Step2: 根据ubSizeCanUse，算出ubFactor，并进行对齐操作
@@ -271,7 +271,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
 
     ubFactor = Ops::Base::FloorAlign(ubFactor, blockSize / elemSize);
 
-    OP_CHECK_IF(ubFactor == 0, OP_LOGE(context_->GetNodeName(), "ubFactor is 0."), return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(ubFactor == 0, OP_LOGI(context_->GetNodeName(), "ubFactor is 0."), return ge::GRAPH_PARAM_INVALID);
     batchNormV3TilingData.set_ubFactor(ubFactor);
     OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: ubFactor is %lu !\n", ubFactor);
 
