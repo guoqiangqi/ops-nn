@@ -105,7 +105,6 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_400000, InstanceNormARAFullReduceTilingData);
 
 
-
 BEGIN_TILING_DATA_DEF(InstanceNormARAWelfordTilingData)
 TILING_DATA_FIELD_DEF(int64_t, a1);
 TILING_DATA_FIELD_DEF(int64_t, r);
@@ -134,6 +133,7 @@ TILING_DATA_FIELD_DEF(int64_t, powerOfTwoForR);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_500000, InstanceNormARAWelfordTilingData);
+
 
 
 struct InstanceNormCompileInfo{
