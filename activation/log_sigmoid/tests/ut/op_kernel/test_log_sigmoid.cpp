@@ -15,7 +15,7 @@
  */
 
 /*!
- * \file test_logsigmoid.cpp
+ * \file test_log_sigmoid.cpp
  * \brief
  */
 
@@ -29,23 +29,23 @@
 #include "../data_utils.h"
 #include "../tiling_test_help.h"
 #include "../atvoss_elewise_op_test_help.h"
-#include "logsigmoid.cpp"
+#include "log_sigmoid_apt.cpp"
 
 using namespace LogSigmoidOp;
 
-class logsigmoid_test : public testing::Test
+class log_sigmoid_test : public testing::Test
 {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "logsigmoid_test SetUp\n" << std::endl;
-        system("cp -r ../../../../../../../activation/logsigmoid/tests/ut/op_kernel/log_sigmoid_data ./");
+        std::cout << "log_sigmoid_test SetUp\n" << std::endl;
+        system("cp -r ../../../../../../../activation/log_sigmoid/tests/ut/op_kernel/log_sigmoid_data ./");
         system("chmod -R 755 ./log_sigmoid_data/");
         system("cd ./log_sigmoid_data/ && rm -rf ./*bin");
     }
     static void TearDownTestCase()
     {
-        std::cout << "logsigmoid_test TearDown\n" << std::endl;
+        std::cout << "log_sigmoid_test TearDown\n" << std::endl;
         system("rm -rf log_sigmoid_data");
     }
 };
@@ -138,17 +138,17 @@ void TestLogSigmoid(const std::vector<int64_t>& shapeX, int inDType, int64_t dty
     EXPECT_EQ(CompareData(typeStr), 0);
 }
 
-TEST_F(logsigmoid_test, case_half_001)
+TEST_F(log_sigmoid_test, case_half_001)
 {
     TestLogSigmoid({16, 4}, DT_FLOAT16, sizeof(uint16_t), "float16");
 }
 
-TEST_F(logsigmoid_test, case_bfloat16_001)
+TEST_F(log_sigmoid_test, case_bfloat16_001)
 {
     TestLogSigmoid({16, 4}, DT_BF16, sizeof(uint16_t), "bfloat16");
 }
 
-TEST_F(logsigmoid_test, case_float_001)
+TEST_F(log_sigmoid_test, case_float_001)
 {
     TestLogSigmoid({16, 4}, DT_FLOAT, sizeof(float), "float32");
 }

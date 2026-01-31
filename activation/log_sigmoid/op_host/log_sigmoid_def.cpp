@@ -10,17 +10,17 @@
 
 
 /*!
- * \file logsigmoid.cpp
- * \brief logsigmoid def
+ * \file log_sigmoid.cpp
+ * \brief log_sigmoid def
  */
 
 #include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
-class Logsigmoid : public OpDef {
+class LogSigmoid : public OpDef {
 public:
-    explicit Logsigmoid(const char* name) : OpDef(name)
+    explicit LogSigmoid(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -40,10 +40,10 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "logsigmoid");
+            .ExtendCfgInfo("opFile.value", "log_sigmoid_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
-OP_ADD(Logsigmoid);
+OP_ADD(LogSigmoid);
 }  // namespace ops

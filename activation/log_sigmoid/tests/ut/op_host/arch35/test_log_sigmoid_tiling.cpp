@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_logsigmoid_tiling.cpp
+ * \file test_log_sigmoid_tiling.cpp
  * \brief
  */
 
@@ -25,7 +25,7 @@
 #include "op_tiling/op_tiling_util.h"
 #include "common/utils/ut_op_util.h"
 #include "common_unittest.h"
-#include "../../../../op_host/arch35/logsigmoid_tiling_arch35.h"
+#include "../../../../op_host/arch35/log_sigmoid_tiling_arch35.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
@@ -131,7 +131,7 @@ static void ExecuteTestCase(
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
-TEST_F(LogSigmoidRegbaseTiling, test_logsigmoid_tiling_fp16_001)
+TEST_F(LogSigmoidRegbaseTiling, test_log_sigmoid_tiling_fp16_001)
 {
     ge::DataType xDtype = ge::DT_FLOAT16;
     ge::DataType yDtype = ge::DT_FLOAT16;
@@ -142,7 +142,7 @@ TEST_F(LogSigmoidRegbaseTiling, test_logsigmoid_tiling_fp16_001)
     ExecuteTestCase(xDtype, yDtype, xShape, yShape, tilingKeyValue, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(LogSigmoidRegbaseTiling, test_logsigmoid_tiling_bf16_002)
+TEST_F(LogSigmoidRegbaseTiling, test_log_sigmoid_tiling_bf16_002)
 {
     ge::DataType xDtype = ge::DT_BF16;
     ge::DataType yDtype = ge::DT_BF16;
@@ -153,7 +153,7 @@ TEST_F(LogSigmoidRegbaseTiling, test_logsigmoid_tiling_bf16_002)
     ExecuteTestCase(xDtype, yDtype, xShape, yShape, tilingKeyValue, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(LogSigmoidRegbaseTiling, test_logsigmoid_tiling_fp32_003)
+TEST_F(LogSigmoidRegbaseTiling, test_log_sigmoid_tiling_fp32_003)
 {
     ge::DataType xDtype = ge::DT_FLOAT;
     ge::DataType yDtype = ge::DT_FLOAT;

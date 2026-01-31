@@ -10,7 +10,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_logsigmoid.h"
+#include "aclnnop/aclnn_log_sigmoid.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \

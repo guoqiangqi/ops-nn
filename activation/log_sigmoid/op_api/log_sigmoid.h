@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file logsigmoid.h
+ * \file log_sigmoid.h
  * \brief
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSIGMOID_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSIGMOID_OP_H_
+#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SIGMOID_OP_H_
+#define PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SIGMOID_OP_H_
 
 #include "opdev/op_executor.h"
 
@@ -21,4 +21,4 @@ namespace l0op {
 const aclTensor *LogSigmoid(const aclTensor *x, aclOpExecutor *executor);
 }
 
-#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSIGMOID_OP_H_
+#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SIGMOID_OP_H_
