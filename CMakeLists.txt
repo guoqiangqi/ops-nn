@@ -105,9 +105,21 @@ include(cmake/third_party/eigen.cmake)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 
-if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
-  include(cmake/custom_kernel.cmake)
+if(ENABLE_CUSTOM)
+  set(enableAscPack ${ENABLE_PACKAGE})
+else()
+  set(enableAscPack False)
 endif()
+npu_op_package(${ASC_OP_PKG_NAME}
+  TYPE RUN
+  CONFIG
+    ENABLE_SOURCE_PACKAGE True
+    ENABLE_BINARY_PACKAGE ${ENABLE_BINARY}
+    ENABLE_CPACK ${enableAscPack}
+    INSTALL_PATH ${ASC_INSTALL_PATH}
+    VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
+    ENABLE_DEFAULT_PACKAGE_NAME_RULE False
+)
 
 if(ENABLE_TEST)
   # ut common dependencies
@@ -138,9 +150,12 @@ endif()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
+  include(cmake/ascendc_build.cmake)
+  add_category_subdirectory(DRY_RUN True)  # 先dry run，获取需要编译的算子目录清单
+  build_with_asc()
 endif()
 
-add_category_subdirectory()
+add_category_subdirectory(DRY_RUN False)
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
@@ -173,9 +188,7 @@ endif()
 if(ENABLE_PACKAGE)
   include(cmake/package.cmake)
 
-  if(ENABLE_CUSTOM)
-    pack_custom()
-  else()
+  if(NOT ENABLE_CUSTOM)
     pack_built_in()
   endif()
 endif()

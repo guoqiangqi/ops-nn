@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -26,13 +26,14 @@ function(kernel_src_copy)
       if(NOT EXISTS ${SRC_DIR})
         continue()
       endif()
-      add_custom_target(${OP_NAME}_src_copy
+      # 算子工程拷贝到build目录下，ascendc编译框架执行时需要从该临时目录拷贝，两者之间无法加target依赖，因此挪到cmake config执行
+      execute_process(
         COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/${OP_NAME}
         COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/${OP_NAME} \\;"
         VERBATIM
       )
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
-      if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
+      if(ENABLE_CUSTOM)
         return()
       endif()
       if(ENABLE_PACKAGE)
@@ -62,13 +63,13 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       return()
     endif()
   endif()
-  
+
   set(op_type "")
   set(is_valid FALSE)
   set(${op_type_var} "" PARENT_SCOPE)
   set(${is_valid_var} FALSE PARENT_SCOPE)
   set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
-  
+
   if(EXISTS ${binary_json})
     get_op_type_from_binary_json("${binary_json}" op_type)
     message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with self config.")
@@ -83,7 +84,7 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       set(${cache_key} "" CACHE INTERNAL "")
       return()
     endif()
-    
+
     set(check_op_supported_result)
     check_op_supported("${op_name}" "${compute_unit}" check_op_supported_result)
     if(NOT check_op_supported_result)
@@ -92,7 +93,7 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       return()
     endif()
   endif()
-  
+
   set(is_valid TRUE)
   set(${op_type_var} "${op_type}" PARENT_SCOPE)
   set(${is_valid_var} TRUE PARENT_SCOPE)
@@ -128,7 +129,7 @@ function(add_ops_impl_target)
       set(compute_unit_op_cache "${compute_unit}_ALL_COMPUTE_PAIRS")
       if(NOT DEFINED ${compute_unit_op_cache})
         set(all_op_pairs)
-        foreach(OP_DIR ${COMPILED_OP_DIRS})
+        foreach(OP_DIR ${SELF_COMPILED_OP_DIRS})  # 排除已经被asc编译的算子，这里只处理本仓工程编译的部分
           get_op_type_and_validate("${OP_DIR}" "${compute_unit}" op_name op_type is_valid)
           if(NOT is_valid)
            continue()
@@ -501,12 +502,18 @@ endfunction()
 
 # binary compile
 function(gen_ops_info_and_python)
+  if(PREPROCESS_ONLY)
+ 	  return()
+ 	endif()
   gen_aclnn_with_opdef()
   if(NOT TARGET opbuild_custom_gen_aclnn_all)
     message(STATUS "no need build binary, for all the ops donot have any operator def")
     return()
   endif()
 
+  # TODO: 可能有短路逻辑，不需要执行的情况
+ 	# 这里拷贝所有待编译算子的kernel源码，不管何种编译方式
+ 	# TODO: 删除target参数，并适配ut，并且去掉对common_copy的依赖
   kernel_src_copy(
     TARGET ascendc_kernel_src_copy
     OP_LIST ${COMPILED_OPS}
@@ -514,16 +521,12 @@ function(gen_ops_info_and_python)
     DST_DIR ${ASCEND_KERNEL_SRC_DST}
   )
 
-  if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
-    return()
-  endif()
-
-  add_custom_target(common_copy
+  execute_process(
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
-    COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
-    COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct"
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common"
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
-    COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc"
   )
 
   if(ENABLE_PACKAGE)
@@ -541,6 +544,11 @@ function(gen_ops_info_and_python)
     )
   endif()
 
+  # 全部走asc编译，后续无需处理
+  if (NOT SELF_COMPILED_OP_DIRS)
+    return()
+  endif()
+
   add_ops_impl_target(
     TARGET ascendc_impl_gen
     OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
@@ -549,7 +557,7 @@ function(gen_ops_info_and_python)
     INSTALL_DIR ${IMPL_DYNAMIC_INSTALL_DIR}
   )
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all common_copy)
+  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
@@ -577,7 +585,7 @@ function(gen_ops_info_and_python)
   if(ENABLE_BINARY OR ENABLE_CUSTOM)
     foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
       set(HAS_OP_COMPILE_OF_COMPUTE_UNIT FALSE)
-      foreach(OP_DIR ${COMPILED_OP_DIRS})
+      foreach(OP_DIR ${SELF_COMPILED_OP_DIRS})
         get_op_type_and_validate("${OP_DIR}" "${compute_unit}" op_name op_type is_valid)
         set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
         if(NOT is_valid)

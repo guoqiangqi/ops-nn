@@ -12,38 +12,6 @@
 # download makeself package
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/third_party/makeself-fetch.cmake)
 
-function(pack_custom)
-
-  npu_op_package(${PACK_CUSTOM_NAME}
-    TYPE RUN
-    CONFIG
-      ENABLE_SOURCE_PACKAGE True
-      ENABLE_BINARY_PACKAGE True
-      INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
-      VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
-      ENABLE_DEFAULT_PACKAGE_NAME_RULE False
-  )
-  set(op_package_list)
-  if(ENABLE_ASC_BUILD)
-    add_custom_kernel_library(ascendc_kernels)
-    list(APPEND op_package_list ${ascendc_kernels})
-  endif()
-  if(TARGET ${OPHOST_NAME}_opapi_obj OR TARGET opbuild_gen_aclnn_all)
-    list(APPEND op_package_list cust_opapi)
-  endif()
-  if(TARGET ${OPHOST_NAME}_infer_obj)
-    list(APPEND op_package_list cust_proto)
-  endif()
-  if(TARGET ${OPHOST_NAME}_tiling_obj)
-    list(APPEND op_package_list cust_opmaster)
-  endif()
-
-  npu_op_package_add(${PACK_CUSTOM_NAME}
-    LIBRARY
-      ${op_package_list}
-  )
-endfunction()
-
 macro(INSTALL_SCRIPTS src_path)
   install(DIRECTORY ${src_path}/
       DESTINATION share/info/ops_nn/script
