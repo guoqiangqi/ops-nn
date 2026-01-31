@@ -492,6 +492,21 @@ static inline bool TensorContiguousProcess(const aclTensor*& contiguousTensor, b
     }
 }
 
+aclnnStatus EnableContiguous(
+    const aclTensor*& x1, const aclTensor*& x2, const aclTensor*& x1Level0Scale, const aclTensor*& x2Level0Scale,
+    const aclTensor*& x1Level1Scale, const aclTensor*& x2Level1Scale, const aclTensor*& bias, bool& transposeX1,
+    bool& transposeX2, aclOpExecutor* executor)
+{
+    CHECK_RET(CreateContiguous(x1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateContiguous(x1Level0Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateContiguous(x2Level0Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateContiguous(x1Level1Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateContiguous(x2Level1Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateContiguous(bias, executor), ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
     TupleRequiredTensor mandatoryTensors, TupleOptionalTensor optionalTensors, TupleAttr attrs, aclOpExecutor* executor)
 {
@@ -536,7 +551,10 @@ aclnnStatus AclnnDualLevelQuantMatmulGetWorkspaceSizeProcess(
     res = CheckAttrs(transposeX1Attr, transposeX2Attr, level0GroupSize, level1GroupSize);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
-    CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    res = EnableContiguous(
+        x1, x2Ref, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale,
+        bias, transposeX1Attr, transposeX2Attr, executor);
+    CHECK_RET(res == ACLNN_SUCCESS, res);
 
     return ACLNN_SUCCESS;
 }
