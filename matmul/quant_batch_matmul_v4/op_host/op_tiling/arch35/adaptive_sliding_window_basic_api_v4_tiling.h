@@ -28,7 +28,10 @@ public:
     uint64_t GetTilingKey() const override;
 
 protected:
-
+    bool CheckPerTile(
+        const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& pertokenShape,
+        const gert::Shape& scaleShape);
+    bool CheckDtypeAndShape();
     uint32_t GetX1Idx() const override
     {
         return X1_INDEX_V4;
@@ -63,7 +66,7 @@ protected:
     ge::graphStatus CheckContext() override;
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
-    bool CheckInputValidInPerblockMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
+    bool CheckInputValidInPerblockMode(const gert::Shape& scaleShape, const gert::Shape& pertokenShape,
                                        const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool CheckDimValidInPerblockMode(size_t x1ShapeLen, size_t x2ShapeLen,
                                      size_t pertokenShapeLen, size_t scaleShapeLen) const;
