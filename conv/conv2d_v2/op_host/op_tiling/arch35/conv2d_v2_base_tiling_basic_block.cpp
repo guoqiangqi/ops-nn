@@ -291,7 +291,7 @@ void Conv2dBaseTiling::GenerateSingleCandidateCaseCommon(const uint32_t cores, c
     const uint32_t cut2, unordered_set<pair<uint32_t, uint32_t>, pair_hash> &candidates) const
 {
     if (dim == 0) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: blockDim is equal to 0", context_->GetNodeType());
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: numBlocks is equal to 0", context_->GetNodeType());
         return;
     }
 

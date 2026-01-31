@@ -61,7 +61,7 @@ struct Conv3DV2TilingTestParam {
     std::string dataFormat;
 
     // output of op tiling
-    uint32_t blockDim = 0;
+    uint32_t numBlocks = 0;
     uint64_t tilingKey = 0;
     int32_t aicoreNum = 0;
 };

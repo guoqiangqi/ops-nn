@@ -56,7 +56,7 @@ TEST_F(deformable_conv2d_test, test_case_bfloat16_1)
     size_t yByteSize = 12 * 12 * sizeof(float_t);
     size_t tiling_data_size = sizeof(DeformableConv2dTilingData);
     size_t workspaceSize = 16 * 1024 * 1024;
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -133,7 +133,7 @@ TEST_F(deformable_conv2d_test, test_case_bfloat16_1)
 
     ICPU_SET_TILING_KEY(1);
 
-    ICPU_RUN_KF(deformable_conv2d, blockDim, x, weight, offset, bias, output, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deformable_conv2d, numBlocks, x, weight, offset, bias, output, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)(x));
     AscendC::GmFree((void*)(weight));
@@ -161,7 +161,7 @@ TEST_F(deformable_conv2d_test, test_case_bfloat16_2)
     size_t yByteSize = 16 * 12 * 12 * sizeof(float_t);
     size_t tiling_data_size = sizeof(DeformableConv2dTilingData);
     size_t workspaceSize = 16 * 1024 * 1024;
-    uint32_t blockDim = 4;
+    uint32_t numBlocks = 4;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -238,7 +238,7 @@ TEST_F(deformable_conv2d_test, test_case_bfloat16_2)
 
     ICPU_SET_TILING_KEY(1);
 
-    ICPU_RUN_KF(deformable_conv2d, blockDim, x, weight, offset, bias, output, y, workspace, (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(deformable_conv2d, numBlocks, x, weight, offset, bias, output, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree((void*)(x));
     AscendC::GmFree((void*)(weight));
