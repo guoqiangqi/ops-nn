@@ -102,19 +102,6 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-// 将bloat16的uint16_t表示转换为float表示
-float Bf16ToFloat(uint16_t h)
-{
-    uint32_t sign = (h & 0x8000U) ? 0x80000000U : 0x00000000U; // sign bit
-    uint32_t exponent = (h >> 7) & 0x00FFU;                    // exponent bits
-    uint32_t mantissa = h & 0x007FU;                           // mantissa bits
-    // 指数偏移不变
-    // mantissa 左移 23 - 7 ，其余补0
-    uint32_t fBits = sign | (exponent << 23) | (mantissa << (23 - 7));
-    // 强转float
-    return *reinterpret_cast<float*>(&fBits);
-}
-
 int AclnnQuantBatchMatmulInplaceAddTest(int32_t deviceId, aclrtStream& stream)
 {
     auto ret = Init(deviceId, &stream);
@@ -173,7 +160,7 @@ int AclnnQuantBatchMatmulInplaceAddTest(int32_t deviceId, aclrtStream& stream)
 
     // 创建yInput aclTensor
     ret = CreateAclTensor(yInputHostData, yInputShape, &yInputDeviceAddr, aclDataType::ACL_FLOAT, &yInput);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yInputTensorPtr(yInput, aclDestroyTensor);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(aclTensor*)> yInputTensorPtr(yInput, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> yInputDeviceAddrPtr(yInputDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
