@@ -101,11 +101,11 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
     // dim
-    instanceNormTilingData.set_r(r);
-    instanceNormTilingData.set_a1(a1);
-    instanceNormTilingData.set_a0(a0);
+    td_.set_r(r);
+    td_.set_a1(a1);
+    td_.set_a0(a0);
     // attr
-    instanceNormTilingData.set_epsilon(epsilon);
+    td_.set_epsilon(epsilon);
 
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {

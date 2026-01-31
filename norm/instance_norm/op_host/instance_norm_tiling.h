@@ -105,10 +105,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_400000, InstanceNormARAFullReduceTilingData);
 
 
-<<<<<<< Updated upstream
-=======
 
->>>>>>> Stashed changes
 BEGIN_TILING_DATA_DEF(InstanceNormARAWelfordTilingData)
 TILING_DATA_FIELD_DEF(int64_t, a1);
 TILING_DATA_FIELD_DEF(int64_t, r);
@@ -127,7 +124,6 @@ TILING_DATA_FIELD_DEF(uint64_t, tileA1Tail);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Len);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Tail); 
 
-<<<<<<< Updated upstream
 TILING_DATA_FIELD_DEF(uint64_t, welfordrFactor);         // welford的迭代段的长度
 
 TILING_DATA_FIELD_DEF(int64_t, binaryAddQuotient);
@@ -135,17 +131,9 @@ TILING_DATA_FIELD_DEF(int64_t, binaryAddK);
 TILING_DATA_FIELD_DEF(int64_t, binaryAddLast);
 TILING_DATA_FIELD_DEF(int64_t, powerOfTwoForR);
 
-=======
-TILING_DATA_FIELD_DEF(uint64_t, welfordTileLength);         // welford tile块的元素个数
-TILING_DATA_FIELD_DEF(uint64_t, welfordTempSize);    // welford临时buffer的大小
-TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTimes); // welford update的次数
-TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTail);  // welford update的尾数
-TILING_DATA_FIELD_DEF(uint64_t, apiTempBufferSize);
->>>>>>> Stashed changes
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_500000, InstanceNormARAWelfordTilingData);
-
 
 
 struct InstanceNormCompileInfo{
@@ -268,11 +256,7 @@ protected:
     ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t theLeastAPerCore);
 private:
     int64_t blockNum;
-<<<<<<< Updated upstream
     InstanceNormARAWelfordTilingData td_;
-=======
-    InstanceNormARAWelfordTilingData instanceNormTilingData;
->>>>>>> Stashed changes
 };
 
 } // namespace optiling
