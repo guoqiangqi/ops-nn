@@ -30,7 +30,7 @@ TILING_DATA_FIELD_DEF(uint64_t, inputLength);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(IndexSimtTilingData)
-TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);  // change
 TILING_DATA_FIELD_DEF(uint64_t, inputLength);
 TILING_DATA_FIELD_DEF(uint64_t, outputLength);
 TILING_DATA_FIELD_DEF(uint64_t, indexSize);
