@@ -9,7 +9,7 @@
  */
 
 #include "aclnn_scaled_masked_softmax.h"
-#include "aclnnInner_scaled_masked_softmax.h"
+#include "aclnnInner_scaled_masked_softmax_v2.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
