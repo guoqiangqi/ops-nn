@@ -16,7 +16,7 @@
 #ifndef BATCH_NORM_V3_REGBASE_TILING_H_
 #define BATCH_NORM_V3_REGBASE_TILING_H_
 
-#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_tiling/kernel_tiling.h" 
 
 #define DT_BF16 bfloat16_t
 #define DTYPE_X half
