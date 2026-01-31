@@ -30,7 +30,7 @@ constexpr size_t IDX_STRIDES = 2;
 constexpr size_t IDX_INDICES_START = 3;
 constexpr size_t IDX_Y = 0;
 } // namespace
-
+ 
 namespace ops {
 
 graphStatus CanBroadcast(const string name, const vector<vector<int64_t>>& shapes)
