@@ -159,6 +159,7 @@ set(OPAPI_INCLUDE
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
   ${OPS_NN_DIR}/common/stub/op_api
   ${ASCEND_AUTOGEN_PATH}/inner
+  ${CMAKE_BINARY_DIR}/asl/ops/cann/ops/built-in/op_host/inner
 )
 
 set(OP_TILING_INCLUDE
