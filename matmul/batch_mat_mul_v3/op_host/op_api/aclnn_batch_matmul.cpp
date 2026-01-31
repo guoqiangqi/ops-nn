@@ -131,6 +131,18 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     return true;
 }
 
+static bool CheckFormat(const aclTensor* selfTensor, const aclTensor* otherTensor, const aclTensor* outTensor) {
+    std::string selfFormatStr = op::ToString(selfTensor->GetStorageFormat()).GetString();
+    std::string mat2FormatStr = op::ToString(otherTensor->GetStorageFormat()).GetString();
+    std::string outFormatStr = op::ToString(outTensor->GetStorageFormat()).GetString();
+    if(selfFormatStr == "UNDEFINED" || mat2FormatStr == "UNDEFINED" || outFormatStr == "UNDEFINED") {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Parameter format error: The 'self', 'mat2', and 'out' tensors must all have defined storage formats.");
+        return false;
+    }
+}
+
 static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
     return self->GetViewShape().GetDim(FIRST_DIM) == 0 || self->GetViewShape().GetDim(SECOND_DIM) == 0 ||
@@ -149,7 +161,8 @@ static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, c
         socRule -> CheckInput(self, mat2, nullptr, out, cubeMathType),
         ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查self和mat2的shape是否符合要求
+    // 3. 检查self和mat2的shape和format是否符合要求
+    CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
