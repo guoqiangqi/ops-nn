@@ -137,18 +137,6 @@ static bool CheckNotNull(
     return true;
 }
 
-static inline bool CreateTransposedView(const aclTensor*& contiguousTensor, aclOpExecutor* executor)
-{
-    // 创建一个连续的Tensor，其ViewShape是输入Tensor ViewShape后两维度的转置
-    if (contiguousTensor == nullptr || contiguousTensor->GetViewShape().GetDimNum() == 1) {
-        return true;
-    }
-    contiguousTensor = executor->CreateView(
-        contiguousTensor, SwapLastTwoDimValue(contiguousTensor->GetViewShape()), contiguousTensor->GetViewOffset());
-    CHECK_RET(contiguousTensor != nullptr, false);
-    return true;
-}
-
 bool IsTransLastTwoDims(const aclTensor* tensor)
 {
     // 相对于公共仓接口区别于，输入shape仅支持2维，在tensor输入shape为（1, 1）时返回true
@@ -510,7 +498,6 @@ aclnnStatus EnableContiguous(
     bool& transposeX2, aclOpExecutor* executor)
 {
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(TensorContiguousProcess(x2, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x1Level0Scale, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x2Level0Scale, false, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x1Level1Scale, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
