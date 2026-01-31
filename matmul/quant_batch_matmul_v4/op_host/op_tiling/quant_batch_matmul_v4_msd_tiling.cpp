@@ -177,7 +177,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     return AnalyzeScaleInputs() && AnalyzeYOffsetInputs();
 }
 
-bool QuantBatchMatmulV4MsdTiling::AnalyScalePerChannel(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                                                        int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen) {
     OP_TILING_CHECK(x1ScaleShapeLen != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 1, but x1Scale dimension %lu", x1ScaleShapeLen),
@@ -198,7 +198,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyScalePerChannel(const gert::Shape &x1Scal
     return true;
 }
 
-bool QuantBatchMatmulV4MsdTiling::AnalyScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                                                        int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen) {
     OP_TILING_CHECK(x1ScaleShapeLen != 2,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 2, but x1Scale dimension %lu", x1ScaleShapeLen),
@@ -236,11 +236,11 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
     auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
     auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
     if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
-        OP_TILING_CHECK(!AnalyScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
+        OP_TILING_CHECK(!AnalyzeScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel scale check failed"),
                         return false);
     } else {
-        OP_TILING_CHECK(!AnalyScalePerGroup(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
+        OP_TILING_CHECK(!AnalyzeScalePerGroup(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 pergroup scale check failed"),
                         return false);
     }
