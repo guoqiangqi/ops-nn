@@ -26,8 +26,12 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
     ## add opgraph ut exe:  nn_op_graph_ut
     set(OP_GRAPH_UT_EXE ${PKG_NAME}_op_graph_ut)
     
+    set(INFERSHAPE_STUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/stub)
+    file(GLOB INFERSHAPE_STUB_FILES ${INFERSHAPE_STUB_DIR}/*_infershape.cpp)
+
     add_executable(${OP_GRAPH_UT_EXE}
-            test_op_graph_main.cpp
+        ${INFERSHAPE_STUB_FILES}
+        test_op_graph_main.cpp
     )
 
     # 当前桩函数实现不完整，优先从环境变量中链接so
