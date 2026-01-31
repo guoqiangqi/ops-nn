@@ -35,7 +35,7 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
         case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
+        case SocVersion::ASCEND910_95:
         case SocVersion::ASCEND910B: {
             return GRAD_DTYPE_SUPPORT_LIST;
         }
@@ -69,7 +69,7 @@ const inline aclTensor* MaxPool3DGradWithArgmaxAiCore(
     L0_DFX(
         MaxPool3DGradWithArgmaxAiCore, gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode,
         gradInput);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         ADD_TO_LAUNCHER_LIST_AICORE(
             MaxPool3DGradWithArgmax, OP_INPUT(self, gradOutput, indices), OP_OUTPUT(gradInput),
             OP_ATTR(kernelSize, stride, padding, dilation, ceilMode, "NCDHW"));

@@ -33,7 +33,7 @@ static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
     DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST_950 = {
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST_910_95 = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const size_t CDHW_DIMS = 4;
@@ -66,7 +66,7 @@ static const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
         case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND950:
+        case SocVersion::ASCEND910_95:
         case SocVersion::ASCEND910_93: {
             return GRAD_DTYPE_SUPPORT_LIST;
         }
@@ -84,8 +84,8 @@ static bool CheckDtypeValid(
 {
     auto dtypeSupportList = GetDtypeSupportListBySocVersion();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(indices, INDICES_DTYPE_SUPPORT_LIST_950, return false);
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(indices, INDICES_DTYPE_SUPPORT_LIST_910_95, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(indices, INDICES_DTYPE_SUPPORT_LIST, return false);
     }
@@ -236,7 +236,7 @@ static bool CheckSelfShapeSupport(const aclTensor* self)
 
     const int64_t selfSize = selfDimW * selfDimH * selfDimD;
 
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
         OP_CHECK(
             (selfSize <= MAX_INT32),
             OP_LOGE(
