@@ -1014,7 +1014,6 @@ struct End {
     static __aicore__ inline void call(Intf *self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
-        pipe_barrier(PIPE_ALL);
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
