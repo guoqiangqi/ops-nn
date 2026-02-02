@@ -25,7 +25,8 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
-
+#include "op_api/aclnn_util.h"
+// 待确定
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -83,21 +84,20 @@ static bool CheckNotNullPtr(
 
 static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(bool isMask, bool isMask2ND)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND950:
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (curArch) {
+        case NpuArch::DAV_3510:
             return MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST;
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND910B: {
+        case NpuArch::DAV_2201: {
             return (
                 isMask    ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                 isMask2ND ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                             SELF_OUT_DTYPE_SUPPORT_910B_LIST);
         }
-        case SocVersion::ASCEND910: {
+        case NpuArch::DAV_1001: {
             return (isMask ? MASK_SELF_OUT_DTYPE_SUPPORT_910_LIST : SELF_OUT_DTYPE_SUPPORT_910_LIST);
         }
-        case SocVersion::ASCEND310P: {
+        case NpuArch::DAV_2002: {
             return (isMask ? SELF_OUT_DTYPE_SUPPORT_310P_LIST : SELF_OUT_DTYPE_SUPPORT_910_LIST);
         }
         default: {
@@ -111,9 +111,9 @@ static bool CheckDtypeValid(
 {
     // 检查self的数据类型是否在支持列表内
     const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion(isMask, isMask2ND);
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented", op::ToString(socVersion).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for npuArch %u is not implemented", static_cast<uint32_t>(curArch));
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
@@ -352,7 +352,7 @@ static bool CheckShape(
     const aclIntArray& dilationRef = *dilation;
     const int64_t dilationH = dilationRef[0];
     const int64_t dilationW = (dilationRef.Size() == 1) ? dilationH : dilationRef[1];
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK(
             ((dilationH > 0) && (dilationW > 0)),
             OP_LOGE(
@@ -502,9 +502,9 @@ static op::DataType GetCastDtypeForMask(const aclTensor* self, bool isMask2ND)
     bf16转fp32场景：l0op::MaxPoolWithArgmaxV1不支持bf16，910B或910_93通过转fp32方式支持bf16
     其他场景：GetCastDtypeForMask返回为输入原数据类型，调l0op::Cast不会做cast
     */
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto selfType = self->GetDataType();
-    if (socVersion == SocVersion::ASCEND910 && selfType == op::DataType::DT_FLOAT) {
+    if (curArch == NpuArch::DAV_1001 && selfType == op::DataType::DT_FLOAT) {
         return op::DataType::DT_FLOAT16;
     }
     if (selfType == op::DataType::DT_BF16) {
@@ -887,10 +887,10 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
     CHECK_RET(CheckAttrSize1Or2(kernelSize), ACLNN_ERR_PARAM_INVALID);
 
     OP_CHECK(
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950,
+        !Ops::NN::AclnnUtil::IsRegbase(),
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "On the 950 chip, the aclnnMaxPool2dWithMaskGetWorkspaceSize interface has been deprecated, "
+            "On the arch 3510 chip, the aclnnMaxPool2dWithMaskGetWorkspaceSize interface has been deprecated, "
             "please use the aclnnMaxPool2dWithIndices interface."),
         return ACLNN_ERR_PARAM_INVALID);
     const aclIntArray& kernelRef = *kernelSize;
@@ -899,8 +899,8 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
         DFX_OUT(out, indices));
-    if (!(kH == 1 && kW == 1) && (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                  GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!(kH == 1 && kW == 1) && (curArch == NpuArch::DAV_2201)) {
         return ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
             self, kernelSize, stride, padding, dilation, ceilMode, out, indices, false, workspaceSize, executor);
     } else {
@@ -924,7 +924,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesGetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnMaxPool2dWithIndices, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
         DFX_OUT(out, indices));
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         return ExecMaxPool2dWithIndicesGetWorkspaceSizeV3(
             self, kernelSize, stride, padding, dilation, ceilMode, out, indices, workspaceSize, executor);
     } else {
