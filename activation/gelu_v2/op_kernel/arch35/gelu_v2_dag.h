@@ -28,15 +28,6 @@
  const int CAST_MODE_NONE = 0;
  const int CAST_MODE_RINT = 1;
 
- template <class T>
- struct ErfFast : public Vec::ElemwiseUnaryOP<T, T, 0, 0, true> {
-   __aicore__ inline ErfFast(LocalTensor<T>& dst, LocalTensor<T>& src, int count) {
- #ifdef __CCE_AICORE__
-     AscendC::Erf(dst, src, count);
- #endif
-   }
- };
-
  template<class T>
  struct GeluV2ErfPost : public Vec::ElemwiseBinaryOP<T, T, T> {
      __aicore__ inline GeluV2ErfPost(LocalTensor<T> &dst, LocalTensor<T> &src1, LocalTensor<T> &src2, uint32_t count) {
@@ -116,12 +107,14 @@
  template <typename U, typename T = float>
  struct GeluV2Erf16BDag {
      using ONE_OVER_SQRT_TWO = MAKE_CONST(float, 0.707106781);  // 1/sqrt(2)
- 
+
      using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
      using OpCopyIn0Cast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyIn0>;
  
      using OpMulX = Bind<Vec::Muls<T>, OpCopyIn0Cast, ONE_OVER_SQRT_TWO>;
-     using OpErf = Bind<ErfFast<T>, OpMulX>;
+
+     using OpErf = Bind<Vec::ErfFast<T>, OpMulX>;
+
      using OpErfPost = Bind<GeluV2ErfPost<T>, OpCopyIn0Cast,OpErf>;
  
      using OpResultCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpErfPost>;
@@ -135,7 +128,7 @@
  template <typename U, typename T = float>
  struct GeluV2Erf32BDag {
      using ONE_OVER_SQRT_TWO = MAKE_CONST(float, 0.707106781);  // 1/sqrt(2)
- 
+
      using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
  
      using OpMulX = Bind<Vec::Muls<T>, OpCopyIn0, ONE_OVER_SQRT_TWO>;
@@ -162,6 +155,5 @@
      using OpDag = DAGSch<Outputs, void, MemCfg>;
  };
  } // namespace GeluV2Op
- 
  #endif // CANN_CUSTOM_OPS_GELU_V2_DAG_H
- 
+
