@@ -222,14 +222,14 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        static_cast<int64_t>(xShape.GetDimNum()) != 2 && xShape.GetDimNum()) != 3,
+        static_cast<int64_t>(xShape.GetDimNum()) != 2 && static_cast<int64_t>(xShape.GetDimNum()) != 3,
         OP_LOGE(context, "The shape of x dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        static_cast<int64_t>(scaleShape.GetDimNum()) != 2 && scaleShape.GetDimNum()) != 3,
+        static_cast<int64_t>(scaleShape.GetDimNum()) != 2 && static_cast<int64_t>(scaleShape.GetDimNum()) != 3,
         OP_LOGE(context, "The shape of output scale dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
 
-    if (xShape.GetDimNum()) == 2) {
+    if (xShape.GetDimNum() == 2) {
         OP_CHECK_IF(
             (static_cast<int64_t>(scaleShape.GetDim(0)) !=
             Ops::Base::CeilDiv(xShape.GetDim(0), tilingParam.blockSizeRow)) ||
@@ -240,7 +240,7 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
             "When the shape dim of x is 2, The shape of output scale must be same with [ceil(x.rows/row_block_size), ceil(x.cols/col_block_size)], "
             "please check."),
         return ge::GRAPH_FAILED);
-    } else if (xShape.GetDimNum()) == 3) {
+    } else if (xShape.GetDimNum() == 3) {
         OP_CHECK_IF(
             (static_cast<int64_t>(scaleShape.GetDim(0)) != static_cast<int64_t>(xShape.GetDim(0))) ||
             (static_cast<int64_t>(scaleShape.GetDim(1)) !=

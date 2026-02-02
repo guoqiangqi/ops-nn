@@ -234,7 +234,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitBuffer(
     // 单个block最大的col列数
     int64_t normalBlockCol = coreColNum_ < blockSizeCol_ ? coreColNum_ : blockSizeCol_;
     int64_t normalBlockRow = coreRowNum_ < blockSizeRow_ ? coreRowNum_ : blockSizeRow_;
-        
+
     // single block need ubsize
     perBlockSize = DB_BUFFER * normalBlockRow * (normalBlockCol * (sizeof(U) + sizeof(T))) + DB_BUFFER * 32;
     
