@@ -97,11 +97,11 @@ ge::graphStatus GluBaseTiling4RegBase::GetPlatformInfo()
 {
     OP_LOGD(opName_, "GluBaseTiling4RegBase GetPlatformInfo.");
     auto platformInfo = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    blockDim_ = platformInfo.GetCoreNumAiv();
+    numBlocks_ = platformInfo.GetCoreNumAiv();
 
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
     if (ubSize_ <= (uint64_t)UB_RESERVED_BUFF) {
-        OP_LOGI(opName_, "Compile Info is invalid, coreNum: %u, ubSize: %lu", blockDim_, ubSize_);
+        OP_LOGI(opName_, "Compile Info is invalid, coreNum: %u, ubSize: %lu", numBlocks_, ubSize_);
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -225,7 +225,7 @@ void GluBaseTiling4RegBase::AutoTiling()
     /*
     **给定一个Shape[M,N]和block core num，找到尽可能均匀且尽量用满核的切分方式
     */
-    usedCoreNum_ = std::min(blockDim_, static_cast<uint32_t>(rowTotalNum_ * colNumAlign * base / BASE_BLOCK_SIZE));
+    usedCoreNum_ = std::min(numBlocks_, static_cast<uint32_t>(rowTotalNum_ * colNumAlign * base / BASE_BLOCK_SIZE));
     usedCoreNum_ = usedCoreNum_ == static_cast<uint64_t>(0) ? 1 : usedCoreNum_;
 
     /* 给定Shape[M, N] 和 block core num
