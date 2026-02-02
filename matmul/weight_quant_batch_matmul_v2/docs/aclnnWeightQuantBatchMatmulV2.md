@@ -98,7 +98,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         <td>x</td>
         <td>输入</td>
         <td>矩阵乘的左输入矩阵，公式中的输入`x`，device侧的aclTensor。</td>
-        <td></td>
+        <td>-</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>维度支持两维，shape支持(m, k)，m表示矩阵第1维的大小，k表示矩阵的第2维的大小，其中Reduce维度k需要与`weight`的Reduce维度k大小相等。</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         <td>weight</td>
         <td>输入</td>
         <td>矩阵乘的右输入矩阵，公式中的输入`weight`，device侧的aclTensor。</td>
-        <td></td>
+        <td>-</td>
         <td>INT8、INT4、FLOAT8_E4M3FN、HIFLOAT8、INT32、FLOAT、FLOAT4_E2M1</td>
         <td>ND、FRACTAL_NZ</td>
         <td>支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：k、n大小在[1, 65535]范围内；<term>Ascend 950PR/Ascend 950DT</term>:k，n大小在[1, 2 ^ 31 - 1]。其中若数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。</td>
@@ -118,91 +118,91 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         <td>antiquantScale</td>
         <td>输入</td>
         <td>实现输入反量化计算的反量化scale参数，反量化公式中的输入`antiquantScale`。</td>
-        <td></td>
+        <td>-</td>
         <td>FLOAT16、BFLOAT16或FLOAT8_E8M0（仅涉及mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>），非mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，数据类型要求和输入`x`的数据类型保持一致。</td>
         <td>ND</td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>antiquantOffsetOptional</td>
         <td>输入</td>
         <td>实现输入反量化计算的反量化offset参数，反量化公式中的`antiquantOffset`，device侧的aclTensor。</td>
         <td>可选输入, 当不需要时为空指针。</td>
-        <td></td>
+        <td>-</td>
         <td>ND</td>
         <td>要求与`antiquantScale`一致。</td>
-        <td></td>
+        <td>-</td>
       </tr>
       <tr>
         <td>quantScaleOptional</td>
         <td>输入</td>
         <td>实现输出量化计算的量化参数，device侧的aclTensor。</td>
         <td>由量化公式中的`quantScale`和`quantOffset`的数据通过`aclnnTransQuantParam`接口转化得到。</td>
-        <td></td>
+        <td>-</td>
         <td>ND</td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>quantOffsetOptional</td>
         <td>输入</td>
         <td>实现输出量化计算的量化offset参数，量化公式中的`quantOffset`，device侧的aclTensor。</td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
         <td>ND</td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>biasOptional</td>
         <td>输入</td>
         <td>偏置输入，公式中的`bias`，device侧的aclTensor。</td>
         <td>可选输入, 当不需要时为空指针。</td>
-        <td></td>
+        <td>-</td>
         <td>ND</td>
-        <td></td>
+        <td>-</td>
         <td>不支持</td>
       </tr>
       <tr>
         <td>antiquantGroupSize</td>
         <td>输入</td>
         <td>表示在伪量化pergroup和mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法不为pergroup和mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>时传入0；当伪量化算法为pergroup<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>时传入值的范围为[32, k-1]且值要求是32的倍数；在mx<a href="../../../docs/zh/context/量化介绍.md" target="_blank">量化模式</a>，仅支持32。</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>y</td>
         <td>输出</td>
         <td>计算输出，公式中的`y`，device侧的aclTensor。</td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
         <td>ND</td>
-        <td></td>
+        <td>-</td>
         <td>不支持</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
     </tbody>
   </table>
@@ -339,8 +339,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 ## 约束说明
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
-  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 性能优化建议：
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
