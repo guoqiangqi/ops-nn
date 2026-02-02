@@ -48,87 +48,87 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad, AdaLayerNormGradTilingData)
 
 // AdaLayerNormGradTilingDataTranspose
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataTranspose)
-// TILING_DATA_FIELD_DEF(uint64_t, row);                          // 输入tensor的行
-// TILING_DATA_FIELD_DEF(uint64_t, col);                          // 输入tensor的列，即reduce的轴
-// TILING_DATA_FIELD_DEF(uint64_t, blockDim);                     // 实际使用的core数量
-// TILING_DATA_FIELD_DEF(uint64_t, blockFormer);                  // 整核处理的row大小
-// TILING_DATA_FIELD_DEF(uint64_t, blockTail);                    // 尾核处理的row大小
-// TILING_DATA_FIELD_DEF(uint64_t, ubFormer);                     // ub整循环处理的row大小
-// TILING_DATA_FIELD_DEF(uint64_t, ubLoopOfFormerBlock);          // 整核处理的ub循环次数
-// TILING_DATA_FIELD_DEF(uint64_t, ubLoopOfTailBlock);            // 尾核处理的ub循环次数
-// TILING_DATA_FIELD_DEF(uint64_t, ubTailOfFormerBlock);          // 整核ub尾循环处理的row大小
-// TILING_DATA_FIELD_DEF(uint64_t, ubTailOfTailBlock);            // 尾核ub尾循环处理的row大小
-// TILING_DATA_FIELD_DEF(uint64_t, bFormer);                      // ubFormer借轴大小，ubFormer->16*bFormer
-// TILING_DATA_FIELD_DEF(uint64_t, dichotomizeAddDiffSize);       // row与小于row的最近二次幂的差值
-// TILING_DATA_FIELD_DEF(uint64_t, deterministicComputeWspSize);  // 确定性计算需要的pdGamma或pdBeta workspace size大小
-// TILING_DATA_FIELD_DEF(float, coefficient);                     // 1/col
-// TILING_DATA_FIELD_DEF(float, placeHolder);
-// END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataTranspose)
+TILING_DATA_FIELD_DEF(uint64_t, row);                          // 输入tensor的行
+TILING_DATA_FIELD_DEF(uint64_t, col);                          // 输入tensor的列，即reduce的轴
+TILING_DATA_FIELD_DEF(uint64_t, blockDim);                     // 实际使用的core数量
+TILING_DATA_FIELD_DEF(uint64_t, blockFormer);                  // 整核处理的row大小
+TILING_DATA_FIELD_DEF(uint64_t, blockTail);                    // 尾核处理的row大小
+TILING_DATA_FIELD_DEF(uint64_t, ubFormer);                     // ub整循环处理的row大小
+TILING_DATA_FIELD_DEF(uint64_t, ubLoopOfFormerBlock);          // 整核处理的ub循环次数
+TILING_DATA_FIELD_DEF(uint64_t, ubLoopOfTailBlock);            // 尾核处理的ub循环次数
+TILING_DATA_FIELD_DEF(uint64_t, ubTailOfFormerBlock);          // 整核ub尾循环处理的row大小
+TILING_DATA_FIELD_DEF(uint64_t, ubTailOfTailBlock);            // 尾核ub尾循环处理的row大小
+TILING_DATA_FIELD_DEF(uint64_t, bFormer);                      // ubFormer借轴大小，ubFormer->16*bFormer
+TILING_DATA_FIELD_DEF(uint64_t, dichotomizeAddDiffSize);       // row与小于row的最近二次幂的差值
+TILING_DATA_FIELD_DEF(uint64_t, deterministicComputeWspSize);  // 确定性计算需要的pdGamma或pdBeta workspace size大小
+TILING_DATA_FIELD_DEF(float, coefficient);                     // 1/col
+TILING_DATA_FIELD_DEF(float, placeHolder);
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_301, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_302, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_303, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_304, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_305, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_311, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_312, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_313, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_314, AdaLayerNormGradTilingDataTranspose)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_315, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_301, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_302, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_303, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_304, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_305, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_311, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_312, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_313, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_314, AdaLayerNormGradTilingDataTranspose)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_315, AdaLayerNormGradTilingDataTranspose)
 
 // AdaLayerNormGradTilingDataWorkspace
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataWorkspace)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
-// TILING_DATA_FIELD_DEF(int64_t, blockNum);
-// TILING_DATA_FIELD_DEF(int64_t, blockFormer);
-// TILING_DATA_FIELD_DEF(int64_t, blockTail);
-// TILING_DATA_FIELD_DEF(int64_t, ubLoop);
-// TILING_DATA_FIELD_DEF(int64_t, ubFormer);
-// TILING_DATA_FIELD_DEF(int64_t, ubTail);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignM);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignV);
-// END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataWorkspace)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, ubLoop);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubTail);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataWorkspace)
 
 // AdaLayerNormGradTilingDataSingleRead
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataSingleRead)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignM);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignV);
-// TILING_DATA_FIELD_DEF(int64_t, blockNum);
-// TILING_DATA_FIELD_DEF(int64_t, blockFormer);
-// TILING_DATA_FIELD_DEF(int64_t, blockTail);
-// TILING_DATA_FIELD_DEF(int64_t, ubFormer);
-// TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
-// TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
-// TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, bufferElemNums);
-// END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataSingleRead)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, bufferElemNums);
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_101, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_102, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_103, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_104, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_105, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_111, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_112, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_113, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_114, AdaLayerNormGradTilingDataSingleRead)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_115, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_101, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_102, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_103, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_104, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_105, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_111, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_112, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_113, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_114, AdaLayerNormGradTilingDataSingleRead)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_115, AdaLayerNormGradTilingDataSingleRead)
 
 // AdaLayerNormGradTilingDataCommon
 BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataCommon)
@@ -163,142 +163,142 @@ REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_414, AdaLayerNormGradTilingDataCommo
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_415, AdaLayerNormGradTilingDataCommon)
 
 // AdaLayerNormGradTilingDataRecompute
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataRecompute)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMtail);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaBasicBlockLoop);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainFoldCount);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockCount);
-// TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockCount);
-// TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMLoopMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTailTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMTailTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNLoopMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNTotalLoopMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNLoopTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoop);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCount);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, backwardCeilVLCount);
-// TILING_DATA_FIELD_DEF(int64_t, backwardFoldPoint);
-// TILING_DATA_FIELD_DEF(int64_t, backwardFoldSize);
-// TILING_DATA_FIELD_DEF(int32_t, gammaBetaBlockDim);
-// TILING_DATA_FIELD_DEF(int32_t, gammaBetaCacheBufferCount);
-// TILING_DATA_FIELD_DEF(int32_t, gammaBetaResultCacheID);
-// TILING_DATA_FIELD_DEF(int32_t, gammaBetaNfactor);
-// TILING_DATA_FIELD_DEF(int32_t, gammaBetaMfactor);
-// TILING_DATA_FIELD_DEF(int32_t, backwardBlockDim);
-// TILING_DATA_FIELD_DEF(int32_t, backwardMfactor);
-// TILING_DATA_FIELD_DEF(int32_t, backwardNfactor);
-// TILING_DATA_FIELD_DEF(int32_t, backwardCacheBufferCountMain);
-// TILING_DATA_FIELD_DEF(int32_t, backwardResultCacheIDMain);
-// TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
-// END_TILING_DATA_DEF;
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_500, AdaLayerNormGradTilingDataRecompute)
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataRecompute)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMtail);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaBasicBlockLoop);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTailTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMTailTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardNLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNTotalLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoop);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardCeilVLCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardFoldPoint);
+TILING_DATA_FIELD_DEF(int64_t, backwardFoldSize);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaBlockDim);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaCacheBufferCount);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaResultCacheID);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaNfactor);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaMfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardBlockDim);
+TILING_DATA_FIELD_DEF(int32_t, backwardMfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardNfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardCacheBufferCountMain);
+TILING_DATA_FIELD_DEF(int32_t, backwardResultCacheIDMain);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_500, AdaLayerNormGradTilingDataRecompute)
 
 
 // AdaLayerNormGradTilingDataGroupedReduceBigM
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataGroupedReduceBigM)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataGroupedReduceBigM)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
 
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsableBlocks);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMReminder);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloop);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtail);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsableBlocks);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMReminder);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloop);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtail);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDTailBlock);
 
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailStg2);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMBasicBlockLoopStg2);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMMainFoldCountStg2);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMResultCacheIDStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMBasicBlockLoopStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMMainFoldCountStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMResultCacheIDStg2);
 
-// TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
-// END_TILING_DATA_DEF;
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_600, AdaLayerNormGradTilingDataGroupedReduceBigM)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_600, AdaLayerNormGradTilingDataGroupedReduceBigM)
 
 // AdaLayerNormGradTilingDataGroupedReduceBigN
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataGroupedReduceBigN)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
-// // pdgamma, pdbeta
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaBlockDim);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailMainBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailTailBlock);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMtail);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaBasicBlockLoop);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainFoldCount);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaResultCacheID);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactor);
-// TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactor);
-// // pdx
-// TILING_DATA_FIELD_DEF(int64_t, backwardBlockDim);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNPerBlock);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNRem);
-// TILING_DATA_FIELD_DEF(int64_t, nToProcessMain);
-// TILING_DATA_FIELD_DEF(int64_t, nToProcessTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMTotalLoop);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMtail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNloopMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNtailMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoopMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCountMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMfactor);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMfactorBlockAligned);
-// TILING_DATA_FIELD_DEF(int64_t, backwardCacheBufferCountMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardResultCacheIDMain);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNloopTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardNtailTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoopTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCountTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardCacheBufferCountTail);
-// TILING_DATA_FIELD_DEF(int64_t, backwardResultCacheIDTail);
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataGroupedReduceBigN)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+// pdgamma, pdbeta
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaBlockDim);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMtail);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaBasicBlockLoop);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaResultCacheID);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactor);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactor);
+// pdx
+TILING_DATA_FIELD_DEF(int64_t, backwardBlockDim);
+TILING_DATA_FIELD_DEF(int64_t, backwardNPerBlock);
+TILING_DATA_FIELD_DEF(int64_t, backwardNRem);
+TILING_DATA_FIELD_DEF(int64_t, nToProcessMain);
+TILING_DATA_FIELD_DEF(int64_t, nToProcessTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMTotalLoop);
+TILING_DATA_FIELD_DEF(int64_t, backwardMtail);
+TILING_DATA_FIELD_DEF(int64_t, backwardNloopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNtailMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCountMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardMfactor);
+TILING_DATA_FIELD_DEF(int64_t, backwardMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardCacheBufferCountMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardResultCacheIDMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNloopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardNtailTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCountTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardCacheBufferCountTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardResultCacheIDTail);
 
-// TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-// TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 
-// END_TILING_DATA_DEF;
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_700, AdaLayerNormGradTilingDataGroupedReduceBigN)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_700, AdaLayerNormGradTilingDataGroupedReduceBigN)
 
 // TilingKey生成方式：LNGTemplateKey * 100 + isDeterministicKey * 10 + dtypeKey
 enum class LNGDtypeKey : int {
@@ -380,68 +380,68 @@ protected:
     int64_t GetCacheID(const int64_t idx);
 };
 
-// class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradWorkspaceTiling() override = default;
-//     AdaLayerNormGradTilingDataWorkspace td_;
+class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradWorkspaceTiling() override = default;
+    AdaLayerNormGradTilingDataWorkspace td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
-// };
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+};
 
-// class AdaLayerNormGradSingleReadTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradSingleReadTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradSingleReadTiling() override = default;
-//     AdaLayerNormGradTilingDataSingleRead td_;
+class AdaLayerNormGradSingleReadTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradSingleReadTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradSingleReadTiling() override = default;
+    AdaLayerNormGradTilingDataSingleRead td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
-// private:
-//     // for vector
-//     int64_t colAlignV;
-//     // for mte
-//     // colAlignM >= colAlignV
-//     int64_t colAlignM;
-//     bool dbFlag;
-// };
+private:
+    // for vector
+    int64_t colAlignV;
+    // for mte
+    // colAlignM >= colAlignV
+    int64_t colAlignM;
+    bool dbFlag;
+};
 
-// class AdaLayerNormGradTransposeTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradTransposeTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradTransposeTiling() override = default;
-//     AdaLayerNormGradTilingDataTranspose td_;
+class AdaLayerNormGradTransposeTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradTransposeTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradTransposeTiling() override = default;
+    AdaLayerNormGradTilingDataTranspose td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
-// private:
-//     uint64_t CalcBorrowFactor(uint64_t oriFactor);
-//     uint32_t FindDichotomizeAddDiffSize();
-// };
+private:
+    uint64_t CalcBorrowFactor(uint64_t oriFactor);
+    uint32_t FindDichotomizeAddDiffSize();
+};
 
 class AdaLayerNormGradCommonTiling : public AdaLayerNormGradTilingBase
 {
@@ -470,68 +470,68 @@ private:
     int64_t colAlignM_{-1};
 };
 
-// class AdaLayerNormGradRecomputeTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradRecomputeTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradRecomputeTiling() override = default;
-//     AdaLayerNormGradTilingDataRecompute td_;
+class AdaLayerNormGradRecomputeTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradRecomputeTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradRecomputeTiling() override = default;
+    AdaLayerNormGradTilingDataRecompute td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
-// private:
-//     ge::graphStatus GammaBetaKernelTiling();
-//     ge::graphStatus BackwardKernelTiling();
-// };
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+};
 
-// class AdaLayerNormGradGroupedReduceBigMTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradGroupedReduceBigMTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradGroupedReduceBigMTiling() override = default;
-//     AdaLayerNormGradTilingDataGroupedReduceBigM td_;
+class AdaLayerNormGradGroupedReduceBigMTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradGroupedReduceBigMTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradGroupedReduceBigMTiling() override = default;
+    AdaLayerNormGradTilingDataGroupedReduceBigM td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
-// private:
-//     ge::graphStatus GammaBetaKernelTiling();
-//     ge::graphStatus BackwardKernelTiling();
-// };
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+};
 
-// class AdaLayerNormGradGroupedReduceBigNTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradGroupedReduceBigNTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradGroupedReduceBigNTiling() override = default;
-//     AdaLayerNormGradTilingDataGroupedReduceBigN td_;
+class AdaLayerNormGradGroupedReduceBigNTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradGroupedReduceBigNTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradGroupedReduceBigNTiling() override = default;
+    AdaLayerNormGradTilingDataGroupedReduceBigN td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
-// private:
-//     ge::graphStatus GammaBetaKernelTiling();
-//     ge::graphStatus BackwardKernelTiling();
-// };
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+};
 
 }  // namespace optiling
 
