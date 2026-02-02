@@ -98,9 +98,10 @@ struct DualLevelQuantBatchMatmulInfo {
     QuantType level0QuantType = QuantType::PER_GROUP;
     ge::Format x1Format = ge::FORMAT_ND;
     ge::Format x2Format = ge::FORMAT_FRACTAL_NZ;
+    const char* opName = nullptr; // tiling计算逻辑中使用，不直接依赖GE数据结构
 };
 
-namespace checker {
+namespace Ops::NN::DLQBMMChecker {
 
 ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSize);
 
@@ -116,6 +117,6 @@ bool CheckInputs(
     [[maybe_unused]] gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
     const DualLevelQuantBatchMatmulInfo& inputParams);
 
-} // namespace checker
+} // namespace Ops::NN::DLQBMMChecker
 } // namespace optiling
 #endif // DUAL_LEVEL_QUANT_BATCH_MATMUL_CHECKER_H

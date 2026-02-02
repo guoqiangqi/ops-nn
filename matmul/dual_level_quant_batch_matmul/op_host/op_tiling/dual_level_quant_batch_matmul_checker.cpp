@@ -26,7 +26,7 @@ namespace optiling {
 constexpr uint64_t MICROSCALING_GROUP_SIZE = 32UL;
 constexpr uint64_t DEFAULT_LEVEL0_GROUP_SIZE = 512UL;
 
-namespace checker {
+namespace Ops::NN::DLQBMMChecker {
 ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSize)
 {
     auto attrs = context->GetAttrs();
@@ -229,5 +229,5 @@ bool CheckInputs(
     return true;
 }
 
-} // namespace checker
+} // Ops::NN::DLQBMMChecker
 } // namespace optiling
