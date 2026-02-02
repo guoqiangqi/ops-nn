@@ -1,15 +1,16 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /**
- * @file test_aclnn_dynamic_rnn.cpp
+ * @file main.cpp
  */
 
 #include <iostream>
@@ -128,6 +129,8 @@ int main()
 
     std::vector<int64_t> inputShape = {time_step, batch_size, input_size};
     std::vector<int64_t> outputShape = {time_step, batch_size, d_scale * hidden_size};
+    std::vector<int64_t> outputHShape = {d_scale * numLayers, batch_size,  hidden_size};
+    std::vector<int64_t> outputCShape = {d_scale * numLayers, batch_size,  hidden_size};
     std::vector<std::vector<int64_t>> paramsListShape = {};
 
     std::vector<std::vector<int64_t>> outIListShape = {};
@@ -162,6 +165,8 @@ int main()
     void* paramsListDeviceAddr[2 * numLayers];
 
     void* outputDeviceAddr = nullptr;
+    void* outputHDeviceAddr = nullptr;
+    void* outputCDeviceAddr = nullptr;
     void* outIListDeviceAddr[numLayers];
     void* outJListDeviceAddr[numLayers];
     void* outFListDeviceAddr[numLayers];
@@ -174,6 +179,8 @@ int main()
     aclTensorList* params = nullptr;
 
     aclTensor* output = nullptr;
+    aclTensor* cy = nullptr;
+    aclTensor* hy = nullptr;
     aclTensorList* outIList = nullptr;
     aclTensorList* outJList = nullptr;
     aclTensorList* outFList = nullptr;
@@ -192,6 +199,14 @@ int main()
 
     std::vector<float> outputHostData(GetShapeSize(outputShape), 1);
     ret = CreateAclTensor<float>(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    std::vector<float> outputHHostData(GetShapeSize(outputHShape), 1);
+    ret = CreateAclTensor<float>(outputHHostData, outputHShape, &outputHDeviceAddr, aclDataType::ACL_FLOAT, &hy);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    std::vector<float> outputCHostData(GetShapeSize(outputCShape), 1);
+    ret = CreateAclTensor<float>(outputCHostData, outputCShape, &outputCDeviceAddr, aclDataType::ACL_FLOAT, &cy);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorList<float>(outIListShape, outIListDeviceAddr, aclDataType::ACL_FLOAT, &outIList, 0.0);
@@ -222,7 +237,7 @@ int main()
 
     // 调用aclnnLSTM第一段接口
     ret = aclnnLSTMGetWorkspaceSize(
-        input, params, nullptr, nullptr, isbias, numLayers, 0.0, isTraining, bidirection, batchFirst, output, outIList, outJList,
+        input, params, nullptr, nullptr, isbias, numLayers, 0.0, isTraining, bidirection, batchFirst, output, hy, cy, outIList, outJList,
         outFList, outOList, outHList, outCList, outTanhCList, &workspaceSize, &executor);
 
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLSTMGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -250,6 +265,8 @@ int main()
     aclDestroyTensor(input);
     aclDestroyTensorList(params);
     aclDestroyTensor(output);
+    aclDestroyTensor(hy);
+    aclDestroyTensor(cy);
     aclDestroyTensorList(outIList);
     aclDestroyTensorList(outJList);
     aclDestroyTensorList(outFList);
