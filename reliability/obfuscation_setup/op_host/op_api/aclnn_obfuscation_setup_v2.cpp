@@ -51,10 +51,7 @@ static bool CheckShape(const aclTensor* fd)
   return true;
 }
 
-static aclnnStatus CheckParams(const int32_t fdToClose, const int32_t dataType,
-                               const int32_t hiddenSize, const int32_t tpRank,
-                               const int32_t modelObfSeedId, const int32_t dataObfSeedId,
-                               const int32_t cmd, const int32_t threadNum, float obfCoefficient, const aclTensor* fd)
+static aclnnStatus CheckParams(const aclTensor* fd)
 {
   // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(fd), ACLNN_ERR_PARAM_NULLPTR);
@@ -80,7 +77,7 @@ aclnnStatus aclnnObfuscationSetupV2GetWorkspaceSize(int32_t fdToClose, int32_t d
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(fdToClose, dataType, hiddenSize, tpRank, modelObfSeedId,dataObfSeedId, cmd, threadNum, obfCoefficient, fd);
+  auto ret = CheckParams(fd);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
   auto fdToCloseTensor = uniqueExecutor.get() -> ConvertToTensor(&fdToClose, 1, op::DataType::DT_INT32);

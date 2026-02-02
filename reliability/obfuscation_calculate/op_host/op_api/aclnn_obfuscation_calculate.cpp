@@ -13,8 +13,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/op_executor.h"
- 
-#include "loss/nll_loss/op_host/op_api/nll_loss.h"
+
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -59,8 +58,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y)
   return true;
 }
 
-static aclnnStatus CheckParams(const int32_t fd, const aclTensor* x, const int32_t param, 
-                              const int32_t cmd, const aclTensor* y)
+static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* y)
 {
   // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(x, y), ACLNN_ERR_PARAM_NULLPTR);
@@ -84,7 +82,7 @@ aclnnStatus aclnnObfuscationCalculateGetWorkspaceSize(int32_t fd, const aclTenso
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(fd, x, param, cmd, y);
+  auto ret = CheckParams(x, y);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
   if (x->IsEmpty()) {
