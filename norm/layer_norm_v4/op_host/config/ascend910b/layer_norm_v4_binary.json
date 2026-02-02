@@ -19,7 +19,7 @@
                 {
                     "name": "normalized_shape",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int64",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -110,7 +110,7 @@
                 {
                     "name": "normalized_shape",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int64",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -201,7 +201,7 @@
                 {
                     "name": "normalized_shape",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int64",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -292,7 +292,7 @@
                 {
                     "name": "normalized_shape",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int64",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -383,7 +383,7 @@
                 {
                     "name": "normalized_shape",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int64",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
