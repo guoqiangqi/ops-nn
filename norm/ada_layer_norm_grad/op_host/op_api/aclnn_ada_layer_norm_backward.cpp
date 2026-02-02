@@ -37,10 +37,10 @@ extern "C" {
 constexpr size_t NORMALIZE_LEN = 5;
 constexpr size_t MAX_DIM_LEN = 8;
 constexpr size_t GRAD_INPUT_INDEX = 0;
-constexpr size_t GRAD_WEIGHT_INDEX = 1;
-constexpr size_t GRAD_BIAS_INDEX = 2;
-constexpr size_t GRAD_SCALE_INDEX = 3;
-constexpr size_t GRAD_SHIFT_INDEX = 4;
+constexpr size_t GRAD_SCALE_INDEX = 1;
+constexpr size_t GRAD_SHIFT_INDEX = 2;
+constexpr size_t GRAD_WEIGHT_INDEX = 3;
+constexpr size_t GRAD_BIAS_INDEX = 4;
 constexpr size_t LEAST_NORMALIZED_SHAPE_LEN = 1;
 constexpr size_t GRAD_OUT_NUM = 5;
 constexpr size_t X_OUT_NUM = 2;
@@ -140,8 +140,8 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
 }
 //TODO:是否需要增加ada的偏移shiftMSA
 static bool CheckShape(
-    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean,
-    const aclTensor* rstd, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift,
+    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
+    const aclTensor* mean, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift,
     const aclBoolArray* outputMask, const aclTensor* gradInputOut, const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, 
     const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, int64_t M, int64_t N)
 {
@@ -267,7 +267,7 @@ static bool CheckShape(
 static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean,const aclTensor* rstd, 
     const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift, const aclBoolArray* outputMask, 
-    aclTensor* gradInputOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
+    aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
     int64_t M, int64_t N)
 {
     // 1. 检查数据类型是否在API支持的数据类型范围之内
@@ -302,14 +302,14 @@ static aclnnStatus GenOutWithMask(const aclTensor* tempOut, const aclTensor* out
 
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean, const aclTensor* rstd, 
-    const aclTensor* weightOptional, const aclTensor* biasOptional,const aclTensor* scale, const aclTensor* shift, const aclBoolArray* outputMask, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclBoolArray* outputMask, 
     aclTensor* gradInputOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, 
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnAdaLayerNormBackward,
-        DFX_IN(gradOut, input, normalizedShape, mean, rstd, weightOptional, biasOptional, scale, outputMask),
-        DFX_OUT(gradInputOut, gradWeightOut, gradBiasOut, gradScaleOut, gradShiftOut));
+        DFX_IN(gradOut, input, normalizedShape, mean, rstd, scale, shift, weightOptional, biasOptional, outputMask),
+        DFX_OUT(gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -326,18 +326,19 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     if ((*outputMask)[GRAD_INPUT_INDEX]) {
         OP_CHECK_NULL(gradInputOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
-        OP_CHECK_NULL(gradWeightOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-    if ((*outputMask)[GRAD_BIAS_INDEX]) {
-        OP_CHECK_NULL(gradBiasOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
     if ((*outputMask)[GRAD_SCALE_INDEX]) {
         OP_CHECK_NULL(gradScaleOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
     if ((*outputMask)[GRAD_SHIFT_INDEX]) {
         OP_CHECK_NULL(gradShiftOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
+    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+        OP_CHECK_NULL(gradWeightOut, return ACLNN_ERR_PARAM_NULLPTR);
+    }
+    if ((*outputMask)[GRAD_BIAS_INDEX]) {
+        OP_CHECK_NULL(gradBiasOut, return ACLNN_ERR_PARAM_NULLPTR);
+    }
+
     // 根据input_shape和normalizedShape的关系进行校验和后处理
     auto inputShape = input->GetViewShape();
     int64_t inputDim = inputShape.GetDimNum();
@@ -370,14 +371,7 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
 
     // 空tensor场景处理
     if (M <= 0 || N <= 0) {
-        if ((*outputMask)[GRAD_WEIGHT_INDEX] && M <= 0) {
-            ret = op::ProcessEmptyTensorWithValue(gradWeightOut, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        }
-        if ((*outputMask)[GRAD_BIAS_INDEX] && M <= 0) {
-            ret = op::ProcessEmptyTensorWithValue(gradBiasOut, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        }
+
         if ((*outputMask)[GRAD_SCALE_INDEX] && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradScaleOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -386,6 +380,15 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
             ret = op::ProcessEmptyTensorWithValue(gradShiftOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
+        if ((*outputMask)[GRAD_WEIGHT_INDEX] && M <= 0) {
+            ret = op::ProcessEmptyTensorWithValue(gradWeightOut, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        }
+        if ((*outputMask)[GRAD_BIAS_INDEX] && M <= 0) {
+            ret = op::ProcessEmptyTensorWithValue(gradBiasOut, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        }
+
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -419,9 +422,9 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         biasContiguous = l0op::Contiguous(biasOptional, uniqueExecutor.get());
     } else {
         auto biasTensor = uniqueExecutor.get()->ConvertToTensor(normalizedShape, DataType::DT_INT64);
-        aclScalar* scalarOne = uniqueExecutor.get()->AllocScalar(0);
-        auto oneTensor = uniqueExecutor.get()->ConvertToTensor(scalarOne, inputContiguous->GetDataType());
-        biasContiguous = l0op::Fill(biasTensor, oneTensor, normalizedShape, uniqueExecutor.get());
+        aclScalar* scalarTwo = uniqueExecutor.get()->AllocScalar(0);
+        auto twoTensor = uniqueExecutor.get()->ConvertToTensor(scalarTwo, inputContiguous->GetDataType());
+        biasContiguous = l0op::Fill(biasTensor, twoTensor, normalizedShape, uniqueExecutor.get());
     }
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -440,15 +443,16 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         
         DataType gradWeightType = DataType::DT_FLOAT;
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
-            gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, weightContiguous, biasContiguous, 
-            scaleContiguous, outputMask, gradWeightType, uniqueExecutor.get());
+            gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
+            weightContiguous, biasContiguous, outputMask, gradWeightType, uniqueExecutor.get());
         // 根据mask处理输出
         GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, (*outputMask)[GRAD_SCALE_INDEX], uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, (*outputMask)[GRAD_SHIFT_INDEX], uniqueExecutor.get());
         GenOutWithMask(
             gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, (*outputMask)[GRAD_SCALE_INDEX], uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, (*outputMask)[GRAD_SHIFT_INDEX], uniqueExecutor.get());
+
     }
 
     // 固定写法，获取计算过程中需要使用的workspace大小

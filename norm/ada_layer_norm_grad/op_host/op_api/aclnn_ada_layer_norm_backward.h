@@ -23,10 +23,10 @@ extern "C" {
  * @domain aclnn_ops_train
  */
 ACLNN_API aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
-    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean,
-    const aclTensor* rstd, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift, 
-    const aclBoolArray* outputMask, aclTensor* gradInputOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
-    aclTensor* gradScaleOut, aclTensor* gradShiftOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
+    const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, 
+    const aclBoolArray* outputMask, aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
+    aclTensor* gradWeightOut, aclTensor* gradBiasOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAdaLayerNormBackward的第二段接口，用于执行计算。

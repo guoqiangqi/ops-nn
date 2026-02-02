@@ -21,11 +21,15 @@ static const size_t INPUT_IDX_ONE = 1;
 static const size_t INPUT_IDX_TWO = 2;
 static const size_t INPUT_IDX_THREE = 3;
 static const size_t INPUT_IDX_FOUR = 4;
+static const size_t INPUT_IDX_FIVE = 5;
+static const size_t INPUT_IDX_SIX = 6;
 static const size_t OUTPUT_IDX_ZERO = 0;
 static const size_t OUTPUT_IDX_ONE = 1;
 static const size_t OUTPUT_IDX_TWO = 2;
+static const size_t OUTPUT_IDX_THREE = 3;
+static const size_t OUTPUT_IDX_FOUR = 4;
 static const size_t BASE_WSP_SIZE = 0;
-static const size_t GRAD_OUT_NUM = 3;
+static const size_t GRAD_OUT_NUM = 5;
 
 static bool CheckShapeSame(
     const gert::TilingContext* context_, const size_t leftIndex, const size_t rightIndex, const bool isLeftInput,
@@ -66,8 +70,14 @@ static bool CheckShapeSame(
 
 static ge::graphStatus InputDtypeCheck(
     gert::TilingContext* context_, ge::DataType dyDtype, ge::DataType xDtype, 
-    ge::DataType rstdDtype, ge::DataType meanDtype, ge::DataType gammaDtype)
+    ge::DataType rstdDtype, ge::DataType meanDtype, ge::DataType scaleDtype,
+    ge::DataType gammaDtype, ge::DataType betaDtype)
 {
+    
+    OP_LOGI(context_->GetNodeName(), 
+        "Input dtype check start: dy=%d, x=%d, rstd=%d, mean=%d, gamma=%d, beta=%d, scale=%d",
+        dyDtype, xDtype, rstdDtype, meanDtype, gammaDtype, betaDtype, scaleDtype);
+    
     // input check
     OP_CHECK_IF(
         (dyDtype != ge::DataType::DT_FLOAT) && (dyDtype != ge::DataType::DT_FLOAT16) && (dyDtype != ge::DataType::DT_BF16),
@@ -83,6 +93,15 @@ static ge::graphStatus InputDtypeCheck(
         (gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT), 
         OP_LOGE(context_->GetNodeName(), "when gamma dtype is not same as dy dtype, gamma dtype must be float32."),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (betaDtype != dyDtype) && (betaDtype != ge::DataType::DT_FLOAT), 
+        OP_LOGE(context_->GetNodeName(), "when beta dtype is not same as dy dtype, beta dtype must be float32."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (scaleDtype != dyDtype) && (scaleDtype != ge::DataType::DT_FLOAT), 
+        OP_LOGE(context_->GetNodeName(), "when scale dtype is not same as dy dtype, scale dtype must be float32."),
+        return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -114,9 +133,17 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
     commonParams.meanDtype = meanDesc->GetDataType();
 
-    auto gammaDesc = context_->GetInputDesc(INPUT_IDX_FOUR);
+    auto scaleDesc = context_->GetInputDesc(INPUT_IDX_FOUR);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
+    commonParams.scaleDtype = scaleDesc->GetDataType();
+
+    auto gammaDesc = context_->GetInputDesc(INPUT_IDX_FIVE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
     commonParams.gammaDtype = gammaDesc->GetDataType();
+
+    auto betaDesc = context_->GetInputDesc(INPUT_IDX_SIX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, betaDesc);
+    commonParams.betaDtype = betaDesc->GetDataType();
 
     // get shape
     auto dy = context_->GetInputShape(INPUT_IDX_ZERO);
@@ -124,7 +151,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     auto dyShape = dy->GetStorageShape();
     int64_t dyDimNum = dyShape.GetDimNum();
 
-    auto gamma = context_->GetInputShape(INPUT_IDX_FOUR);
+    auto gamma = context_->GetInputShape(INPUT_IDX_FIVE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gamma);
     auto gammaShape = gamma->GetStorageShape();
     int64_t gammaDimNum = gammaShape.GetDimNum();
@@ -169,23 +196,28 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
         commonParams.pdxIsRequire = true;
         commonParams.pdgammaIsRequire = true;
         commonParams.pdbetaIsRequire = true;
+        commonParams.pdscaleIsRequire = true;
+        commonParams.pdshiftIsRequire = true;
     } else {
         OP_CHECK_IF(
             (outputMask->GetSize() != GRAD_OUT_NUM),
             OP_LOGE(
-                context_->GetNodeName(), "The length of output_mask must be 3, but it is %zu now.",
+                context_->GetNodeName(), "The length of output_mask must be 5, but it is %zu now.",
                 outputMask->GetSize()),
             return ge::GRAPH_FAILED);
         auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
         commonParams.pdxIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ZERO]);
-        commonParams.pdgammaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ONE]);
-        commonParams.pdbetaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_TWO]);
+        commonParams.pdscaleIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ONE]);
+        commonParams.pdshiftIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_TWO]);
+        commonParams.pdgammaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_THREE]);
+        commonParams.pdbetaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_FOUR]);
+
     }
     
     // check input dtype
     OP_CHECK_IF(
         InputDtypeCheck(context_, commonParams.dyDtype, commonParams.xDtype, commonParams.rstdDtype,
-        commonParams.meanDtype,commonParams.gammaDtype) == ge::GRAPH_FAILED,
+        commonParams.meanDtype, commonParams.scaleDtype, commonParams.gammaDtype, commonParams.betaDtype) == ge::GRAPH_FAILED,
         OP_LOGE(context_->GetNodeName(), "input dtype check failed."), 
         return ge::GRAPH_FAILED);
 
@@ -199,8 +231,26 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             "when dx is Require, dx dtype must be the same as dy."),
             return ge::GRAPH_FAILED);
     }
+    if (commonParams.pdscaleIsRequire) {
+        auto dscaleDesc = context_->GetOutputDesc(OUTPUT_IDX_ONE);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, dscaleDesc);
+        commonParams.dscaleDtype = dscaleDesc->GetDataType();
+        OP_CHECK_IF(
+            (commonParams.dscaleDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
+            "when dscale is Require, dscale dtype must be the same as dy."),
+            return ge::GRAPH_FAILED);
+    }
+    if (commonParams.pdshiftIsRequire) {
+        auto dshiftDesc = context_->GetOutputDesc(OUTPUT_IDX_TWO);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, dshiftDesc);
+        commonParams.dshiftDtype = dshiftDesc->GetDataType();
+        OP_CHECK_IF(
+            (commonParams.dshiftDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
+            "when dshift is Require, dshift dtype must be the same as dy."),
+            return ge::GRAPH_FAILED);
+    }
     if (commonParams.pdgammaIsRequire) {
-        auto dgammaDesc = context_->GetOutputDesc(OUTPUT_IDX_ONE);
+        auto dgammaDesc = context_->GetOutputDesc(OUTPUT_IDX_THREE);
         OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
         commonParams.dgammaDtype = dgammaDesc->GetDataType();
         OP_CHECK_IF(
@@ -209,7 +259,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED);
     }
     if (commonParams.pdbetaIsRequire) {
-        auto dbetaDesc = context_->GetOutputDesc(OUTPUT_IDX_TWO);
+        auto dbetaDesc = context_->GetOutputDesc(OUTPUT_IDX_FOUR);
         OP_CHECK_NULL_WITH_CONTEXT(context_, dbetaDesc);
         commonParams.dbetaDtype = dbetaDesc->GetDataType();
         OP_CHECK_IF(
@@ -217,6 +267,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             "when dbeta is Require, dbeta dtype must be the same as gamma or be float32."),
             return ge::GRAPH_FAILED);
     }
+
     if (commonParams.pdgammaIsRequire && commonParams.pdbetaIsRequire) {
         OP_CHECK_IF(
             (commonParams.dgammaDtype != commonParams.dbetaDtype), OP_LOGE(context_->GetNodeName(),
