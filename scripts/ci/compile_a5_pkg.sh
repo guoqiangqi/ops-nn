@@ -9,6 +9,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+declare -a ALL_INCLUDE_FILES=()
+declare -a TODO_QUEUE=()
+TARGET_H_FILENAME=""
+INCLUDE_TYPES=("--include=*.c" "--include=*.h" "--include=*.cpp" "--include=*.CPP" "--include=*.C" "--include=*.H")
+
 run_build_command() {
     local cmd=$1
     echo "$cmd"
@@ -37,13 +42,44 @@ execute_run_file() {
     fi
 }
 
-recursive_head_file() {
-    local head_file_name=$1
+is_in_array() {
+    local elem="$1"
+    local arr_name="$2"
+    local -n arr="$arr_name"
+    for item in "${arr[@]}"; do
+        if [[ "$item" == "$elem" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+recursive_find_includes() {
+    local match_filename=$1
     local category_path=$2
-    grep -rli --include="*.[chCH]" --include="*.cpp" --include="*.CPP" "#include.*$head_file_name\.h" $category_path | \
-        xargs -I {basename} "{}" | \
-        xargs -I grep -rli --include="*.[chCH]" --include="*.cpp" --include="*.CPP" "#include.*{}\.h" $category_path \
-        sort -u
+    # 递归查找当前文件的所有包含文件
+    local new_files=($(grep -rl "${INCLUDE_TYPES[@]}" "#include.*"$match_filename"" $category_path | sort -u))
+    # 遍历本轮找到的新文件，过滤重复后加入队列和全局数组
+    for file in "${new_files[@]}"; do
+        local abs_file=$(realpath --relative-to=$(pwd) "$file")
+        if ! is_in_array "$abs_file" "ALL_INCLUDE_FILES"; then
+            ALL_INCLUDE_FILES+=("$abs_file")
+            TODO_QUEUE+=("$abs_file")
+        fi
+    done
+
+    # 递归终止
+    if [[ ${#new_files[@]} -eq 0 ]]; then
+        return
+    fi
+
+    local current_file
+    while [[ ${#TODO_QUEUE[@]} -gt 0 ]]; do
+        current_file="${TODO_QUEUE[0]}"
+        TODO_QUEUE=("${TODO_QUEUE[@]:1}")
+        local curr_filename=$(basename "$current_file")
+        recursive_find_includes "$curr_filename" "$category_path"
+    done
 }
 
 set -euo pipefail
@@ -108,15 +144,21 @@ do
     fi
     for category in "${op_categories[@]}"
     do
+        REGEX_COMMON="^$category/(.*/)?[^/]*common[^/]*/.*\.[hH]$"
+        REGEX_UTIL="^$category/(.*/)?[^/]*utils[^/]*/.*\.[hH]$"
         # 如果修改的文件时算子类别下的common或util等公用头文件 就追溯使用该文件的对应算子文件
-        if [[ "$file_path" == *"/$category/"*"/"*"common"*"/"*  || "$file_path" == *"/$category/"*"/"*"utils"*"/"* ]]; then
-            if [[ "$file_path" =~ \.h$|\.H$ ]]; then
-                file_name=$(basename "$file_path")
-                recursive_head_file "$file_name" "$current_dir/$category"
-            fi
+        if [[ "$file_path" =~ $REGEX_COMMON || "$file_path" =~ $REGEX_UTIL ]]; then
+            file_name=$(basename "$file_path")
+            recursive_find_includes "$file_name" "$current_dir/$category"
             break
         fi
     done
+done
+
+for file_path in "${ALL_INCLUDE_FILES[@]}"; do
+    if ! is_in_array "$file_path" "lines"; then
+        lines+=("$file_path")
+    fi
 done
 
 for file_path in "${lines[@]}"
