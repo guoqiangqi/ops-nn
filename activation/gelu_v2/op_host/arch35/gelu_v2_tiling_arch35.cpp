@@ -130,7 +130,6 @@ ge::graphStatus GeluV2Tiling::RunTiling()
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CheckValid() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "validity check failed"), 
                 return ge::GRAPH_FAILED);
-
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (approximate == TPL_NONE) {
         if (dType == TPL_FP16) {
@@ -138,6 +137,7 @@ ge::graphStatus GeluV2Tiling::RunTiling()
         } else if ( dType == TPL_BF16) {
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf16BDag<bfloat16_t>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else if (dType == TPL_FP32) {
+
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf32BDag<float>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else {
             OP_LOGE(tilingContext, "output y dtype [%s] not supported, only support [DT_FLOAT16, DT_BF16, DT_FLOAT]",
