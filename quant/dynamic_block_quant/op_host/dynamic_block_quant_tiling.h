@@ -31,8 +31,10 @@ TILING_DATA_FIELD_DEF(int64_t, roundMode);                        // 数据类�
 TILING_DATA_FIELD_DEF(int64_t, dstType);                          // 输出数据类型
 TILING_DATA_FIELD_DEF(int64_t, blockSizeRow);                     // 行方向的块大小
 TILING_DATA_FIELD_DEF(int64_t, blockSizeCol);                     // 列方向的块大小
+TILING_DATA_FIELD_DEF(int64_t, batchNum);                         // batchNum数
 TILING_DATA_FIELD_DEF(int64_t, rowNum);                           // 行数
 TILING_DATA_FIELD_DEF(int64_t, colNum);                           // 列数
+TILING_DATA_FIELD_DEF(int64_t, singleBatchRowBlockLoopNum);                  // 单batch行方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, rowBlockLoopNum);                  // 行方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, colBlockLoopNum);                  // 列方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, rowUbBlockLoopNum);                // 行方向UB块的循环次数
@@ -73,8 +75,10 @@ struct DynamicBlockQuantTilingParam {
     int64_t dstType = 0;
     int64_t blockSizeRow = 0;
     int64_t blockSizeCol = 0;
+    int64_t batchNum = 0;
     int64_t rowNum = 0;
     int64_t colNum = 0;
+    int64_t singleBatchRowBlockLoopNum = 0;
     int64_t rowBlockLoopNum = 0;
     int64_t colBlockLoopNum = 0;
     int64_t rowUbBlockLoopNum = 0;

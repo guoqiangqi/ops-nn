@@ -22,7 +22,7 @@ namespace ge {
 * @brief Online quantizes the input tensor per block.
 
 * @par Inputs:
-- x: A tensor of type float16 or bfloat16. Shape must be 2-dimensional.
+- x: A tensor of type float16 or bfloat16. Shape must be 2-dimensional or 3-dimensional.
 
 * @par Attributes:
 - min_scale: (Optional) Minimum scale value for quantization. Must be a positive float.
