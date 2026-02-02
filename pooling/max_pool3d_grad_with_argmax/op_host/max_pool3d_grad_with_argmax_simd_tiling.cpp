@@ -78,6 +78,10 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     if (outDataCount < 2560) {
         return false;
     }
+
+    if(inputData.dGrad * inputData.hGrad * inputData.wGrad < 256 && inputData.nGrad * inputData.cGrad < 256) {
+        return false;
+    }
     if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;
