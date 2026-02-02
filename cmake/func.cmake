@@ -547,7 +547,7 @@ endmacro()
 ###################################################################################################
 function(add_kernel_sources)
   set(oneValueArgs OP_TYPE KERNEL_DIR KERNEL_FILE)
-  set(multiValueArgs COMPUTE_UNIT OPTIONS INCLUDE_DIRS)
+  set(multiValueArgs COMPUTE_UNIT OPTIONS IMPL_MODE)
   cmake_parse_arguments(KERNEL "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   if(PREPROCESS_ONLY)
@@ -558,12 +558,24 @@ function(add_kernel_sources)
     message(FATAL_ERROR "add_kernel_sources requires OP_TYPE.")
   endif()
 
-  # TODO: 考虑COMPUTE_UNIT也可不传，表示soc清单从op_host/config下获取
+  # 考虑后续部分算子没有binary json，COMPUTE_UNIT做成必选的
   if(NOT KERNEL_COMPUTE_UNIT)
     message(FATAL_ERROR "add_kernel_sources requires COMPUTE_UNIT.")
   endif()
-  get_filename_component(parent_dir "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
-  get_filename_component(op_name "${parent_dir}" NAME)
+
+  if(NOT KERNEL_IMPL_MODE)
+    set(KERNEL_IMPL_MODE "high_performance")
+  endif()
+
+  string(REGEX MATCH "op_kernel$" ends_with_opkernel "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(ends_with_opkernel)
+    get_filename_component(op_dir "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+    get_filename_component(op_name "${op_dir}" NAME)
+  else()
+    # 预埋代码，后续${op_name}/op_kernel/CMakeLists.txt，需要做兼容处理
+    set(op_dir "${CMAKE_CURRENT_SOURCE_DIR}")
+    get_filename_component(op_name "${op_dir}" NAME)
+  endif()
 
   if(NOT KERNEL_KERNEL_DIR)
     set(KERNEL_KERNEL_DIR "${op_name}")
@@ -593,13 +605,14 @@ function(add_kernel_sources)
 
   foreach(unit ${filtered_units})
     map_compute_unit(${unit} compute_unit_long)
-    set(binary_json "${CMAKE_CURRENT_SOURCE_DIR}/../op_host/config/${unit}/${op_name}_binary.json")
+    set(binary_json "${op_dir}/op_host/config/${unit}/${op_name}_binary.json")
     if(NOT EXISTS ${binary_json})
       message(FATAL_ERROR "add_kernel_sources requires binary json: ${binary_json}")
     endif()
 
+    set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
     execute_process(
-      COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh ${binary_json} ${KERNEL_OP_TYPE} ${unit}
+      COMMAND bash ${add_impl_script} ${binary_json} ${KERNEL_OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
       RESULT_VARIABLE exec_result
       OUTPUT_VARIABLE exec_output
       ERROR_VARIABLE exec_error
@@ -616,11 +629,6 @@ function(add_kernel_sources)
       COMPUTE_UNIT ${compute_unit_long}
       KERNEL_FILE ${KERNEL_KERNEL_FILE}
     )
-
-    # TODO: 跟OPTIONS合并，可以删除
-    if(KERNEL_INCLUDE_DIRS)
-
-    endif()
   endforeach()
 endfunction()
 
