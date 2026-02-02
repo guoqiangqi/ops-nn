@@ -21,6 +21,7 @@ using namespace IndexFillNS;
 
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
+    AscendC::printf("------------------------index_fill kernel enter in ops-nn---------");
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
 
