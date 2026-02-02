@@ -184,6 +184,8 @@ protected:
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     bool CheckShape4WeightNz() const;
     bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
+    bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
+        uint64_t x2StorageLastFourthDim) const;
     void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
     virtual bool SetPlatformInfoForTiling();
 

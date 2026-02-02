@@ -363,43 +363,33 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
     auto x2StorageLastThirdDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_THIRD_DIM_INDEX]);
     auto x2StorageLastFourthDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_FOURTH_DIM_INDEX]);
     if (!inputParams_.transB) {
-        OP_TILING_CHECK(x2StorageLastThirdDim != ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
+        CheckStorageShape4WeightNzDimAlignment(inputParams_.kSize, inputParams_.nSize, x2StorageLastThirdDim, x2StorageLastFourthDim);
+    } else {
+        CheckStorageShape4WeightNzDimAlignment(inputParams_.nSize, inputParams_.kSize, x2StorageLastThirdDim, x2StorageLastFourthDim);
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim,
+    uint64_t x2StorageLastThirdDim, uint64_t x2StorageLastFourthDim) const
+{
+    OP_TILING_CHECK(x2StorageLastThirdDim != ops::CeilDiv(innerDim, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "When format of x2 is FRACTAL_NZ, the last third dim of x2 should be \
 ceil(k/16) = %lu, actual is %lu.",
-                                              ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
+                                              ops::CeilDiv(innerDim, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
                                               x2StorageLastThirdDim),
                         return false);
         OP_TILING_CHECK(
-            (x2StorageLastFourthDim != ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_LAST_DIM_32)) && 
-            (x2StorageLastFourthDim != ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_LAST_DIM_64)),
+            (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32)) && 
+            (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64)),
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                   "When format of x2 is FRACTAL_NZ, the last fourth dim of x2 should be ceil(n/32) \
 = %lu, or ceil(n/64) = %lu, actual is %lu.",
-                                  ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_LAST_DIM_32),
-                                  ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_LAST_DIM_64),
+                                  ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32),
+                                  ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64),
                                   x2StorageLastFourthDim),
             return false);
-    } else {
-        OP_TILING_CHECK(x2StorageLastThirdDim != ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "When format of x2 is FRACTAL_NZ, the last third dim of x2 should be \
-ceil(n/16) = %lu, actual is %lu.",
-                                              ops::CeilDiv(inputParams_.nSize, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
-                                              x2StorageLastThirdDim),
-                        return false);
-        OP_TILING_CHECK(
-            (x2StorageLastFourthDim != ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_LAST_DIM_32)) &&
-            (x2StorageLastFourthDim != ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_LAST_DIM_64)),
-            CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                  "When format of x2 is FRACTAL_NZ, the last fourth dim of x2 should be ceil(k/32) \
-= %lu, or ceil(n/64) = %lu, actual is %lu.",
-                                  ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_LAST_DIM_32),
-                                  ops::CeilDiv(inputParams_.kSize, WEIGHTNZ_STORAGE_LAST_DIM_64),
-                                  x2StorageLastFourthDim),
-            return false);
-    }
-    return true;
 }
 
 bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
