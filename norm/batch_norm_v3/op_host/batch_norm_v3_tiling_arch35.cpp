@@ -112,6 +112,17 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
     dataType = xDesc->GetDataType();
+
+    auto yDesc = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
+    auto yDataType = yDesc->GetDataType();
+    OP_CHECK_IF(
+        dataType != yDataType,
+        OP_LOGE(context_->GetNodeName(), "Output y dtype %s is not same as input x dtype %s.",
+                ge::TypeUtils::DataTypeToSerialString(yDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(dataType).c_str()),
+        return ge::GRAPH_FAILED);
+
     weightDataType = weightDesc->GetDataType();
     format = xDesc->GetFormat().GetStorageFormat();
     if (format == FORMAT_NCHW) {
