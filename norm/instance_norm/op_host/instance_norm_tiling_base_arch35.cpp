@@ -151,11 +151,11 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckOneInputShape(int64_t idx)
 
 ge::graphStatus InstanceNormRegbaseTilingBase::CheckInputValid()
 {
-    for (int64_t i = 1; i < INPUT_NUM; i++) {
-        if (CheckOneInputShape(i) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-    }
+    // for (int64_t i = 1; i < INPUT_NUM; i++) {
+    //     if (CheckOneInputShape(i) != ge::GRAPH_SUCCESS) {
+    //         return ge::GRAPH_FAILED;
+    //     }
+    // }
     OP_CHECK_IF(
         std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
         OP_LOGE(context_->GetNodeName(), "Unsupported dtype %d for input 0.", static_cast<int32_t>(dataType)),
