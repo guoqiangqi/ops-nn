@@ -349,9 +349,9 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
 {
     std::set<uint64_t> weightStorageLastDims = {WEIGHTNZ_STORAGE_LAST_DIM_32, WEIGHTNZ_STORAGE_LAST_DIM_64}; 
     OP_TILING_CHECK(
-        weightStorageLastDims.find(x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]) != weightStorageLastDims.end(),
+        weightStorageLastDims.find(x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]) == weightStorageLastDims.end(),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When format of x2 is FRACTAL_NZ, the last first dim of x2 should be 32, actual is %lld.",
+                              "When format of x2 is FRACTAL_NZ, the last first dim of x2 should be 32/64, actual is %lld.",
                               x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]),
         return false);
     OP_TILING_CHECK(x2StorageShape[x2StorageDim - LAST_SECOND_DIM_INDEX] != WEIGHTNZ_STORAGE_PENULTIMATE_DIM,
