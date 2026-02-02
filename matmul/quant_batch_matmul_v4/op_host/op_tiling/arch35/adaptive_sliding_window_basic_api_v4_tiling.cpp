@@ -118,7 +118,6 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
         OP_LOGE(inputParams_.opName, "context_ is nullptr.");
         return false;
     }
-    platform_ascendc::SocVersion socVersion;
     auto* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
