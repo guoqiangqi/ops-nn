@@ -18,7 +18,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
-#include "opdev/op_executor.h"
+#include "opdev/op_executor.h" 
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 
@@ -26,7 +26,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dot.h"
 #include "level0/fill.h"
-#include "matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
