@@ -61,13 +61,13 @@ template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(
     __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint64_t colSize, uint64_t outerDim)
 {
-    int16_t blockNum = blockDim.y;
+    int16_t blockNum = numBlocks.y;
     int16_t blockIdx = threadIdx.y;
     for (Index i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
         if (blockIdx > 0 && segmentIdsAddr[i] == segmentIdsAddr[i - 1]) {
             continue;
         }
-        for (uint64_t j = threadIdx.x; j < colSize; j += blockDim.x) {
+        for (uint64_t j = threadIdx.x; j < colSize; j += numBlocks.x) {
             TX res = xAddr[i * colSize + j];
             int16_t endRow = blockNum - 1;
             for (Index k = blockIdx + 1; k < blockNum; k++) {
