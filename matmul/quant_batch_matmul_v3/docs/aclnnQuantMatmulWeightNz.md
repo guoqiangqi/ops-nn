@@ -464,7 +464,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <details>
 </summary><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
+
   - 输入和输出支持以下数据类型组合：
 
     | x1   | x2   | x1Scale      | x2Scale          | x2Offset      | bias                        | out      |
@@ -474,16 +476,20 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null          | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
     | INT8 | INT8 | FLOAT32      | FLOAT32          | null          | null/INT32/FLOAT16/FLOAT32  | FLOAT16  |
     | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
+
 </details>
 <details>
 </summary>Atlas 推理系列产品</summary>
+
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
+
   - 输入和输出支持以下数据类型组合：
 
     | x1   | x2   | x1Scale | x2Scale      | x2Offset      | bias       | out     |
     | ---- | ---- | ------- | ------------ | ------------- | ---------- | ------- |
     | INT8 | INT8 | null    | UINT64/INT64 | null          | null/INT32 | FLOAT16 |
     | INT8 | INT8 | null    | UINT64/INT64 | null/FLOAT32  | null/INT32 | INT8    |
+
 </details>
 <details>
 </summary><term>Ascend 950PR/Ascend 950DT</term></summary>
@@ -548,6 +554,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 约束说明：
       - k, n大小要求64对齐。
       - x1是FLOAT8_E4M3FN，x2是FLOAT32时, x2表示一个FLOAT32存储8个FLOAT4_E2M1的紧密排布的数据格式。
+
 </details>  
 
 ## 调用示例
