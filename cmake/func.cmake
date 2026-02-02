@@ -546,16 +546,12 @@ endmacro()
 # register kernel sources for ascendc build
 ###################################################################################################
 function(add_kernel_sources)
-  set(oneValueArgs OP_TYPE KERNEL_DIR KERNEL_FILE)
+  set(oneValueArgs KERNEL_DIR KERNEL_FILE)
   set(multiValueArgs COMPUTE_UNIT OPTIONS IMPL_MODE)
   cmake_parse_arguments(KERNEL "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   if(PREPROCESS_ONLY)
     return()
-  endif()
-
-  if(NOT KERNEL_OP_TYPE)
-    message(FATAL_ERROR "add_kernel_sources requires OP_TYPE.")
   endif()
 
   # 考虑后续部分算子没有binary json，COMPUTE_UNIT做成必选的
@@ -585,6 +581,8 @@ function(add_kernel_sources)
     set(KERNEL_KERNEL_FILE "${op_name}.cpp")
   endif()
 
+  get_op_type_from_def_cpp("${op_dir}/op_host/${op_name}_def.cpp")
+
   # 性能优化：和ASCEND_COMPUTE_UNIT做关联，避免当前不编译的soc也做无谓的配置
   set(filtered_units "")
   if(DEFINED ASCEND_COMPUTE_UNIT AND NOT "${ASCEND_COMPUTE_UNIT}" STREQUAL "")
@@ -599,7 +597,7 @@ function(add_kernel_sources)
   endif()
 
   if(NOT filtered_units)
-    message(STATUS "skip add_kernel_sources(${KERNEL_OP_TYPE}): no compute unit matched")
+    message(STATUS "skip add_kernel_sources(${OP_TYPE}): no compute unit matched")
     return()
   endif()
 
@@ -612,19 +610,19 @@ function(add_kernel_sources)
 
     set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
     execute_process(
-      COMMAND bash ${add_impl_script} ${binary_json} ${KERNEL_OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
+      COMMAND bash ${add_impl_script} ${binary_json} ${OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
       RESULT_VARIABLE exec_result
       OUTPUT_VARIABLE exec_output
       ERROR_VARIABLE exec_error
     )
     string(STRIP "${exec_output}" binary_json_implMode)
 
-    npu_op_kernel_options(ascendc_kernels_lib ${KERNEL_OP_TYPE}
+    npu_op_kernel_options(ascendc_kernels_lib ${OP_TYPE}
       OPTIONS --input-param-file=${binary_json_implMode} ${KERNEL_OPTIONS}
       COMPUTE_UNIT ${compute_unit_long})
 
     npu_op_kernel_sources(ascendc_kernels_lib
-      OP_TYPE ${KERNEL_OP_TYPE}
+      OP_TYPE ${OP_TYPE}
       KERNEL_DIR ${KERNEL_KERNEL_DIR}
       COMPUTE_UNIT ${compute_unit_long}
       KERNEL_FILE ${KERNEL_KERNEL_FILE}
@@ -685,6 +683,18 @@ function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
   string(REGEX REPLACE "\"" "" op_type ${op_type})
 
   set(${OP_TYPE} ${op_type} PARENT_SCOPE)
+endfunction()
+
+###################################################################################################
+# get op_type from *_def.cpp
+###################################################################################################
+function(get_op_type_from_def_cpp DEF_CPP)
+  file(READ ${DEF_CPP} content)
+  if("${content}" MATCHES "[ \\t]*class[ \\t]+([a-zA-Z0-9]+)[ \\t]+:[ \\t]+public[ \\t]+OpDef")
+    set(OP_TYPE ${CMAKE_MATCH_1} PARENT_SCOPE)
+  else()
+    message(FATAL_ERROR "failed to get op type from ${DEF_CPP}!")
+  endif()
 endfunction()
 
 ###################################################################################################
