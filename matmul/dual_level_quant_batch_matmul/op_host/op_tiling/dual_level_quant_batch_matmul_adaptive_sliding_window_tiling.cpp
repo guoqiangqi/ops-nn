@@ -114,7 +114,6 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize()
 {
-    workspaceSize_ = matmulInfoPtr_->libApiWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -134,7 +133,7 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::PostTiling()
     }
     context_->SetBlockDim(usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
