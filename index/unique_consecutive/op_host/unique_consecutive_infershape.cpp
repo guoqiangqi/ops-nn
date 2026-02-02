@@ -86,6 +86,7 @@ static ge::graphStatus InferShape4UniqueConsecutive(gert::InferShapeContext* con
 
 static ge::graphStatus InferDtype4UniqueConsecutive(gert::InferDataTypeContext* context) {
     OP_LOGD(context->GetNodeName(), "InferDtype4UniqueConsecutive begin");
+    OP_LOGD(context->GetNodeName(), "InferDtype4UniqueConsecutive begin");
     auto input_dtype = context->GetInputDataType(0);
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
