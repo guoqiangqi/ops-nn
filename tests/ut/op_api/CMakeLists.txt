@@ -66,6 +66,7 @@ if(UT_TEST_ALL OR OP_API_UT)
   if(ENABLE_UT_EXEC)
     if (EXISTS ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi_math.so)
         set(API_PATH ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi_math.so)
+        message("ccccccc ${API_PATH}")
     endif()
     if(ENABLE_ASAN)
       execute_process(
