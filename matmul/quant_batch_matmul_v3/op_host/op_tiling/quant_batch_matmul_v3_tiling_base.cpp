@@ -401,6 +401,7 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64
                 ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64),
                 x2StorageLastFourthDim),
         return false);
+    return true;
 }
 
 bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
