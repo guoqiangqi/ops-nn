@@ -43,39 +43,45 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 {
-    int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
-        (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
-    uint32_t minBaseN = BLOCK_CUBE;
-    uint32_t minBaseM = MAX_BASE_MN;
-    int32_t curHo = CalFmapH(minBaseM);
-    uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
-        runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
-    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
-    if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
-        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
-        runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
-        runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
-        tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
-        return ge::GRAPH_SUCCESS;
-    }
+    // todo 调测用 强制走splitHk
+//    int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
+//        (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
+//    uint32_t minBaseN = BLOCK_CUBE;
+//    uint32_t minBaseM = MAX_BASE_MN;
+//    int32_t curHo = CalFmapH(minBaseM);
+//    uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
+//        runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
+//    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
+//    if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
+//        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
+//        runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
+//        runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
+//        tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
+//        return ge::GRAPH_SUCCESS;
+//    }
 
     runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
-    minB1Size /= runInfo_.kernel_h;
-    curHo = CalFmapH(minBaseM, true);
-    minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
-        runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
-    if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.dilation_w <= PAD_DIM_UP &&
-        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP) {
-        tilingRunInfo_.tilingHkWkMode = TILING_HK;
-        tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
-        // kernel_h是单独的循环，不算在L0的K值上
-        tilingRunInfo_.kValue = runInfo_.kernel_w * runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
-    } else {
-        tilingRunInfo_.tilingHkWkMode = TILING_HK_WK;
-        tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.k0;
-        // kernel_h kernel_w是单独的循环，不算在L0的K值上
-        tilingRunInfo_.kValue = runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
-    }
+//    minB1Size /= runInfo_.kernel_h;
+//    curHo = CalFmapH(minBaseM, true);
+//    minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
+//        runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
+//    if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.dilation_w <= PAD_DIM_UP &&
+//        runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP) {
+//        tilingRunInfo_.tilingHkWkMode = TILING_HK;
+//        tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
+//        // kernel_h是单独的循环，不算在L0的K值上
+//        tilingRunInfo_.kValue = runInfo_.kernel_w * runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
+//    } else {
+//        tilingRunInfo_.tilingHkWkMode = TILING_HK_WK;
+//        tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.k0;
+//        // kernel_h kernel_w是单独的循环，不算在L0的K值上
+//        tilingRunInfo_.kValue = runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
+//    }
+
+    tilingRunInfo_.tilingHkWkMode = TILING_HK;
+    tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
+    // kernel_h是单独的循环，不算在L0的K值上
+    tilingRunInfo_.kValue = runInfo_.kernel_w * runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -108,7 +114,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
 
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+//    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    // todo 调测用 强制core为1
+    coreNum_ = 1;
     OP_TILING_CHECK(
         coreNum_ <= 0,
         CUBE_INNER_ERR_REPORT(
