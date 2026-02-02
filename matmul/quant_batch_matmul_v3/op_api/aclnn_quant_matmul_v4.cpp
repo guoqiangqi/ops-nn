@@ -357,11 +357,11 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
 static inline bool CheckFormatInt4(const aclTensor *x1, const aclTensor *x2) {
     if (x1->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 only support ND format in a4w4 scenario, but now is %s.",
-                op::ToString(x1->GetStorageFormat()).GetString());
+            op::ToString(x1->GetStorageFormat()).GetString());
         return false;
     }
     if (x2->GetStorageFormat() != op::Format::FORMAT_ND && x2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 only support ND/NZ in a4w4 scenario, but now is %s.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 only support ND/NZ in a4w4 scenario, but now is %s.",
             op::ToString(x2->GetStorageFormat()).GetString());
         return false;
     }
@@ -572,8 +572,8 @@ static inline bool CheckShapeForWeightNz(const aclTensor *x1, const aclTensor *x
     int64_t alignedX1K = ((x1KDim + alignedValue - 1) / alignedValue) * alignedValue;
     if (alignedX1K != x2K1Dim * alignedValue) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "AlignedK1 value %ld is not matched with k1 value times alignedValue, which is %ld.",
-                alignedX1K, x2K1Dim * alignedValue);
+            "AlignedK1 value %ld is not matched with k1 value times alignedValue, which is %ld.",
+            alignedX1K, x2K1Dim * alignedValue);
         return false;
     }
     return true;
@@ -1643,7 +1643,7 @@ static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
         : input->GetViewShape().GetDim(viewDimNum - 1);
 
     int64_t nz_k0_value_trans =
-            input->GetDataType() == op::DataType::DT_INT8 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
+        input->GetDataType() == op::DataType::DT_INT8 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
     int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
     int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
