@@ -146,8 +146,7 @@ for soc_name, op_dict in all_stats.items():
             'op': op,
             'duration(s)': duration_s,
             'size': obj_size,
-            'all': all_count,
-            'fail': fail_count
+            'all': all_count
         })
     
     # 按照有效时长排序（有时长的在前），然后按照时长降序排序。
@@ -157,7 +156,7 @@ for soc_name, op_dict in all_stats.items():
     with open(csv_path, 'w', newline='', encoding='utf-8') as f:
         if csv_rows:
             writer = csv.DictWriter(f, fieldnames=[
-                'op', 'duration(s)', 'size', 'all', 'fail'
+                'op', 'duration(s)', 'size', 'all'
             ])
             writer.writeheader()
             writer.writerows(csv_rows)
