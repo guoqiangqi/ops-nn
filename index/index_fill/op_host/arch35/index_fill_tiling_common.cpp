@@ -1,0 +1,144 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2022-2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* !
+ * \file index_fill_tiling_common.cpp
+ * \brief
+ */
+
+#include "common/runtime2_util.h"
+#include "op_util.h"
+#include "log/log.h"
+#include "error_util.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "index_fill_tiling_common.h"
+
+namespace optiling
+{
+ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFillInputInfo& inputData)
+{
+    // 校验x和y的shape是否一致；并且dtype是否相同
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType xDtype = inputDesc->GetDataType();
+
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    ge::DataType yDtype = outputDesc->GetDataType();
+    OP_TILING_CHECK(xDtype != yDtype,
+                    OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
+                    return ge::GRAPH_FAILED);
+
+    auto xShapePtr = context->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    auto xShape = xShapePtr->GetStorageShape();
+
+    auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+    auto yShape = yShapePtr->GetStorageShape();
+    OP_TILING_CHECK(xShape != yShape,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "x and y should have same shape, please check."),
+                    return ge::GRAPH_FAILED);
+    inputData.dtype = xDtype;
+    inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
+
+    int64_t xDims = xShape.GetDimNum();
+    auto attrs = context->GetAttrs();
+    int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
+    dim = dim >= 0 ? dim : dim + xDims;
+    // TODO dim如果不在[0, xDims)这个范围内，是否需要校验报错
+
+    inputData.dim = dim;
+    inputData.xDims = xDims;
+    inputData.N = xShape.GetDim(dim);
+    if (dim != xDims - 1) {
+        // 非尾轴场景，统一合轴为shape: (P, N, Q)
+        inputData.P = 1;
+        inputData.Q = 1;
+        for (int64_t i = 0; i < dim; i++) {
+            inputData.P *= xShape.GetDim(i);
+        }
+        for (int64_t i = dim + 1; i < xDims; i++) {
+            inputData.Q *= xShape.GetDim(i);
+        }
+
+    } else {
+        // 尾轴场景，统一合轴为shape: (P, N)；该shape可以看成是(P, N, 1)
+        inputData.P = 1;
+        for (int64_t i = 0; i < dim; i++) {
+            inputData.P *= xShape.GetDim(i);
+        }
+        inputData.Q = 1;
+    }
+
+    // 获取总处理数据
+    auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+    uint64_t indicesNum = indicesShape->GetStorageShape().GetDim(0);
+    inputData.indicesNum = indicesNum;
+    inputData.totalProcessElementSize = inputData.P * inputData.N * inputData.Q ;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
+{
+    return optiling::GetIndexFillShapeAttrsInfo(context_, inputData);
+}
+
+ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
+{
+    auto platformPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+    coreNum_ = ascendcPlatform.GetCoreNumAiv();
+    uint64_t ubSizePlatform;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+    ubSize_ = static_cast<uint64_t>(ubSizePlatform);
+
+    OP_TILING_CHECK(coreNum_ == 0,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "coreNum is 0"),
+                    return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillCommonTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
+{
+    uint32_t sysWorkspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sysWorkspace;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillCommonTiling::PostTiling()
+{
+    // 设置blockDim，即参与计算的Vector核数
+    context_->SetBlockDim(usedCoreNum_);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context)
+{
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
+}  // namespace optiling
