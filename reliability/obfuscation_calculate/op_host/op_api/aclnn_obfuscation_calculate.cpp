@@ -11,8 +11,8 @@
 #include "aclnn_obfuscation_calculate.h"
 
 #include "obfuscation_calculate.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/cast.h"
 #include "opdev/op_executor.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
@@ -20,8 +20,8 @@
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
-#include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -35,17 +35,17 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8, op::DataType::DT_BF16
 };
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* y)
-{
-  OP_CHECK_NULL(x, return false);
-  OP_CHECK_NULL(y, return false);
-  return true;
-}
-
 static bool CheckDtypeValid(const aclTensor* x, const aclTensor* y)
 {
   OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
   OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
+  return true;
+}
+
+static bool CheckNotNull(const aclTensor* x, const aclTensor* y)
+{
+  OP_CHECK_NULL(x, return false);
+  OP_CHECK_NULL(y, return false);
   return true;
 }
 
@@ -61,13 +61,10 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y)
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* y)
 {
-  // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(x, y), ACLNN_ERR_PARAM_NULLPTR);
 
-  // 2. 检查输入输出数据类型
   CHECK_RET(CheckDtypeValid(x, y), ACLNN_ERR_PARAM_INVALID);
 
-  // 3. 检查输出输出shape
   CHECK_RET(CheckShape(x, y), ACLNN_ERR_PARAM_INVALID);
 
   return ACLNN_SUCCESS;
@@ -83,8 +80,8 @@ aclnnStatus aclnnObfuscationCalculateGetWorkspaceSize(int32_t fd, const aclTenso
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(x, y);
-  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+  auto res = CheckParams(x, y);
+  CHECK_RET(res == ACLNN_SUCCESS, res);
 
   if (x->IsEmpty()) {
     // 根据实际支持情况补充
@@ -98,18 +95,18 @@ aclnnStatus aclnnObfuscationCalculateGetWorkspaceSize(int32_t fd, const aclTenso
   CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 进行ObfuscationCalculate计算
-  auto fdTensor = uniqueExecutor.get() -> ConvertToTensor(&fd, 1, op::DataType::DT_INT32);
   auto paramTensor = uniqueExecutor.get() -> ConvertToTensor(&param, 1, op::DataType::DT_INT32);
+  auto fdTensor = uniqueExecutor.get() -> ConvertToTensor(&fd, 1, op::DataType::DT_INT32);
   float obfCoefficient = 1.0;
 
   auto yOut = l0op::ObfuscationCalculate(fdTensor, x, paramTensor, cmd, obfCoefficient, uniqueExecutor.get());
 
   // 固定写法，将计算结果转换成输出y的数据类型
-  auto castY = l0op::Cast(yOut, y->GetDataType(), uniqueExecutor.get());
-  CHECK_RET(castY != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto yCast = l0op::Cast(yOut, y->GetDataType(), uniqueExecutor.get());
+  CHECK_RET(yCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 固定写法，将计算结果拷贝到输出y上，y可能是非连续的tensor
-  auto viewCopyY = l0op::ViewCopy(castY, y, uniqueExecutor.get());
+  auto viewCopyY = l0op::ViewCopy(yCast, y, uniqueExecutor.get());
   CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 固定写法，获取计算过程中需要使用的workspace大小

@@ -18,11 +18,11 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
-#include "opdev/op_log.h"
 #include "opdev/format_utils.h"
+#include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
-#include "opdev/platform.h"
 #include "opdev/shape_utils.h"
+#include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 using namespace op;
 #ifdef __cplusplus
@@ -36,12 +36,6 @@ static bool CheckNotNull(const aclTensor* fd)
   return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* fd)
-{
-  OP_CHECK_DTYPE_NOT_MATCH(fd, op::DataType::DT_INT32, return false);
-  return true;
-}
-
 static bool CheckShape(const aclTensor* fd)
 {
   OP_CHECK(fd->GetViewShape().GetDimNum() == 1,
@@ -49,6 +43,12 @@ static bool CheckShape(const aclTensor* fd)
                   "Shape of fd tensor should be [1], but current is %s.",
                   op::ToString(fd->GetViewShape()).GetString()),
           return false);
+  return true;
+}
+
+static bool CheckDtypeValid(const aclTensor* fd)
+{
+  OP_CHECK_DTYPE_NOT_MATCH(fd, op::DataType::DT_INT32, return false);
   return true;
 }
 
@@ -78,8 +78,8 @@ aclnnStatus aclnnObfuscationSetupGetWorkspaceSize(int32_t fdToClose, int32_t dat
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(fd);
-  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+  auto res = CheckParams(fd);
+  CHECK_RET(res == ACLNN_SUCCESS, res);
 
   auto fdToCloseTensor = uniqueExecutor.get() -> ConvertToTensor(&fdToClose, 1, op::DataType::DT_INT32);
   auto dataTypeTensor = uniqueExecutor.get() -> ConvertToTensor(&dataType, 1, op::DataType::DT_INT32);
@@ -92,11 +92,11 @@ aclnnStatus aclnnObfuscationSetupGetWorkspaceSize(int32_t fdToClose, int32_t dat
                                       modelObfSeedIdTensor,dataObfSeedIdTensor, cmd, threadNum, obfCoefficient, uniqueExecutor.get());
 
   // 固定写法，将计算结果转换成输出fd的数据类型
-  auto castFd = l0op::Cast(fdOut, fd->GetDataType(), uniqueExecutor.get());
-  CHECK_RET(castFd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  auto fdCast = l0op::Cast(fdOut, fd->GetDataType(), uniqueExecutor.get());
+  CHECK_RET(fdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 固定写法，将计算结果拷贝到输出y上，y可能是非连续的tensor
-  auto viewCopyFd = l0op::ViewCopy(castFd, fd, uniqueExecutor.get());
+  auto viewCopyFd = l0op::ViewCopy(fdCast, fd, uniqueExecutor.get());
   CHECK_RET(viewCopyFd != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 固定写法，获取计算过程中需要使用的workspace大小
