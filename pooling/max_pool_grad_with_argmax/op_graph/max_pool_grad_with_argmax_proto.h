@@ -1,5 +1,9 @@
  /**
+<<<<<<< HEAD
    * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+=======
+   * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+>>>>>>> 26abe94c (回合max_pool_grad_with_argmax)
    * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
    * CANN Open Software License Agreement Version 2.0 (the "License").
    * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -42,12 +46,20 @@ namespace ge {
 *     If false (default), the argmax index is computed within each batch independently, and the index only reflects the spatial and channel position.
 *     If true, the batch dimension is included in the flattened index computation, so the argmax index spans across the batch dimension.
 *     Default value: false. 
+<<<<<<< HEAD
 * @li data_format: A string specifying the data layout of the input and output tensors. Default value: NHWC. 
+=======
+* @li data_format: A string specifying the data layout of the input and output tensors. 
+>>>>>>> 26abe94c (回合max_pool_grad_with_argmax)
 *     - "NHWC": Data is stored in the order [batch, height, width, channels].
 *     - "NCHW": Data is stored in the order [batch, channels, height, width].
 
 * @par Outputs:
+<<<<<<< HEAD
 * y: A tensor. Has the same dtype, shape and format as input "x".
+=======
+* y: A Tensor. Has the same dtype, shape and format as input "x".
+>>>>>>> 26abe94c (回合max_pool_grad_with_argmax)
 
 * @attention Constraints:
 * @li "ksize" is a list that has length 4: 
