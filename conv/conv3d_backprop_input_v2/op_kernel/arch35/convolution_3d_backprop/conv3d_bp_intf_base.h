@@ -112,6 +112,14 @@ public:
         }
     }
 
+    __aicore__ inline void SetHkStartIdx(uint64_t curHkStartIdx, uint64_t curHkSegment, bool enableSplitHk)
+    {
+        using Local = typename Ext::SetHkStartIdx;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, curHkStartIdx, curHkSegment, enableSplitHk)) {
+            Local::call(this, curHkStartIdx, curHkSegment, enableSplitHk);
+        }
+    }
+
     __aicore__ inline void SetStartIdx(uint32_t curDinStartIdx, int64_t curMStartIdx,
         int32_t curCinStartIdx, int32_t curCoutStartIdx)
     {
