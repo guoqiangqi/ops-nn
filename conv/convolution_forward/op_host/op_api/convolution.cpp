@@ -77,6 +77,10 @@ constexpr int64_t W_IN_TRANSPOSE_N2H_RULE_MAX = 64;
 constexpr int64_t W_K_TRANSPOSE_N2H_RULE_MAX = 10;
 constexpr int64_t N2H_W_IN_SIXTY = 60;
 constexpr int64_t N2H_W_IN_FORTY = 40;
+constexpr float MAX_CIN_MULTIPLIER = 1.5f;
+constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
+constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f
+
 
 struct Conv3DTransPoseV2Prarams {
   const aclTensor *input;
@@ -1053,10 +1057,10 @@ static bool CheckN2HTransposeAttrAvailable(aclIntArray *stride5, aclIntArray *di
 }
 
 static bool CheckN2HTransposeAttrCriteria(int64_t wi, int64_t cin) {
-    if (wi >= N2H_W_IN_SIXTY && ((wi > cin && wi < 2 * cin) || (wi < cin && cin < 1.5f * wi))) {
+    if (wi >= N2H_W_IN_SIXTY && ((wi > cin && wi < MAX_WI_MULTIPLIER_FOR_LOW * cin) || (wi < cin && cin < MAX_CIN_MULTIPLIER * wi))) {
         return false;
     }
-    if (wi >= N2H_W_IN_FORTY && wi < N2H_W_IN_SIXTY && wi > cin && (wi < 2 * cin || wi >= 3.5f * cin)) {
+    if (wi >= N2H_W_IN_FORTY && wi < N2H_W_IN_SIXTY && wi > cin && (wi < MAX_WI_MULTIPLIER_FOR_LOW * cin || wi >= MIN_WI_MULTIPLIER_FOR_HIGH * cin)) {
         return false;
     }
     return true;
