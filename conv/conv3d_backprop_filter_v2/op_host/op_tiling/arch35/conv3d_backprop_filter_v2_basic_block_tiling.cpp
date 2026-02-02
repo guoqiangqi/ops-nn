@@ -386,6 +386,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::ShrinkSplitWOIAndTryTiling(int32_t shrink
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelHW()
 {
     blockTiling_.isSplitKernelHW = 1U; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
+    isSplitKernelHW_ = blockTiling_.isSplitKernelHW;
     blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
     blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
 
@@ -409,6 +410,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
 {
     //直接将wo切块成k0，splitkernel标志置true
     blockTiling_.isSplitKernelHW = 1U;
+    isSplitKernelHW_ = blockTiling_.isSplitKernelHW;
     if (enableSplitW) {
         //切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
@@ -431,12 +433,17 @@ bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs()
     constexpr int32_t MAX_DILATION_W = 255;
     constexpr int32_t MAX_STRIDE_H = 63;
     constexpr int32_t MAX_STRIDE_W = 63;
+    constexpr int32_t MAX_PADDING_W = 255;
+ 	constexpr int32_t MAX_PADDING_H = 255;
     constexpr int32_t LOAD3D_KSTART_MAX = 65535;
 
-    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W || runInfo_.dilation_h > MAX_DILATION_H ||
-        runInfo_.dilation_w > MAX_DILATION_W || runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W) {
+    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W ||
+        runInfo_.dilation_h > MAX_DILATION_H || runInfo_.dilation_w > MAX_DILATION_W ||
+        runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W ||
+        runInfo_.pad_l > MAX_PADDING_W || runInfo_.pad_r > MAX_PADDING_W ||
+        runInfo_.pad_u > MAX_PADDING_H || runInfo_.pad_d > MAX_PADDING_H) {
         return true;
-    }
+ 	}
 
     int32_t load3dK = runInfo_.kh * runInfo_.kw * runInfo_.k0;
     if (load3dK > LOAD3D_KSTART_MAX + 1) {
