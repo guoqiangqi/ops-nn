@@ -1693,10 +1693,6 @@ bool CheckAttrs(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherPara
       CUBE_INNER_ERR_REPORT(opName, "cannot support dilation_w: [%d] != 1 while kernel_w: [%ld] = 1",
       runInfoV2.dilation_w, otherParams.b_shape.w), return false);
 
-  OP_CHECK_IF(runInfoV2.stride_d > otherParams.b_shape.d,
-      OP_LOGE(opName, "cannot support stride_d: %d > kernel_d: %ld", runInfoV2.stride_d, otherParams.b_shape.d),
-      return false);
-
   OP_CHECK_IF(CheckRange(runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP) == false,
       OP_LOGE(opName, "stride_h: %d is invalid, support range [%d, %d]", runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP),
       return false);
