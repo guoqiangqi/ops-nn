@@ -44,9 +44,8 @@ ge::graphStatus LogSigmoidTiling::CheckDtype()
     auto inputDtype = inputDesc->GetDataType();
     this->outputDtype = outputDesc->GetDataType();
 
-    OPS_ERR_IF(
-        inputDtype != this->outputDtype,
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "dtype of input and output are not same"),
+    OP_CHECK_IF(
+        inputDtype != this->outputDtype, OP_LOGE(tilingContext->GetNodeName(), "dtype of input and output are not same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -60,9 +59,8 @@ ge::graphStatus LogSigmoidTiling::CheckShape()
     const gert::Shape& inputShape = Ops::NN::OpTiling::EnsureNotScalar(inputStorageShape->GetStorageShape());
     const gert::Shape& outputShape = Ops::NN::OpTiling::EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    OPS_ERR_IF(
-        inputShape != outputShape,
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "shape of input and output are not same"),
+    OP_CHECK_IF(
+        inputShape != outputShape, OP_LOGE(tilingContext->GetNodeName(), "shape of input and output are not same"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -70,24 +68,21 @@ ge::graphStatus LogSigmoidTiling::CheckShape()
 
 ge::graphStatus LogSigmoidTiling::RunTiling()
 {
-    OP_TILING_CHECK(
-        tilingContext == nullptr, VECTOR_INNER_ERR_REPORT_TILIING("CheckContextValid", "tilingContext is nullptr!"),
+    OP_CHECK_IF(
+        tilingContext == nullptr, OP_LOGE("CheckContextValid", "tilingContext is nullptr!"),
         return ge::GRAPH_FAILED);
     OP_LOGD(tilingContext->GetNodeName(), "LogSigmoidTiling RunTiling enter.");
 
     // check type and shape
     ElewiseBaseTiling eleBaseTiling(tilingContext);
-    OPS_ERR_IF(
-        CheckDtype() == ge::GRAPH_FAILED, OPS_REPORT_VECTOR_INNER_ERR(tilingContext, "check dtype failed"),
-        return ge::GRAPH_FAILED);
-    OPS_ERR_IF(
-        CheckShape() == ge::GRAPH_FAILED, OPS_REPORT_VECTOR_INNER_ERR(tilingContext, "check shape failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check dtype failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
-    OP_TILING_CHECK(
-        (tiling == nullptr),
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Get LogSigmoidTiling from GE context failed"),
+    OP_CHECK_IF(
+        (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get LogSigmoidTiling from GE context failed"),
         return ge::GRAPH_FAILED);
 
     // do tiling
@@ -102,11 +97,11 @@ ge::graphStatus LogSigmoidTiling::RunTiling()
         dType = TPL_FP32;
         baseTilingResult = eleBaseTiling.DoTiling<LogSigmoidDag::LogSigmoidNoCast<float>::OpDag>(*tiling);
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "output dtype is not support.");
+        OP_LOGE(tilingContext->GetNodeName(), "output dtype is not support.");
         return ge::GRAPH_FAILED;
     }
-    OPS_ERR_IF(
-        baseTilingResult != ge::GRAPH_SUCCESS, OPS_REPORT_VECTOR_INNER_ERR(tilingContext, "elewiseBaseTiling failed"),
+    OP_CHECK_IF(
+        baseTilingResult != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext, "elewiseBaseTiling failed"),
         return ge::GRAPH_FAILED);
 
     // set workspace, tilingkey and blocknum
@@ -127,11 +122,6 @@ static ge::graphStatus Tiling4LogSigmoid(gert::TilingContext* tilingContext)
     OP_LOGD(tilingContext->GetNodeName(), "START LogSigmoid AscendC Tiling \n");
     LogSigmoidTiling LogSigmoidTiling(tilingContext);
     return LogSigmoidTiling.RunTiling();
-    // if (compileInfo->isAscendC) {
-    //     LogSigmoidTiling LogSigmoidTiling(context);
-    //     return LogSigmoidTiling.RunTiling();
-    // }
-    // return ElewiseDSLTiling(context, compileInfo);
 }
 
 ge::graphStatus TilingPrepareForLogSigmoid([[maybe_unused]] gert::TilingParseContext* context)
