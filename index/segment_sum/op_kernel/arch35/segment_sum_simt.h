@@ -23,6 +23,7 @@ namespace SegmentSum
 {
 constexpr int64_t DOUBLE = 2;
 constexpr uint32_t MAX_THREAD_NUM = 2048;
+constexpr uint32_t UINT32_MAX_VALUE = 4294967295;
 using namespace AscendC;
 
 template <typename TX, typename Index>
@@ -57,33 +58,74 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     return;
 }
 
-template <typename TX, typename Index>
-__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(
-    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint64_t colSize, uint64_t outerDim)
+template <typename TX, typename Index, typename SizeType>
+__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForLargeCol(
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, SizeType colSize, SizeType outerDim)
 {
     int16_t blockNum = blockDim.y;
     int16_t blockIdx = threadIdx.y;
-    for (Index i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
+    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
         if (blockIdx > 0 && segmentIdsAddr[i] == segmentIdsAddr[i - 1]) {
             continue;
         }
-        for (uint64_t j = threadIdx.x; j < colSize; j += blockDim.x) {
+        for (SizeType j = threadIdx.x; j < colSize; j += blockDim.x) {
             TX res = xAddr[i * colSize + j];
             int16_t endRow = blockNum - 1;
-            for (Index k = blockIdx + 1; k < blockNum; k++) {
+            for (int16_t k = blockIdx + 1; k < blockNum; k++) {
                 if (segmentIdsAddr[i] != segmentIdsAddr[i + k - blockIdx]) {
                     endRow = k - 1;
                     break;
                 }
                 res += xAddr[(i + k - blockIdx) * colSize + j];
             }
-            uint64_t outOffset = segmentIdsAddr[i] * colSize + j;
+            SizeType outOffset = segmentIdsAddr[i] * colSize + j;
             if (blockIdx != 0 && endRow != blockNum - 1) {
                 outputAddr[outOffset] = res;
             } else {
                 asc_atomic_add(outputAddr + outOffset, res);
             } 
         }
+        
+    }
+    return;
+}
+
+template <typename TX, typename Index, typename SizeType>
+__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForSmallCol(
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, SizeType colSize, SizeType outerDim)
+{
+    int16_t blockNum = blockDim.y;
+    int16_t blockIdx = threadIdx.y;
+    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
+        if (blockIdx > 0 && segmentIdsAddr[i] == segmentIdsAddr[i - 1]) {
+            continue;
+        }
+        TX res = xAddr[i * colSize + threadIdx.x];
+        int16_t endRow = blockNum - 1;
+        for (int16_t k = blockIdx + 1; k < blockNum; k++) {
+            if (segmentIdsAddr[i] != segmentIdsAddr[i + k - blockIdx]) {
+                endRow = k - 1;
+                break;
+            }
+            res += xAddr[(i + k - blockIdx) * colSize + threadIdx.x];
+        }
+        SizeType outOffset = segmentIdsAddr[i] * colSize + threadIdx.x;
+        if (blockIdx != 0 && endRow != blockNum - 1) {
+            outputAddr[outOffset] = res;
+        } else {
+            asc_atomic_add(outputAddr + outOffset, res);
+        } 
+    }
+    return;
+}
+
+template <typename TX, typename Index, typename SizeType>
+__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic(
+    __gm__ TX* xOffSet, __gm__ Index* wsOffset, uint32_t rowsCurCore, SizeType colSize)
+{
+    int16_t blockNum = blockDim.y;
+    int16_t blockIdx = threadIdx.y;
+    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < get_block_idx() * ; i += get_block_num() * blockNum) {
         
     }
     return;
@@ -96,10 +138,21 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Process()
     __gm__ Index* segmentIds = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
     __gm__ TX* output = (__gm__ TX*)outputGm.GetPhyAddr();
 
+    using SizeType = std::conditional_t<
+        (tilingData_->innerDim > UINT32_MAX_VALUE) || (tilingData_->outerDim > UINT32_MAX_VALUE) ||
+        (tilingData_->innerDim * tilingData_->outerDim > UINT32_MAX_VALUE),
+        uint64_t, uint32_t>;
+    
     uint32_t threadNum = MAX_THREAD_NUM > tilingData_->innerDim ? tilingData_->innerDim : MAX_THREAD_NUM;
     uint32_t threadBlock = MAX_THREAD_NUM / threadNum;
-    asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock}, // block dim {x, y}
+    
+    if constexpr (tilingData_->innerDim > 2048) {
+        asc_vf_call<Compute<TX, Index, SizeType>>(dim3{threadNum, threadBlock}, // block dim {x, y}
                                     input, segmentIds, output, tilingData_->innerDim, tilingData_->outerDim);
+    } else {
+        asc_vf_call<Compute<TX, Index, SizeType>>(dim3{threadNum, threadBlock}, // block dim {x, y}
+                                    input, segmentIds, output, tilingData_->innerDim, tilingData_->outerDim);
+    }
     return;
 }
 }
