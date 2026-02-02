@@ -393,6 +393,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - 输入参数x1、x2均不支持INT4、INT32类型。
+    - 输入参数x2为ND格式时，对于m或n=0的空tensor，返回空tensor作为输出，不会报错；输入参数x2为FRACTAL_NZ格式时，对于m=0的空tensor，返回空tensor作为输出，不会报错。
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -430,7 +431,7 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="5">161002</td>
-        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。特殊情况：<term>Ascend 950PR/Ascend 950DT</term>：若x2为ND格式，对于m或n=0的空tensor，返回空tensor作为输出，不会报错；若x2为FRACTAL_NZ格式，对于m=0的空tensor，返回空tensor作为输出，不会报错。</td>
+        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>

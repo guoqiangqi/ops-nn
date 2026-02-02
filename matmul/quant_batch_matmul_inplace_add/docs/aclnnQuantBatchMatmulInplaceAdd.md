@@ -86,7 +86,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>-</td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
-      <td>(K，M)</td>
+      <td>(k，m)</td>
       <td>√</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>-</td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
-      <td>(K，N)</td>
+      <td>(k，n)</td>
       <td>√</td>
     </tr>
     <tr>
@@ -110,7 +110,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>(ceil(K / 64), M, 2)</td>
+      <td>(ceil(k / 64), m, 2)</td>
       <td>√</td>
     </tr>
     <tr>
@@ -124,14 +124,18 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>(ceil(K / 64), N, 2)</td>
+      <td>(ceil(k / 64), n, 2)</td>
       <td>√</td>
     </tr>
     <tr>
       <td>yRef</td>
       <td>输入输出</td>
       <td>Device侧的aclTensor，对应公式中的输入输出y。</td>
-      <td>-</td>
+      <td>
+        <ul>
+          <li>当x2为ND格式时，对于m或n=0的空tensor，返回空tensor作为输出，不会报错</li>
+        </ul>
+      </td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>(M，N)</td>
@@ -218,9 +222,15 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>如果传入参数是必选输入、输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x1、x2、x1Scale、x2Scale、yRef、groupSize的数据类型和数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、x1Scale、x2Scale、yRef的shape不满足校验条件。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、x2Scale、yRef是空tensor。</td>
     </tr>
   </tbody></table>
 
