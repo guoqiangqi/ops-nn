@@ -437,7 +437,6 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcBOffset(uint64_t batchBInd
             offset_.offsetB = offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.alignedKbSize) +
                 params_.nTileAddrOffset * params_.alignedKbSize;
         }
-
     } else {
         uint64_t offsetBBatch = batchBIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) *
                                 tbmmTilingData_->matmulTiling.matmulTiling.Kb;
