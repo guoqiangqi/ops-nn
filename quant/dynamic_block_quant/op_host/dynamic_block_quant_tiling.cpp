@@ -85,7 +85,7 @@ inline static void PrintTilingData(const gert::TilingContext* context, DynamicBl
 roundMode:%ld, dstType:%ld, blockSizeRow:%ld, blockSizeCol:%ld, rowNum:%ld, colNum:%ld, rowBlockLoopNum:%ld, \
 colBlockLoopNum:%ld, rowUbBlockLoopNum:%ld, colUbBlockLoopNum:%ld, rowUbFactor:%ld, colUbFactor:%ld, \
 usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, normalCoreRowTileNum:%ld, \
-normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",batchNum:%ld",singleBatchRowBlockLoopNum:%ld",
+normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld, batchNum:%ld, singleBatchRowBlockLoopNum:%ld",
         tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(), tilingData.get_minScale(),
         tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_blockSizeRow(),
         tilingData.get_blockSizeCol(), tilingData.get_rowNum(), tilingData.get_colNum(),
