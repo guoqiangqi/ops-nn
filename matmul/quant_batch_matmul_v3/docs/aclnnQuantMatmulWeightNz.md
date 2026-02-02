@@ -463,7 +463,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnQuantMatmulWeightNz默认确定性实现。
 
 </summary><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
+
   - 输入和输出支持以下数据类型组合：
 
     | x1   | x2   | x1Scale      | x2Scale          | x2Offset      | bias                        | out      |
@@ -475,7 +477,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
 
 </summary><term>Atlas 推理系列产品</term></summary>
+
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
+
   - 输入和输出支持以下数据类型组合：
 
     | x1   | x2   | x1Scale | x2Scale      | x2Offset      | bias       | out     |
@@ -484,9 +488,13 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null    | UINT64/INT64 | null/FLOAT32  | null/INT32 | INT8    |
 
 </summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式，在使用时必须使用0来填充以防引入脏数据。
+
   - 当原始ND的后两维中存在某一维度为1时，无法使用weightNz特性，本接口不支持此种场景。
+
   - 在x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1/FLOAT32时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合支持[0, 0, 32]或[1, 1, 32]；在x1是FLOAT8_E4M3FN，x2是FLOAT8_E4M3FN时支持groupSize传入非0, [groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]。
+  
   - 在x1Scale为null时，支持T-C && T-T && T-CG[量化模式](../../../docs/zh/context/量化介绍.md)，在x1Scale不为null时支持K-C、K-T、G-G(mx)[量化模式](../../../docs/zh/context/量化介绍.md)。
 
   - **T-C量化 && T-T量化场景约束：**
