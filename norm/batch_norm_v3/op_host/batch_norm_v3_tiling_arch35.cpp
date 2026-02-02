@@ -40,6 +40,7 @@ constexpr int64_t CHANGE_TO_WELFORD_THRESHOLD = 64;
 constexpr float DEFAULT_EPSILON = 1e-5;
 constexpr float DEFAULT_MOMENTUM = 0.1;
 constexpr int64_t RUNNING_PARAM_NUM = 2;
+constexpr int64_t SAVE_PARAM_NUM = 2;
 constexpr int64_t RUNNING_MEAN_INDEX = 3;
 constexpr int64_t RUNNING_VAR_INDEX = 4;
 constexpr int64_t DIM_0 = 0;
@@ -51,6 +52,7 @@ constexpr int64_t DIM_4 = 4;
 constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr int64_t INPUT_NUM = 5;
+constexpr int64_t OUTPUT_NUM = 5;
 
 const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
 } // namespace
@@ -112,6 +114,7 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
     dataType = xDesc->GetDataType();
+
     weightDataType = weightDesc->GetDataType();
     format = xDesc->GetFormat().GetStorageFormat();
     if (format == FORMAT_NCHW) {
@@ -152,6 +155,12 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Not supported input info.");
         return ge::GRAPH_FAILED;
     }
+
+    if (CheckOutputDtypeValid() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Not supported output info.");
+        return ge::GRAPH_FAILED;
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -213,6 +222,55 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
             context_->GetNodeName(), "Dtype of runningMean is %d, not equal with runningVar's Dtype %d.",
             static_cast<int32_t>(runningMeanDataType), static_cast<int32_t>(runningVarDataType)),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputDtypeValid()
+{
+    // Step1：校验y的类型与x是否一致
+    auto yDesc = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
+    auto yDataType = yDesc->GetDataType();
+    OP_CHECK_IF(
+        dataType != yDataType,
+        OP_LOGE(context_->GetNodeName(), "Output y dtype %s is not same as input x dtype %s.",
+                ge::TypeUtils::DataTypeToSerialString(yDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(dataType).c_str()),
+        return ge::GRAPH_FAILED);
+    
+    // Step2：校验输出runningMean/Var参数的类型与输入runningMean是否一致
+    auto runningMeanDesc = context_->GetInputDesc(RUNNING_MEAN_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, runningMeanDesc);
+    ge::DataType runningMeanDataType = runningMeanDesc->GetDataType();
+
+    for (int64_t i = 1; i < (OUTPUT_NUM - SAVE_PARAM_NUM); i++) {
+        auto xDesc = context_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
+        ge::DataType subDataType = xDesc->GetDataType();
+        OP_CHECK_IF(
+            // 校验输出runningMean/Var参数类型是否与输入一致
+            subDataType != runningMeanDataType,
+            OP_LOGE(
+                context_->GetNodeName(), "Dtype of output %ld expect %s, but actual %s.", i,
+                ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str()),
+            return ge::GRAPH_FAILED);
+    }
+
+    // Step3：校验输出saveMean/saveRstd参数类型是否是float32
+    for (int64_t i = DIM_3; i < (DIM_3 + SAVE_PARAM_NUM); i++) {
+        auto xDesc = context_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
+        ge::DataType subDataType = xDesc->GetDataType();
+        OP_CHECK_IF(
+            subDataType != ge::DT_FLOAT,
+            OP_LOGE(
+                context_->GetNodeName(), "Dtype of output %ld expect %s, but actual %s.", i,
+                ge::TypeUtils::DataTypeToSerialString(ge::DT_FLOAT).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(subDataType).c_str()),
+            return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
