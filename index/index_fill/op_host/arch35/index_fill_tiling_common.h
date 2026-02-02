@@ -23,7 +23,7 @@
 #define INDEX_FILL_TILING_COMMON_H_
 
 #include "tiling/tiling_base.h"
-#include "index/index_fill/op_kernel/v2/index_fill_struct.h"
+#include "index/index_fill/op_kernel/arch35/index_fill_struct.h"
 
 namespace optiling
 {
