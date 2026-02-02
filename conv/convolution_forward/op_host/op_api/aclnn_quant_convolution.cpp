@@ -884,11 +884,11 @@ private:
         int64_t c0 = 32;
         int64_t n0 = 16;
         int64_t n1 = (engine.meta.weight.N() + n0 - 1) / n0;
-        int64_t dc1hw = engine.meta.weight.D() * (engine.meta.weight.C() + c0 - 1) / c0 * engine.meta.weight.H() *
+        int64_t dc1hw = engine.meta.weight.D() * ((engine.meta.weight.C() + c0 - 1) / c0) * engine.meta.weight.H() *
                         engine.meta.weight.W();
         if (len !=  FRACTAL_Z_3D_DIM || storageshape[0] != dc1hw || storageshape[1] != n1 || storageshape[2] != n0
-           || storageshape[3] == c0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected weight FRACTAL_Z_3D shape correspont with cout NCDHW shape");
+           || storageshape[3] != c0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected weight FRACTAL_Z_3D shape correspond with out NCDHW shape");
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
