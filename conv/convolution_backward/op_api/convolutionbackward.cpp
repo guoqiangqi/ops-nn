@@ -1979,23 +1979,21 @@ static bool CheckN2HEnable(const aclTensor *weight, aclTensor *&output,
 
 static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     OP_LOGD("Enter CheckPreTransposeEnable.");
-    // SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    // // 当前仅支持ASCEND910_95
-    // if (socVersion != SocVersion::ASCEND910_95) {
-    //     return false;
-    // }
     if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+        OP_LOGD("---------------1");
         return false;
     }
 
     auto dataType = weight->GetDataType();
     if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16) {
+        OP_LOGD("---------------2");
         return false;
     }
 
     auto weightShape = weight->GetOriginalShape();
     for (size_t i = 0; i < weightShape.GetDimNum(); i++) {
         if (weightShape[i] <= 0) {
+            OP_LOGD("---------------3");
             return false;
         }
     }
@@ -2005,9 +2003,11 @@ static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     uint64_t weightW = weightShape[W_DIM_NCDHW_INDEX];
 
     if (weightD * weightH * weightW <= 1) {
+        OP_LOGD("---------------4");
         return false;
     }
     if ((weightC != 16 && weightC < 32) || weightC <= weightD * weightH * weightW) {
+        OP_LOGD("---------------5");
         return false;
     }
     return true;
