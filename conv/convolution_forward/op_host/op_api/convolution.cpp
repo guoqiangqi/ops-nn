@@ -79,7 +79,7 @@ constexpr int64_t N2H_W_IN_SIXTY = 60;
 constexpr int64_t N2H_W_IN_FORTY = 40;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
 constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
-constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f
+constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f;
 
 
 struct Conv3DTransPoseV2Prarams {
