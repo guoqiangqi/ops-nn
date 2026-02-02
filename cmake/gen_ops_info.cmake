@@ -15,39 +15,47 @@ function(kernel_src_copy)
   set(oneValueArgs TARGET DST_DIR)
   set(multiValueArgs IMPL_DIR)
   cmake_parse_arguments(KNCPY "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-  add_custom_target(${KNCPY_TARGET})
   foreach(OP_DIR ${KNCPY_IMPL_DIR})
     get_filename_component(OP_NAME ${OP_DIR} NAME)
     if (${OP_NAME} STREQUAL "CMakeLists.txt")
       continue()
     endif()
-    if(NOT TARGET ${OP_NAME}_src_copy)
-      set(SRC_DIR ${OP_DIR}/op_kernel)
-      if(NOT EXISTS ${SRC_DIR})
-        continue()
-      endif()
-      # 算子工程拷贝到build目录下，ascendc编译框架执行时需要从该临时目录拷贝，两者之间无法加target依赖，因此挪到cmake config执行
-      execute_process(
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/${OP_NAME}
-        COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/${OP_NAME} \\;"
-        VERBATIM
-      )
 
-      if(ENABLE_CUSTOM)
-        return()
-      endif()
-      if(ENABLE_PACKAGE)
-        install(
-          DIRECTORY ${SRC_DIR}/
-          DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
-          PATTERN "CMakeLists.txt" EXCLUDE
-        )
-      endif()
-    else()
-      # TODO: remove
-      add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
+    set(SRC_DIR ${OP_DIR}/op_kernel)
+    if(NOT EXISTS ${SRC_DIR})
+      continue()
+    endif()
+    # 算子工程拷贝到build目录下，ascendc编译框架执行时需要从该临时目录拷贝，两者之间无法加target依赖，因此挪到cmake config执行
+    execute_process(
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/${OP_NAME}
+      COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/${OP_NAME} \\;"
+      VERBATIM
+    )
+
+    if(ENABLE_CUSTOM)
+      continue()
+    endif()
+    if(ENABLE_PACKAGE)
+      install(
+        DIRECTORY ${SRC_DIR}/
+        DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
+        PATTERN "CMakeLists.txt" EXCLUDE
+      )
     endif()
   endforeach()
+endfunction()
+
+###################################################################################################
+# copy kernel common src to tbe/ascendc path
+###################################################################################################
+function(kernel_common_src_copy)
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct"
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common"
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc"
+  )
 endfunction()
 
 function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is_valid_var)
@@ -349,7 +357,6 @@ function(prepare_compile_from_config)
             ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM}
     WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
     DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
-            ascendc_kernel_src_copy
             bin_conf_${CONFCMP_OP_NAME}_${CONFCMP_COMPUTE_UNIT}_copy
             gen_opc_info_${CONFCMP_COMPUTE_UNIT}
   )
@@ -513,23 +520,14 @@ function(gen_ops_info_and_python)
     return()
   endif()
 
-  # TODO: 可能有短路逻辑，不需要执行的情况
  	# 这里拷贝所有待编译算子的kernel源码，不管何种编译方式
- 	# TODO: 删除target参数，并适配ut，并且去掉对common_copy的依赖
   kernel_src_copy(
-    TARGET ascendc_kernel_src_copy
     OP_LIST ${COMPILED_OPS}
     IMPL_DIR ${COMPILED_OP_DIRS}
     DST_DIR ${ASCEND_KERNEL_SRC_DST}
   )
 
-  execute_process(
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
-    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct"
-    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common"
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
-    COMMAND bash -c "cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc"
-  )
+  kernel_common_src_copy()
 
   if(ENABLE_PACKAGE)
     install(
@@ -559,7 +557,7 @@ function(gen_ops_info_and_python)
     INSTALL_DIR ${IMPL_DYNAMIC_INSTALL_DIR}
   )
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all)
+  set(ascendc_impl_gen_depends opbuild_custom_gen_aclnn_all)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)

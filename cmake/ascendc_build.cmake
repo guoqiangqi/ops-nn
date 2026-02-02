@@ -40,32 +40,45 @@ function(build_with_asc)
       get_filename_component(op_name ${OP_DIR} NAME)
         set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
         if(EXISTS ${binary_json})
-            list(FIND ASCEND_OP_NAME ${op_name} INDEX)
-            if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
-                continue()
-            endif()
-            file(GLOB op_def "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
-            list(APPEND op_def_list "${op_def}")
+          list(FIND ASCEND_OP_NAME ${op_name} INDEX)
+          if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
+              continue()
+          endif()
+          file(GLOB op_def "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
+          list(APPEND op_def_list "${op_def}")
         endif()
     endforeach()
 
     if(op_def_list)
       npu_op_code_gen(
-          SRC ${op_def_list}
-          PACKAGE ${ASC_OP_PKG_NAME}
-          COMPILE_OPTIONS -g
-          OUT_DIR ${ASCEND_AUTOGEN_PATH}
-          OPTIONS OPS_PRODUCT_NAME "aclnnExc"
-                  OPS_PROJECT_NAME ${compute_unit}
-                  OPS_ACLNN_GEN 0
+        SRC ${op_def_list}
+        PACKAGE ${ASC_OP_PKG_NAME}
+        COMPILE_OPTIONS -g
+        OUT_DIR ${ASCEND_AUTOGEN_PATH}
+        OPTIONS OPS_PRODUCT_NAME "aclnnExc"
+                OPS_PROJECT_NAME ${compute_unit}
+                OPS_ACLNN_GEN 0
       )
 
       npu_op_kernel_library(ascendc_kernels_lib
         SRC_BASE ${ASCEND_KERNEL_SRC_DST}
         TILING_LIBRARY ${tiling_lib})
 
-      # TODO: 这里做系统级的配置：编译选项：头文件搜索路径、common代码依赖 oom等
-      npu_op_kernel_options(ascendc_kernels_lib ALL OPTIONS -I\${ASCEND_HOME_PATH}/pkg_inc/op_common)
+      if(${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+        set(option_build_type "--op_debug_config=debug")
+      endif()
+      if(ENABLE_OOM)
+        set(option_oom "--op_debug_config=oom")
+      endif()
+      if(ENABLE_DUMP_CCE)
+        set(option_dump_cce "--op_debug_config=dump_cce")
+      endif()
+      npu_op_kernel_options(ascendc_kernels_lib ALL
+        OPTIONS
+          -I\${ASCEND_HOME_PATH}/pkg_inc/op_common
+          -I${BUILD_PATH}/tbe/ascendc/inc  # 规避asc的编译临时目录结构和安装结构不一样的问题
+          ${option_build_type} ${option_oom} ${option_dump_cce}
+      )
     endif()
   endforeach()
 
