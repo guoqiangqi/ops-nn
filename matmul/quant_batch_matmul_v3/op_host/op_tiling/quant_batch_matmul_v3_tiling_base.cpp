@@ -371,7 +371,7 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
         );
     } else {
         OP_TILING_CHECK(!CheckStorageShape4WeightNzDimAlignment(inputParams_.nSize, inputParams_.kSize,
-            x2StorageLastThirdDim, x2StorageLastFourthDim);,
+            x2StorageLastThirdDim, x2StorageLastFourthDim),
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                 "Dim check does not pass, please read the error report above"),
             return false;
