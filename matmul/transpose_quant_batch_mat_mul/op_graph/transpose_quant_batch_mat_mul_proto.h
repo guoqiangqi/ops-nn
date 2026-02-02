@@ -38,7 +38,7 @@ namespace ge {
 * @par Attributes:
 * Six attributes, including:
 * @li dtype: An int. Declare the output type, supports  1(float16), 27(bfloat16). Default: 1(float16).
-* @li group_size: An optional int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization.
+* @li group_size: An optional int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization. Default to be 0.
 * @li perm_x1: A list int. "x1" is permuted to shape [B, M, K] before multiplication, the default value is [1, 0, 2].
 * @li perm_x2: A list int. "x2" is permuted to shape [B, K, N] before multiplication, the default value is [0, 1, 2].
 * @li perm_y: A list int. "y" is permuted after multiplication, the default value is [1, 0, 2].
