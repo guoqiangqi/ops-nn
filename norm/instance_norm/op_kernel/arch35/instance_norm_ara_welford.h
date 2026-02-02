@@ -13,6 +13,7 @@
  * \brief
  */
 
+/*
 #ifndef INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 #define INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 
@@ -892,3 +893,5 @@ private:
 };
 } // namespace InstanceNormOps
 #endif
+
+*/
