@@ -28,8 +28,8 @@ function(build_with_asc)
   foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     unset(op_def_list)
     foreach(OP_DIR ${COMPILED_OP_DIRS})
-      # 算子切换到使用asc的能力做kernel编译，此时才会在op_kernel下有CMakeLists.txt
-      if(NOT EXISTS ${OP_DIR}/op_kernel/CMakeLists.txt)
+      check_switch_to_asc_build(${OP_DIR})
+      if(NOT support_asc_build)
         list(FIND self_build_op_list ${OP_DIR} INDEX)
         if(INDEX EQUAL -1)
             list(APPEND self_build_op_list "${OP_DIR}")  # 考虑可能的重复
@@ -50,7 +50,6 @@ function(build_with_asc)
     endforeach()
 
     if(op_def_list)
-      # TODO: 需要考虑跟打包逻辑联动：考虑部分asc编译、全部asc编译、不走asc编译三种情况，并考虑自定义算子包和builtin包两种情况
       npu_op_code_gen(
           SRC ${op_def_list}
           PACKAGE ${ASC_OP_PKG_NAME}
@@ -71,4 +70,25 @@ function(build_with_asc)
   endforeach()
 
   set(SELF_COMPILED_OP_DIRS ${self_build_op_list} CACHE STRING "Self Compiled Ops Dirs" FORCE)
+endfunction()
+
+###################################################################################################
+# check op whether support asc build
+###################################################################################################
+function(check_switch_to_asc_build op_dir)
+  # 算子切换到使用asc的能力做kernel编译，此时才会在op_kernel下有CMakeLists.txt
+  if(EXISTS ${op_dir}/op_kernel/CMakeLists.txt)
+    set(support_asc_build True PARENT_SCOPE)
+    return()
+  endif()
+
+  file(READ ${op_dir}/CMakeLists.txt content)
+  # 算子根目录下CMakeLists.txt里有add_kernel_sources调用认为切了asc编译工程
+  string(REGEX MATCH "add_kernel_sources" switch_to_asc "${content}")
+  if(switch_to_asc)
+    set(support_asc_build True PARENT_SCOPE)
+    return()
+  endif()
+
+  set(support_asc_build False PARENT_SCOPE)
 endfunction()

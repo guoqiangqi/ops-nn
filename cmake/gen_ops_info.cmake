@@ -40,9 +40,11 @@ function(kernel_src_copy)
         install(
           DIRECTORY ${SRC_DIR}/
           DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
+          PATTERN "CMakeLists.txt" EXCLUDE
         )
       endif()
     else()
+      # TODO: remove
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
     endif()
   endforeach()

@@ -123,27 +123,32 @@ main() {
     local dstBaseDir=$2
     SRC_TBE_DIR=$srcBaseDir/packages/vendors/custom_nn/op_impl/ai_core/tbe
     DST_TBE_DIR=$dstBaseDir/opp/built-in/op_impl/ai_core/tbe
+    if [ ! -d $SRC_TBE_DIR ]; then
+        echo "[INFO]no need to merge binary build artifacts."
+        return 0
+    fi
+
     MergeOpsInfo
     if [ $? -ne 0 ]; then
-        echo "[ERROR] [$op_type]merge ops info failed."
+        echo "[ERROR] merge ops info failed."
         return 1
     fi
 
     MergeOpsImpl
     if [ $? -ne 0 ]; then
-        echo "[ERROR] [$op_type]merge ops impl failed."
+        echo "[ERROR] merge ops impl failed."
         return 1
     fi
 
     MergeKernel
     if [ $? -ne 0 ]; then
-        echo "[ERROR] [$op_type]merge kernel failed."
+        echo "[ERROR] merge kernel failed."
         return 1
     fi
 
     MergeKernelConfig
     if [ $? -ne 0 ]; then
-        echo "[ERROR] [$op_type]merge kernel config failed."
+        echo "[ERROR] merge kernel config failed."
         return 1
     fi
 
