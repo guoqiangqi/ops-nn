@@ -430,13 +430,14 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcBOffset(uint64_t batchBInd
         uint64_t offsetBBatch = batchBIndex * params_.alignedOriN * params_.alignedKbSize;
         // false : (b, n1, k1, k0, n0)
         // true : (b, k1, n1, n0, k0)
-        offset_.offsetB =
-            B_TYPE::isTrans ?
-                offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.c0Size) +
-                    (params_.nTileAddrOffset * params_.c0Size) :
-                offsetBBatch +
-                    (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.alignedKbSize) +
-                    params_.nTileAddrOffset * params_.alignedKbSize;
+        if constexpr (B_TYPE::isTrans) {
+            offset_.offsetB = offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.c0Size) +
+                (params_.nTileAddrOffset * params_.c0Size);
+        } else {
+            offset_.offsetB = offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.alignedKbSize) +
+                params_.nTileAddrOffset * params_.alignedKbSize;
+        }
+
     } else {
         uint64_t offsetBBatch = batchBIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) *
                                 tbmmTilingData_->matmulTiling.matmulTiling.Kb;
