@@ -219,7 +219,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
     }
     xGmOffset = xRowGmOffset + xColGmOffset;
     scaleGmOffset = scaleGmRowOffset * colBlockLoopNum_ + scaleGmColOffset;
-    
+
     xGm_.SetGlobalBuffer((__gm__ T*)x + xGmOffset);
     yGm_.SetGlobalBuffer((__gm__ U*)y + xGmOffset);
     scaleGm_.SetGlobalBuffer((__gm__ float*)scale + scaleGmOffset);
@@ -281,7 +281,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Process()
         for (int32_t colUbLoopIdx = 0; colUbLoopIdx < colUbLoop_; colUbLoopIdx++) {
             int32_t blockCol = colUbLoopIdx == colUbLoop_ - 1 ? colCoreTileNum_ - colUbLoopIdx * colUbBlockLoopNum_ :
                                                                 colUbBlockLoopNum_;
-            int64_t baseXGmOffset = (nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_ + colUbLoopIdx * blockSizeCol_;
+            int64_t baseXGmOffset = ((nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_) * colNum_ + colUbLoopIdx * colUbBlockLoopNum_ * blockSizeCol_;
             int32_t blockColNum = colUbLoopIdx == colUbLoop_ - 1 ?
                                       coreColNum_ - colUbLoopIdx * colUbBlockLoopNum_ * blockSizeCol_ :
                                       colUbBlockLoopNum_ * blockSizeCol_;

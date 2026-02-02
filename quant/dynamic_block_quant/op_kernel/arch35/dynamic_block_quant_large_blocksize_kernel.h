@@ -133,7 +133,7 @@ private:
     int64_t preBatch_ = 0;
     int64_t preSingleBathBlock_ = 0;
     // 行尾块行数
-    int64_t tailBlockRow_ = 0;
+    int64_t tailBlockSizeRow_ = 0;
 
 };
 
@@ -168,7 +168,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitGmOffse
     int64_t scaleGmColOffset = 0;
     int64_t scaleGmOffset = 0;
 
-    tailBlockRow_ = rowNum_ % blockSizeRow_;
+    tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
     if (isRowTailCore_) {
         rowCoreTileNum_ = tailCoreRowTileNum_;
         rowUbBlockLoopNum_ = rowUbBlockLoopNum_ > rowCoreTileNum_ ? rowCoreTileNum_ : rowUbBlockLoopNum_;
@@ -302,13 +302,13 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::Process()
         for (int64_t colUbLoopIdx = 0; colUbLoopIdx < colUbLoop_; colUbLoopIdx++) {
             int64_t blockRowNum = blockSizeRow_;
             int64_t blockColNum = colUbLoopIdx == colUbLoop_ - 1 ? coreColNum_ - colUbLoopIdx *  blockSizeCol_ : blockSizeCol_;
-            if ((preRowBlockNum_ + rowUbLoopIdx) % singleBatchRowBlockLoopNum_ == singleBatchRowBlockLoopNum_ - 1) {
-                blockRowNum = tailBlockRow_;
-            }
             int64_t nowRowBlockNum = preRowBlockNum_ + rowUbLoopIdx;
+            if (nowRowBlockNum % singleBatchRowBlockLoopNum_ == singleBatchRowBlockLoopNum_ - 1) {
+                blockRowNum = tailBlockSizeRow_;
+            }
             int64_t nowBatch = nowRowBlockNum / singleBatchRowBlockLoopNum_;
             int64_t nowSingleBathBlock = nowRowBlockNum % singleBatchRowBlockLoopNum_;
-            int64_t baseXGmOffset = (nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_ + colUbLoopIdx * blockSizeCol_;
+            int64_t baseXGmOffset = ((nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_) * colNum_ + colUbLoopIdx * blockSizeCol_;
             
             int64_t baseScaleOffset = rowUbLoopIdx * colBlockLoopNum_ + colUbLoopIdx;
             // 处理单block
