@@ -19,6 +19,7 @@
 
 namespace InstanceNormOps {
 using namespace AscendC;
+using namespace AscendC::MicroAPI;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
@@ -130,6 +131,34 @@ private:
         inQueueX_.EnQue(xLocal);
     }
 
+    __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows, uint32_t colAlign)
+    {
+        LocalTensor<T> yLocal = outQueueY_.DeQue<T>();
+        uint32_t srcStride = (rAlign_ - colAlign) * sizeof(T) / 32;
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows),            // blockCount
+            static_cast<uint32_t>(r_ * sizeof(T)), // blockLen
+            static_cast<uint32_t>(srcStride),          // srcStride
+            static_cast<uint32_t>(0),                  // dstStride
+            0                                          // rsv
+        };
+        DataCopyPad(yGm_[offset], yLocal, copyParams);
+        outQueueY_.FreeTensor(yLocal);
+    }
+
+    __aicore__ inline void CopyOutMeanVar(int64_t offset, int64_t eleNum)
+    {
+        LocalTensor<T> meanLocal = outQueueMean_.DeQue<T>();
+        LocalTensor<T> varianceLocal = outQueueVariance_.DeQue<T>();
+        DataCopyParams intriParams;
+        intriParams.blockCount = 1;
+        intriParams.blockLen = static_cast<uint16_t>(eleNum * sizeof(float));
+        intriParams.srcStride = 0;
+        intriParams.dstStride = 0;
+        DataCopyPad(meanGm_[offset], meanLocal, intriParams);
+        DataCopyPad(varianceGm_[offset], varianceLocal, intriParams);
+    }
+
     __aicore__ inline void CopyInGammaBeta()
     {
         LocalTensor<T> gammaLocal = inQueueGamma_.AllocTensor<T>();
@@ -153,6 +182,19 @@ private:
         inQueueBeta_.EnQue(betaLocal);
     }
 
+    template <typename T_OUT>
+    __aicore__ inline void StoreTensorForDtypeTOut(
+        __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+    {
+        if constexpr (IsSameType<T_OUT, float>::value) {
+            DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
+        } else {
+            RegTensor<T_OUT> xOut;
+            Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
+            DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
+        }
+    }
+
     __aicore__ inline void Compute(uint32_t rowRepeat, LocalTensor<T> gammaLocal, LocalTensor<T> betaLocal, uint32_t curRows, uint64_t offset)
     {
         CopyInX(offset, this->rAlign_, curRows); // 拷贝输入x到UB
@@ -168,10 +210,10 @@ private:
 
         LocalTensor<T> yLocal = outQueueY_.AllocTensor<T>();
         // 计算输出Y的结果，并拷贝到yGm_
-        // CalculateY(xLocal, gammaLocal, betaLocal, yLocal, rstdLocal, curRows, rAlign_, r_);
-        // outQueueY_.EnQue<T>(yLocal);
-        // CopyOutY(offset, curRows, rAlign_);
-        // CopyOutMeanVar(offset, curRows, rAlign_);
+        CalculateY(xLocal, gammaLocal, betaLocal, yLocal, rstdLocal, curRows, rAlign_, r_);
+        outQueueY_.EnQue<T>(yLocal);
+        CopyOutY(offset, curRows, rAlign_);
+        CopyOutMeanVar(offset, curRows);
 
         outQueueMean_.FreeTensor(meanLocal);
         outQueueVariance_.FreeTensor(varLocal);
@@ -472,9 +514,10 @@ private:
             for (uint16_t i = 0; i < curRows; i++) {
                 LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, i * numColAlign);
                 ReduceSum(mean, x, pregLoop);
-                // Mul(mean, mean, avgFactor, pregLoop);
-                // Sub(xFp32Tmp, x, mean, pregLoop);
+                Muls(mean, mean, avgFactor, pregLoop);
+                Sub(x, x, mean, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb + i, mean, pregOne);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xFp32Tmp + i, x, pregOne);
             }
         }
     }
@@ -496,9 +539,10 @@ private:
                 LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, i * numColAlign);
                 
                 ReduceSum(mean, x, pregLoop);
-                // Mul(mean, avgFactor, pregLoop);
-                // Sub(xFp32Tmp, x, mean, pregLoop);
+                Muls(mean, mean, avgFactor, pregLoop);
+                Sub(x, x, mean, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb + i, mean, pregOne);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xFp32Tmp + i, x, pregOne);
             }
         }
     }
@@ -520,7 +564,7 @@ private:
                 LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, i * numColAlign);
                 Mul(x, x, x, pregLoop);
                 ReduceSum(vMean, x, pregLoop);
-                // Mul(vMean, vMean, avgFactor, pregLoop);
+                Muls(vMean, vMean, avgFactor, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
             }
         }
@@ -548,8 +592,8 @@ private:
                 ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregTail);
                 Add(sumReg, x, xFold, pregFull);
                 ReduceSum(mean, sumReg, pregFull);
-                // Mul(mean, mean, avgFactor, pregFull);
-                // Sub(xFp32Tmp, sumReg, mean, pregFull);
+                Muls(mean, mean, avgFactor, pregFull);
+                Sub(x, sumReg, mean, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb + i, mean, pregOne);
             }
         }
@@ -579,7 +623,7 @@ private:
                 ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregTail);
                 Add(sumReg, x, xFold, pregFull);
                 ReduceSum(vMean, sumReg, pregFull);
-                // Mul(vMean, vMean, avgFactor, pregFull);
+                Muls(vMean, vMean, avgFactor, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
             }
         }
@@ -658,7 +702,7 @@ private:
                 for (uint16_t i = 0; i < curRows; ++i) {
                     DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
                     ReduceSum(vMean, x, pregLast);
-                    // Mul(vMean, vMean, avgFactor, pregLast);
+                    Muls(vMean, vMean, avgFactor, pregLast);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
@@ -670,7 +714,7 @@ private:
                     ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregLast);
                     Add(sumReg, x, xFold, pregFull);
                     ReduceSum(vMean, sumReg, pregFull);
-                    // Mul(vMean, vMean, avgFactor, pregFull);
+                    Muls(vMean, vMean, avgFactor, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
                 }
             }
@@ -762,8 +806,12 @@ private:
     GlobalTensor<float> varianceGm_;
 
     // UB Buffer
-    TQue<QuePosition::VECIN, 1> inQueueX_, inQueueGamma_, inQueueBeta_;
-    TQue<QuePosition::VECOUT, 1> outQueueY_, outQueueMean_, outQueueVariance_;
+    TQue<QuePosition::VECIN, 1> inQueueX_;
+    TQue<QuePosition::VECIN, 1> inQueueGamma_;
+    TQue<QuePosition::VECIN, 1> inQueueBeta_;
+    TQue<QuePosition::VECOUT, 1> outQueueY_;
+    TQue<QuePosition::VECOUT, 1> outQueueMean_;
+    TQue<QuePosition::VECOUT, 1> outQueueVariance_;
     TBuf<TPosition::VECCALC> rstdBuf_;
 
     // Tiling data
@@ -781,7 +829,7 @@ private:
     // Platform
     int64_t blockIdx_{0};
     // Cal params
-    uint64_t rAlign_{0};
+    uint32_t rAlign_{0};
 };
 } // namespace InstanceNorm
 #endif // INSTANCE_NORM_AR_FULL_REDUCE_H_
