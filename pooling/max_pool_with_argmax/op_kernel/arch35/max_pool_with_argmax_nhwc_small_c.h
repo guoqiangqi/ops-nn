@@ -54,7 +54,6 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     MicroAPI::RegTensor<T2> argmaxUpdateWVreg;
     MicroAPI::RegTensor<T2> argmaxHRes;
     MicroAPI::RegTensor<T2> argmaxWRes;
-    MicroAPI::RegTensor<T2> neg1Res;
 
     MicroAPI::MaskReg gtMask;
     MicroAPI::MaskReg gtMaskT2;

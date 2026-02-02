@@ -23,7 +23,7 @@ static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 0;
+static constexpr int64_t UB_RESERVED_SIZE = 0;
 static constexpr int64_t HELPER_BUFFER_NODE = 5;
 
 static constexpr uint64_t SMALL_C_NO_PADDING_TILING_KEY = 700001;
@@ -40,7 +40,7 @@ bool MaxPoolWithArgmaxNhwcTiling::InitializationVars()
 {
     baseData_.inputBytes = dtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData_.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
-    baseData_.availableUb = static_cast<int64_t>(ubSize) - UB_RESVERVED_SIZE;
+    baseData_.availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
     baseData_.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData_.coreUsedForBestPerformance = baseData_.totalCoreNum;
 

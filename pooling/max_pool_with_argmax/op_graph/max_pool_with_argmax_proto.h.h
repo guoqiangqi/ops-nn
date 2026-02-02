@@ -22,12 +22,12 @@ namespace ge {
 
 /**
 * @brief Performs max pooling on the input and outputs both max values and
-* indices .
+* indices.
 
 * @par Inputs:
 * One input:
 * x: An 4D Tensor. Supported type:float16, bfloat16, float32
-* Must set the format, supported format list ["NCHW, NHWC"]. \n
+* supported format list: "NCHW" or "NHWC". \n
 
 * @par Attributes:
 * @li ksize: A required list of int8, int16, int32, or int64 values,
@@ -40,8 +40,8 @@ namespace ge {
 * @li Targmax: A required int32 or int64. Default value: 9(int64).
 * Specify the dtype for argmax output, currently not used(only int32 or int64).
 * @li include_batch_in_index: A required bool. Must be false.
-* @li data_format: A required string. Default value: [NHWC]. 
-* @li nan_prop: A required bool. Default value: false. \n
+* @li data_format: An optional string. Default value: "NHWC".
+* @li nan_prop: An optional boolean. Default value: false. \n
 
 * @par Outputs:
 * @li y: A Tensor. Has the same type and format as input "x".
@@ -53,7 +53,7 @@ namespace ge {
 * @li "stride" is a list that has length 4: [NHWC] required strides[0] = 1 and strides[3] = 1,
 * [NCHW] required strides[0] = 1 and strides[1] = 1.
 * @li "padding" is either "SAME" or "VALID" .
-* @li Targmax: only is 3 and 9, int32 corresponds to 3, int64 corresponds to 9.
+* @li Targmax: An integer specifying the dtype for argmax output. Valid values are 3 (int32) and 9 (int64). Default value: 9 (int64).
 * @li include_batch_in_index: only support include_batch_in_index is false.
 
 * @par Third-party framework compatibility
