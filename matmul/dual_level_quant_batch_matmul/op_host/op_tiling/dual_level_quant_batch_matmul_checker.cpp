@@ -21,12 +21,12 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
-namespace optiling {
+using namespace optiling;
 
 constexpr uint64_t MICROSCALING_GROUP_SIZE = 32UL;
 constexpr uint64_t DEFAULT_LEVEL0_GROUP_SIZE = 512UL;
 
-namespace checker {
+namespace Ops::NN::DLQBMMChecker {
 ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSize)
 {
     auto attrs = context->GetAttrs();
@@ -229,5 +229,4 @@ bool CheckInputs(
     return true;
 }
 
-} // namespace checker
-} // namespace optiling
+} // Ops::NN::DLQBMMChecker

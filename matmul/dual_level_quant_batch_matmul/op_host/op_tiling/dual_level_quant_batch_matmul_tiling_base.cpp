@@ -149,6 +149,7 @@ bool DualLevelQuantBatchMatmulBaseTiling::InitMatmulInfo()
     } catch (const std::bad_alloc& e) {
         return false;
     }
+    matmulInfoPtr_->opName = context_->GetNodeName();
     return true;
 }
 
@@ -161,7 +162,7 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, context_, "Set PlatformInfoFortiling fail");
     // 检查context必要参数是否存在，避免重复判断
     OP_TILING_CHECK(
-        checker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
+        Ops::NN::DLQBMMChecker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Invalid context."), return ge::GRAPH_FAILED);
 
     // 获取并检查参数信息
@@ -171,21 +172,21 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
         !GetAttrs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetAttrs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !checker::CheckAttrs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         !GetDtype(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetDtype"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !checker::CheckDtypes(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, *matmulInfoPtr_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         !GetInputs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetInputs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !checker::CheckInputs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckInputs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check inputs."), return ge::GRAPH_FAILED);
     LogDebugMatmulInfo(context_, *matmulInfoPtr_);
     return ge::GRAPH_SUCCESS;
