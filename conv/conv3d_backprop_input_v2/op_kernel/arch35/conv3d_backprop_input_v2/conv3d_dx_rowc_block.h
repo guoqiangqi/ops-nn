@@ -20,6 +20,7 @@
 #include "kernel_type.h"
 #include "conv3d_backprop_input_v2.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
+#include "utils/std/algorithm.h"
 
 namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
@@ -27,6 +28,8 @@ constexpr uint8_t LOOP_DMN = 2;
 constexpr uint8_t LOOP_MDN = 3;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
+// dx 累加轴大小阈值，支持修改
+static constexpr uint64_t SINGLE_BLOCK_ADD_THRESHOLD = 16;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat,
@@ -216,6 +219,7 @@ protected:
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
+                this->enableSplitHk_ = true;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
             }
@@ -227,6 +231,13 @@ protected:
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
     }
+
+    __aicore__ inline void CalReduceSegments(uint64_t dhk, uint64_t wk, uint64_t co, uint64_t& segmentHk)
+    {
+        uint64_t segmentDHWk = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, co);
+        segmentHk = AscendC::Std::min(static_cast<uint64_t>(Ceil(segmentDHWk, wk)), dhk);
+    }
+
 
     __aicore__ inline void CalBasicBlockOffset() {
         // 当前A的偏移仍然要用到ho，在切w模板拓展后可以从API外部剥离对ho的感知
@@ -267,20 +278,38 @@ protected:
 
                 }
             }
-            this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
-            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
-                this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
-            this->CalBasicBlockOffset();
-            this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-            this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+            uint64_t totalDHk = static_cast<uint64_t>(this->tiling_->singleIterateDk) * this->tiling_->hk;
+            uint64_t reduceSegmentsHk = 0;
+            CalReduceSegments(totalDHk, this->tiling_->wk, this->tiling_->cout, reduceSegmentsHk);
+            bool isFirstIter = true;
+            for (uint64_t hkIdx = 0; hkIdx < this->tiling_->hk; hkIdx += reduceSegmentsHk) {
+                if (hkIdx != 0) {
+                    isFirstIter = false;
+                }
+                // 设置hkOffset
+                uint64_t hkOffset =
+                    (hkIdx + reduceSegmentsHk) <= this->tiling_->hk ? reduceSegmentsHk : this->tiling_->hk - hkIdx;
+                printf(
+                    "hkIdx: %lld, reduceSegmentsHk: %lld, isFirstIter: %d, hkOffset: %lld", hkIdx, reduceSegmentsHk,
+                    isFirstIter, hkOffset);
+                this->dedx_.SetHkStartIdx(hkIdx, hkOffset, this->enableSplitHk_);
 
-            this->CheckFullLoadEnable();
-            this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
+                this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
+                this->dedx_.SetStartIdx(
+                    this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
+                    this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+                this->CalBasicBlockOffset();
+                this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-            if (j == 0) {
-                this->CrossCoreWaitVecTrans();
+                this->CheckFullLoadEnable();
+                this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
+
+                if (j == 0) {
+                    this->CrossCoreWaitVecTrans();
+                }
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], isFirstIter ? 0 : 1); // 1 means atomic
             }
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
         }
     }
 

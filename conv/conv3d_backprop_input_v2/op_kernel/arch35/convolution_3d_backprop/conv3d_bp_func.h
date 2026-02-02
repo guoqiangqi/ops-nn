@@ -28,6 +28,7 @@ DECLARE_CHECK_IMPL(SetBias);
 #endif
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
+DECLARE_CHECK_IMPL(SetHkStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
@@ -128,6 +129,9 @@ __aicore__ inline void InitStepKParams(Intf *self)
     self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
     self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+
+    printf("[InitStepKParams] kIter_:%d tailK_:%d kIterStepKaTail:%d kIterStepKbTail:%d stepKaTail:%d stepKbTail:%d", self->ctx.kIter_,
+           self->ctx.tailK_, self->ctx.kIterStepKaTail, self->ctx.kIterStepKbTail, self->ctx.stepKaTail, self->ctx.stepKbTail);
 #ifdef __CCE_KT_TEST__
     ascendc_assert((self->ctx.kIter_ > 0),
         "self->ctx.kIter_ is %d , which should be larger than 0", self->ctx.kIter_);
@@ -272,6 +276,10 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.curWkIdx_ = 0;
     self->ctx.curWoLeftIdx_ = 0;
     self->ctx.curWoRightIdx_ = 0;
+    // segment use
+    self->ctx.curHkStartIdx_ = 0;
+    self->ctx.curHkSegment_ = 0;
+
     self->ctx.isLoadA1_ = true;
     self->ctx.isLoadB1_ = true;
     self->ctx.isFreeA1_ = false;
@@ -346,6 +354,11 @@ __aicore__ inline void InitParams(Intf *self)
     InitLoadToB2Params<Intf>(self);
     InitParamsPart2<Intf>(self);
     InitParamsPart3<Intf>(self);
+
+    printf("[InitParams] self->ctx.hkWk_:%lld, self->ctx.singleShapeHWk_:%lld, self->ctx.curStepKa_:%lld, self->ctx.curStepKb_:%lld, "
+        "self->ctx.dkHkWk_:%lld, self->ctx.hoWo_:%lld, self->ctx.doHoWo_:%lld, self->ctx.hiWi_:%lld, self->ctx.realWoSize_:%lld, self->ctx.hoExpand_:%lld",
+        self->ctx.hkWk_, self->ctx.singleShapeHWk_, self->ctx.curStepKa_, self->ctx.curStepKb_, self->ctx.dkHkWk_,
+        self->ctx.hoWo_, self->ctx.doHoWo_, self->ctx.hiWi_, self->ctx.realWoSize_, self->ctx.hoExpand_);
 }
 
 template <class Intf>
@@ -734,6 +747,20 @@ struct SetSingleShape {
 };
 
 template <class Intf>
+struct SetHkStartIdx {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf *self, uint64_t curHkStartIdx, uint64_t curHkSegment, bool enableSplitHk)
+    {
+        self->ctx.curHkStartIdx_ = curHkStartIdx;
+        self->ctx.curHkSegment_ = curHkSegment;
+        self->ctx.enableSplitHk_ = enableSplitHk;
+        printf("curHkStartIdx_: %lld, curHkStartIdx: %lld, curHkSegment_: %lld, curHkSegment: %lld, enableSplitHk_:%d",
+               self->ctx.curHkStartIdx_, curHkStartIdx, self->ctx.curHkSegment_, curHkSegment, self->ctx.enableSplitHk_);
+
+    }
+};
+
+template <class Intf>
 struct SetStartIdx {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, uint32_t curDinStartIdx, int64_t curMStartIdx,
@@ -753,6 +780,10 @@ struct SetStartIdx {
         }
         self->ctx.curCinStartIdx_ = curCinStartIdx;
         self->ctx.curCoutStartIdx_ = curCoutStartIdx;
+
+        printf("[SetStartIdx] curDinStartIdx_:%d curMStartIdx_:%d curHoStartIdx_:%d curCinStartIdx_:%d curCoutStartIdx_:%d", self->ctx.curDinStartIdx_,
+               self->ctx.curMStartIdx_, self->ctx.curHoStartIdx_, self->ctx.curCinStartIdx_, self->ctx.curCoutStartIdx_);
+
     }
 };
 
@@ -915,6 +946,13 @@ struct Iterate {
             }
         }
 
+        printf("[Iterate] self->ctx.curML0Idx_:%lld, self->ctx.curNL0Idx_:%lld, self->ctx.curML1Idx_:%lld, self->ctx.curNL1Idx_:%lld, "
+            "self->ctx.curDinIdx_:%lld, self->ctx.curDkIdx_:%lld, self->ctx.curHoIdx_:%lld, self->ctx.isFirstIter_:%lld, self->ctx.isLoadA1_:%lld, "
+            "self->ctx.isFreeA1_:%lld, self->ctx.curStepM_:%lld, self->ctx.curStepN_:%lld",
+            self->ctx.curML0Idx_, self->ctx.curNL0Idx_, self->ctx.curML1Idx_, self->ctx.curNL1Idx_, self->ctx.curDinIdx_,
+            self->ctx.curDkIdx_, self->ctx.curHoIdx_, self->ctx.isFirstIter_, self->ctx.isLoadA1_, self->ctx.isFreeA1_,
+            self->ctx.curStepM_, self->ctx.curStepN_);
+
         UpdateL1ComputeInfo<Intf>(self);
         Compute<Intf>(self);
         return true;
@@ -968,7 +1006,7 @@ struct VecPreProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.enableSplitDk_ || self->ctx.enableSplitHk_)) {
             if ASCEND_IS_AIC {
                 // 反向event(实际只需要保证vector核内的时序,不加反向event时cube到vector之间的event有可能会下超过16次,导致报错)
                 if (self->ctx.isLastDk_) {
@@ -988,7 +1026,7 @@ struct VecPostProcess {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.enableSplitDk_ || self->ctx.enableSplitHk_)) {
             if ASCEND_IS_AIC {
                 if (self->ctx.isLastDk_) {
                     CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(FLAG_MTE2_VEC_ID);

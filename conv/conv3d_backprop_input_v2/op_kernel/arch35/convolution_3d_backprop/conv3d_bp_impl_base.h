@@ -54,6 +54,7 @@ public:
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShapeParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShape, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetStartIdx, Intf);
+    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetHkStartIdx, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetFullLoadFlag, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, FreeB1Tensor, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, Iterate, Intf);
@@ -89,6 +90,12 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, curML1Idx_);
         DEFINE_STUCT_FIELD(uint32_t, curDinIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDkIdx_);
+        // segment use
+        DEFINE_STUCT_FIELD(uint64_t, curHkStartIdx_);
+        DEFINE_STUCT_FIELD(uint64_t, curHkSegment_);
+        DEFINE_STUCT_FIELD(bool, enableSplitHk_);
+        DEFINE_STUCT_FIELD(bool, isValidHk_);
+
         DEFINE_STUCT_FIELD(uint32_t, channelSize_);
         DEFINE_STUCT_FIELD(uint32_t, curHoSize_);
         DEFINE_STUCT_FIELD(uint64_t, kIterStepKaTail);
