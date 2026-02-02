@@ -104,12 +104,10 @@ bool BatchMatMulV3AswBasicTiling::IsTransposeNonContiguous(uint64_t idx) const
     for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
         indexs.push_back(it->second.first);
     }
-    // 3D场景只有下标符合{2,0,1} or {1,0,2}才是满足支持transpose场景
-    std::set<std::vector<int>> transposeNeed = {{2, 0, 1}};
+    // 3D场景只有下标符合{1,0,2}才是满足支持transpose场景
     std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}};
-    auto isNeedSwap = find(transposeNeed.begin(), transposeNeed.end(), indexs);
     auto isNoNeedSwap = find(transposeNoNeed.begin(), transposeNoNeed.end(), indexs);
-    return isNeedSwap != transposeNeed.end() || isNoNeedSwap != transposeNoNeed.end();
+    return isNoNeedSwap != transposeNoNeed.end();
 }
 
 uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
