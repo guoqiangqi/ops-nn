@@ -346,13 +346,15 @@ aclnnStatus GetDynamicQuantResultByL0Api(
 {
 #ifdef CFG_BUILD_DEBUG
     // 获取环境变量
+    OP_LOGI(">>>>>>>>>>>>>>>>>before getenv");
     auto faultInjectionEnv = getenv("FOR_FAULT_INJECTION");
     int32_t faultInjectionFlag = 0;
     if (faultInjectionEnv != nullptr) {
         faultInjectionFlag = std::atoi(faultInjectionEnv);
     }
-    if (faultInjectionFlag) {
+    if (faultInjectionFlag && dynamicQuantParams.smoothScales != nullptr) {
         // 固定写法，创建OpExecutor
+        OP_LOGI(">>>>>>>>>>>>>>>>>come into if");
         auto uniqueExecutor = CREATE_EXECUTOR();
         CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
@@ -366,10 +368,12 @@ aclnnStatus GetDynamicQuantResultByL0Api(
         CHECK_RET(smoothScalesOptionalContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // 调用FaultInjection算子kernel
+        OP_LOGI(">>>>>>>>>>>>>>>>>befor call FaultInjection");
         auto out =
             uniqueExecutor->AllocTensor(dynamicQuantParams.x->GetViewShape(), dynamicQuantParams.x->GetDataType());
         auto opOut = l0op::FaultInjection(xContiguous, smoothScalesOptionalContiguous, out, uniqueExecutor.get());
         CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        OP_LOGI(">>>>>>>>>>>>>>>>>after call FaultInjection");
 
         // 固定写法，获取计算过程中需要使用的workspace大小
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -477,6 +481,7 @@ aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
     L2_DFX_PHASE_1(aclnnDynamicQuant, DFX_IN(x, smoothScalesOptional), DFX_OUT(yOut, scaleOut));
     DynamicQuantParams dynamicQuantParams{x,      smoothScalesOptional, nullptr, 2, true, "pertoken", yOut, scaleOut,
                                           nullptr};
+    OP_LOGI(">>>>>>>>>>>>>>>>>in aclnnDynamicQuantGetWorkspaceSize befor call GetDynamicQuantResultByL0Api");                                      
     return GetDynamicQuantResultByL0Api(dynamicQuantParams, workspaceSize, executor);
 }
 
