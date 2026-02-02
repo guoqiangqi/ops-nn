@@ -17,6 +17,12 @@ struct SegmentSumSimtTilingData
     uint64_t innerDim{0};
     uint64_t initNumPerCore{0};
     uint64_t initNumTailCore{0};
+    uint64_t segmentNum{0};
+    uint64_t threadNumX{0};
+    uint64_t threadNumY{0};
+    uint64_t perCoreSegmentNum{0};
+    uint64_t resSegmentNum{0};
+
 };
 
 struct SegmentSumSimdTilingData

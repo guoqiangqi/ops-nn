@@ -35,6 +35,7 @@ private:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
     void SetTilingData() override;
@@ -43,6 +44,10 @@ private:
     SegmentSumSimtTilingData* tilingData_;
     uint64_t initNumPerCore_{0};
     uint64_t initNumTailCore_{0};
+    uint64_t perCoreSegmentNum_{0};
+    uint64_t resSegmentNum_{0};
+    uint64_t useCoreNum_{0};
+    bool isNet_ = false;
 };
 } // namespace optiling
 #endif // SEGMENT_SUM_SIMT_TILING_H

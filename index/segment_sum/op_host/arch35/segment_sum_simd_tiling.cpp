@@ -44,7 +44,7 @@ bool SegmentSumSimdTiling::IsCapable()
     bool isFloat = (dataType_ == ge::DT_FLOAT || dataType_ == ge::DT_FLOAT16 || dataType_ == ge::DT_BF16);
     isAtomicSupport_ = IsAtomicSupport();
     isDeterministic_ = context_->GetDeterministic() == 1 && isFloat;
-    bool isInnerSimd = innerDim_ * valueTypeBytes_ > SIMD_INNER_THRES;
+    bool isInnerSimd = innerDim_ * valueTypeBytes_ > 512;
     return isInnerSimd && isAtomicSupport_;
 }
 

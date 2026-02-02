@@ -19,6 +19,7 @@ namespace optiling {
 
 static constexpr uint64_t SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t TEMPLATE_SIMT = 1000;
+static constexpr uint64_t SIMT_NETWORK_KEY = 1002;
 
 bool SegmentSumSimtTiling::IsCapable()
 {
@@ -27,10 +28,21 @@ bool SegmentSumSimtTiling::IsCapable()
 
 ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
 {
-    ubSize_ -= SIMT_DCACHE_SIZE;
-    uint64_t outputSize = segmentNum_ * innerDim_;
-    initNumPerCore_ = outputSize / totalCoreNum_;
-    initNumTailCore_ = outputSize - (totalCoreNum_ - 1) * initNumPerCore_;
+    if (innerDim_ <= 64) {
+        isNet_ = true;
+        perCoreSegmentNum_ = segmentNum_ / totalCoreNum_;
+        resSegmentNum_ = segmentNum_ - perCoreSegmentNum_ * totalCoreNum_;
+        useCoreNum_ = resSegmentNum_;
+        if (perCoreSegmentNum_ > 0) {
+            useCoreNum_ = totalCoreNum_;
+        }
+    } else {
+        ubSize_ -= SIMT_DCACHE_SIZE;
+        uint64_t outputSize = segmentNum_ * innerDim_;
+        initNumPerCore_ = outputSize / totalCoreNum_;
+        initNumTailCore_ = outputSize - (totalCoreNum_ - 1) * initNumPerCore_;
+    }
+    
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -42,18 +54,43 @@ void SegmentSumSimtTiling::SetTilingData()
     tilingData_->innerDim = innerDim_;
     tilingData_->initNumPerCore = initNumPerCore_;
     tilingData_->initNumTailCore = initNumTailCore_;
+    tilingData_->segmentNum = segmentNum_;
+    int64_t threadNumX = innerDim_;
+    int64_t threadNumY = 2048 / innerDim_;
+    tilingData_->threadNumX = threadNumX;
+    tilingData_->threadNumY = threadNumY;
 }
 
 uint64_t SegmentSumSimtTiling::GetTilingKey() const
 {
+    if (isNet_) {
+        return SIMT_NETWORK_KEY;
+    }
     uint64_t tilingKey = TEMPLATE_SIMT;
     return tilingKey;
 }
 
+ge::graphStatus SegmentSumSimtTiling::GetWorkspaceSize()
+{
+    size_t sysWorkspace = 16 * 1024 * 1024;
+    if (isNet_) {
+        sysWorkspace += (segmentNum_ + 1) * sizeof(int64_t);
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sysWorkspace;
+
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SegmentSumSimtTiling::PostTiling()
 {
-    context_->SetBlockDim(totalCoreNum_);
-    context_->SetLocalMemorySize(ubSize_);
+    if (isNet_) {
+        context_->SetBlockDim(useCoreNum_);
+    } else {
+        context_->SetBlockDim(totalCoreNum_);
+        context_->SetLocalMemorySize(ubSize_);
+    }
     context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
 }
