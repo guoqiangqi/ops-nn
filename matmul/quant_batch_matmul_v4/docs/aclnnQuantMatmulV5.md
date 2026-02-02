@@ -581,7 +581,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 </details>
 <details>
-<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+<summary>Ascend 950PR/Ascend 950DT</summary>
   
   - **公共约束：**
   <a id="公共约束2"></a>
