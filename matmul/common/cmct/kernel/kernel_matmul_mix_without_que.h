@@ -198,7 +198,7 @@ public:
                         blockCoord = bs.GetSingleBlockCoord(tileIdx);
                     }
                     auto blockOffset = GetOffsetWithoutLayout<BlockCoord, TupleShape, BlockMmadBuilder::formatB, BType>(
-                        blockCoord, problemShape_, transA, transB, isBias_, bs.GetSliceParams(), Get<MNK_M>(blockShape),
+                        blockCoord, problemShape_, transA, transB, isBias_, bs.GetSliceParams(), blockShape,
                         tileL1, bs.GetSplitOffset(), bs.GetTailParams());
                     // calculate block-level offset
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {

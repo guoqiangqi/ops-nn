@@ -60,6 +60,7 @@ __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
+    
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelMatmulWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;

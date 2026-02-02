@@ -62,12 +62,12 @@ bool CheckStreamKSKTilingDefault(const MatmulV3CompileInfo & /* compileInfo */, 
 bool CheckStreamKSKTiling91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args)
 {
     constexpr uint64_t STREAM_K_MAX_K_THRESHOLD = 2000000UL;
-    // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
-    if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32 &&
-        static_cast<uint64_t>(args.kValue) > STREAM_K_MAX_K_THRESHOLD) {
-        OP_LOGD(args.opName, "Due to the requirement of binary accumulation, current fp32 does not support StreamK");
-        return false;
-    }
+    // // 如果dtype是fp32且k轴大于200万 则走基础模板来保证fp32的精度
+    // if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32 &&
+    //     static_cast<uint64_t>(args.kValue) > STREAM_K_MAX_K_THRESHOLD) {
+    //     OP_LOGD(args.opName, "Due to the requirement of binary accumulation, current fp32 does not support StreamK");
+    //     return false;
+    // }
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
         std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
