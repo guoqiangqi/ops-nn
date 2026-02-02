@@ -931,26 +931,14 @@ struct IterateAll {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
 #endif
-        if (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
-        } else if (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             while (self->template Iterate<sync>()) {
                 self->template VecPreProcess<sync>(output, enAtomic);
-                if (self->ctx.rearrangeWIndex_ == 0) {
-                    CrossCoreCWaitVForKS<Intf>(self);
-                }
                 self->template GetTensorC<sync>(output, enAtomic);
-                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
-                    CrossCoreCSeitVForKS<Intf>(self);
-                }
                 self->template VecPostProcess<sync>(output, enAtomic);
             }
         } else {
-            while (self->template Iterate<sync>()) {
-                self->template VecPreProcess<sync>(output, enAtomic);
-                self->template GetTensorC<sync>(output, enAtomic);
-                self->template VecPostProcess<sync>(output, enAtomic);
-            }
+            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
 #if defined(__DAV_310R6__)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
