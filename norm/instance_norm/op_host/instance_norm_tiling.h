@@ -164,7 +164,6 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus CheckInputValid();
-    ge::graphStatus CheckOneInputShape(int64_t idx);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
 protected:
     int64_t a1;

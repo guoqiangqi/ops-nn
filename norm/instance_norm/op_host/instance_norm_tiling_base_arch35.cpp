@@ -132,30 +132,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-// 问：为何check的时候判断维度数为1呢？
-ge::graphStatus InstanceNormRegbaseTilingBase::CheckOneInputShape(int64_t idx)
-{
-    auto xShape = context_->GetInputShape(idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
-    auto xStorageShape = xShape->GetStorageShape();
-    OP_CHECK_IF(
-        xStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of input %ld should be 1.", idx),
-        return ge::GRAPH_FAILED);
-    int64_t actualA = xStorageShape.GetDim(DIM_0);
-    OP_CHECK_IF(
-        a1 != actualA,
-        OP_LOGE(context_->GetNodeName(), "Shape of input %ld expect %ld, but actual %ld.", idx, a1, actualA),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus InstanceNormRegbaseTilingBase::CheckInputValid()
 {
-    for (int64_t i = 1; i < INPUT_NUM; i++) {
-        if (CheckOneInputShape(i) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-    }
     OP_CHECK_IF(
         std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
         OP_LOGE(context_->GetNodeName(), "Unsupported dtype %d for input 0.", static_cast<int32_t>(dataType)),
@@ -173,7 +151,6 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckInputValid()
                 static_cast<int32_t>(otherInputDtype[i - 1]), static_cast<int32_t>(subDataType)),
             return ge::GRAPH_FAILED);
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
