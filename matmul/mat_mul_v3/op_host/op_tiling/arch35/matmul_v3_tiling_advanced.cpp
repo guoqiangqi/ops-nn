@@ -174,7 +174,7 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
     auto selfShape = context_->GetInputShape(0)->GetOriginShape();
     auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
     auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
-    auto mat2StorageShape = context_->GetInputShape(1)->GetStorageShape()
+    auto mat2StorageShape = context_->GetInputShape(1)->GetStorageShape();
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // transpose非连续校验，根据storageshape 1d和右矩阵维度3d判断
