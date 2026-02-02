@@ -55,7 +55,7 @@ TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂�
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
-REGISTER_TILING_DATA_CLASS(InstanceNorm_20000, InstanceNormARFullReduceTilingData)
+REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
 
 
 
