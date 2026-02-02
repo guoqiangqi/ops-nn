@@ -41,5 +41,9 @@
          ASCENDC_TPL_DTYPE_SEL(dType, TPL_FP16, TPL_BF16, TPL_FP32)
      )
  );
+<<<<<<< HEAD
  #endif //  CANN_CUSTOM_OPS_GELU_V2_STRUCT_H_
  
+=======
+ #endif //  CANN_CUSTOM_OPS_GELU_V2_STRUCT_H_
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)

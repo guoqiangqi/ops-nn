@@ -21,12 +21,17 @@
  #include "atvoss/util/placeholder.h"
  
  using namespace Ops::Base;
+<<<<<<< HEAD
 
+=======
+ 
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
  namespace GeluV2Op {
  const float NEG_SQRT_EIGHT_OVER_PI = -1.595769121 * 0.044715;
  const float TANH_APPROX_FACTOR = 1 / 0.044715;
  const int CAST_MODE_NONE = 0;
  const int CAST_MODE_RINT = 1;
+<<<<<<< HEAD
 
  template <class T>
  struct ErfFast : public Vec::ElemwiseUnaryOP<T, T, 0, 0, true> {
@@ -37,6 +42,9 @@
    }
  };
 
+=======
+ 
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
  template<class T>
  struct GeluV2ErfPost : public Vec::ElemwiseBinaryOP<T, T, T> {
      __aicore__ inline GeluV2ErfPost(LocalTensor<T> &dst, LocalTensor<T> &src1, LocalTensor<T> &src2, uint32_t count) {
@@ -117,11 +125,19 @@
  struct GeluV2Erf16BDag {
      using ONE_OVER_SQRT_TWO = MAKE_CONST(float, 0.707106781);  // 1/sqrt(2)
  
+<<<<<<< HEAD
+=======
+ 
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
      using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
      using OpCopyIn0Cast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyIn0>;
  
      using OpMulX = Bind<Vec::Muls<T>, OpCopyIn0Cast, ONE_OVER_SQRT_TWO>;
+<<<<<<< HEAD
      using OpErf = Bind<ErfFast<T>, OpMulX>;
+=======
+     using OpErf = Bind<Vec::ErfFast<T>, OpMulX>;
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
      using OpErfPost = Bind<GeluV2ErfPost<T>, OpCopyIn0Cast,OpErf>;
  
      using OpResultCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpErfPost>;
@@ -136,6 +152,10 @@
  struct GeluV2Erf32BDag {
      using ONE_OVER_SQRT_TWO = MAKE_CONST(float, 0.707106781);  // 1/sqrt(2)
  
+<<<<<<< HEAD
+=======
+ 
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
      using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
  
      using OpMulX = Bind<Vec::Muls<T>, OpCopyIn0, ONE_OVER_SQRT_TWO>;
@@ -163,5 +183,9 @@
  };
  } // namespace GeluV2Op
  
+<<<<<<< HEAD
  #endif // CANN_CUSTOM_OPS_GELU_V2_DAG_H
  
+=======
+ #endif // CANN_CUSTOM_OPS_GELU_V2_DAG_H
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)

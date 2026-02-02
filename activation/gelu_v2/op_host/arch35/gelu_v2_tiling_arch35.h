@@ -49,4 +49,8 @@ struct GeluV2CompileInfoArch35 {
 };
 
 }  // namespace optiling
+<<<<<<< HEAD
 #endif  // ACTIVATION_GELU_V2_OP_HOST_GELU_V2_TILING_ARCH35_H
+=======
+#endif  // ACTIVATION_GELU_V2_OP_HOST_GELU_V2_TILING_ARCH35_H
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
