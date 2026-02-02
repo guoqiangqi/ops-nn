@@ -476,7 +476,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
 </details>
 <details>
-</summary><term>Atlas 推理系列产品</term></summary>
+</summary>Atlas 推理系列产品</summary>
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
   - 输入和输出支持以下数据类型组合：
 
