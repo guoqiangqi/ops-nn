@@ -34,7 +34,7 @@ TILING_DATA_FIELD_DEF(int64_t, blockSizeCol);                     // 列方向�
 TILING_DATA_FIELD_DEF(int64_t, batchNum);                         // batchNum数
 TILING_DATA_FIELD_DEF(int64_t, rowNum);                           // 行数
 TILING_DATA_FIELD_DEF(int64_t, colNum);                           // 列数
-TILING_DATA_FIELD_DEF(int64_t, singleBatchRowBlockLoopNum);                  // 单batch行方向块的循环次数
+TILING_DATA_FIELD_DEF(int64_t, singleBatchRowBlockLoopNum);       // 单batch行方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, rowBlockLoopNum);                  // 行方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, colBlockLoopNum);                  // 列方向块的循环次数
 TILING_DATA_FIELD_DEF(int64_t, rowUbBlockLoopNum);                // 行方向UB块的循环次数

@@ -85,7 +85,7 @@ inline static void PrintTilingData(const gert::TilingContext* context, DynamicBl
 roundMode:%ld, dstType:%ld, blockSizeRow:%ld, blockSizeCol:%ld, rowNum:%ld, colNum:%ld, rowBlockLoopNum:%ld, \
 colBlockLoopNum:%ld, rowUbBlockLoopNum:%ld, colUbBlockLoopNum:%ld, rowUbFactor:%ld, colUbFactor:%ld, \
 usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, normalCoreRowTileNum:%ld, \
-normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",
+normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",batchNum:%ld",singleBatchRowBlockLoopNum:%ld",
         tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(), tilingData.get_minScale(),
         tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_blockSizeRow(),
         tilingData.get_blockSizeCol(), tilingData.get_rowNum(), tilingData.get_colNum(),
@@ -93,7 +93,7 @@ normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",
         tilingData.get_colUbBlockLoopNum(), tilingData.get_rowUbFactor(), tilingData.get_colUbFactor(),
         tilingData.get_usedCoreNum(), tilingData.get_normalCoreRowTileNum(), tilingData.get_rowTileNum(),
         tilingData.get_colTileNum(), tilingData.get_normalCoreColTileNum(), tilingData.get_tailCoreRowTileNum(),
-        tilingData.get_tailCoreColTileNum());
+        tilingData.get_tailCoreColTileNum(), tilingData.get_batchNum(), tilingData.get_singleBatchRowBlockLoopNum());
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -483,8 +483,10 @@ inline static void SetTilingData(
     tilingData.set_dstType(tilingParam.dstType);
     tilingData.set_blockSizeRow(tilingParam.blockSizeRow);
     tilingData.set_blockSizeCol(tilingParam.blockSizeCol);
+    tilingData.set_batchNum(tilingParam.batchNum);
     tilingData.set_rowNum(tilingParam.rowNum);
     tilingData.set_colNum(tilingParam.colNum);
+    tilingData.set_singleBatchRowBlockLoopNum(tilingParam.singleBatchRowBlockLoopNum);
     tilingData.set_rowBlockLoopNum(tilingParam.rowBlockLoopNum);
     tilingData.set_colBlockLoopNum(tilingParam.colBlockLoopNum);
     tilingData.set_rowUbBlockLoopNum(tilingParam.rowUbBlockLoopNum);

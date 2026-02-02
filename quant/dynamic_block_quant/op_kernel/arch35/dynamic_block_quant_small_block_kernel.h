@@ -35,11 +35,12 @@ public:
 
 private:
     __aicore__ inline void CopyIn(
-        int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset, , int64_t nowRowBlock);
+        int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock);
     __aicore__ inline void CopyOut(
         int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset,
         int64_t baseScaleOffset, int64_t nowRowBlock);
-    __aicore__ inline void Compute(int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t Compute);
+    __aicore__ inline void Compute(int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t nowRowBlock);
+    __aicore__ inline void ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ float *scaleOutAddr, __ubuf__ U * yOutAddr);
     __aicore__ inline void ParseTilingData(const DynamicBlockQuantTilingData& tilingData);
 
 private:
@@ -311,41 +312,32 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::CopyIn(
     int64_t ubOffset = 0;
     int32_t rowBlockSize  = 0;
     uint16_t inputColAlign = BLOCK_BYTE_32 / sizeof(T);
-    if (blockColNum % inputColAlign == 0) {
-        DataCopyExtParams copyParams = {
-            static_cast<uint16_t>(blockRowNum), static_cast<uint32_t>(blockColNum * sizeof(T)),
-            static_cast<uint32_t>((colNum_ - blockColNum) * sizeof(T)), 0, 0};
-        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyPad(inLocal[ubOffset], xGm_[baseXGmOffset], copyParams, padParams);
-    }
-    else {
-        for (int32_t rowIdx = 0; rowIdx < blockRow; rowIdx++) {
-            int64_t tmpBlock = nowRowBlock + rowIdx;
-            if (tmpBlock % singleBatchRowBlockLoopNum_ == singleBatchRowBlockLoopNum_ - 1) {
-                rowBlockSize = tailBlockSizeRow_;
-            } else {
-                rowBlockSize = blockSizeRow_;
-            }
-            for (int32_t colIdx = 0; colIdx < blockCol; colIdx++) {
-                gmOffset = baseXGmOffset + gmRowOffset + colIdx * blockSizeCol_;
-
-                int32_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
-                DataCopyExtParams copyParams = {
-                    static_cast<uint16_t>(rowBlockSize), static_cast<uint32_t>(colBlockSize * sizeof(T)),
-                    static_cast<uint32_t>((colNum_ - colBlockSize) * sizeof(T)), 0, 0};
-                DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-                DataCopyPad<T, PaddingMode::Compact>(inLocal[ubOffset], xGm_[gmOffset], copyParams, padParams);
-                int64_t blockTotalNum = rowBlockSize * colBlockSize; 
-                ubOffset = ubOffset + (blockTotalNum + inputColAlign - 1) / inputColAlign * inputColAlign;
-            }
-            gmRowOffset = gmRowOffset + rowBlockSize * colNum_;
+    for (int32_t rowIdx = 0; rowIdx < blockRow; rowIdx++) {
+        int64_t tmpBlock = nowRowBlock + rowIdx;
+        if (tmpBlock % singleBatchRowBlockLoopNum_ == singleBatchRowBlockLoopNum_ - 1) {
+            rowBlockSize = tailBlockSizeRow_;
+        } else {
+            rowBlockSize = blockSizeRow_;
         }
+        for (int32_t colIdx = 0; colIdx < blockCol; colIdx++) {
+            gmOffset = baseXGmOffset + gmRowOffset + colIdx * blockSizeCol_;
+
+            int32_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
+            DataCopyExtParams copyParams = {
+                static_cast<uint16_t>(rowBlockSize), static_cast<uint32_t>(colBlockSize * sizeof(T)),
+                static_cast<uint32_t>((colNum_ - colBlockSize) * sizeof(T)), 0, 0};
+            DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+            DataCopyPad<T, PaddingMode::Compact>(inLocal[ubOffset], xGm_[gmOffset], copyParams, padParams);
+            int64_t blockTotalNum = rowBlockSize * colBlockSize; 
+            ubOffset = ubOffset + (blockTotalNum + inputColAlign - 1) / inputColAlign * inputColAlign;
+        }
+        gmRowOffset = gmRowOffset + rowBlockSize * colNum_;
     }
     inQueue_.EnQue(inLocal);
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ uint32_t *scaleOutAddr, __ubuf__ U * yOutAddr)
+__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ float *scaleOutAddr, __ubuf__ U * yOutAddr)
 {
     constexpr uint32_t vfLen = platform::GetVRegSize() / sizeof(T);     // 寄存器单次能处理的长度
     constexpr uint32_t vfNum = platform::GetVRegSize() / sizeof(float); // cast到FP32后单个寄存器中的元素个数
@@ -355,6 +347,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
     uint32_t inputNum = xTotalNum;
     uint32_t outputNum = xTotalNum;
     uint32_t scaleNum = 1;
+    static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<T> vreg1;
@@ -389,7 +382,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg1,
             (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, preg0);
             AscendC::MicroAPI::CompareScalar<uint16_t, CMPMODE::LT>(preg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, infValue_, preg0);
-            AscendC::MicroAPI::Max<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(expMaxRegTensor, expMaxRegTensor, vreg3, preg1);
+            AscendC::MicroAPI::Max<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(expMaxRegTensor, expMaxRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, preg1);
         }
 
         // comput scale
@@ -400,13 +393,13 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
         AscendC::MicroAPI::Duplicate(minScaleReg, minScale_);
         AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, scaleMaskReg);
 
-        AscendC::MicroAPI::Cast<float, T, castTrait0>(scaleRegTensor, expMaxRegTensor, scaleMaskReg);
+        AscendC::MicroAPI::Cast<float, T, castTrait0>(scaleRegTensor, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, scaleMaskReg);
         AscendC::MicroAPI::Duplicate(scaleRegTensor, scaleRegTensor, ymaskAll);
 
         AscendC::MicroAPI::Div<float, &mode>(scaleRegTensor, scaleRegTensor, fp8MaxReg, ymaskAll);
         AscendC::MicroAPI::Min(scaleRegTensor, scaleRegTensor, reciprocalScale, ymaskAll);
-        AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutAddr, 
-                scaleRegTensor, ymaskAll);
+        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutAddr, scaleRegTensor, ymaskAll);
+
         // compute y
         for (uint16_t i = 0; i < vfLoop; i++) {
             yMaskReg0 = AscendC::MicroAPI::UpdateMask<T>(outputNum);
@@ -424,7 +417,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
                 AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, yReg5, yMaskReg0);
             }
             MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                outLocal + i * vfNum, outReg, yMaskReg0);
+                yOutAddr + i * vfNum, outReg, yMaskReg0);
         }
     }
 }
@@ -506,7 +499,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::CopyOut(
                 static_cast<uint32_t>((colNum_ - colBlockSize) * sizeof(U)), 0};
             DataCopyExtParams scaleCopyParams = {1, static_cast<uint32_t>(1 * sizeof(float)), 0, 0, 0};
             
-            DataCopyPad<T, PaddingMode::Compact>(yGm_[outGmOffset], outLocal[outUbOffset], outCopyParams);
+            DataCopyPad<U, PaddingMode::Compact>(yGm_[outGmOffset], outLocal[outUbOffset], outCopyParams);
             DataCopyPad(scaleGm_[scaleGmOffset], scaleLocal[scaleUbOffset], scaleCopyParams);
             outUbOffset = outUbOffset + (rowBlockSize * colBlockSize + outputColAlign - 1) / outputColAlign * outputColAlign;
         }
