@@ -32,6 +32,7 @@ const int64_t INT4_NUM_IN_INT32 = 8;
 const int64_t INT4_NUM_IN_32B = 64;
 const int64_t C0_16 = 16;
 const int64_t C0_32 = 32;
+const int64_t C0_64 = 32;
 const int64_t CUBE_BLOCK_SIZE = 16;
 const int64_t INT4_NZ_DIM_NUM = 4;
 const int64_t INT4_NZ_DIM_NUM_GMM = 5;
@@ -95,12 +96,12 @@ static int32_t PackToINT8(int32_t a, int32_t b, DataType dtype) {
     return static_cast<int32_t>(((ConvertFp32ToFp4e2m1(b) & 0xF) << 4) | (ConvertFp32ToFp4e2m1(a) & 0xF));
 }
 
-static int64_t GetNdToNzC0Size(bool c032Flag)
+static int64_t GetNdToNzC0Size(int64_t int4PackDimLast)
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion == SocVersion::ASCEND950) {
-        if (c032Flag) {
-            return static_cast<int64_t>(C0_32) / static_cast<int64_t>(INT4_NUM_IN_BYTE);
+        if (int4PackDimLast == C0_32 || int4PackDimLast == C0_64) {
+            return int4PackDimLast / static_cast<int64_t>(INT4_NUM_IN_BYTE);
         } else {
             return static_cast<int64_t>(C0_16) / static_cast<int64_t>(INT4_NUM_IN_BYTE);
         }
@@ -316,7 +317,7 @@ static aclnnStatus ParamsCheck(const aclTensor *weight, const aclTensor *weightI
     return ACLNN_SUCCESS;
 }
 
-static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightShape, bool c032Flag)
+static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightShape, int64_t int4PackDimLast)
 {
     int64_t weightDimNum = weightShape.GetDimNum();
     int64_t k = weightShape.GetDim(weightDimNum - 2); // weightDimNum - 2为k轴索引
@@ -329,7 +330,7 @@ static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightSha
         return false;
     }
 
-    int64_t c0SizeInt8 = GetNdToNzC0Size(c032Flag);
+    int64_t c0SizeInt8 = GetNdToNzC0Size(int4PackDimLast);
     if (c0SizeInt8 == 0) {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "The nz storage shape c0 size should not be 0.");
         return false;
@@ -376,8 +377,6 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight
     int64_t weightInt4PackDimNum = weightInt4Pack->GetStorageShape().GetDimNum();
     int64_t weightInt4PackDimLast = weightInt4Pack->GetStorageShape().GetDim(weightInt4PackDimNum - 1);
     // 若传入的weightInt4Pack的storageShape的最后一维为32，且为950,则为s8s4分支
-    bool c032Flag =
-        weightInt4PackDimLast == C0_32 && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     auto shapeSize = weight->GetViewShape().GetShapeSize();
 
     // 从device拷贝数据到host
@@ -393,7 +392,7 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight
     auto weightShape = weight->GetViewShape();
     // 如果weightInt4Pack是FRACTAL_NZ，需要对ND数据重排为FRACTAL_NZ输出, original shape需要跟随view shape
     if (weightInt4Pack->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-     ret = TransNdToNz(weightInt4PackData, weightShape, c032Flag);
+     ret = TransNdToNz(weightInt4PackData, weightShape, weightInt4PackDimLast);
      CHECK_RET(ret, ACLNN_ERR_PARAM_INVALID);
      TransOriginalShape(weightInt4Pack);
     }
