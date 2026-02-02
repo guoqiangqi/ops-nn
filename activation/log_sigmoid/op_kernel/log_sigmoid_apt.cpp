@@ -15,8 +15,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "atvoss/elemwise/elewise_sch.h"
-#include "atvoss/atp/dfx.h"
+#include "atvoss/elewise/elewise_sch.h"
+#include "atvoss/util/dfx.h"
 #include "arch35/log_sigmoid_dag.h"
 #include "arch35/log_sigmoid_struct.h"
 
