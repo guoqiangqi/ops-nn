@@ -86,7 +86,7 @@ static const int64_t TAIL_SIZE = 1024;
 static const uint64_t INT32_INF = 2139095040;
 static const uint64_t INT32_MAX_LIMIT = 2147483647;
 static const uint64_t CAST_MAX_NUM = 16777216;
-static constexpr size_t DIM_BOUND_NON_CONTIGUOUS = 4;
+static const int64_t DIM_BOUND_NON_CONTIGUOUS = 4;
 
 static aclIntArray* GetPerm(int64_t masksNum, int64_t indicesNum, int64_t transposeDimNum, aclOpExecutor* executor) {
   FVector<int64_t, DIMLIMIT> transposeArray;
@@ -1038,7 +1038,7 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
                                   int64_t& indicesNum, int64_t& masksNum, const aclTensor*& selfRefContiguous, const aclTensor*& valuesContiguous, 
                                   aclOpExecutor* executor)
 {
-    size_t xDim = self->GetViewShape().GetDimNum();
+    int64_t xDim = self->GetViewShape().GetDimNum();
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     bool overLimit = false;
     if (xDim > DIM_BOUND_NON_CONTIGUOUS || indicesSize > DIM_BOUND_NON_CONTIGUOUS) {
@@ -1140,11 +1140,11 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   bool isIndexPutV2 = IsIndexPutV2Scene(selfRef, accumulate);
   bool nonContiguous = IsNonContiguousScene(selfRef, indices, values, allDefinedIndices, masks, indicesNum, masksNum, 
                         selfRefContiguous, valuesContiguous,  uniqueExecutor.get());    // 是否满足非连续场景条件
-  bool isSupportAiCpu = IsAiCPUSupportCheckIndicesArch3510(selfRef, allDefinedIndices, values);
+  bool isAiCpu = IsAiCPUSupportCheckIndicesArch3510(selfRef, allDefinedIndices, values);
   bool isHighPrecision = accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || 
                                         selfRef->GetDataType() == op::DataType::DT_BF16 ||selfRef->GetDataType() == op::DataType::DT_INT8 
                                         || selfRef->GetDataType() == op::DataType::DT_UINT8);
-  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isSupportAiCpu && !isHighPrecision;         // 非连续+AiCore+IndexPutV2分支
+  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision;         // 非连续+AiCore+IndexPutV2分支
   OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   int64_t selfSize = selfCast->GetViewShape().GetDimNum();
@@ -1216,7 +1216,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
           CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
       }
     indexPutOpOut = IndexPutProcessArch3510(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks, 
-                                          masksNum, isSupportAiCpu, isNonContiguous, uniqueExecutor.get());
+                                          masksNum, isAiCpu, isNonContiguous, uniqueExecutor.get());
     CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果转换成输出out的数据类型
     auto castOut = l0op::Cast(indexPutOpOut, selfRef->GetDataType(), uniqueExecutor.get());
