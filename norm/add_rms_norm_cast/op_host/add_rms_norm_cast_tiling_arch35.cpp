@@ -269,9 +269,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetTilingParams()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormCastRegbaseTiling SetTilingParams.");
     uint64_t tmpUBSize;
     // Full Load with High-Performance Sum
-    tmpUBSize = tilingParams.maxUbSize - UB_USED - UB_RESERVE_FOR_RSTDALIGN - (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize);
     tilingParams.baseN = tilingParams.numN;
     tilingParams.baseNDtypeAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xDtypeAlignNum);
+    tmpUBSize = tilingParams.maxUbSize - UB_USED - UB_RESERVE_FOR_RSTDALIGN - (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize); // gamma 
     // Calculate with binary add
     uint64_t binAddQuotient = tilingParams.baseNDtypeAlign == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(tilingParams.baseNDtypeAlign)));
     binAddQuotient = (binAddQuotient == tilingParams.baseNDtypeAlign) ? binAddQuotient / NUM_TWO : binAddQuotient;
@@ -281,10 +281,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetTilingParams()
     if (tmpUBSize > 0 && tilingParams.baseNDtypeAlign <= FULL_LOAD_R_MAX) {
         tilingParams.baseM =
             tmpUBSize /
-            (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM +
-             tilingParams.baseNDtypeAlign * sizeof(float) * DOUBLE_BUFFER_NUM + 
-             tilingParams.baseNDtypeAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
-             binAddBufferOneline * sizeof(float));
+            (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM + // x1/x2/xout/y2
+             tilingParams.baseNDtypeAlign * sizeof(float) * DOUBLE_BUFFER_NUM + //y1
+             tilingParams.baseNDtypeAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) + // x32tmp/rstd/xreduce
+             binAddBufferOneline * sizeof(float)); //binAdd
     }
     if (tilingParams.baseM >= 1 && tilingParams.mPerCore > 1) { // Meets hign performance && Meets no single_n
         tilingParams.baseM = std::min(tilingParams.baseM, tilingParams.mPerCore);
