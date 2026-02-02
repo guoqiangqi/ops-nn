@@ -174,11 +174,6 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
     }
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
-    // 所在block
-    int64_t preRowBlockNum_ = 0;
-    // 所在batch
-    int64_t preBatch_ = 0;
-    int64_t preSingleBathBlock_ = 0;
 
     if (isRowTailCore_) {
         rowCoreTileNum_ = tailCoreRowTileNum_;
@@ -224,7 +219,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
     }
     xGmOffset = xRowGmOffset + xColGmOffset;
     scaleGmOffset = scaleGmRowOffset * colBlockLoopNum_ + scaleGmColOffset;
-
+    
     xGm_.SetGlobalBuffer((__gm__ T*)x + xGmOffset);
     yGm_.SetGlobalBuffer((__gm__ U*)y + xGmOffset);
     scaleGm_.SetGlobalBuffer((__gm__ float*)scale + scaleGmOffset);
@@ -283,12 +278,10 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Process()
         int64_t endSingleBathBlock = endRowBlockNum % singleBatchRowBlockLoopNum_;
 
         int32_t blockRowNum = (endBatch - nowBatch) * rowNum_ + (endSingleBathBlock - nowSingleBathBlock) * blockSizeRow_;
-
         for (int32_t colUbLoopIdx = 0; colUbLoopIdx < colUbLoop_; colUbLoopIdx++) {
             int32_t blockCol = colUbLoopIdx == colUbLoop_ - 1 ? colCoreTileNum_ - colUbLoopIdx * colUbBlockLoopNum_ :
                                                                 colUbBlockLoopNum_;
             int64_t baseXGmOffset = (nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_ + colUbLoopIdx * blockSizeCol_;
-
             int32_t blockColNum = colUbLoopIdx == colUbLoop_ - 1 ?
                                       coreColNum_ - colUbLoopIdx * colUbBlockLoopNum_ * blockSizeCol_ :
                                       colUbBlockLoopNum_ * blockSizeCol_;
@@ -387,14 +380,13 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
 
         // comput scale
         AscendC::MicroAPI::ReduceMax<uint16_t>(expMaxRegTensor, expMaxRegTensor, maskAll);
-        scaleMaskReg = AscendC::MicroAPI::UpdateMask<float>(scaleNum);
+        AscendC::MicroAPI::Duplicate(expMaxRegTensor, expMaxRegTensor, maskAll);
         AscendC::MicroAPI::Duplicate(fp8MaxReg, fp8MaxValue_);
         AscendC::MicroAPI::Duplicate(reciprocalScale, 1.0f);
         AscendC::MicroAPI::Duplicate(minScaleReg, minScale_);
-        AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, scaleMaskReg);
 
-        AscendC::MicroAPI::Cast<float, T, castTrait0>(scaleRegTensor, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, scaleMaskReg);
-        AscendC::MicroAPI::Duplicate(scaleRegTensor, scaleRegTensor, ymaskAll);
+        AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, maskAll);
+        AscendC::MicroAPI::Cast<float, T, castTrait0>(scaleRegTensor, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, maskAll);
 
         AscendC::MicroAPI::Div<float, &mode>(scaleRegTensor, scaleRegTensor, fp8MaxReg, ymaskAll);
         AscendC::MicroAPI::Min(scaleRegTensor, scaleRegTensor, reciprocalScale, ymaskAll);
@@ -402,7 +394,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
 
         // compute y
         for (uint16_t i = 0; i < vfLoop; i++) {
-            yMaskReg0 = AscendC::MicroAPI::UpdateMask<T>(outputNum);
+            yMaskReg0 = AscendC::MicroAPI::UpdateMask<float>(outputNum);
             AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(yReg1, xAddr + i * vfNum);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(yReg2, yReg1, yMaskReg0);
             AscendC::MicroAPI::Div<float, &mode>(yReg3, yReg2, scaleRegTensor, yMaskReg0);
