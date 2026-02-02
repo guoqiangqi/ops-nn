@@ -7,4 +7,4 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE avg_pool3_d ACLNNTYPE aclnn_exclude DEPENDENCIES pool_3d_common rms_norm norm_common matmul.common batch_mat_mul_v3 mat_mul_v3)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE avg_pool3_d ACLNNTYPE aclnn_exclude DEPENDENCIES pool_3d_common rms_norm norm_common matmul.common)
