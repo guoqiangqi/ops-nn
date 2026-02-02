@@ -14,7 +14,7 @@
 ## 功能说明
 
 - 接口功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
-- shape推导方式如下：
+- Atlas A2/A3系列shape推导方式如下：
   假设:
 
   ```
@@ -22,32 +22,62 @@
   indices的shape为(bagIndices)
   offsets的shape为(bagOffsets)
   ```
-
   - 当mode为sum模式：
-
     ```
-    output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    bagSize的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    maxIndices的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     ```
 
   - 当mode为mean模式：
 
     ```
-    output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    output的shape为includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape为(bagIndices,)
+    bagSize的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    maxIndices的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     ```
 
   - 当mode为max模式：
 
     ```
+    output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape为(bagIndices,)
+    bagSize的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    maxIndices的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    ```
+- Ascend 950PR/Ascend 950DT：
+  假设:
+  ```
+  weight的shape为(numWeight, embeddingDim)
+  indices的shape为(bagIndices)
+  offsets的shape为(bagOffsets)
+  ```
+  - 当mode为sum模式：
+    ```
     output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape为(bagIndices,)
+    bagSize的shape为(bagOffsets,)
+    maxIndices的shape为(0,)
+    ```
+
+  - 当mode为mean模式：
+
+    ```
+    output的shape为includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape为(bagIndices,)
+    bagSize的shape为bagOffsets
+    maxIndices的shape为(0,)
+    ```
+
+  - 当mode为max模式：
+
+    ```
+    output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape为(bagIndices,)
+    bagSize的shape为(bagOffsets,)
+    maxIndices的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     ```
 
 ## 函数原型
