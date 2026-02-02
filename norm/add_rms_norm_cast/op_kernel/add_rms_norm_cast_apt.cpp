@@ -16,7 +16,7 @@
 #include "arch35/add_rms_norm_cast_regbase.h"
 #include "arch35/add_rms_norm_cast_regbase_spilt_reduce.h"
 #include "arch35/add_rms_norm_cast_regbase_single_n.h"
-
+#include "arch35/add_rms_norm_cast_regbase_high_performance.h"
 using namespace AscendC;
 using namespace AddRmsNormCast;
 
