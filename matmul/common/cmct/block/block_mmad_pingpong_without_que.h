@@ -66,12 +66,16 @@ public:
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
+    uint64_t oriK_{1};
     uint64_t kAlign_{1};
     uint64_t l1BufNum_{1};
     uint64_t kL1Iter_{0};
     uint64_t mL1_{1};
     uint64_t nL1_{1};
     uint64_t kL1_{1};
+    bool isSplitSingleK_{false};
+    bool isFirstSplitK_{false};
+    bool isEndSplitK_{false};
     uint64_t baseM_{16};
     uint64_t baseN_{16};
     uint64_t baseK_{16};
@@ -129,14 +133,16 @@ public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(
         const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, uint64_t l1BufNum,
-        bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams)
+        bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams, bool isSplitSingleK = false)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
+        oriK_ = Get<DIMENSION_K>(shape);
         mL1_ = Get<DIMENSION_M>(tileL1);
         nL1_ = Get<DIMENSION_N>(tileL1);
         kL1_ = Get<DIMENSION_K>(tileL1);
+        isSplitSingleK_ = isSplitSingleK;
         baseM_ = Get<DIMENSION_M>(tileL0);
         baseN_ = Get<DIMENSION_N>(tileL0);
         baseK_ = Get<DIMENSION_K>(tileL0);
@@ -201,7 +207,7 @@ public:
             nd2nzParams.nValue = nDim;
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 1;
-            nd2nzParams.srcDValue = AType::isTrans ? m_ : k_;
+            nd2nzParams.srcDValue = AType::isTrans ? m_ : oriK_;
             nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 1;
@@ -224,7 +230,7 @@ public:
             nd2nzParams.nValue = nDim;
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 1;
-            nd2nzParams.srcDValue = BType::isTrans ? k_ : n_;
+            nd2nzParams.srcDValue = BType::isTrans ? oriK_ : n_;
             nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 1;
@@ -375,6 +381,9 @@ public:
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<C_T> &cGlobal, AscendC::LocalTensor<float> &c1Local, uint64_t baseM, uint64_t baseN)
     {
+        if (isSplitSingleK_ && !isFirstSplitK_) {
+            AscendC::SetAtomicAdd<float>();
+        }
         AscendC::DataCopyCO12DstParams intriParams;
         intriParams.nSize = baseN;
         intriParams.mSize = baseM;
@@ -397,6 +406,9 @@ public:
         intriParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION;  // 3 unitflag
         AscendC::SetFixpipeNz2ndFlag(1, 1, 1);
         AscendC::DataCopy(cGlobal, c1Local, intriParams);
+        if (isSplitSingleK_ && isEndSplitK_) {
+            AscendC::DisableDmaAtomic();
+        }
     }
 
     // fixpipe CopyOut实现c01拷贝到UB
@@ -477,7 +489,8 @@ public:
     __aicore__ inline void operator()(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mOffset, uint64_t nOffset,
-        bool isFirstTile = false, bool isAllLoc2Ub = false)
+        bool isFirstTile = false, bool isAllLoc2Ub = false, uint64_t blk = 0, bool isFirstSplitK = false,
+        bool isEndSplitK = false)
     {
         if (fullLoadMode_ == A_FULL_LOAD_MODE) {
             return DoAFullLoad<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, mOffset);
@@ -485,7 +498,7 @@ public:
             return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset);
         } else {
             return DoBFullLoadOrAswt<T, LayoutB>(
-                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile);
+                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile, blk, isFirstSplitK, isEndSplitK);
         }
     }
 
@@ -602,8 +615,16 @@ public:
     template <typename T, CubeFormat LayoutB>
     __aicore__ inline void DoBFullLoadOrAswt(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset, bool isFirstTile)
+        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset, bool isFirstTile,
+        uint64_t blk = 0, bool isFirstSplitK = false, bool isEndSplitK = false)
     {
+        if (isSplitSingleK_) {
+            k_ = blk;
+            kAlign_ = Cmct::Gemm::Align(blk, AscendC::BLOCK_CUBE);
+            kL1Iter_ = CeilDiv(blk, kL1_);
+            isFirstSplitK_ = isFirstSplitK;
+            isEndSplitK_ = isEndSplitK;
+        }
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
         uint64_t curML0 = Get<MNK_M0>(tileShape);
@@ -707,7 +728,11 @@ public:
                                           0 :
                                           ((iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
                                                                                                NON_FINAL_ACCUMULATION);
-                mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
+                if (isSplitSingleK_){
+                    mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !(isBias_ && isFirstSplitK_));
+                } else {
+                    mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
+                }
                 Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId, NeedBias(iter0, iter1));
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
@@ -847,7 +872,11 @@ public:
 private:
     __aicore__ inline bool NeedBias(uint64_t kIter0, uint64_t kIter1)
     {
-        return isBias_ && kIter0 == 0 && kIter1 == 0;
+        if (isSplitSingleK_) {
+            return isBias_ && kIter0 == 0 && kIter1 == 0 && isFirstSplitK_;
+        } else {
+            return isBias_ && kIter0 == 0 && kIter1 == 0;
+        } 
     }
 
     __aicore__ inline void Mmad(
