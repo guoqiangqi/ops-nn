@@ -13,6 +13,7 @@
  * \brief
  */
 
+/*
 #ifndef INSTANCE_NORM_ARA_FULL_REDUCE_REGBASE_H
 #define INSTANCE_NORM_ARA_FULL_REDUCE_REGBASE_H
 
@@ -1259,4 +1260,5 @@ private:
 };
 } // namespace InstanceNormOps
 #endif
+*/
 
