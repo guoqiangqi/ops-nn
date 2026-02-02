@@ -42,7 +42,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* y)
   return true;
 }
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* y)
+static bool CheckTensorNotNull(const aclTensor* x, const aclTensor* y)
 {
   OP_CHECK_NULL(x, return false);
   OP_CHECK_NULL(y, return false);
@@ -51,17 +51,17 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* y)
 
 static bool CheckShape(const aclTensor* x, const aclTensor* y)
 {
-  size_t xDimNum = x->GetViewShape().GetDimNum();
   size_t yDimNum = y->GetViewShape().GetDimNum();
+  size_t xDimNum = x->GetViewShape().GetDimNum();
   OP_CHECK(xDimNum == yDimNum,
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of x tensor should be same with y tensor, but (got x: %s, y: %s)", 
             op::ToString(x->GetViewShape()).GetString(), op::ToString(y->GetViewShape()).GetString()), return false);
   return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* y)
+static aclnnStatus CheckTensorParams(const aclTensor* x, const aclTensor* y)
 {
-  CHECK_RET(CheckNotNull(x, y), ACLNN_ERR_PARAM_NULLPTR);
+  CHECK_RET(CheckTensorNotNull(x, y), ACLNN_ERR_PARAM_NULLPTR);
 
   CHECK_RET(CheckDtypeValid(x, y), ACLNN_ERR_PARAM_INVALID);
 
@@ -80,7 +80,7 @@ aclnnStatus aclnnObfuscationCalculateGetWorkspaceSize(int32_t fd, const aclTenso
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto res = CheckParams(x, y);
+  auto res = CheckTensorParams(x, y);
   CHECK_RET(res == ACLNN_SUCCESS, res);
 
   if (x->IsEmpty()) {

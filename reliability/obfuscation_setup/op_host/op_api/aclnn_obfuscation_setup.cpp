@@ -22,21 +22,21 @@
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
-#include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
  
 // 根据API定义，需要列出所能支持的所有dtype
-static bool CheckNotNull(const aclTensor* fd)
+static bool CheckFdNotNull(const aclTensor* fd)
 {
   OP_CHECK_NULL(fd, return false);
   return true;
 }
 
-static bool CheckShape(const aclTensor* fd)
+static bool CheckFdShape(const aclTensor* fd)
 {
   OP_CHECK(fd->GetViewShape().GetDimNum() == 1,
           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -55,13 +55,13 @@ static bool CheckDtypeValid(const aclTensor* fd)
 static aclnnStatus CheckParams(const aclTensor* fd)
 {
   // 1. 检查参数是否为空指针
-  CHECK_RET(CheckNotNull(fd), ACLNN_ERR_PARAM_NULLPTR);
+  CHECK_RET(CheckFdNotNull(fd), ACLNN_ERR_PARAM_NULLPTR);
 
   // 2. 检查输入输出数据类型
   CHECK_RET(CheckDtypeValid(fd), ACLNN_ERR_PARAM_INVALID);
 
   // 3. 检查输出输出shape
-  CHECK_RET(CheckShape(fd), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckFdShape(fd), ACLNN_ERR_PARAM_INVALID);
 
   return ACLNN_SUCCESS;
 }
