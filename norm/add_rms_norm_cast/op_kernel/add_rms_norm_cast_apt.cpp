@@ -42,6 +42,10 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(
         KernelAddRmsNormCastRegBaseSingleN<DTYPE_X1> op(&pipe);
         op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(103)) {
+        KernelAddRmsNormCastRegBaseHighPerformance<DTYPE_X1> op(&pipe);
+        op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+        op.Process();
     } else if (TILING_KEY_IS(199)) {
         // Empty kernel
     }
