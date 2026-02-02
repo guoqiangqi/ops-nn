@@ -848,7 +848,6 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull() {
 
 ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling() {
   if (outDimy_ > Y_LAST_DIM_FULL_LOAD_MAX_VALUE) {
-    ge::graphStatus ret = ge::GRAPH_FAILED;
     return DequantSwigluQuantV35DskTiling::DoOpTilingNotFull();
   }
   auto xDesc = context_->GetInputDesc(X_INDEX);
