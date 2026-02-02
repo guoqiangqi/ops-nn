@@ -725,7 +725,8 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndicesArch3510(cons
     }
     int64_t row = linearIndex->GetViewShape().GetDim(0);
     if (row == 1) {
-        std::cout << "Entering ProcessIndicesArch3510 and row is 1";
+        //std::cout << "Entering ProcessIndicesArch3510 and row is 1";
+        OP_LOGD("Entering ProcessIndicesArch3510 and row is 1");
         FVector<int32_t> posIdxVec = {0};
         auto posIdx = executor->ConvertToTensor(posIdxVec.data(), posIdxVec.size(), linearIndex->GetDataType());
         return std::make_pair(linearIndex, posIdx);
@@ -734,13 +735,15 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndicesArch3510(cons
     const aclTensor* sortIdxOut = std::get<0>(sortResult);
     const aclTensor* posIdx = std::get<1>(sortResult);
     auto dimNum = posIdx->GetDimNum();
-    std::cout << "------------------------------" << std::endl;
+    // std::cout << "------------------------------" << std::endl;
+    OP_LOGD("-----------------------------------------");
     for(size_t idx = 0; i < dimNum; i++)
     {
       auto dim = posIdx->GetDim(i);
-      std::cout << dim << std::endl;
+      OP_LOGD("dim[%ld] is %ld", i, dim);
     }
-    std::cout << "------------------------------" << std::endl;
+    OP_LOGD("-----------------------------------------");
+    // std::cout << "------------------------------" << std::endl;
     if (sortIdxOut == nullptr || posIdx == nullptr) {
         return {nullptr, nullptr};
     }
@@ -1002,6 +1005,15 @@ static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const ac
     const aclTensor* indexPutOpOut;
     aclTensor* out = const_cast<aclTensor*>(selfCast);
     const aclIntArray* maskArray = executor->AllocIntArray(masks.data(), masksNum);
+    auto dimNum = posIdx->GetDimNum();
+    for(size_t i = 0; i < dimNum; i++)
+    {
+      constexpr int32Max = 2147483647;
+      if(posIdx->GetDim(i) > int32Max)
+      {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "posIdx should be smaller than int32 max");
+      }
+    }
     indexPutOpOut =
         l0op::IndexPutWithSortV2(selfCast, sortIdxInt, posIdx, valueBroadcast, maskArray, accumulate, out, executor);
     CHECK_RET(indexPutOpOut != nullptr, nullptr);
