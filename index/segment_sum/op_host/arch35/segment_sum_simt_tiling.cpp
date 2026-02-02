@@ -59,6 +59,8 @@ void SegmentSumSimtTiling::SetTilingData()
     int64_t threadNumY = 2048 / innerDim_;
     tilingData_->threadNumX = threadNumX;
     tilingData_->threadNumY = threadNumY;
+    tilingData_->perCoreSegmentNum = perCoreSegmentNum_;
+    tilingData_->resSegmentNum = resSegmentNum_;
 }
 
 uint64_t SegmentSumSimtTiling::GetTilingKey() const

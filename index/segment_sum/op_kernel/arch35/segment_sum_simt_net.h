@@ -49,8 +49,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtGetSegmentOf
     for (int64_t i = blockId * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outterSize + 1;
             i = i + blockNums * Simt::GetThreadNum()) {
         
-        const SEGMENTIDS_T curId = (i < outterSize) ? Clip(segment_ids[i], segmentNum) : segmentNum;
-        const SEGMENTIDS_T prevId = (i == 0) ? SEGMENTIDS_T(-1) : Clip(segment_ids[i - 1], segmentNum);
+        const SEGMENTIDS_T curId = (i < outterSize) ? segment_ids[i] : segmentNum;
+        const SEGMENTIDS_T prevId = (i == 0) ? SEGMENTIDS_T(-1) : segment_ids[i-1];
 
         for (SEGMENTIDS_T id = prevId + 1; id <= curId; ++id) {
             segment_offset[id] = i;
@@ -60,7 +60,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtGetSegmentOf
 
 template <typename X_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtNetComputer(int64_t segOffsetBase, int64_t curCoreSegments,
-                                                                                                uint32_t innerSize, int64_t xDim0, __gm__ X_T* x, __gm__ volatile X_T* y,
+                                                                                                uint32_t innerSize, __gm__ X_T* x, __gm__ volatile X_T* y,
                                                                                                 __gm__ uint32_t* segment_offset)
 {
     for (int64_t seg = Simt::GetThreadIdx<1>(); seg < curCoreSegments; seg += Simt::GetThreadNum<1>())
