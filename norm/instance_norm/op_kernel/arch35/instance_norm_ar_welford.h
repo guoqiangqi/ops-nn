@@ -13,6 +13,7 @@
  * \brief
  */
 
+/*
 #ifndef INSTANCE_NORM_AR_WELFORD_H_
 #define INSTANCE_NORM_AR_WELFORD_H_
 
@@ -392,3 +393,4 @@ private:
 };
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_WELFORD_H_
+*/
