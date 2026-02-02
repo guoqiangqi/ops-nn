@@ -18,6 +18,7 @@
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
+#include "cmct/utils/common_utils.h"
 #include "mat_mul_tiling_data.h"
 
 namespace Cmct {
@@ -25,6 +26,7 @@ namespace Gemm {
 namespace Block {
 constexpr uint16_t A_FULL_LOAD_MODE = 1;
 constexpr uint16_t B_FULL_LOAD_MODE = 2;
+constexpr int64_t FP32_SPLIT_K_THRESHOLD = 1024;
 template <
     class ProblemShape_,
     class L1TileShape_,
@@ -52,9 +54,15 @@ public:
     int64_t tailWindow_{1};
     int64_t mTileIdx_{1};
     int64_t nTileIdx_{1};
+    int64_t splitKIdx_{0};
     int64_t lastTileIdx_{-1};
     int64_t nSplitOffset_{0};
     int64_t mSplitOffset_{0};
+    bool isNdFormat_{true};
+    bool isFp32_{false};
+    int64_t splitKRound_{1};
+    int64_t splitKL1_{0};
+    int64_t splitTailKL1_{0};
     int64_t mL1_{0};
     int64_t nL1_{0};
     int64_t kL1_{0};
@@ -94,8 +102,8 @@ public:
     };
 public:
     __aicore__ inline BlockSchedulerAswtBuiltIn(
-        const ProblemShape& shape, int64_t blockIdx, int64_t blockNum, const Params& params)
-        : blockIdx_(blockIdx), blockNum_(blockNum)
+        const ProblemShape& shape, int64_t blockIdx, int64_t blockNum, const Params& params, bool isFp32=false, bool isNdFormat=true)
+        : blockIdx_(blockIdx), blockNum_(blockNum), isFp32_(isFp32), isNdFormat_(isNdFormat)
     {
         k_ = shape.k;
         batch_ = AscendC::Std::max(shape.b, 1L);
@@ -126,6 +134,16 @@ public:
         nL1TailMain_ = nL1TailSplitCnt_ == 1 ? tailL1N_ : params.tilingData->nTailMain;
         nL1TailLast_ = tailL1N_ - (nL1TailSplitCnt_ - 1) * nL1TailMain_;
         l2CacheDisable_ = params.tilingData->l2CacheDisable;
+        splitKL1_ = kL1_;
+        splitTailKL1_ = kL1_;
+        if (isFp32_ && !isHf32_ && isNdFormat_ && kL1_ > FP32_SPLIT_K_THRESHOLD) {
+            splitKRound_ = CeilDiv(kL1_, FP32_SPLIT_K_THRESHOLD);
+            splitKL1_ = Align(CeilDiv(kL1_, splitKRound_), ALIGN_BYTE / DATA_SIZE_FP32);
+            splitTailKL1_ = kL1_ % splitKL1_;
+            if (splitTailKL1_ == 0) {
+                splitTailKL1_ = splitKL1_;
+            }
+        }
         sliceM_ = params.tilingData->sliceM;
         srcNdStride_ = params.tilingData->srcNdStride;
         if (batch_ == 1) {
@@ -191,7 +209,7 @@ public:
     }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() {
-        return {mL1_, nL1_, kL1_, 1};
+        return {mL1_, nL1_, splitKL1_, 1};
     }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() {
@@ -238,7 +256,7 @@ public:
     }
 
     template <CubeFormat LayoutB = CubeFormat::ND, bool TransB_ = false, class B_T>
-    __aicore__ inline BlockL1L0Shape GetBlockShape(int64_t tileIdx, int64_t mOffset, int64_t nOffset)
+    __aicore__ inline BlockL1L0Shape GetBlockShape(int64_t tileIdx, int64_t mOffset, int64_t nOffset, int64_t kOffset=0)
     {
         UpdateMNTileIdx(tileIdx);
         int64_t blkM = mL1_;
@@ -255,13 +273,18 @@ public:
         if (mTileIdx_ >= mL1NormCnt_) {
             blkM = mTileIdx_ == (mTileNum_ - 1) ? mL1TailLast_ : mL1TailMain_;
         }
+        int64_t kL1 = k_;
+        if (isFp32_ && !isHf32_ && isNdFormat_ && kL1_ > FP32_SPLIT_K_THRESHOLD) {
+            splitKIdx_ = CeilDiv(kOffset, kL1_);
+            kL1 = splitKIdx_ == (splitKRound_ - 1) ? splitTailKL1_ : splitKL1_;
+        }
         int64_t mL0 = blkM;
         int64_t nL0 = blkN;
         if (tileIdx / blockNum_ != (perCoreBlockNum_ - 1) || tailCnt_ == 1) {
             // mL1, nL1, k, batch, mL0, nL0
             mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, blkM), blkM - mOffset);
             nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, blkN), blkN - nOffset);
-            return {blkM, blkN, k_, batch_, mL0, nL0};
+            return {blkM, blkN, kL1, batch_, mL0, nL0};
         }
         // SplitM and SplitN
         int64_t splitBlkM = CeilDiv(blkM, mTailCnt_);
@@ -275,13 +298,13 @@ public:
         mSplitOffset_ = mSplitIdx * splitBlkM;
         nSplitOffset_ = nSplitIdx * splitBlkN;
         if (mSplitOffset_ >= blkM || nSplitOffset_ >= blkN) {
-            return {0, 0, k_, batch_, 0, 0};
+            return {0, 0, kL1, batch_, 0, 0};
         }
         splitBlkM = AscendC::Std::min(blkM - mSplitOffset_, splitBlkM);
         splitBlkN = AscendC::Std::min(blkN - nSplitOffset_, splitBlkN);
         mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, splitBlkM), splitBlkM - mOffset);
         nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, splitBlkN), splitBlkN - nOffset);
-        return {splitBlkM, splitBlkN, k_, batch_, mL0, nL0};
+        return {splitBlkM, splitBlkN, kL1, batch_, mL0, nL0};
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)

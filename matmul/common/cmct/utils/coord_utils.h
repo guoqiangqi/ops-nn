@@ -27,6 +27,8 @@ constexpr int IDX_M_BASE_TAIL_MAIN = 1;
 constexpr int IDX_N_BASE_NORM_CNT = 2;
 constexpr int IDX_N_BASE_TAIL_MAIN = 3;
 
+using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
+
 template <class BlockCoord_, class ProblemShape_, class ATensorType_, class BTensorType_, class CTensorType_>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t> GetOffset(
     BlockCoord_ blockCoord, ProblemShape_ problemShape, ATensorType_ aTensor, BTensorType_ bTensor,
@@ -60,7 +62,7 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t> GetOffset(
 template <class BlockCoord, class ProblemShape>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetForNDLayout(
     BlockCoord blockCoord, ProblemShape problemShape, bool transA, bool transB, bool isBias,
-    AscendC::Shape<int64_t, int64_t> sliceParams, uint64_t curML1 = 1UL)
+    AscendC::Shape<int64_t, int64_t> sliceParams, TupleL1L0Shape& blockShape,int64_t splitKIdx = 0)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);
@@ -71,7 +73,7 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetFo
     int64_t realMOffset = Get<0>(blockCoord);
     if (srcNdStride != 1 && sliceM != 0) {
         int64_t oriM = srcNdStride / k;
-        realM = (curML1 / sliceM) * oriM; // ndNum * oriM
+        realM = (Get<MNK_M>(blockShape) / sliceM) * oriM;  // ndNum * oriM
         realMOffset = Get<2>(blockCoord);
     }
     int64_t offsetA = Get<MNK_B>(blockCoord) * realM * k;
@@ -79,14 +81,14 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetFo
     int64_t offsetC = Get<MNK_B>(blockCoord) * m * n + Get<0>(blockCoord) * n + Get<1>(blockCoord);
     int64_t offsetBias = 0;
     if (transA) {
-        offsetA += Get<0>(blockCoord);
+        offsetA += Get<0>(blockCoord) + splitKIdx * Get<MNK_K>(blockShape) * realM;
     } else {
-        offsetA += realMOffset * k; // get mOffsetNew from kTileIdx
+        offsetA += realMOffset * k + splitKIdx * Get<MNK_K>(blockShape); // get mOffsetNew from kTileIdx
     }
     if (transB) {
-        offsetB += Get<1>(blockCoord) * k;
+        offsetB += Get<1>(blockCoord) * k + splitKIdx * Get<MNK_K>(blockShape);
     } else {
-        offsetB += Get<1>(blockCoord);
+        offsetB += Get<1>(blockCoord) +  splitKIdx * Get<MNK_K>(blockShape) * n;
     }
     if (isBias) {
         offsetBias = Get<1>(blockCoord);
@@ -150,10 +152,11 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetFo
 template <class BlockCoord, class ProblemShape, CubeFormat LayoutB = CubeFormat::ND, class B_T>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetWithoutLayout(
     BlockCoord blockCoord, ProblemShape problemShape, bool transA, bool transB, bool isBias,
-    AscendC::Shape<int64_t, int64_t> sliceParams, uint64_t curML1 = 1UL,
+    AscendC::Shape<int64_t, int64_t> sliceParams, TupleL1L0Shape& blockShape,
     AscendC::Shape<int64_t, int64_t, int64_t, int64_t> tileL1 = {0, 0, 0, 0},
     AscendC::Shape<int64_t, int64_t> SplitOffset = {0, 0},
-    AscendC::Shape<int64_t, int64_t, int64_t, int64_t> tailParams = {0, 0, 0, 0})
+    AscendC::Shape<int64_t, int64_t, int64_t, int64_t> tailParams = {0, 0, 0, 0},
+    int64_t splitKIdx = 0)
 {
     if constexpr (LayoutB == CubeFormat::ND) {
         return GetOffsetForNDLayout(blockCoord, problemShape, transA, transB, isBias, sliceParams, curML1);

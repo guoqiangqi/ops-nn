@@ -46,6 +46,8 @@ constexpr static uint64_t B_FULL_LOAD_MODE = 2UL;
 constexpr static uint64_t NONE_FULL_LOAD_MODE = 0UL;
 constexpr static int64_t PER_BLOCK_SIZE = 128LL;
 constexpr int32_t MXFP_DIVISOR_SIZE = 64;
+constexpr static uint64_t ALIGN_BYTE = 256;
+constexpr static uint64_t DATA_SIZE_FP32 = 4;
 constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr uint32_t C0_SIZE_B8 = 32UL;
 // FusedMatMul OpType
