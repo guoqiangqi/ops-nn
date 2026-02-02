@@ -61,11 +61,11 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
         elemSize = WELFORD_B16_SIZE;
     }
 
-    int64_t theLeastAPerCore = blockSize / elemSize;
+    // int64_t theLeastAPerCore = blockSize / elemSize;
     int64_t blockFactor = (a1 + aicoreParams_.blockDim - 1) / aicoreParams_.blockDim;
-    if (blockFactor < theLeastAPerCore) {
-        blockFactor = theLeastAPerCore;
-    }
+    // if (blockFactor < theLeastAPerCore) {
+    //     blockFactor = theLeastAPerCore;
+    // }
     blockNum_ = (a1 + blockFactor - 1) / blockFactor;
 
     td_.set_blockNum(blockNum_);
