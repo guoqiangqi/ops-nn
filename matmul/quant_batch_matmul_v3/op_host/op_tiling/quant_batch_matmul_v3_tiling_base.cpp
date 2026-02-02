@@ -381,8 +381,8 @@ ceil(k/16) = %lu, actual is %lu.",
                                               x2StorageLastThirdDim),
                         return false);
         OP_TILING_CHECK(
-            (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32)) && 
-            (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64)),
+            ((x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32)) &&
+                (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64))),
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                   "When format of x2 is FRACTAL_NZ, the last fourth dim of x2 should be ceil(n/32) \
 = %lu, or ceil(n/64) = %lu, actual is %lu.",
