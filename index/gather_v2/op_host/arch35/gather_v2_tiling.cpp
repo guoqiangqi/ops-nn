@@ -425,7 +425,19 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
   int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
   int64_t ubAviable = (ubSize_ - INDICES_SIZE) / ubBlockSize * ubBlockSize / improveDtypeSize_ / BUFFER_NUM;
   int32_t indiceFactor = INDICES_SIZE / indicesDtypeSize_;
-  needCoreNum_ = blockFactor > 0 ? aivNum_ :tailBlockFactor;
+  // needCoreNum_ = blockFactor > 0 ? aivNum_ :tailBlockFactor;
+  int64_t colCoreNum = 1;
+  int64_t normalColCoreInners = innerSize_;
+  int64_t tailColCoreInners = innerSize_;
+  if (blockFactor > 0) {
+    needCoreNum_ = aivNum_;
+  } else {
+    colCoreNum = aivNum_ / tailBlockFactor;
+    normalColCoreInners = Ops::Base::CeilDiv(innerSize_, colCoreNum);
+    colCoreNum = Ops::Base::CeilDiv(innerSize_, normalColCoreInners);
+    tailColCoreInners = innerSize_ - (colCoreNum - 1) * normalColCoreInners;
+    needCoreNum_ = tailBlockFactor * colCoreNum;
+  }
 
   simdTwoDimTilingData_.set_needCoreNum(needCoreNum_);
   simdTwoDimTilingData_.set_negativeIndexSupport(negativeIndexSupport_);
@@ -438,6 +450,9 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
   simdTwoDimTilingData_.set_blockFactor(blockFactor);
   simdTwoDimTilingData_.set_tailBlockFactor(tailBlockFactor);
   simdTwoDimTilingData_.set_maxElement(ubAviable);
+  simdTwoDimTilingData_.set_colCoreNum(colCoreNum);
+  simdTwoDimTilingData_.set_normalColCoreInners(normalColCoreInners);
+  simdTwoDimTilingData_.set_tailColCoreInners(tailColCoreInners);
   return ge::GRAPH_SUCCESS;
 }
 
