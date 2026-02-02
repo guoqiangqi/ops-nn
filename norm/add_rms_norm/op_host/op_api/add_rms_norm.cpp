@@ -1,0 +1,60 @@
+/**
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file add_rms_norm.cpp
+ * \brief
+ */
+#include "add_rms_norm.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/op_def.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
+#include "opdev/op_log.h"
+#include "opdev/shape_utils.h"
+#include "opdev/common_types.h"
+#include "opdev/platform.h"
+#include "aclnn_kernels/cast.h"
+
+using namespace op;
+
+namespace l0op {
+OP_TYPE_REGISTER(AddRmsNorm);
+
+const std::array<aclTensor*, ADD_RMS_NORM_OUT_NUM> AddRmsNorm(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, int64_t mode,
+    aclOpExecutor* executor)
+{
+    L0_DFX(AddRmsNorm, x1, x2, gamma, epsilon);
+    Shape dummyShape({0});
+    auto yOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
+    auto rstdOut = executor->AllocTensor(x1->GetViewShape(), DataType::DT_FLOAT, x1->GetViewFormat());
+    auto xOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
+    if (mode == 1) {
+        yOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
+        rstdOut = executor->AllocTensor(dummyShape, DataType::DT_FLOAT, x1->GetViewFormat());
+        xOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
+    } else if (mode == 2) {
+        yOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
+        rstdOut = executor->AllocTensor(dummyShape, DataType::DT_FLOAT, x1->GetViewFormat());
+        xOut = executor->AllocTensor(dummyShape, x1->GetDataType(), x1->GetViewFormat());
+    }
+
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        AddRmsNorm, OP_INPUT(x1, x2, gamma), OP_OUTPUT(yOut, rstdOut, xOut), OP_ATTR(static_cast<float>(epsilon)));
+    if (ret != ACL_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AddRmsNorm ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        return {nullptr, nullptr, nullptr};
+    }
+    return {yOut, rstdOut, xOut};
+}
+} // namespace l0op
