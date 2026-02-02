@@ -87,12 +87,11 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPertileDtype()
     inputParams_.bDtype = x2Desc->GetDataType();
     auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
     auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
-
     if (scaleDesc == nullptr || pertokenScaleDesc == nullptr) {
         OP_LOGD(inputParams_.opName, "x1Scale or x2Scale is nullptr.");
         return false;
     }
-
+    
     inputParams_.scaleDtype = scaleDesc->GetDataType();
     inputParams_.perTokenScaleDtype = pertokenScaleDesc->GetDataType();
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
