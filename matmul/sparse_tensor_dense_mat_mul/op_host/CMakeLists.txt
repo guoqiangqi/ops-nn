@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sparse_tensor_dense_mat_mul ACLNNTYPE aclnn_exclude )
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sparse_tensor_dense_mat_mul ACLNNTYPE aclnn_exclude)
 target_sources(${OPHOST_NAME}_tiling_obj PRIVATE sparse_tensor_dense_mat_mul_def.cpp)
