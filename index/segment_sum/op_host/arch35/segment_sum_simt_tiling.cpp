@@ -52,6 +52,8 @@ uint64_t SegmentSumSimtTiling::GetTilingKey() const
 
 ge::graphStatus SegmentSumSimtTiling::PostTiling()
 {
+    auto currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = 0;
     context_->SetBlockDim(totalCoreNum_);
     context_->SetLocalMemorySize(ubSize_);
     context_->SetScheduleMode(1);
