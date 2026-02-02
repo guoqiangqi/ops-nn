@@ -363,9 +363,19 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
     auto x2StorageLastThirdDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_THIRD_DIM_INDEX]);
     auto x2StorageLastFourthDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_FOURTH_DIM_INDEX]);
     if (!inputParams_.transB) {
-        CheckStorageShape4WeightNzDimAlignment(inputParams_.kSize, inputParams_.nSize, x2StorageLastThirdDim, x2StorageLastFourthDim);
+        OP_TILING_CHECK(!CheckStorageShape4WeightNzDimAlignment(inputParams_.kSize, inputParams_.nSize,
+            x2StorageLastThirdDim, x2StorageLastFourthDim),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                "Dim check does not pass, please read the error report above"),
+            return false;
+        );
     } else {
-        CheckStorageShape4WeightNzDimAlignment(inputParams_.nSize, inputParams_.kSize, x2StorageLastThirdDim, x2StorageLastFourthDim);
+        OP_TILING_CHECK(!CheckStorageShape4WeightNzDimAlignment(inputParams_.nSize, inputParams_.kSize,
+            x2StorageLastThirdDim, x2StorageLastFourthDim);,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                "Dim check does not pass, please read the error report above"),
+            return false;
+        );
     }
     return true;
 }
