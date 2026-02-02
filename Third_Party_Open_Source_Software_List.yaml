@@ -11,10 +11,10 @@ googletest:
   type: test
 eigen:
   version: 3.4.0
-  type: build
+  type: run
 makeself:
   version: release-2.5.0-patch1.0
   type: build
 json:
   version: v3.11.3
-  type: build
+  type: run
