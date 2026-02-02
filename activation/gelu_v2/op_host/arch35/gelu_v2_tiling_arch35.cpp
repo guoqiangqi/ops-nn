@@ -75,7 +75,6 @@ ge::graphStatus GeluV2Tiling::CalcOutputDtype()
                 ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str());
         return ge::GRAPH_FAILED;
     }
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GeluV2Tiling::CheckShape()
@@ -112,6 +111,7 @@ ge::graphStatus GeluV2Tiling::CheckValid()
     const auto *approximatePtr = attrs->GetAttrPointer<char>(ATTR_APPROXIMATE_POS);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, approximatePtr);
     approximateStr = approximatePtr;
+<<<<<<< HEAD
     if (approximateStr == "none") {
         approximate = TPL_NONE;
     } else if (approximateStr == "tanh") {
@@ -120,6 +120,12 @@ ge::graphStatus GeluV2Tiling::CheckValid()
         OP_LOGE(tilingContext, "approximate [%s] not supported, only support [none, tanh]", approximateStr.c_str());
         return ge::GRAPH_FAILED;
     }
+=======
+    OP_CHECK_IF(approximateStr != "none" && approximateStr != "tanh", 
+                OP_LOGE(tilingContext, "attr [approximate] only supports 'none' and 'tanh'"), 
+                return ge::GRAPH_FAILED);
+
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
     return ge::GRAPH_SUCCESS;
 }
 
@@ -130,6 +136,7 @@ ge::graphStatus GeluV2Tiling::RunTiling()
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CheckValid() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "validity check failed"), 
                 return ge::GRAPH_FAILED);
+<<<<<<< HEAD
 
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (approximate == TPL_NONE) {
@@ -138,18 +145,48 @@ ge::graphStatus GeluV2Tiling::RunTiling()
         } else if ( dType == TPL_BF16) {
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf16BDag<bfloat16_t>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else if (dType == TPL_FP32) {
+=======
+    
+    OP_CHECK_IF(tiling == nullptr, OP_LOGE(tilingContext, "Get EleBaseTilingDataV2 from context failed"), 
+                return ge::GRAPH_FAILED);
+
+    ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
+    if (approximateStr == "none") {
+        approximate = TPL_NONE;
+        if (this->outputDtype == ge::DT_FLOAT16) {
+            dType = TPL_FP16;
+            baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf16BDag<half>::OpDag>(*tiling, ASCEND_API_BUFFER);
+        } else if (this->outputDtype == ge::DT_BF16) {
+            dType = TPL_BF16;
+            baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf16BDag<bfloat16_t>::OpDag>(*tiling, ASCEND_API_BUFFER);
+        } else if (this->outputDtype == ge::DT_FLOAT) {
+            dType = TPL_FP32;
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2Erf32BDag<float>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else {
             OP_LOGE(tilingContext, "output y dtype [%s] not supported, only support [DT_FLOAT16, DT_BF16, DT_FLOAT]",
                     ge::TypeUtils::DataTypeToSerialString(this->outputDtype).c_str());
             return ge::GRAPH_FAILED;
         }
+<<<<<<< HEAD
     } else if (approximate == TPL_TANH) {  
         if (dType == TPL_FP16) {
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2TanhDag<half>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else if (dType == TPL_BF16) {
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2TanhDag<bfloat16_t>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else if (dType == TPL_FP32) {
+=======
+    } else if (approximateStr == "tanh") {
+        approximate = TPL_TANH;
+        if (this->outputDtype == ge::DT_FLOAT16) {
+            dType = TPL_FP16;
+            baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2TanhDag<half>::OpDag>(*tiling, ASCEND_API_BUFFER);
+        } else if (this->outputDtype == ge::DT_BF16) {
+            dType = TPL_BF16;
+            baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2TanhDag<bfloat16_t>::OpDag>(*tiling, ASCEND_API_BUFFER);
+        } else if (this->outputDtype == ge::DT_FLOAT) {
+            dType = TPL_FP32;
+>>>>>>> a1e1e381 (add geluv2/gelugradv2 for 950)
             baseTilingResult = elewiseBaseTiling.DoTiling<GeluV2Op::GeluV2TanhDag<float>::OpDag>(*tiling, ASCEND_API_BUFFER);
         } else {
             OP_LOGE(tilingContext, "output y dtype [%s] not supported, only support [DT_FLOAT16, DT_BF16, DT_FLOAT]",
