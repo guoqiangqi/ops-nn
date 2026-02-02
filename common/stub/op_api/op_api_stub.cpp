@@ -355,7 +355,7 @@ const aclTensor* SqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /
 const std::tuple<const aclTensor*, const aclTensor*> MaxPool3DWithArgmaxV2Ncdhw(
     const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
     const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string /*dataFormat*/,
-    aclOpExecutor* /*executor*/)
+    aclOpExecutor* /*executor*/, op::DataType /*indicesDtype*/)
 {
     return std::make_tuple(nullptr, nullptr);
 }
