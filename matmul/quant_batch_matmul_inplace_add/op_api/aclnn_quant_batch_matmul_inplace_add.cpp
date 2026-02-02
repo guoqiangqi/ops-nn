@@ -364,10 +364,10 @@ static inline bool InferGroupSize(QBMMInplaceAdd::QuantBatchMatmulInplaceAddPara
         transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) : x1->GetViewShape().GetDim(x1DimNum - 1);
     auto scaleSizeK = 0;
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1);
+        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) * 2; //when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
     } else {
-        scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1) :
-                               x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM);
+        scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM) :
+                               x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
     }
     CHECK_RET(ReCalcGroupSize(inputSizeK, scaleSizeK, groupSizeK, "k"), false);
     auto inputSizeN =
@@ -427,7 +427,7 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
-    CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
+    CHECK_RET(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
     CHECK_COND(
