@@ -27,17 +27,17 @@ namespace ge {
 * @par Inputs:
 * Four inputs, including:
 * @li indices: An ND Tensor of type int32 or int64. Dimension must be 0D, 1D or 2D.
-* Data between different rows(Corresponding index of output) cannot be duplicated, and should be sorted in ascending.
+* Data between different rows(Corresponding index of output) cannot be duplicated, and should be sorted by ascending order of dimensions.
 * Index cannot exceed the size of each dimension of output.
-* @li output_shape: An ND Tensor has the same dtype of indices. Dimension must be 1D.
-* @li values: A ND Tensor with dimension 1D, Values corresponding to each row of indices, or a scalar value to be used for all sparse indices. \n
+* @li output_shape: A 1D Tensor has the same dtype of indices.
+* @li values: A 1D Tensor, Values corresponding to each row of indices, or a scalar value to be used for all sparse indices. \n
 * Must be one of the following types: float32, float16, bfloat16, int16, uint16, int32, int64, int8, uint8, bool, double.
 * @li default_value: An ND Tensor of the same dtype as values .
 * Size must be 1.  \n
 
 * @par Attributes:
 * @li validate_indices: An optional bool. 
-* If true, indices are checked to make sure they are sorted, no repeats, and cannot exceed the size of each dimension.
+* If true, indices are checked to make sure they are sorted by ascending order of dimensions, no repeats, and cannot exceed the size of each dimension.
 * This param is currently not effective in 950. \n
 
 * @par Outputs:
