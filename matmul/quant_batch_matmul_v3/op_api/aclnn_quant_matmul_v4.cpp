@@ -1802,15 +1802,18 @@ static aclnnStatus preProcessTensor(
 {
     if (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT) {
         UnpackB32ToB4(x2);
-        // mx场景下修正x1_scale和x2_scale的1维的storage shape
+        // mx场景下修正x1_scale和x2_scale的1维的storage shape和viewShape
+        bool transposeX2 = false;
         if (x1Scale != nullptr) {
             auto ret = modifyScaleStorageShape(x1Scale);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            CHECK_RET(TensorContiguousProcess(x1Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (x2Scale != nullptr) {
             auto ret = modifyScaleStorageShape(x2Scale);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            CHECK_RET(TensorContiguousProcess(x2Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
         }
     }
 
