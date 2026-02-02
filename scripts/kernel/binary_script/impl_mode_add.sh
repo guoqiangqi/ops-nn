@@ -40,7 +40,6 @@ main() {
   local binary_config_new_full_path="${binary_config_new_path}/${binary_config_name_prefix}_${impl_mode_name}.json"
   ${python_arg} ${workdir}/gen_opc_json_with_impl_mode.py ${binary_config_file} ${binary_config_new_full_path} ${impl_mode_name}
 
-  # TODO: 需要在build目录下存放
   echo "${binary_config_new_full_path}"
   exit 0
 }

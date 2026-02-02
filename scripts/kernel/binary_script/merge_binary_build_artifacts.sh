@@ -28,9 +28,6 @@ function MergeOpsInfo()
             cp $srcSocOpsInfo $dstSocOpsInfo
             continue
         fi
-
-        # TODO: merge，也许不需要合并，已经切到asc的算子信息库在老流程下还能生成
-        # python3 $TOP_DIR/scripts/kernel/binary_script/merge_ops_config_json.py
     done
 }
 
@@ -44,7 +41,6 @@ function MergeOpsImpl()
 
 function MergeKernel()
 {
-    # TODO: 考虑jit不编kernel的场景
     local srcKernelDir=$SRC_TBE_DIR/kernel
     local dstKernelDir=$DST_TBE_DIR/kernel
 
@@ -76,7 +72,6 @@ function MergeKernel()
 
 function MergeKernelConfig()
 {
-    # TODO: 考虑jit不编kernel的场景
     local srcKernelConfigDir=$SRC_TBE_DIR/kernel/config
     local dstKernelConfigDir=$DST_TBE_DIR/kernel/config
 
@@ -100,7 +95,6 @@ function MergeKernelConfig()
            continue
         fi
 
-        # TODO: merge binary_info_config.json 待确认正确性
         local baseCfg=$dstKernelConfigDir/$socVersion/ops_nn/binary_info_config.json
         local updateCfg=$srcKernelConfigDir/$socVersion/binary_info_config.json
         local outputCfg=$srcKernelConfigDir/$socVersion/binary_info_config_new.json

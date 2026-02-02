@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -182,7 +182,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
 
     # add op graph ut test cases obj
     add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
-    
+
     target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
         ${JSON_INCLUDE}
@@ -344,7 +344,7 @@ function(add_modules_ut_sources)
         target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
         message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
     endif()
-    
+
     string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_graph" OPGRAPH_FOUND_INDEX)
     if(${OPGRAPH_FOUND_INDEX} GREATER_EQUAL 0)
         file(GLOB OPHOST_OPGRAPH_SRCS ${MODULE_DIR}/test_*_pass.cpp)
@@ -398,9 +398,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     endif()
     set(COMPILED_OPS_UT "${COMPILED_OPS_UT}" CACHE STRING "Compiled Ops" FORCE)
 
-    set(KERNEL_COPY_TARGET "ascendc_kernel_ut_src_copy_${opName}")
     set(KERNEL_COMMON_COPY_TARGET "ascendc_kernel_ut_common_src_copy_${opName}")
-    if(NOT TARGET ${KERNEL_COPY_TARGET})
+    if(NOT TARGET ${KERNEL_COMMON_COPY_TARGET})
         add_custom_target(${KERNEL_COMMON_COPY_TARGET}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
@@ -412,12 +411,11 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         )
 
         kernel_src_copy(
-            TARGET ${KERNEL_COPY_TARGET}
             OP_LIST ${COMPILED_OPS_UT}
             IMPL_DIR ${COMPILED_OP_DIRS_UT}
             DST_DIR ${ASCEND_KERNEL_SRC_DST}
         )
-        add_dependencies(${KERNEL_COPY_TARGET} ${KERNEL_COMMON_COPY_TARGET})
+        add_dependencies(${KERNEL_COMMON_COPY_TARGET})
     endif()
 
     ## get/standardize opType
@@ -601,7 +599,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         endif()
         if(NOT DEFINED multi_kernel_target)
             add_library(opkernel_${opName} OBJECT ${OPKERNEL_CASES_SRC} ${kernelFile})
-            add_dependencies(opkernel_${opName} ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
+            add_dependencies(opkernel_${opName} ${gen_tiling_head_tag} ${KERNEL_COMMON_COPY_TARGET})
             target_compile_options(opkernel_${opName} PRIVATE
                 -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}" -DKERNELUT=1
             )
@@ -625,7 +623,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             foreach(src_file ${OPKERNEL_CASES_SRC})
                 get_filename_component(src_name ${src_file} NAME_WE)
                 add_library(opkernel_${src_name} OBJECT ${src_file})
-                add_dependencies(opkernel_${src_name} ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
+                add_dependencies(opkernel_${src_name} ${gen_tiling_head_tag} ${KERNEL_COMMON_COPY_TARGET})
                 target_compile_options(opkernel_${src_name} PRIVATE
                     -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
                 )
@@ -678,16 +676,12 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
     endif()
     set(COMPILED_OPS_UT "${COMPILED_OPS_UT}" CACHE STRING "Compiled Ops" FORCE)
 
-    set(KERNEL_COPY_TARGET "ascendc_kernel_ut_src_copy_${opName}")
     ## kernel src copy
-    if(NOT TARGET ${KERNEL_COPY_TARGET})
-        kernel_src_copy(
-            TARGET ${KERNEL_COPY_TARGET}
-            OP_LIST ${COMPILED_OPS_UT}
-            IMPL_DIR ${COMPILED_OP_DIRS_UT}
-            DST_DIR ${ASCEND_KERNEL_SRC_DST}
-        )
-    endif()
+    kernel_src_copy(
+        OP_LIST ${COMPILED_OPS_UT}
+        IMPL_DIR ${COMPILED_OP_DIRS_UT}
+        DST_DIR ${ASCEND_KERNEL_SRC_DST}
+    )
 
     ## get/standardize opType
     set(opType "")
@@ -791,7 +785,7 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
             ${kernelFile}
             ${OPKERNEL_CASES_SRC}
         )
-        add_dependencies(${opName}_${socVersion}_cases_obj ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
+        add_dependencies(${opName}_${socVersion}_cases_obj ${gen_tiling_head_tag} ${KERNEL_COMMON_COPY_TARGET})
         target_compile_options(${opName}_${socVersion}_cases_obj PRIVATE
             -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
         )
