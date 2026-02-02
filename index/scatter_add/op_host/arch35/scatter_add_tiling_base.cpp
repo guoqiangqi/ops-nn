@@ -468,7 +468,7 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddSortCompute()
                                   Ops::Base::CeilAlign(sortNeedTmpSize, ubBlock) - SORT_STAT_PADDING - SORT_STAT_PADDING;
         } else {
             uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(indicesCastDtype_, ubFactorRow_, false));
-            remainSize = ubSize_ - Ops::Base::CeilAlign(ubFactorRow_ * indicesCastDtypeSize_, ubBlock) -
+            remainSize = ubSize_ - Ops::Base::CeilAlign(ubFactorRow_ * indicesCastDtypeSize_, ubBlock) - SORT_STAT_PADDING * 10 -
                                   Ops::Base::CeilAlign(ubFactorRow_ * indicesDtypeSize_, ubBlock) * BUFFER_NUM_SIMD_SORT -
                                   Ops::Base::CeilAlign(ubFactorRow_ * indicesCastDtypeSize_, ubBlock) -
                                   Ops::Base::CeilAlign(ubFactorRow_ * sizeof(uint32_t), ubBlock) * indicesSortBufCnt -
@@ -704,7 +704,7 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
                              Ops::Base::CeilAlign(mid * static_cast<int64_t>(sizeof(int32_t)), ubBlock) + ubBlock * DOUBLE;
             sortTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesDtype_, mid, false));
         } else {
-            totalIndexSize = Ops::Base::CeilAlign(mid * static_cast<int64_t>(indicesDtypeSize_), ubBlock) +
+            totalIndexSize = Ops::Base::CeilAlign(mid * static_cast<int64_t>(indicesDtypeSize_), ubBlock) + ubBlock * 10 +
                              Ops::Base::CeilAlign(mid * static_cast<int64_t>(indicesCastDtypeSize_), ubBlock) * DOUBLE +
                              Ops::Base::CeilAlign(mid * static_cast<int64_t>(sizeof(uint32_t)), ubBlock) + ubBlock * DOUBLE +
                              Ops::Base::CeilAlign(mid * static_cast<int64_t>(sizeof(int32_t)), ubBlock) + ubBlock * DOUBLE;
@@ -795,30 +795,30 @@ ge::graphStatus ScatterAddTiling::GetCastType()
 {
     indicesCastDtype_ = indicesDtype_;
 
-    // if (indicesDtype_ == ge::DT_INT32) {
-    //     if (varShape_[0] < UINT8_MAX) {
-    //         indicesCastMode_ = CASTMODE4;          // int32 Cast uint8
-    //         indicesCastDtype_ = ge::DT_UINT8;
-    //     } else if (varShape_[0] < INT16_MAX) {
-    //         indicesCastMode_ = CASTMODE1;          // int32 Cast int16
-    //         indicesCastDtype_ = ge::DT_INT16;
-    //     }
-    // } else {
-    //     if (varShape_[0] < UINT8_MAX) {
-    //         indicesCastMode_ = CASTMODE5;          // int64 Cast uint8
-    //         indicesCastDtype_ = ge::DT_UINT8;
-    //     } else if (varShape_[0] < INT16_MAX) {
-    //         indicesCastMode_ = CASTMODE3;          // int64 Cast int16
-    //         indicesCastDtype_ = ge::DT_INT16;
-    //     } else if (varShape_[0] < INT32_MAX) {
-    //         indicesCastMode_ = CASTMODE2;          // int64 Cast int32
-    //         indicesCastDtype_ = ge::DT_INT32;
-    //     }
-    // }
+    if (indicesDtype_ == ge::DT_INT32) {
+        if (varShape_[0] < UINT8_MAX) {
+            indicesCastMode_ = CASTMODE4;          // int32 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (varShape_[0] < INT16_MAX) {
+            indicesCastMode_ = CASTMODE1;          // int32 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        }
+    } else {
+        if (varShape_[0] < UINT8_MAX) {
+            indicesCastMode_ = CASTMODE5;          // int64 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (varShape_[0] < INT16_MAX) {
+            indicesCastMode_ = CASTMODE3;          // int64 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        } else if (varShape_[0] < INT32_MAX) {
+            indicesCastMode_ = CASTMODE2;          // int64 Cast int32
+            indicesCastDtype_ = ge::DT_INT32;
+        }
+    }
 
-    // if (indicesCastMode_ != 0) {
-    //     indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
-    // }
+    if (indicesCastMode_ != 0) {
+        indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
