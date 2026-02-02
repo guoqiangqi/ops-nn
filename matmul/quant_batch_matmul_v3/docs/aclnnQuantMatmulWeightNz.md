@@ -463,7 +463,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnQuantMatmulWeightNz默认确定性实现。
 
 <details>
-</summary><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+<summary><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
 
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
 
@@ -479,7 +479,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 </details>
 <details>
-</summary>Atlas 推理系列产品</summary>
+<summary><term>Atlas 推理系列产品</term></summary>
 
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
 
@@ -492,7 +492,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 </details>
 <details>
-</summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式，在使用时必须使用0来填充以防引入脏数据。
 
