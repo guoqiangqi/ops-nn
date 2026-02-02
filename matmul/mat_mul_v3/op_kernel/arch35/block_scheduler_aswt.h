@@ -97,7 +97,7 @@ public:
     {
         k_ = shape.k;
         batch_ = AscendC::Std::max(shape.b, 1L);
-        inerBatch_ = params.tilingData->innerBatch;
+        innerBatch_ = params.tilingData->innerBatch;
         mL1_ = params.tilingData->mL1;
         nL1_ = params.tilingData->nL1;
         kL1_ = params.tilingData->kL1;
