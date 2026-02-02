@@ -468,10 +468,6 @@ static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args &
     OP_TILING_CHECK(
         (args.bFormat == ge::FORMAT_FRACTAL_NZ) && args.hasBias,
         CUBE_INNER_ERR_REPORT(args.opName, "Not support weightNZ, when has bias."), return ge::GRAPH_FAILED);
-
-    OP_TILING_CHECK(
-        (args.bFormat == ge::FORMAT_FRACTAL_NZ) && ((transA_ != 213UL) || (transB_ != 123UL) || batchSplitFactor_ > 1),
-        CUBE_INNER_ERR_REPORT(args.opName, "The current attrs is not support weightNZ."), return ge::GRAPH_FAILED);
     // dtype check
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
@@ -642,6 +638,9 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetArgs()
                     CUBE_INNER_ERR_REPORT(args_.opName, "get shape failed"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((OpSpecificCheck(args_) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "format and dtype check failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) && ((transA_ != 213UL) || (transB_ != 123UL) || batchSplitFactor_ > 1),
+        CUBE_INNER_ERR_REPORT(args_.opName, "The current attrs is not support weightNZ."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
