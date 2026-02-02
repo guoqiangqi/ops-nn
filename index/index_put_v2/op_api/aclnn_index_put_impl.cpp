@@ -739,7 +739,7 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndicesArch3510(cons
     OP_LOGD("-----------------------------------------");
     for(size_t idx = 0; idx < dimNum; idx++)
     {
-      auto dim = posIdx->etViewShape()->GetDim(i);
+      auto dim = posIdx->GetViewShape()->GetDim(i);
       OP_LOGD("dim[%ld] is %ld", idx, dim);
     }
     OP_LOGD("-----------------------------------------");
@@ -1005,11 +1005,11 @@ static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const ac
     const aclTensor* indexPutOpOut;
     aclTensor* out = const_cast<aclTensor*>(selfCast);
     const aclIntArray* maskArray = executor->AllocIntArray(masks.data(), masksNum);
-    auto dimNum = posIdx->etViewShape()->GetDimNum();
+    auto dimNum = posIdx->GetViewShape()->GetDimNum();
     for(size_t i = 0; i < dimNum; i++)
     {
       constexpr int32Max = 2147483647;
-      if(posIdx->etViewShape()->GetDim(i) > int32Max)
+      if(posIdx->GetViewShape()->GetDim(i) > int32Max)
       {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "posIdx should be smaller than int32 max");
       }
