@@ -37,8 +37,8 @@ class AdaLayerNormGradCommon {
 public:
     __aicore__ inline AdaLayerNormGradCommon(){};
     __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR beta, GM_ADDR scale, GM_ADDR pdX, GM_ADDR pdGamma, 
-        GM_ADDR pdBeta, GM_ADDR pdScale, GM_ADDR pdShift, GM_ADDR workspace, const AdaLayerNormGradTilingDataCommon* tilingData, TPipe& pipeIn)
+        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR scale, GM_ADDR gamma, GM_ADDR beta, GM_ADDR pdX, GM_ADDR pdScale, GM_ADDR pdShift,
+        GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace, const AdaLayerNormGradTilingDataCommon* tilingData, TPipe& pipeIn)
     {
         // init gm inputs
         pipe = pipeIn;
