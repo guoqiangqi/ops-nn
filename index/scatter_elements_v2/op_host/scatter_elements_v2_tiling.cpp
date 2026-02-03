@@ -768,7 +768,8 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
         return tilingObject.Init();
     }  else {
         ScatterElementsV2Tiling tilingObject(context);
-        if (tilingObject.CacheOpSupport()) {
+        // if (tilingObject.CacheOpSupport()) {
+        if (true) {
             return tilingObject.RunCacheOpTiling();
         } else {
             if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
