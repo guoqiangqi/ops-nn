@@ -713,7 +713,7 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
 
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlock);
         int64_t updateSize = Ops::Base::CeilAlign(static_cast<int64_t>(mid * varShape_[1] * updatesDtypeSize_), ubBlock);
-        int64_t tmpTotalSize = totalIndexSize + sortTmpSize + updateSize;
+        int64_t tmpTotalSize = (totalIndexSize + sortTmpSize + updateSize) * 2;
         if (tmpTotalSize <= static_cast<int64_t>(ubSize_)) {
             start = mid;
         } else {

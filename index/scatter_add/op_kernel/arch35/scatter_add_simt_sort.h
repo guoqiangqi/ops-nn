@@ -111,6 +111,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_SORT) inline void ScatterAddSimtS
     int32_t innerOffset = Simt::GetThreadIdx<0>();
     for(int32_t i = blockIdx; i < uniqueIndexNum; i += blockNum) {
         if (sortedAddr[cumSumAddr[i]] < 0 || sortedAddr[cumSumAddr[i]] >= outputOuterDimSize) {
+            Simt::AtomicAdd(outputAddr + innerOffset, 10000);
             continue;
         }
         VAR_T result = 0;
