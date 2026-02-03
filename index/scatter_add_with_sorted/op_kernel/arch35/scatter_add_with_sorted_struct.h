@@ -1,0 +1,55 @@
+/**
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file scatter_add_with_sorted_struct.h
+ * \brief tiling base data
+ */
+
+#ifndef SCATTER_ADD_WITH_SORTED_STRUCT_H
+#define SCATTER_ADD_WITH_SORTED_STRUCT_H
+
+
+class ScatterAddWithSortedSimdTilingData 
+{
+public:   
+    int64_t needCoreNum{0};
+    int64_t indicesNum{0};
+    int64_t updatesInner{0};
+
+    int64_t updatesBufferSize{0};
+    int64_t outBufferSize{0};
+    int64_t indicesBufferSize{0};
+    int64_t posBufferSize{0};
+
+    int64_t normalCoreColNum{0};
+    int64_t tailCoreColNum{0};
+    int64_t normalCoreRowNum{0};
+    int64_t tailCoreRowNum{0};
+
+    int64_t normalCoreRowUbLoop{0};
+    int64_t normalCoreNormalLoopRows{0};
+    int64_t normalCoreTailLoopRows{0};
+    int64_t tailCoreRowUbLoop{0};
+    int64_t tailCoreNormalLoopRows{0};
+    int64_t tailCoreTailLoopRows{0};
+
+    int64_t normalCoreColUbLoop{0};
+    int64_t normalCoreNormalLoopCols{0};
+    int64_t normalCoreTailLoopCols{0};
+    int64_t tailCoreColUbLoop{0};
+    int64_t tailCoreNormalLoopCols{0};
+    int64_t tailCoreTailLoopCols{0};
+    int64_t coreNumInRow{0};
+    int64_t coreNumInCol{0};
+
+};
+#endif 
+
