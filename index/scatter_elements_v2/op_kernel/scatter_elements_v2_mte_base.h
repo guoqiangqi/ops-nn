@@ -206,7 +206,7 @@ public:
 
     __aicore__ inline void CopyInIndices(uint64_t rows, uint64_t startRow, uint64_t cols, uint64_t startCol) {
         DataCopyExtParams copyParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(U)),
-                                        0, static_cast<uint32_t>(this->indicesDimValue * sizeof(U) - cols * sizeof(U)), 0};
+                                        static_cast<uint32_t>(this->indicesDimValue * sizeof(U) - cols * sizeof(U)), 0, 0};
         DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
         uint64_t dst = 0;
         uint64_t src = startRow * this->indicesDimValue + startCol;
