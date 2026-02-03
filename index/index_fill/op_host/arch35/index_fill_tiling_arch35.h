@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file index_fill_tiling.h
+ * \file index_fill_tiling_arch35.h
  * \brief
  */
-#ifndef INDEX_FILL_TILING_H
-#define INDEX_FILL_TILING_H
+#ifndef INDEX_FILL_TILING_ARCH35_H
+#define INDEX_FILL_TILING_ARCH35_H
 
 #include "register/tilingdata_base.h"
 
@@ -39,4 +39,4 @@ struct IndexFillCompileInfoArch35 {
   uint64_t ubSizePlatForm = 0;
 };
 }
-#endif
+#endif // INDEX_FILL_TILING_ARCH35_H

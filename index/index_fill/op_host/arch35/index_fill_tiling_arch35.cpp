@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file index_fill_tiling.cpp
+ * \file index_fill_tiling_arch35.cpp
  * \brief
  */
 
@@ -49,7 +49,7 @@ private:
 static ge::graphStatus IndexFillTilingArch35Func(gert::TilingContext* context)
 {
   OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
-  ge::graphStatus result = optiling::Tiling4IndexFillArch35(context)
+  ge::graphStatus result = optiling::Tiling4IndexFillArch35(context);
   OP_LOGD(context->GetNodeName(), "Tiling for IndexFill end.");
   return result;
 }
