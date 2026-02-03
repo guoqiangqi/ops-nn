@@ -68,6 +68,7 @@ struct Conv3DTransposeV2TilingTestParam {
     std::string data_format;
     std::vector<int64_t> output_padding;
     int64_t offset;
+    bool enable_hf32;
     std::string padding;
     int64_t _op_impl_mode_enum;
 
@@ -188,6 +189,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
                            {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
                            {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
                            {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
+                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
                            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
                            {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
                       .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
@@ -243,6 +245,7 @@ static Conv3DTransposeV2TilingTestParam general_20_core_num_cases_params[] = {
      "NDHWC",
      {0, 0, 0, 0, 0},
      0,
+     0,
      "VALID",
      0,
      true,
@@ -277,6 +280,7 @@ static Conv3DTransposeV2TilingTestParam general_20_core_num_cases_params[] = {
      1,
      "NDHWC",
      {0, 0, 0, 0, 0},
+     0,
      0,
      "VALID",
      0,
@@ -315,6 +319,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "NDHWC",
          {},
          0,
+         0,
          "",
          0,
          true,
@@ -348,6 +353,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          1,
          "NDHWC",
          {0, 0, 0, 0, 0},
+         0,
          0,
          "VALID",
          0,
@@ -384,6 +390,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "NDHWC",
          {0, 0, 0, 0, 0},
          0,
+         0,
          "SAME",
          0,
          true,
@@ -419,6 +426,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "NDHWC",
          {0, 0, 0, 0, 0},
          0,
+         0,
          "VALID",
          0,
          true,
@@ -453,6 +461,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          1,
          "NDHWC",
          {0, 0, 0, 0, 0},
+         0,
          0,
          "VALID",
          0,
@@ -490,6 +499,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "NDHWC",
          {0, 0, 0, 0, 0},
          0,
+         0,
          "VALID",
          0,
          true,
@@ -524,6 +534,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          1,
          "NDHWC",
          {0, 0, 0, 0, 0},
+         0,
          0,
          "SAME",
          0,
@@ -560,6 +571,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "NDHWC",
          {0, 0, 0, 0, 0},
          0,
+         1,
          "SAME",
          0x40,
          true,
@@ -594,6 +606,7 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          64,
          "NCDHW",
          {0, 0, 0, 0, 0},
+         0,
          0,
          "VALID",
          0,
