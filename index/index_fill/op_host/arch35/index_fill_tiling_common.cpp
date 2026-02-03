@@ -24,7 +24,7 @@
 #include "op_tiling_util.h"
 #include "op_util.h"
 #include "op_log.h"
-#include "tiling/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "index_fill_tiling_common.h"
 
 namespace optiling
