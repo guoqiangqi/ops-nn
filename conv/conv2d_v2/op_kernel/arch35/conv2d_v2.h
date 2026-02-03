@@ -227,8 +227,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
             convCommon.CalcNDimDataWeightNZ(blockPerNDim, conv2dRunInfo->nDim,
                                             convCommon.AlignB(conv2dRunInfo->cout, N0), conv2dRunInfo->cout, nToFill);
     } else {
-        isRealDim = convCommon.CalcDimData(blockPerNDim, conv2dRunInfo->nDim,
-                                           convCommon.AlignB(conv2dRunInfo->cout, N0), conv2dRunInfo->cout, nToFill);
+        isRealDim = convCommon.CalcDimDataAlign(blockPerNDim, conv2dRunInfo->nDim, conv2dRunInfo->cout, nToFill);
     }
     if (unlikely(!isRealDim)) {
         return false;
