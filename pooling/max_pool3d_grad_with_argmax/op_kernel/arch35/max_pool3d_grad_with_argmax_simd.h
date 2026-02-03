@@ -691,7 +691,7 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                               __local_mem__ T2* argmaxAddr);
+                                               __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void multipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                                   __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void multipleLineHwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
@@ -886,13 +886,13 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
     highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_; 
-    int64_t tempTail = baseBlockIdx % (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  
+    int64_t tempTail = baseBlockIdx - highAxisIndex_ * (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  
     dAxisIndex_ = tempTail / (hOutputOuter_ * wOutputOuter_); 
     dOutputActual_ = dAxisIndex_ == (dOutputOuter_ - 1) ? dOutputTail_ : dOutputInner_; 
-    int64_t tempTail2 = tempTail % (hOutputOuter_ * wOutputOuter_);  
+    int64_t tempTail2 = tempTail - dAxisIndex_ * (hOutputOuter_ * wOutputOuter_);  
     hAxisIndex_ = tempTail2 / wOutputOuter_;  
     hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_; 
-    wAxisIndex_ = tempTail2 % wOutputOuter_;
+    wAxisIndex_ = tempTail2 - hAxisIndex_ * wOutputOuter_;
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
     wOutputAligned_ =
