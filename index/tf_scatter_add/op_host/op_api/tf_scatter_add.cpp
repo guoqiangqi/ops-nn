@@ -17,9 +17,7 @@
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
 #include "op_api/aclnn_util.h"
-
 using namespace op;
-
 namespace l0op {
 
 OP_TYPE_REGISTER(ScatterAdd);

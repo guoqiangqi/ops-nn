@@ -40,6 +40,8 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
+#include "runtime/context.h"
+
 
 using namespace op;
 #ifdef __cplusplus
@@ -73,6 +75,25 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
 static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, 
     op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
+
+static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_BF16};
+
+static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
+{
+    int64_t deterministicValue = 0;
+    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+
+    if (!(isAscend950 && deterministicValue))
+    {
+        return false;
+    }
+    return CheckType(varRef->GetDataType(), SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST);
+}
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
@@ -624,7 +645,29 @@ static aclnnStatus ExecScatterBase(
         CHECK_RET(indexTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
         indexTmp->SetDataType(index->GetDataType());
         
-        const aclTensor *scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+        const aclTensor* scatterRes = nullptr;
+        if (IsUseScatterAddWithSorted(selfContiguous)) {
+            auto indexSize = static_cast<int64_t>(indexTmp->Size());
+            const aclTensor* indexInt32 = l0op::Cast(indexTmp, op::DataType::DT_INT32, executor);
+            CHECK_RET(indexInt32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            if (indexSize > 1) {
+                const aclTensor* indicesViewFloat = executor->CreateView(indexInt32, {indexSize}, indexInt32->GetViewOffset());
+                ViewDataType(indicesViewFloat, op::DataType::DT_FLOAT);
+                auto sortResult = l0op::Sort(indicesViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
+                auto sortIdxOut = std::get<0>(sortResult);
+                auto posIdx = std::get<1>(sortResult);
+                CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                auto sortIndices = executor->CreateView(sortIdxOut, {indexSize}, sortIdxOut->GetViewOffset());
+                sortIndices->SetDataType(op::DataType::DT_INT32);
+                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, sortIndices, posIdx, "add", executor);
+            } else {
+                const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+                CHECK_RET(posTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, indexInt32, posTensor, "add", executor);
+            }
+        } else {
+            scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+        }
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
