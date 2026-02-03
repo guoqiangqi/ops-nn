@@ -137,7 +137,7 @@ ge::graphStatus IndexFillCommonTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Tiling4IndexFillV2(gert::TilingContext* context)
+ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context)
 {
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }

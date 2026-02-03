@@ -89,6 +89,6 @@ public:
     }
 };
 
-ge::graphStatus Tiling4IndexFillV2(gert::TilingContext* context);
+ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context);
 }  // namespace optiling
 #endif  // INDEX_FILL_TILING_COMMON_H_
