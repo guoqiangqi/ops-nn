@@ -21,6 +21,7 @@
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "error_util.h"
 #include "arch35/index_fill_tiling_common.h"
 
 namespace optiling {
@@ -38,9 +39,9 @@ constexpr uint32_t TAIL_P_KEY = 4;
 constexpr uint32_t TAIL_N_LIMIT = 256;
 constexpr uint32_t COMPARE_ALIGNED = 128;
 
-static const std::initializer_list<DataType> AICORE_910B_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_FLOAT,
-                                                                               DataType::DT_BF16, DataType::DT_INT64,
-                                                                               DataType::DT_INT32, DataType::DT_BOOL
+static const std::initializer_list<ge::DataType> AICORE_910B_DTYPE_SUPPORT_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT,
+                                                                               ge::DataType::DT_BF16, ge::DataType::DT_INT64,
+                                                                               ge::DataType::DT_INT32, ge::DataType::DT_BOOL
                                                                               };
 
 struct TilingDataStructIndexFill {
@@ -61,7 +62,7 @@ struct TilingDataStructIndexFill {
 
 ge::graphStatus CheckIndexFillInputDtypeValid(gert::TilingContext* context) {
   auto xInputDesc = context->GetInputDesc(0);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, xInputDesc);
+  OP_CHECK_NULL_WITH_CONTEXT(context, xInputDesc);
   ge::DataType dtype = xInputDesc->GetDataType();
 
   // 检查x的数据类型是否在支持列表内
@@ -249,7 +250,7 @@ static bool IsSupportSimtSocVersion(gert::TilingContext* context)
   auto platformInfo = context->GetPlatformInfo();
   auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
   auto socVersion = ascendcPlatform.GetSocVersion();
-  if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+  if (socVersion == platform_ascendc::SocVersion::ASCEND950) {
     return true;
   }
   return false;
