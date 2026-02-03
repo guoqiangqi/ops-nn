@@ -36,6 +36,8 @@ public:
         tPipe->InitBuffer(tensorTwoQueue_, BUFFER_NUM, inputsTensorUbSize_ * sizeof(T));
         tPipe->InitBuffer(outQueue_, BUFFER_NUM, inputsTensorUbSize_ * sizeof(T));
         maxDataCount_ = inputsTensorUbSize_;
+
+
     }
 
     __aicore__ inline void Process()
