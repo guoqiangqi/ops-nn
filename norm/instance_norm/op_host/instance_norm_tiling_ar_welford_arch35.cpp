@@ -71,6 +71,9 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     td_.set_blockNum(blockNum_);
     td_.set_aBlockFactor(blockFactor);
 
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: blockNum_ is %lu !", blockNum_);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: blockFactor is %lu !", blockFactor);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,8 +145,17 @@ ge::graphStatus InstanceNormARWelfordTiling::DoLibApiTiling()
     while (IsValidTileLength(tileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
         tileLength += WELFORD_TILELENGTH_STEP_SIZE;
     }
+
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: tileLength is %lu !", tileLength);
+
+
     int64_t welfordUpdateTimes = r / tileLength;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTimes is %lu !", welfordUpdateTimes);
+
     int64_t welfordUpdateTail = r - welfordUpdateTimes * tileLength;
+
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTail is %lu !", welfordUpdateTail);
+    
     td_.set_tileLength(tileLength);
     td_.set_welfordUpdateTimes(welfordUpdateTimes);
     td_.set_welfordUpdateTail(welfordUpdateTail);
