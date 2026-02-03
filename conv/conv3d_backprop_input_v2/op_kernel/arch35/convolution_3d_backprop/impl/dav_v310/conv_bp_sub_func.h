@@ -18,6 +18,7 @@
 
 #include "conv_bp_sub_func_load_gm_to_l1.h"
 #include "conv_bp_sub_func_load_gm_to_l1a.h"
+#include <log/log.h>
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -504,7 +505,6 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
     int64_t srcOffset = 0;
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
-    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.headWi_ != 0) { // 需要首块
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
@@ -517,7 +517,6 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         dstOffset += self->ctx.headWi_ + skipDstOffset;
     }
 
-    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.midHi_ != 0) { // 需要中间块
         fixPipeParams.params.dnNum = self->ctx.midHi_; // 循环中间块的行数
         fixPipeParams.params.srcNzMatrixStride = srcWi; // loop3_src_stride
@@ -531,7 +530,6 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstDnMatrixStride);
     }
 
-    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.tailWi_ != 0) { // 需要尾块
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
@@ -541,6 +539,12 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
             useC1Buf[srcOffset], fixPipeParams);
     }
+    OP_LOGD(opName_, "fixPipeParams = %d, %d, %d, %d,   %d, %d, %d, %d", 
+        fixPipeParams.params.dnNum, fixPipeParams.params.srcNzMatrixStride,
+        fixPipeParams.params.dstDnMatrixStride, fixPipeParams.mSize,
+        fixPipeParams.nSize, fixPipeParams.params.srcNzC0Stride,
+        fixPipeParams.srcStride, fixPipeParams.dstStride
+    );
 }
 
 template <class Intf>
