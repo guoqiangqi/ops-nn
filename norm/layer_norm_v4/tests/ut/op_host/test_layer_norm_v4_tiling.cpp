@@ -427,7 +427,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_0005)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-//    ASSERT_EQ(tiling_key, 222);
+    ASSERT_EQ(tiling_key, 222);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -451,12 +451,13 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_0006)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
     // platform info
@@ -485,6 +486,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_0006)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -519,12 +521,13 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_0006)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     // workspaces nullptr return failed
-  //  EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-//    ASSERT_EQ(tiling_key, 422);
+    ASSERT_EQ(tiling_key, 422);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -548,7 +551,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -649,7 +652,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_fp16_fp32)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -750,7 +753,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_fp16_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -851,7 +854,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_bf16_fp32)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -952,7 +955,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_bf16_bf16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1053,7 +1056,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_small_R)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1154,7 +1157,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_small_R_large_A)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1255,7 +1258,7 @@ TEST_F(LayerNormV4Tiling, layer_norm_v4_tiling_regbase_two_pass_large_R_large_A)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                          "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;

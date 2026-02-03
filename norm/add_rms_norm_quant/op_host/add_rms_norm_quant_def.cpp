@@ -197,6 +197,7 @@ public:
         config310P.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend310p", config310P);
         this->AICore().AddConfig("kirinx90", config310P);
+        this->AICore().AddConfig("kirin9030", config310P);
 
         OpAICoreConfig configRegbase;
         configRegbase.Input("x1")
@@ -259,7 +260,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_rms_norm_quant_apt");
 
-        this->AICore().AddConfig("ascend910_95", configRegbase);
+        this->AICore().AddConfig("ascend950", configRegbase);
         this->AICore().AddConfig("ascend910_55", configRegbase);
     }
 };

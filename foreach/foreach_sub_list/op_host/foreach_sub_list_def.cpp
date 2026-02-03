@@ -50,12 +50,13 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        this->AICore().AddConfig("ascend910_95");
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
     }
 
 private:

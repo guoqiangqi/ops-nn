@@ -172,10 +172,11 @@ class GroupQuant : public OpDef {
           .NeedCheckSupportFlag(false);
     this->AICore().AddConfig("ascend910b", config);
     this->AICore().AddConfig("ascend910_93", config);
-    this->AICore().AddConfig("ascend910_95", config);
+    this->AICore().AddConfig("ascend950", config);
 
     OpAICoreConfig config_kirin = GetKirinCoreConfig();
     this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
   }
 
 private:

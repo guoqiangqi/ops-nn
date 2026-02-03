@@ -912,7 +912,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_001)
     gert::StorageShape out_shape = {{16, 3000}, {16, 3000}};
     gert::StorageShape out1_shape = {{3000}, {3000}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1002,7 +1002,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_002)
     gert::StorageShape out_shape = {{512, 8192}, {512, 8192}};
     gert::StorageShape out1_shape = {{8192}, {8192}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1090,7 +1090,8 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_001)
     gert::StorageShape input3_shape = {{710}, {710}};
     gert::StorageShape out_shape = {{630, 0, 710}, {630, 0, 710}};
     gert::StorageShape out1_shape = {{710}, {710}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1099,7 +1100,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_001)
                         "Intrinsic_data_move_out2l1_nd2nz": false,
                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                        "CORE_NUM": 64,"socVersion":"Ascend910_95"}
+                        "CORE_NUM": 64,"socVersion":"Ascend950"}
                         })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1134,6 +1135,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_001)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -1165,8 +1167,9 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_001)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
-//    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_002)
@@ -1178,7 +1181,8 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_002)
     gert::StorageShape input3_shape = {{9000}, {9000}};
     gert::StorageShape out_shape = {{630, 0, 9000}, {630, 0, 9000}};
     gert::StorageShape out1_shape = {{9000}, {9000}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1187,7 +1191,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_002)
                         "Intrinsic_data_move_out2l1_nd2nz": false,
                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                        "CORE_NUM": 64,"socVersion":"Ascend910_95"}
+                        "CORE_NUM": 64,"socVersion":"Ascend950"}
                         })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1222,6 +1226,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_002)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -1253,8 +1258,9 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_002)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
-//    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
@@ -1266,7 +1272,8 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
     gert::StorageShape input3_shape = {{20000000}, {20000000}};
     gert::StorageShape out_shape = {{630, 0, 20000000}, {630, 0, 20000000}};
     gert::StorageShape out1_shape = {{20000000}, {20000000}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1275,7 +1282,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
                         "Intrinsic_data_move_out2l1_nd2nz": false,
                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                        "CORE_NUM": 64,"socVersion":"Ascend910_95"}
+                        "CORE_NUM": 64,"socVersion":"Ascend950"}
                         })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1310,6 +1317,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -1341,8 +1349,9 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
-//    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
 
@@ -1357,7 +1366,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_bigm_001)
     gert::StorageShape out_shape = {{4096, 30}, {4096, 30}};
     gert::StorageShape out1_shape = {{30}, {30}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     string compile_info_string = R"({
       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -1366,7 +1375,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_bigm_001)
                         "Intrinsic_data_move_out2l1_nd2nz": false,
                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                        "CORE_NUM": 64, "socVersion": "Ascend910_95"}
+                        "CORE_NUM": 64, "socVersion": "Ascend950"}
                         })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;

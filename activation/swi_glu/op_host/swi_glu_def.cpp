@@ -50,13 +50,14 @@ public:
         .DynamicShapeSupportFlag(true);
       this->AICore().AddConfig("ascend310p", config_without_bf16);
       this->AICore().AddConfig("kirinx90", config_without_bf16);
+      this->AICore().AddConfig("kirin9030", config_without_bf16);
 
       OpAICoreConfig regbaseCfg;
       regbaseCfg.DynamicCompileStaticFlag(true)
               .DynamicRankSupportFlag(true)
               .DynamicShapeSupportFlag(true)
               .ExtendCfgInfo("opFile.value", "swi_glu_apt");
-      this->AICore().AddConfig("ascend910_95", regbaseCfg);
+      this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
 OP_ADD(SwiGlu);

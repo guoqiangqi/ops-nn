@@ -50,7 +50,7 @@ bool CheckStreamKDPSKTiling91095(const MatmulV3CompileInfo &compileInfo, const M
 using CheckStreamKDPSKTilingFunc = bool (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
 
 const static std::map<platform_ascendc::SocVersion, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilingFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, CheckStreamKDPSKTiling91095},
+    {platform_ascendc::SocVersion::ASCEND950, CheckStreamKDPSKTiling91095},
 };
 
 // ------------------------------ CheckStreamKSKTiling -------------------------------------------//
@@ -93,7 +93,7 @@ bool CheckStreamKSKTiling91095(const MatmulV3CompileInfo &compileInfo, const Mat
 using CheckStreamKSKTilingFunc = bool (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
 
 const static std::map<platform_ascendc::SocVersion, CheckStreamKSKTilingFunc> CheckStreamKSKTilingFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, CheckStreamKSKTiling91095},
+    {platform_ascendc::SocVersion::ASCEND950, CheckStreamKSKTiling91095},
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//
@@ -114,7 +114,7 @@ MatMulV3L0C2Out GetL0C2OutFlag91095(const MatMulV3Args &args)
 using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatMulV3Args &);
 
 const static std::map<platform_ascendc::SocVersion, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, GetL0C2OutFlag91095},
+    {platform_ascendc::SocVersion::ASCEND950, GetL0C2OutFlag91095},
 };
 
 }  // namespace
@@ -122,7 +122,7 @@ const static std::map<platform_ascendc::SocVersion, GetL0C2OutFlagFunc> GetL0C2O
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicStreamKTiling, ASCEND910_95, BASIC_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicStreamKTiling, ASCEND950, BASIC_STREAM_K);
 
 bool MatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 {
@@ -150,8 +150,12 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
-    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
-        OP_LOGD(args_.opName, "ND is the only supported format for basic api");
+    if (args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for tensor_a in basic api");
+        return false;
+    }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
         return false;
     }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
@@ -182,6 +186,13 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
         uint64_t skSingleCoreK = MathUtil::CeilDivision(args_.kValue, runInfo_.tailInfo.kCnt);
         runInfo_.tailInfo.kCnt = MathUtil::CeilDivision(args_.kValue, skSingleCoreK);
         runInfo_.singleCoreK = skSingleCoreK;
+    }
+    if (args_.bFormat != ge::FORMAT_ND) {
+        if (args_.bDtypeSize == DATA_SIZE_FP16 || (args_.bDtypeSize == DATA_SIZE_FP32 && !args_.isBTrans)) {
+            runInfo_.singleCoreK = ops::CeilAlign(runInfo_.singleCoreK, BASIC_BLOCK_SIZE_16);
+        } else {
+            runInfo_.singleCoreK = ops::CeilAlign(runInfo_.singleCoreK, BASIC_BLOCK_SIZE_16 / NUM_TWO);
+        }
     }
     uint64_t baseKAlignValue =
         !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize : BASIC_BLOCK_SIZE_16;

@@ -263,11 +263,12 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "batch_norm_v3_apt");
-        this->AICore().AddConfig("ascend910_95", config_910d);
+        this->AICore().AddConfig("ascend950", config_910d);
         this->AICore().AddConfig("mc62cm12a", config_910d);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
     }
 
 private:
