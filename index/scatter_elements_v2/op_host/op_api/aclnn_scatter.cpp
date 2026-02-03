@@ -40,6 +40,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
+#include "runtime/rt.h" 
 
 using namespace op;
 #ifdef __cplusplus
@@ -73,6 +74,10 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
 static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, 
     op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
+
+// Ascend950平台 scatter_add_with_sorted 支持的数据类型
+static const std::initializer_list<op::DataType> ASCEND950_SCATTER_ADD_SORTED_DTYPE_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
@@ -591,9 +596,21 @@ static aclnnStatus ExecScatterBase(
     auto shape = index->GetStorageShape();
 
     bool aicore910b = aicoreSupport && flag910b;
+
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+    bool dtypeSupport950 = CheckType(selfType, ASCEND950_SCATTER_ADD_SORTED_DTYPE_LIST);
+    int64_t deterministicValue = 0;
+    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+    bool aicore950Determ = isAscend950 && deterministicValue && dtypeSupport950;
+    OP_LOGD(
+        "aclnnScatter isAscend950=%d, dtypeSupport950=%d, deterministicValue=%ld, aicore950Determ=%d", isAscend950,
+        dtypeSupport950, deterministicValue, aicore950Determ);
     // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted, 超过16777216的FP32无法精准表示整数
     bool expandFlag =
-        aicore910b &&
+        (aicore910b || aicore950Determ) &&
         ((selfDimNum == TWO_DIM && dimFinal != 1) ||
          (selfDimNum == THREE_DIM && indexShape[0] * indexShape[1] < MAX_EXACT_FLOAT && dimFinal != TWO_DIM)) &&
         strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
@@ -601,6 +618,9 @@ static aclnnStatus ExecScatterBase(
         expandFlag = expandFlag && (strides[0] != 0);
     }
     if (expandFlag) {
+        OP_LOGD(
+            "aclnnScatter entering DoScatterAddWithSorted branch, selfDimNum=%ld, dimFinal=%ld, reduction=%s",
+            selfDimNum, dimFinal, reduction.c_str());
         if (selfType == op::DataType::DT_UINT8) {
             selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_INT32, executor);
             CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
@@ -612,7 +632,7 @@ static aclnnStatus ExecScatterBase(
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
         return ACLNN_SUCCESS;
     }
-    
+
     bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
         strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
     if (expandFlagRegbase && IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {

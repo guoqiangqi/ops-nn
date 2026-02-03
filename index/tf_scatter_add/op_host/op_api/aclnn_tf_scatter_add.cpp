@@ -26,6 +26,9 @@
 #include "opdev/op_dfx.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_executor.h"
+#include "index/scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
+#include "level0/sort.h"
+#include "runtime/context.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -173,6 +176,52 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
     return ACLNN_SUCCESS;
 }
 
+static void ViewDataType(const aclTensor *input, const op::DataType dtype) {
+  auto tmpTensor = const_cast<aclTensor *>(input);
+  tmpTensor->SetDataType(dtype);
+  input = tmpTensor;
+}
+
+static const aclTensor* DoTfScatterAddWithSorted(
+    const aclTensor* varRefContiguous, const aclTensor* indicesContiguous, const aclTensor* updatesContiguous,
+    aclOpExecutor* executor)
+{
+    auto indicesShape = indicesContiguous->GetViewShape();
+    int64_t indicesNum = indicesShape.GetShapeSize();
+
+    // 1. 将 indices Cast 为 INT32（Sort 需要统一类型）
+    const aclTensor* indexInt32 = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, executor);
+    CHECK_RET(indexInt32 != nullptr, nullptr);
+
+    const aclTensor* scatterRes = nullptr;
+
+    // 2. 调用 Sort 排序索引
+    if (indicesNum > 1) {
+        const aclTensor* indicesViewFloat = executor->CreateView(indexInt32, {indicesNum}, indexInt32->GetViewOffset());
+        ViewDataType(indicesViewFloat, op::DataType::DT_FLOAT);
+
+        auto sortResult = l0op::Sort(indicesViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
+        auto sortIdxOut = std::get<0>(sortResult);
+        auto posIdx = std::get<1>(sortResult);
+        CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
+
+        auto sortIndices = executor->CreateView(sortIdxOut, {indicesNum}, sortIdxOut->GetViewOffset());
+        sortIndices->SetDataType(op::DataType::DT_INT32);
+
+        // 3. 直接调用 ScatterAddWithSorted（BF16/FLOAT16/FLOAT/INT 等全部原生支持）
+        scatterRes =
+            l0op::ScatterAddWithSorted(varRefContiguous, updatesContiguous, sortIndices, posIdx, "add", executor);
+    } else {
+        const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+        CHECK_RET(posTensor != nullptr, nullptr);
+        scatterRes =
+            l0op::ScatterAddWithSorted(varRefContiguous, updatesContiguous, indexInt32, posTensor, "add", executor);
+    }
+
+    CHECK_RET(scatterRes != nullptr, nullptr);
+    return scatterRes;
+}
+
 aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
     aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, uint64_t* workspaceSize,
     aclOpExecutor** executor)
@@ -207,34 +256,54 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
 
     const aclTensor* scatterAddRes = nullptr;
     bool useScatterNd = CheckShapeForScatterNdAdd(varRef, indices, updates);
-    // bf16时转换成fp32计算
-    if (varRef->GetDataType() == op::DataType::DT_BF16) {
-        auto varRefContiguousFloat = l0op::Cast(varRefContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(varRefContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // ===== 确定性 + Ascend950 判断分支 =====
+    int64_t deterministicValue = 0;
+    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+    OP_LOGD("aclnnTfScatterAdd isAscend950=%d, deterministicValue=%ld", isAscend950, deterministicValue);
+    if (deterministicValue == 1 && isAscend950) {
+        OP_LOGD("aclnnTfScatterAdd using ScatterAddWithSorted on Ascend950");
 
-        auto scatterAddResFloat =
-            useScatterNd ?
-                l0op::ScatterNdAdd(
-                    varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get()) :
-                l0op::ScatterAdd(
-                    varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get());
-        CHECK_RET(scatterAddResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
+        scatterAddRes =
+            DoTfScatterAddWithSorted(varRefContiguous, indicesContiguous, updatesContiguous, uniqueExecutor.get());
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        // 执行L0算子
-        scatterAddRes =
-            useScatterNd ?
-                l0op::ScatterNdAdd(
-                    varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
-                l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
-        CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+        OP_LOGD(
+            "aclnnTfScatterAdd NOT using ScatterAddWithSorted, reason: deterministicValue=%ld (need 1), isAscend950=%d",
+            deterministicValue, isAscend950);
+        // bf16时转换成fp32计算
+        if (varRef->GetDataType() == op::DataType::DT_BF16) {
+            auto varRefContiguousFloat = l0op::Cast(varRefContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(varRefContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+            auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto scatterAddResFloat =
+                useScatterNd ?
+                    l0op::ScatterNdAdd(
+                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get()) :
+                    l0op::ScatterAdd(
+                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get());
+            CHECK_RET(scatterAddResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
+            CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        } else {
+            // 执行L0算子
+            scatterAddRes =
+                useScatterNd ?
+                    l0op::ScatterNdAdd(
+                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
+                    l0op::ScatterAdd(
+                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+            CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
     // 将计算结果拷贝到输出data上
     auto viewCopyResult = l0op::ViewCopy(scatterAddRes, varRef, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
