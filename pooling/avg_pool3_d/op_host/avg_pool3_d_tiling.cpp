@@ -29,6 +29,7 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "pool_tiling_templates_registry.h"
+#include "tiling_base/tiling_util.h"
 
 using optiling::PoolTilingRegistry;
 
@@ -717,7 +718,11 @@ ge::graphStatus Tiling4AvgPool3D(gert::TilingContext *context)
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo *>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    if (compileInfo->is_regbase) {
+
+    std::cout << "--->compileInfo->is_regbase" << std::endl;
+
+    // if (compileInfo->is_regbase) {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Tiling4AvgPool3DNNRegBase(context);
     } else if (compileInfo->is_ascend_c) {
         return Tiling4AvgPool3DVec(context);
