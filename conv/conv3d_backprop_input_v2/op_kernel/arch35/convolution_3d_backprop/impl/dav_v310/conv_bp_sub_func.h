@@ -504,6 +504,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
     int64_t srcOffset = 0;
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
+    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.headWi_ != 0) { // 需要首块
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
@@ -516,6 +517,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         dstOffset += self->ctx.headWi_ + skipDstOffset;
     }
 
+    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.midHi_ != 0) { // 需要中间块
         fixPipeParams.params.dnNum = self->ctx.midHi_; // 循环中间块的行数
         fixPipeParams.params.srcNzMatrixStride = srcWi; // loop3_src_stride
@@ -529,6 +531,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstDnMatrixStride);
     }
 
+    AscendC::PipeBarrier<PIPE_FIX>();
     if (self->ctx.tailWi_ != 0) { // 需要尾块
         fixPipeParams.params.dnNum = 1; // not use
         fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
@@ -624,7 +627,6 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        AscendC::PipeBarrier<PIPE_FIX>();
         LoadL0c2GmForKernelSplitH<Intf>(self, output, useC1Buf);
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
