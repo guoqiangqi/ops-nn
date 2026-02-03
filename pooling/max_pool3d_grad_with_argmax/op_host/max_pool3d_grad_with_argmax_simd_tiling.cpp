@@ -94,8 +94,8 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     // DoBufferCalculate();
     // return splitData.totalBufferSize <= baseData.availableUb;
 
-    //全走simt
-    return false;
+    //全走simd
+    return true;
 }
 
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
