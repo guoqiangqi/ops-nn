@@ -942,6 +942,7 @@ build_static_lib() {
   else
     # 算子切换到asc编译工程后编译产物会在install阶段拷贝到build/asc_install目录下，因此这里需要执行install作为binary的后处理
     # 当前JIT出包都不切asc编译工程，先加个判断
+    # TODO: 确认最终jit是否切过去
     cmake --build . --target install -- ${VERBOSE} -j $THREAD_NUM
   fi
 
@@ -1008,9 +1009,8 @@ build_binary() {
   export ASCEND_OPP_PATH=${BUILD_PATH}/opp
   export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${BUILD_PATH}/common/stub/op_tiling
   local fakeTilingSoPath=${BUILD_PATH}/opp/op_impl/built-in/ai_core/tbe/op_tiling/lib/linux/$(arch)
-  mkdir -p ${fakeTilingSoPath} ${BUILD_PATH}/op_tiling
+  mkdir -p ${fakeTilingSoPath}
   ln -sf ${tilingSo} ${fakeTilingSoPath}/liboptiling.so
-  ln -sf ${tilingSo} ${BUILD_PATH}/op_tiling/liboptiling.so
   ln -sf ${tilingSo} ${fakeTilingSoPath}/libopmaster_ct.so
   rm -f ${BUILD_PATH}/opp/scene.info
   echo "os=linux"     >> ${BUILD_PATH}/opp/scene.info

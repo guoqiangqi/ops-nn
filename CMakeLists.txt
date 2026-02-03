@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -106,16 +106,16 @@ include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 
 if(ENABLE_CUSTOM)
-  set(enableAscPack ${ENABLE_PACKAGE})
+  set(enable_asc_pack ${ENABLE_PACKAGE})
 else()
-  set(enableAscPack False)
+  set(enable_asc_pack False)
 endif()
 npu_op_package(${ASC_OP_PKG_NAME}
   TYPE RUN
   CONFIG
     ENABLE_SOURCE_PACKAGE True
     ENABLE_BINARY_PACKAGE ${ENABLE_BINARY}
-    ENABLE_CPACK ${enableAscPack}
+    ENABLE_CPACK ${enable_asc_pack}
     INSTALL_PATH ${ASC_INSTALL_PATH}
     VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
     ENABLE_DEFAULT_PACKAGE_NAME_RULE False

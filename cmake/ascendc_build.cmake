@@ -16,9 +16,6 @@ function(build_with_asc)
     return()
   endif()
 
-  if(ENABLE_JIT)
-    return()
-  endif()
   set(tiling_lib ${OPHOST_NAME}_tiling_obj)
   if(ENABLE_CUSTOM)
     set(tiling_lib cust_opmaster)
@@ -28,6 +25,12 @@ function(build_with_asc)
   foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     unset(op_def_list)
     foreach(OP_DIR ${COMPILED_OP_DIRS})
+      get_filename_component(op_name ${OP_DIR} NAME)
+      list(FIND ASCEND_OP_NAME ${op_name} INDEX)
+      if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
+        continue()
+      endif()
+
       check_switch_to_asc_build(${OP_DIR})
       if(NOT support_asc_build)
         list(FIND self_build_op_list ${OP_DIR} INDEX)
@@ -37,16 +40,11 @@ function(build_with_asc)
         continue()
       endif()
 
-      get_filename_component(op_name ${OP_DIR} NAME)
-        set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
-        if(EXISTS ${binary_json})
-          list(FIND ASCEND_OP_NAME ${op_name} INDEX)
-          if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
-              continue()
-          endif()
-          file(GLOB op_def "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
-          list(APPEND op_def_list "${op_def}")
-        endif()
+      file(GLOB op_defs "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
+      check_support_soc(${OP_DIR} ${op_name} ${compute_unit} ${op_defs})
+      if(support_soc)
+        list(APPEND op_def_list "${op_defs}")
+      endif()
     endforeach()
 
     if(op_def_list)
@@ -76,7 +74,7 @@ function(build_with_asc)
       npu_op_kernel_options(ascendc_kernels_lib ALL
         OPTIONS
           -I\${ASCEND_HOME_PATH}/pkg_inc/op_common
-          -I${BUILD_PATH}/tbe/ascendc/inc  # 规避asc的编译临时目录结构和安装结构不一样的问题
+          -I${BUILD_PATH}/tbe/ascendc/common  # TODO: 规避asc的编译临时目录结构和安装结构不一样的问题，上库时删除
           ${option_build_type} ${option_oom} ${option_dump_cce}
       )
     endif()
@@ -104,4 +102,26 @@ function(check_switch_to_asc_build op_dir)
   endif()
 
   set(support_asc_build False PARENT_SCOPE)
+endfunction()
+
+
+###################################################################################################
+# check whether op support specified soc
+###################################################################################################
+function(check_support_soc op_dir op_name compute_unit op_defs)
+  set(binary_json ${op_dir}/op_host/config/${compute_unit}/${op_name}_binary.json)
+  if(EXISTS ${binary_json})
+    set(support_soc True PARENT_SCOPE)
+    return()
+  endif()
+
+  foreach(op_def ${op_defs})
+    file(READ ${op_def} content)
+    if("${content}" MATCHES "AddConfig\\(\\\"${compute_unit}\\\"")
+     set(support_soc True PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+
+  set(support_soc False PARENT_SCOPE)
 endfunction()
