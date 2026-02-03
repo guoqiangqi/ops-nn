@@ -251,8 +251,8 @@ int64_t ScatterNdAddSimtTiling::GetRestAvailableSize(int64_t sampleNum, int64_t 
 
 void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
 {
-    int64_t UbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE));
-    UbSize = UbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
+    int64_t ubSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE));
+    ubSize = ubSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
     int64_t afterAxisSize = afterAxis_ * varTypeSize_;
     /* split afterAxis */
     if (afterAxisSize < CUT_THRESHOLD) {
@@ -279,7 +279,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                           Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +
                           GetSortTmpSize(indiceDtype_, 1, false);
     int64_t oneBlockSize = indicesSize + (varTypeSize_ + FP32_BYTES) * eachCoreAfterAxisCount_;
-    indicesFactor_ = UbSize / oneBlockSize;
+    indicesFactor_ = ubSize / oneBlockSize;
 
     int64_t occupy = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, ubBlock) +
                      Ops::Base::CeilAlign(indicesTypeSize_, ubBlock) +
@@ -290,20 +290,20 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                      Ops::Base::CeilAlign(varTypeSize_ * eachCoreAfterAxisCount_, ubBlock) + 
                      Ops::Base::CeilAlign(FP32_BYTES * eachCoreAfterAxisCount_, ubBlock) + 
                      GetSortTmpSize(indiceDtype_, 1, false);
-    if (occupy > UbSize) {
+    if (occupy > ubSize) {
         int64_t indicesUbSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesSize);
         /* indicesBuf_ + outOfstBuf_ */
         indicesFactor_ = Ops::Base::CeilAlign(indicesUbSize, ALIGN_SIZE) / indicesSize;
-        afterAxisFactor_ = (UbSize - indicesFactor_ * indicesSize) / indicesFactor_;
+        afterAxisFactor_ = (ubSize - indicesFactor_ * indicesSize) / indicesFactor_;
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
     } else {
         afterAxisFactor_ = Ops::Base::CeilAlign(eachCoreAfterAxisCount_, alignNum);
-        indicesFactor_ = UbSize / (afterAxisFactor_ * (varTypeSize_ + FP32_BYTES) + indicesSize);
+        indicesFactor_ = ubSize / (afterAxisFactor_ * (varTypeSize_ + FP32_BYTES) + indicesSize);
         
         int64_t restSize = static_cast<int64_t>(-1);
         while (restSize <= 0) {
             --indicesFactor_;
-            restSize = UbSize - (Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
+            restSize = ubSize - (Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
                                     Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) +
                                     Ops::Base::CeilAlign(indicesFactor_ * (indicesTypeSize_ + TWO * ALIGN_SIZE), ubBlock) + 
                                     Ops::Base::CeilAlign(indicesFactor_ * INT32_BYTES, ubBlock) + 
