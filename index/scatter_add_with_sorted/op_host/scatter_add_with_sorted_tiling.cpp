@@ -329,6 +329,7 @@ ge::graphStatus ScatterAddWithSortedTilingForAscendC(gert::TilingContext* contex
 
 ge::graphStatus TilingScatterAddWithSorted(gert::TilingContext* context)
 {
+<<<<<<< HEAD
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_LOGD(context->GetNodeName(), "ScatterAddWithSorted is ascendc. runing ascendc tiling.");
         return ScatterAddWithSortedTilingForAscendC(context);
@@ -337,8 +338,22 @@ ge::graphStatus TilingScatterAddWithSorted(gert::TilingContext* context)
     ScatterAddWithSortedTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
+=======
+    auto compileInfo = context->GetCompileInfo<ScatterAddWithSortedCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    compileInfo->isAscendC = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    if (compileInfo->isAscendC) {
+        OP_LOGD(context->GetNodeName(), "ScatterAddWithSorted is ascendc. runing ascendc tiling.");
+        return ScatterAddWithSortedTilingForAscendC(context);
+    } else {
+            ScatterAddWithSortedTiling tilingObject(context);
+            if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_FAILED;
+            }
+            return tilingObject.RunKernelTiling();
+>>>>>>> cba58191 (scatter add with sorted)
     }
-    return tilingObject.RunKernelTiling();
+
 }
 
 ge::graphStatus TilingPrepareForScatterAddWithSorted(gert::TilingParseContext* context)

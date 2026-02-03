@@ -25,7 +25,11 @@ template<typename T, typename U, bool updatesIsScalar>//T var和updates的数据
 class ScatterAddWithSortedSIMD {
 public:
     __aicore__ inline ScatterAddWithSortedSIMD(void){};
+<<<<<<< HEAD
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn, const ScatterAddWithSortedSimdTilingData* tilingData);
+=======
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn, const ScatterAddWithSortedRegBaseTilingData* tilingData);
+>>>>>>> cba58191 (scatter add with sorted)
     __aicore__ inline void CopyIn(LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst, uint32_t copyLen, uint32_t srcStride = 0, uint32_t dstStride = 0);
     __aicore__ inline void CopyOut(GlobalTensor<T> dstGm, LocalTensor<T> srcLocal, uint64_t offset, uint32_t nBurst, uint32_t copyLen, uint32_t srcStride = 0, uint32_t dstStride = 0);
     __aicore__ inline void BroadcastUpdatesScalar(LocalTensor<T> updatesLocal, GlobalTensor<T> updatesGm, int32_t count);
@@ -45,7 +49,11 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> posQueue_;  
     TBuf<QuePosition::VECCALC> yBuf_;
     TPipe& pipe_;     // 流水线引用
+<<<<<<< HEAD
     const ScatterAddWithSortedSimdTilingData* tilingData_;
+=======
+    const ScatterAddWithSortedRegBaseTilingData* tilingData_;
+>>>>>>> cba58191 (scatter add with sorted)
 
 
     uint32_t blockIdx_ = 0;
@@ -74,7 +82,11 @@ private:
 
 template<typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterAddWithSortedSIMD<T, U, updatesIsScalar>::Init(
+<<<<<<< HEAD
     GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn, const ScatterAddWithSortedSimdTilingData* tilingData)
+=======
+    GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn, const ScatterAddWithSortedRegBaseTilingData* tilingData)
+>>>>>>> cba58191 (scatter add with sorted)
 {
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
@@ -86,13 +98,21 @@ __aicore__ inline void ScatterAddWithSortedSIMD<T, U, updatesIsScalar>::Init(
     rowCoreIdx_ = blockIdx_ / tilingData_->coreNumInCol;//看当前核处理块的行序号
     colCoreIdx_ = blockIdx_ % tilingData_->coreNumInCol;//看当前核处理块的列序号
     isStartRowCore_ = rowCoreIdx_ == 0; // 首行核
+<<<<<<< HEAD
     isEndRowCore_ = rowCoreIdx_ == tilingData_->coreNumInRow - 1; // 尾行核
+=======
+    isEndRowCore_ = rowCoreIdx_ == tilingData_->blockNumInRow - 1; // 尾行核
+>>>>>>> cba58191 (scatter add with sorted)
 
     rowGmOffset_ = rowCoreIdx_ * tilingData_->normalCoreRowNum;//tilingData_->normalCoreOutterNum：每个正常核处理的行数  rowGmOffset_：当前核处理的起始行在全局内存中的偏移
     colGmOffset_ = colCoreIdx_ * tilingData_->normalCoreColNum;
 
     rowUbLoop_ = rowCoreIdx_ == tilingData_->coreNumInRow - 1 ? tilingData_->tailCoreRowUbLoop : tilingData_->normalCoreRowUbLoop;//rowUbLoop_：当前核需要执行的行方向UB循环次数
+<<<<<<< HEAD
     colUbLoop_ = colCoreIdx_ == tilingData_->coreNumInCol - 1 ? tilingData_->tailCoreColUbLoop : tilingData_->normalCoreColUbLoop;//列UB循环次数
+=======
+    colUbLoop_ = colCoreIdx_ == tilingData_->blockNumInCol - 1 ? tilingData_->tailCoreColUbLoop : tilingData_->normalCoreColUbLoop;//列UB循环次数
+>>>>>>> cba58191 (scatter add with sorted)
 
     normalLoopRows_ = rowCoreIdx_ == tilingData_->coreNumInRow - 1 ? tilingData_->tailCoreNormalLoopRows : tilingData_->normalCoreNormalLoopRows;//在行UB循环中，前n-1次循环每次处理的行数
     tailLoopRows_ = rowCoreIdx_ == tilingData_->coreNumInRow - 1 ? tilingData_->tailCoreTailLoopRows : tilingData_->normalCoreTailLoopRows;//尾部行循环处理的行数
@@ -100,14 +120,23 @@ __aicore__ inline void ScatterAddWithSortedSIMD<T, U, updatesIsScalar>::Init(
     tailLoopCols_ = colCoreIdx_ == tilingData_->coreNumInCol - 1 ? tilingData_->tailCoreTailLoopCols : tilingData_->normalCoreTailLoopCols;
     
     updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));//设置updates数据的起始地址；
+<<<<<<< HEAD
     indicesGm_.SetGlobalBuffer((__gm__ U*)indices);//设置每个核的indices的起始位置
     posGm_.SetGlobalBuffer((__gm__ U*)pos);
+=======
+    indicesGm_.SetGlobalBuffer((__gm__ T*)indices);//设置每个核的indices的起始位置
+    posGm_.SetGlobalBuffer((__gm__ T*)pos);
+>>>>>>> cba58191 (scatter add with sorted)
     varRefGm_.SetGlobalBuffer((__gm__ T *)(varRef));//记录传入的地址值 设置GlobalTensor的内部指针  准备后续的CopyIn/CopyOut操作 不分配内存，只是建立映射关系
 
     pipeIn.InitBuffer(updatesQueue_, DOUBLE_BUFFER, tilingData_->updatesBufferSize_); // 需要满足double  block对齐
     pipeIn.InitBuffer(indicesQueue_, DOUBLE_BUFFER, tilingData_->indicesBufferSize);
     pipeIn.InitBuffer(posQueue_, DOUBLE_BUFFER, tilingData_->posBufferSize);
+<<<<<<< HEAD
     pipeIn.InitBuffer(yBuf_, DOUBLE_BUFFER, tilingData_->outBufferSize);
+=======
+    pipeIn.InitBuffer(yBuf_, DOUBLE_BUFFER, tilingData_->yBufferSize);
+>>>>>>> cba58191 (scatter add with sorted)
 
 }
 
@@ -176,7 +205,11 @@ __aicore__ inline void ScatterAddWithSortedSIMD<T, U, updatesIsScalar>::ComputeS
             BroadcastUpdatesScalar(updatesLocal, updatesGm_, curLoopColsAlign);
             updatesQueue_.EnQue(updatesLocal);
         } else {
+<<<<<<< HEAD
             LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
+=======
+            LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<U>();
+>>>>>>> cba58191 (scatter add with sorted)
             uint64_t updatesOffset = posId *  tilingData_->updatesInner + colOffset;
             CopyIn(updatesLocal, updatesGm_, updatesOffset, 1, curLoopCols);//这里的地址是Gm的
             updatesQueue_.EnQue(updatesLocal); 
@@ -242,7 +275,11 @@ __aicore__ inline void ScatterAddWithSortedSIMD<T, U, updatesIsScalar>::Process(
 
             LocalTensor<U> posLocal = posQueue_.AllocTensor<U>();
             CopyIn(posLocal, posGm_, indicesGmOffset, 1, curLoopRows);//
+<<<<<<< HEAD
             posQueue_.EnQue<U>(posLocal);
+=======
+            posQueue_.EnQue<U>(indicesLocal);
+>>>>>>> cba58191 (scatter add with sorted)
 
             //开始累加求和并看情况atomicadd
             ComputeSumAndCopyOut(yLocal, curLoopRows, curLoopCols, curLoopColsAlign, colOffset, curId);

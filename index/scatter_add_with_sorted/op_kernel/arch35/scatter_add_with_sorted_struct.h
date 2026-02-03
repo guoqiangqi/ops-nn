@@ -17,7 +17,11 @@
 #define SCATTER_ADD_WITH_SORTED_STRUCT_H
 
 
+<<<<<<< HEAD
 class ScatterAddWithSortedSimdTilingData 
+=======
+class ScatterAddWithSortedRegBaseTilingData 
+>>>>>>> cba58191 (scatter add with sorted)
 {
 public:   
     int64_t needCoreNum{0};

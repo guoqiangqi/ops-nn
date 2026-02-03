@@ -56,43 +56,74 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
+<<<<<<< HEAD
         OpAICoreConfig config_950;
         config_950.Input("var")
+=======
+        OpAICoreConfig config_910_95;
+        config_910_95.Input("var")
+>>>>>>> cba58191 (scatter add with sorted)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BF16})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat(
                     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+<<<<<<< HEAD
         config_950.Input("value")
+=======
+        config_910_95.Input("value")
+>>>>>>> cba58191 (scatter add with sorted)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BF16})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat(
                     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});                    
+<<<<<<< HEAD
         config_950.Input("sorted_index")
+=======
+        config_910_95.Input("sorted_index")
+>>>>>>> cba58191 (scatter add with sorted)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat(
                     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});                    
+<<<<<<< HEAD
         config_950.Input("pos")
+=======
+        config_910_95.Input("pos")
+>>>>>>> cba58191 (scatter add with sorted)
                 .ParamType(OPTIONAL)
                 .DataType({ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat(
                     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+<<<<<<< HEAD
         config_950.Output("var")
+=======
+        config_910_95.Output("var")
+>>>>>>> cba58191 (scatter add with sorted)
                 .ParamType(REQUIRED)
                 .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BF16})
                 .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
                 .UnknownShapeFormat(
                     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+<<<<<<< HEAD
         config_950.ExtendCfgInfo("opFile.value", "scatter_add_with_sorted_apt");
         config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", config_950);        
+=======
+        config_910_95.Attr("reduction").AttrType(OPTIONAL).String("add");
+        config_910_95.ExtendCfgInfo("opFile.value", "scatter_add_with_sorted_apt");
+        config_910_95.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend910_95", config_910_95);        
+>>>>>>> cba58191 (scatter add with sorted)
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
