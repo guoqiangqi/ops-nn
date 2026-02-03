@@ -37,11 +37,11 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::GetShapeAttrsInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter SigmoidCEWithLogitsV2TilingClass GetShapeAttrsInfo.");
     
-    OP_TILING_CHECK(CheckDtype() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Check datatype failed. "),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckShape() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Check shape failed. "),
                     return ge::GRAPH_FAILED);
@@ -79,6 +79,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::DoOpTiling()
 {
     if (context_ == nullptr) {
         OP_LOGE("SigmoidCrossEntropyWithLogitsV2", "Tiling context is null");
+        return ge::GRAPH_FAILED;
     }
     OP_LOGD(context_->GetNodeName(), "SigmoidCrossEntropyWithLogitsV2Tiling DoOpTiling enter.");
 
@@ -87,7 +88,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::DoOpTiling()
 
     auto reduction = attrs->GetAttrPointer<char>(REDUCTION_INDEX);
     auto iter = REDUCTION_MODE_KEY.find(reduction);
-    OP_TILING_CHECK(iter == REDUCTION_MODE_KEY.end(),
+    OP_CHECK_IF(iter == REDUCTION_MODE_KEY.end(),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "reduction only supports none, sum or mean is support in aclnn."),
                     return ge::GRAPH_FAILED);
@@ -150,7 +151,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckDtype()
     auto predictPtr = context_->GetInputDesc(INPUT_PREDICT_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, predictPtr);
     this->predictDtype = predictPtr->GetDataType();
-    OP_TILING_CHECK(SUPPORT_DTYPE.count(this->predictDtype) == 0,
+    OP_CHECK_IF(SUPPORT_DTYPE.count(this->predictDtype) == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Input predict Dtype only supports FLOAT16, FLOAT32 AND BF16 "),
                     return ge::GRAPH_FAILED);
@@ -158,7 +159,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckDtype()
     auto targetPtr = context_->GetInputDesc(INPUT_TARGET_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, targetPtr);
     auto targetDtype = targetPtr->GetDataType();
-    OP_TILING_CHECK(SUPPORT_DTYPE.count(targetDtype) == 0,
+    OP_CHECK_IF(SUPPORT_DTYPE.count(targetDtype) == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Input target Dtype only supports FLOAT16, FLOAT32 AND BF16 "),
                     return ge::GRAPH_FAILED);
@@ -166,12 +167,12 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckDtype()
     auto outputPtr = context_->GetOutputDesc(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputPtr);
     this->outputDtype = outputPtr->GetDataType();
-    OP_TILING_CHECK(SUPPORT_DTYPE.count(this->outputDtype) == 0,
+    OP_CHECK_IF(SUPPORT_DTYPE.count(this->outputDtype) == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Output Dtype only supports FLOAT16, FLOAT32 AND BF16 "),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(this->outputDtype != this->predictDtype && this->outputDtype != ge::DT_FLOAT,
+    OP_CHECK_IF(this->outputDtype != this->predictDtype && this->outputDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Output Dtype should be the same as input Dtype or Float32. "),
                     return ge::GRAPH_FAILED);
@@ -189,7 +190,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, targetPtr);
     auto targetShape = EnsureNotScalar(targetPtr->GetStorageShape());
 
-    OP_TILING_CHECK(predictShape != targetShape,
+    OP_CHECK_IF(predictShape != targetShape,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "The shape of input predict != the shape of input target, they should be the same. "),
                     return ge::GRAPH_FAILED);
@@ -208,7 +209,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckShape()
 }
 
 ge::graphStatus Tiling4SigmoidCrossEntropyWithLogitsV2(gert::TilingContext* context) {
-    OP_TILING_CHECK(context == nullptr, 
+    OP_CHECK_IF(context == nullptr, 
                     VECTOR_INNER_ERR_REPORT_TILIING("SigmoidCrossEntropyWithLogitsV2",
                     "context should not be nullptr."),
                     return ge::GRAPH_FAILED);

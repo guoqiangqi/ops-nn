@@ -88,7 +88,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::RunBroadcastTiling() {
         this->tilingKey_ = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->reduction,
                                             this->hasWeight, this->hasPosWeight);
     }
-    OP_TILING_CHECK(ret == ge::GRAPH_FAILED,
+    OP_CHECK_IF(ret == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                     "Do tiling failed. Please check the detailed log."),
                     return ge::GRAPH_FAILED);

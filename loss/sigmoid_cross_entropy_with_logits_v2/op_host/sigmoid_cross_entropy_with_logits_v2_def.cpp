@@ -9,8 +9,8 @@
  */
 
 /* !
- * \file sigmoid_cross_entropy_with_logits_v2.cpp
- * \brief sigmoid_cross_entropy_with_logits_v2 def
+ * \file sigmoid_cross_entropy_with_logits_v2_def.cpp
+ * \brief sigmoid_cross_entropy_with_logits_v2_def.cpp
  */
 
 #include "register/op_def_registry.h"
@@ -47,7 +47,7 @@ namespace ops {
                 .DynamicShapeSupportFlag(true)
                 .PrecisionReduceFlag(false)
                 .ExtendCfgInfo("opFile.value", "sigmoid_cross_entropy_with_logits_v2_apt");
-            this->AICore().AddConfig("ascend910_95", aicoreConfig);
+            this->AICore().AddConfig("ascend950", aicoreConfig);
         }
     };
 
