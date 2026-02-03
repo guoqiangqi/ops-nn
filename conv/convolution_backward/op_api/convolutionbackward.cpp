@@ -53,6 +53,8 @@ constexpr int64_t WEIGHT_TRANSPOSE_C_LIMIT = 128;
 constexpr int64_t STRIDE_TRANSPOSE_N2H_RULE_MAX = 63;
 constexpr int64_t N_TRANSPOSE_N2H_RULE_MIN = 1500;
 constexpr int64_t N_TRANSPOSE_N2H_RULE_MAX = 4096;
+constexpr int64_t C_TRANSPOSE_N2H_RULE_MAX = 128;
+constexpr int64_t W_TRANSPOSE_N2H_RULE_MAX = 128;
 constexpr int64_t W_IN_TRANSPOSE_N2H_RULE_MAX = 64;
 constexpr int64_t W_K_TRANSPOSE_N2H_RULE_MAX = 10;
 constexpr int64_t N2H_W_IN_SIXTY = 60;
@@ -1653,6 +1655,24 @@ bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
   return IsConv3DV2WhiteListCase(caseInfo, CONV3D_BACKPROP_FILTER_V2_TRANSDATA_MERGE_WHITE_LIST);
 }
 
+static bool IsNHTransposeRuleValid(uint64_t inputN, uint64_t dedyC, uint64_t inputW, uint64_t inputC, uint64_t dedyW){
+  constexpr int64_t CW_MULTIPLIER_TRANSPOSE_N2H_RULE_MAX = 2000;
+  constexpr int64_t NW_DIVIDER_TRANSPOSE_N2H_RULE_MIN = 65;
+
+  if (inputN < N_TRANSPOSE_N2H_RULE_MIN || inputN > N_TRANSPOSE_N2H_RULE_MAX || dedyC > C_TRANSPOSE_N2H_RULE_MAX 
+    || inputW > W_TRANSPOSE_N2H_RULE_MAX || inputC > C_TRANSPOSE_N2H_RULE_MAX 
+    || (inputW*inputC > CW_MULTIPLIER_TRANSPOSE_N2H_RULE_MAX) || (inputN/dedyW < NW_DIVIDER_TRANSPOSE_N2H_RULE_MIN)) {
+    OP_LOGD(
+    "inputN=%d (max=4096,min=1500), dedyC=%d (max=128), inputW=%d (max=128), inputC=%d (max=128), inputW*inputC=%d (min=2000), "
+    "inputN/dedyW=%d (max=65), NH transpose disable.",
+    inputN, dedyC, inputW, inputC, inputW*inputC, inputN/dedyW);
+    return false;
+  }
+
+  return true;
+
+}
+
 static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *outBackprop,const aclIntArray *stride5,
  	                                                 const aclIntArray *pad6, const aclIntArray *dilation5, int groups){
   OP_LOGD("enter CheckPreNHTransposeEnable");
@@ -1668,7 +1688,6 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
   }
 
   auto xDataType = input->GetDataType();
-  auto dedyDataType = outBackprop->GetDataType();
   if (xDataType != op::DataType::DT_FLOAT) {
     OP_LOGD("unsupported dataType , NH transpose disable.");
     return false;
@@ -1681,13 +1700,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
   uint64_t inputD = inputShape[D_DIM_NCDHW_INDEX];
   uint64_t inputH = inputShape[H_DIM_NCDHW_INDEX];
   uint64_t inputW = inputShape[W_DIM_NCDHW_INDEX];
-  uint64_t dedyW = dedyShape[W_DIM_NCDHW_INDEX];
-  uint64_t dedyC = dedyShape[C_DIM_NCDHW_INDEX];
 
-  if (dedyW == 0) {
-    OP_LOGD("unsupported dataType , NH transpose disable.");
-    return false;
-  }
   // check input
   if (inputD != 1 || inputH != 1) {
     OP_LOGD("inputD or inputH is 1, NH transpose disable.");
@@ -1715,7 +1728,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
     }
   }
   auto padData = pad6->GetData();
-  for (int64_t i=0; i < pad6->Size(); i++) {
+  for (uint64_t i = 0; i < pad6->Size(); i++) {
     if (padData[i] != 0){
       OP_LOGD("pad[%d]=[%d] (must equal to 0), NH transpose disable.", i, padData[i]);
       return false;
@@ -1723,13 +1736,17 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
   }
 
   // check input and output, prevent Transpose cost excessive time
-  if (inputN < 1500 || inputN > 4096 || dedyC > 128 || inputW > 128 || inputC > 128 || (inputW*inputC)>2000 || (inputN/dedyW < 65)) {
-    OP_LOGD(
-    "inputN=%d (max=4096,min=1500), dedyC=%d (max=128), inputW=%d (max=128), inputC=%d (max=128), inputW*inputC=%d (min=2000), "
-    "inputN/dedyW=%d (max=65), NH transpose disable.",
-    inputN, dedyC, inputW, inputC, inputW*inputC, inputN/dedyW);
+  uint64_t dedyC = dedyShape[C_DIM_NCDHW_INDEX];
+  uint64_t dedyW = dedyShape[W_DIM_NCDHW_INDEX];
+  if (dedyW == 0) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
     return false;
   }
+
+  if (!IsNHTransposeRuleValid(inputN, dedyC, inputW, inputC, dedyW)) {
+    return false;
+  }
+
   OP_LOGD("NH transpose enable.");
   return true;
 }
