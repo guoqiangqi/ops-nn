@@ -35,11 +35,11 @@ __global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR we
     using PromoteType = __reduceType::GetPromoteType<DTYPE_X>::T;
     if constexpr (Reduction == 0) {
         if constexpr (HasWeight == 1) {
-            ElementwiseSch<0UL, BCEHasWeightElewise<DTYPE_X>::OpDag> sch(&tilingData->eleBaseTiling, &pipe);
+            ElementwiseSch<0UL, BCEHasWeightElewise<DTYPE_X>::OpDag> sch(&tilingData.eleBaseTiling, &pipe);
             sch.Init(x, y, weight, output);
             sch.Process();
         } else {
-            ElementwiseSch<0UL, BCEElewise<DTYPE_X>::OpDag> sch(&tilingData->eleBaseTiling, &pipe);
+            ElementwiseSch<0UL, BCEElewise<DTYPE_X>::OpDag> sch(&tilingData.eleBaseTiling, &pipe);
             sch.Init(x, y, output);
             sch.Process();
         }
@@ -55,9 +55,9 @@ __global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR we
                 ReduceSch<REDUCE_TPL_VALUE, BCEHasWeightMeanDag<DTYPE_X, PromoteType>::OpDag>,
                 ReduceSch<REDUCE_TPL_VALUE, BCEMeanDag<DTYPE_X, PromoteType>::OpDag>>>;
 
-        Op op((ReduceOpTilingData*)&tilingData->reduceTiling);
+        Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         if constexpr (Reduction == 2) {
-            op.template SetVar<PromoteType, 0>(tilingData->reduceTiling.meanVar);
+            op.template SetVar<PromoteType, 0>(tilingData.reduceTiling.meanVar);
         }
 
         if constexpr (HasWeight == 1) {
