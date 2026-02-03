@@ -25,6 +25,7 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, ASCEND950
 bool FusedMatMulAswBasicApiTiling::IsCapable()
 {
     if (args_.batchInfo->batchC > 1) {
+        OP_LOGD(args_.opName, "bmm olny support IterBatch shape");
         return false;
     }
     if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
@@ -41,14 +42,12 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .SetFullLoad(MatMulV3AswTiling::fullLoad_)
+        .SetModel(MatMulV3Model::BASIC)
+        .SetL0C2Out(MatMulV3AswTiling::l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
 
-ge::graphStatus FusedMatMulAswBasicApiTiling::GetTilingData(TilingResult& tiling) const
-{
-    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
-}
 } // namespace fused_matmul
 } // namespace optiling
