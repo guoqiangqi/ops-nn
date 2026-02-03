@@ -153,7 +153,7 @@ ge::graphStatus InstanceNormARFullReduceTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARFullReduceTiling, IN_AR_FULL_REDUCE_PRIORITY);
+// REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARFullReduceTiling, IN_AR_FULL_REDUCE_PRIORITY);
 } // namespace optiling
 
 
