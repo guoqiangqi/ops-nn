@@ -139,7 +139,7 @@ public:
                     uint64_t indexValue = this->indicesLocalTensor.GetValue(j * indicesStride + i);
                     uint64_t src = j * updatesStride + i * aligned;
                     uint64_t xRowId = startRow + j;
-                    uint64_t dst = xRowId * this->xDimValue + indexValue
+                    uint64_t dst = xRowId * this->xDimValue + indexValue;
                     DataCopyPad(this->xGm[dst], this->updatesLocalTensor[src], copyParams);
                 }
                 PipeBarrier<PIPE_MTE3>();
@@ -150,7 +150,7 @@ public:
                     uint64_t indexValue = this->indicesLocalTensor.GetValue(j * indicesStride + i);
                     uint64_t src = j * updatesStride + i * aligned;
                     uint64_t xRowId = this->GetXRowId(startRow + j);
-                    uint64_t dst = xRowId * this->xDimValue + indexValue
+                    uint64_t dst = xRowId * this->xDimValue + indexValue;
                     DataCopyPad(this->xGm[dst], this->updatesLocalTensor[src], copyParams);
                 }
                 PipeBarrier<PIPE_MTE3>();
@@ -166,7 +166,7 @@ public:
             uint64_t stride = cols * aligned;
             for (uint64_t i =0; i < rows; i++) {
                 uint64_t updatesRowId = startRow + i;
-                dst = i * stride;
+                auto dst = i * stride;
                 src = updatesRowId * this->updatesDimValue + startCol;
                 DataCopyPad(this->updatesLocalTensor[dst], this->updatesGm[src], copyParams, padParams);
             }
@@ -177,8 +177,8 @@ public:
             uint64_t stride = cols * aligned;
             for (uint64_t i =0; i < rows; i++) {
                 uint64_t updatesRowId = this->GetUpdatesRowId(startRow + i);
-                dst = i * stride;
-                src = updatesRowId * this->updatesDimValue + startCol;
+                auto dst = i * stride;
+                auto src = updatesRowId * this->updatesDimValue + startCol;
                 DataCopyPad(this->updatesLocalTensor[dst], this->updatesGm[src], copyParams, padParams);
             }
         }
@@ -187,7 +187,7 @@ public:
     __aicore__ inline uint64_t GetUpdatesRowId(uint64_t indicesRowId) {
         uint64_t updatesRowId = 0;
         for (uint64_t i = 0; i < this->inputDims - 1; i++) {
-            coordinate = indicesRowId / this->indicesDimsTail[i];
+            auto coordinate = indicesRowId / this->indicesDimsTail[i];
             updatesRowId += coordinate * this->updatesDimsTail[i];
             indicesRowId -= coordinate * this->indicesDimsTail[i];
         }
@@ -196,7 +196,7 @@ public:
     __aicore__ inline uint64_t GetXRowId(uint64_t indicesRowId) {
         uint64_t xRowId = 0;
         for (uint64_t i = 0; i < this->inputDims - 1; i++) {
-            coordinate = indicesRowId / this->indicesDimsTail[i];
+            auto coordinate = indicesRowId / this->indicesDimsTail[i];
             xRowId += coordinate * this->xDimsTail[i];
             indicesRowId -= coordinate * this->indicesDimsTail[i];
         }
