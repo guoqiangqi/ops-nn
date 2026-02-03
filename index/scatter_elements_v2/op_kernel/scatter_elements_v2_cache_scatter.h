@@ -115,12 +115,14 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterSliceOneByOne(uint64_t indicesNums, uint64_t taskId) {
-        auto dstBase = taskId * this->xDim1;
+        auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
+        auto updatesUbAddress = reinterpret_cast<__ubuf__ T *>(this->updatesLocalTensor.GetPhyAddr(0));
+        auto xUbAddress = reinterpret_cast<__ubuf__ T *>(this->xLocalTensor.GetPhyAddr(0));
         for (uint64_t i = 0; i < indicesNums; i++) {
-            int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-            T value = this->updatesLocalTensor.GetValue(i);
-            uint32_t dst = dstBase + indexValue;
-            this->xLocalTensor.SetValue(dst, value);
+            int32_t indexValue = *(indicesUbAddress + i);
+            T value = *(updatesUbAddress + i);
+            uint32_t dst = taskId * this->xDim1 + indexValue;
+            *(xUbAddress + dst) = value;
         }
     }
 
@@ -154,15 +156,18 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterAggOneByOne(uint64_t rowNums, uint64_t updatesBlockLengh, uint64_t xStartRow) {
+        auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
+        auto updatesUbAddress = reinterpret_cast<__ubuf__ T *>(this->updatesLocalTensor.GetPhyAddr(0));
+        auto xUbAddress = reinterpret_cast<__ubuf__ T *>(this->xLocalTensor.GetPhyAddr(0));
         for (uint64_t i = 0; i < rowNums; i++) {
             auto indexBase = i * this->indicesDim1;
             auto updatesBase = i * updatesBlockLengh;
             auto dstBase = (xStartRow + i) * this->xDim1;
             for (uint64_t j = 0; j < this->indicesDim1; j++) {
-                int32_t indexValue = this->indicesLocalTensor.GetValue(indexBase + j);
-                T value = this->updatesLocalTensor.GetValue(updatesBase + j);
+                int32_t indexValue = *(indicesUbAddress + indexBase + j);
+                T value = *(updatesUbAddress + updatesBase + j);
                 uint32_t dst = dstBase + indexValue;
-                this->xLocalTensor.SetValue(dst, value);
+                *(xUbAddress + dst) = value;
             }
         }
     }
