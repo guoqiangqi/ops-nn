@@ -29,9 +29,16 @@ static constexpr int64_t EVEN_FACTOR = 2;
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910B = {
     op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_INT32};
 
+static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND950 = {
+    op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, 
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT32};
+
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND310P = {op::DataType::DT_INT8};
 
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_ASCEND910B = {
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
+static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_ASCEND950 = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_ASCEND310P = {op::DataType::DT_FLOAT16};
@@ -41,21 +48,26 @@ static const std::initializer_list<DataType> EMPTY_LIST = {};
 static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910B = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
+static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND950 = {
+    op::DataType::DT_FLOAT, op::DataType::DT_BF16};
+
 static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<DataType>& GetXDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return X_DTYPE_SUPPORT_LIST_ASCEND950;
+    }
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (npuArch) {
+        case NpuArch::DAV_2201:{
             return X_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:
+        case NpuArch::DAV_2002:{
             return X_DTYPE_SUPPORT_LIST_ASCEND310P;
+        }
         default: {
-            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
             return EMPTY_LIST;
         }
     }
@@ -63,17 +75,19 @@ static const std::initializer_list<DataType>& GetXDtypeSupportList()
 
 static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return OUT_DTYPE_SUPPORT_LIST_ASCEND950;
+    }
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (npuArch) {
+        case NpuArch::DAV_2201:{
             return OUT_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:
+        case NpuArch::DAV_2002:{
             return OUT_DTYPE_SUPPORT_LIST_ASCEND310P;
+        }
         default: {
-            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
             return EMPTY_LIST;
         }
     }
@@ -81,17 +95,19 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 
 static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND950;
+    }
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (npuArch) {
+        case NpuArch::DAV_2201:{
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:
+        case NpuArch::DAV_2002:{
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P;
+        }
         default: {
-            SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented", static_cast<uint32_t>(npuArch));
             return EMPTY_LIST;
         }
     }
@@ -126,31 +142,47 @@ static bool CheckDtypeValid(
 
 static bool CheckDim(const aclTensor* y, const aclTensor* scale, const aclTensor* offset)
 {
-    int64_t scaleDim = scale->GetViewShape().GetDim(0);
     if (offset != nullptr) {
-        int64_t offsetDim = offset->GetViewShape().GetDim(0);
-        if (scaleDim != offsetDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim of scale must be the same as dim of offset");
+        OP_CHECK_SHAPE_NOT_EQUAL(scale, offset, return false);
+    }
+    // x and scale shape
+    auto yShape = y->GetViewShape();
+    auto scaleShape = scale->GetViewShape();
+
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510) {
+        int64_t scaleDim = scaleShape.GetDim(0);
+        // per-tensor
+        if (scaleDim == 1) {
+            return true;
+        }
+
+        int64_t dimNum = static_cast<int64_t>(yShape.GetDimNum());
+        if (dimNum == 0) {
+            dimNum = 1;
+        }
+
+        int64_t lastDim = yShape.GetDim(dimNum - 1);
+        if (scaleDim != lastDim) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "the last dim size(%ld) of out(y) must be same as scale and offset(%ld).", lastDim,
+                scaleDim);
             return false;
         }
-    }
+    } else {
+        // x and scale dim num
+        int64_t yDimNum = static_cast<int64_t>(yShape.GetDimNum());
+        int64_t scaleDimNum = static_cast<int64_t>(scaleShape.GetDimNum());
+        // check scale scalar
+        if (scaleDimNum == 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale and offset not support scalar.");
+            return false;
+        }
 
-    // per-tensor
-    if (scaleDim == 1) {
-        return true;
-    }
-
-    int64_t dimNum = static_cast<int64_t>(y->GetViewShape().GetDimNum());
-    if (dimNum == 0) {
-        dimNum = 1;
-    }
-
-    int64_t lastDim = y->GetViewShape().GetDim(dimNum - 1);
-    if (scaleDim != lastDim) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "the last dim size(%ld) of out(y) must be same as scale and offset(%ld).", lastDim,
-            scaleDim);
-        return false;
+        if (scaleDimNum != 1 && scaleDimNum != yDimNum) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dimNum must be same as y dimNum or 1.");
+            return false;
+        }
     }
     return true;
 }
@@ -234,22 +266,27 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
     // x的数据维度不能超过8
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
-    if (scale->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
-        return false;
-    }
-    if (offset != nullptr) {
-        if (offset->GetViewShape().GetDimNum() != 1) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu", offset->GetViewShape().GetDimNum());
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510) {
+        if (scale->GetViewShape().GetDimNum() != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
             return false;
         }
-        OP_CHECK_BROADCAST_WITH_SHAPE(offset, y->GetViewShape(), return false);
+        if (offset != nullptr) {
+            if (offset->GetViewShape().GetDimNum() != 1) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu", offset->GetViewShape().GetDimNum());
+                return false;
+            }
+            OP_CHECK_BROADCAST_WITH_SHAPE(offset, y->GetViewShape(), return false);
+        }
+
+        CHECK_RET(CheckDim(y, scale, offset), false);
+
+        OP_CHECK_BROADCAST_WITH_SHAPE(scale, y->GetViewShape(), return false);
+    } else {
+        CHECK_RET(CheckDim(y, scale, offset), false);
     }
-
-    CHECK_RET(CheckDim(y, scale, offset), false);
-
-    OP_CHECK_BROADCAST_WITH_SHAPE(scale, y->GetViewShape(), return false);
 
     OP_LOGD("CheckShape end");
     return true;
