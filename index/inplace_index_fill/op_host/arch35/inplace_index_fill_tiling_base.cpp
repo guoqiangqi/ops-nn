@@ -1,0 +1,214 @@
+/**
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
+ */
+
+/*!
+ * \file inplace_index_fill_tiling_simt.cpp
+ * \brief
+ */
+
+#include "inplace_index_fill_tiling_base.h"
+#include "inplace_index_fill_tiling_simt.h"
+#include "log/log.h"
+// #include "util/math_util.h"
+
+namespace optiling {
+// 定义一个宏，简化错误处理
+#define GE_CHECK_STATUS(status)            \
+    do {                                   \
+        if (status != ge::GRAPH_SUCCESS) { \
+            return status;                 \
+        }                                  \
+    } while (0)
+
+// x value y 数据类型相同，在aclnn处理value数据类型，与x对齐
+static const std::set<ge::DataType> X_SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_FLOAT16, ge::DT_BF16,
+                                                       ge::DT_INT8,  ge::DT_UINT8,  ge::DT_INT16,   ge::DT_INT32,
+                                                       ge::DT_INT64, ge::DT_BOOL};
+static const std::set<ge::DataType> INDICES_SUPPORT_DTYPE = {ge::DT_INT32, ge::DT_INT64};
+
+// 校验数据类型
+inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
+{
+    return (supportDtype.count(dtype) != 0);
+}
+ge::graphStatus InplaceIndexFillTilingBase::CheckDataType(const gert::TilingContext* context)
+{
+    // 校验x的dtype是否满足
+    auto inputXDesc = context->GetInputDesc(INPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
+    auto xDType = inputXDesc->GetDataType();
+    OP_CHECK_IF(
+        !IsSupportDtype(X_SUPPORT_DTYPE, xDType),
+        OP_LOGE(
+            context->GetNodeName(),
+            "The dtype only support float32, float16, bfloat16, \
+                int32, int64, bool, int8, uint8, int16, double. please check."),
+        return ge::GRAPH_FAILED);
+    // 校验x和y的dtype是否相同
+    auto outputDesc = context->GetOutputDesc(OUTPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    auto yDType = outputDesc->GetDataType();
+    OP_CHECK_IF(
+        xDType != yDType, OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
+        return ge::GRAPH_FAILED);
+    // 校验x和value的dtype是否相同
+    auto valueDesc = context->GetInputDesc(INPUT_VALUE_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
+    auto valueDType = valueDesc->GetDataType();
+    OP_CHECK_IF(
+        xDType != valueDType, OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
+        return ge::GRAPH_FAILED);
+    // 校验indices数据类型
+    auto indicesDesc = context->GetInputDesc(INPUT_INDICES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    auto indicesDType = indicesDesc->GetDataType();
+    OP_CHECK_IF(
+        !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDType),
+        OP_LOGE(context->GetNodeName(), "indices should be of type int32 or int64."), return ge::GRAPH_FAILED);
+}
+
+// 校验shape与合轴处理
+void InplaceIndexFillTilingBase::CalculatePQ(
+    const Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputData)
+{
+    for (int64_t i = 0; i < dim; i++) {
+        inputData.P *= xShape.GetDim(i);
+    }
+    for (int64_t i = dim + 1; i < xDim; i++) {
+        inputData.Q *= xShape.GetDim(i);
+    }
+}
+ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo(
+    const gert::TilingContext* context, InplaceIndexFIllInputInfo& inputData)
+{
+    // 校验x和y的shape是否相同，value、indices无需校验shape
+    auto xShapePtr = context->GetInputShape(INPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    auto xShape = xShapePtr->GetStorageShape();
+    auto yShapePtr = context->GetInputShape(OUTPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+    auto yShape = yShapePtr->GetStorageShape();
+
+    OP_CHECK_IF(
+        xShape != yShape, OP_LOGE(context->GetNodeName(), "input x and output y shape must be same, please check."),
+        return ge::GRAPH_FAILED);
+    // 校验dim满足xShape
+    auto dimAttr = context->GetAttrs(ATTR_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dimAttr);
+    auto dimIdx = 0;
+    auto dimP = dimAttr->GetAttrPointer<int64_t>(dimIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dimP);
+    auto dim_ = *dimP;
+    OP_CHECK_IF(
+        !(-xShape.size() <= dim_ < xShape.size()),
+        OP_LOGE(context->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
+    // dim处理
+    int64_t xDim = xShape.GetDimNum();
+    auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
+    inputData.dim = curDim;
+    inputData.N = xShape.GetDim(curDim);
+    CalculatePQ(xShape, curDim, xDim, inputData);
+    // totalDataSize处理
+    auto indicesShapePtr = context->GetInputShape(INPUT_INDICES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShapePtr);
+    auto indicesShape = indicesShapePtr->GetStorageShape();
+    inputData.indicesNum = indicesShape.GetDim(0);
+    inputData.totalDataSize = inputData.P * inputData.indicesNum * inputData.Q;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InplaceIndexFillTilingBase::GetPlatformInfo()
+{
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr == nullptr) {
+        auto compileInfoPtr = reinterpret_cast<const InplaceIndexFillCompileInfo*>(context_->GetCompileInfo());
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
+        coreNum = compileInfoPtr->coreNum;
+        ubSize = compileInfoPtr->ubSize;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        coreNum = ascendcPlatform.GetCoreNum();
+
+        uint64_t ubSizePlatform;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize = static_cast<uint64_t>(ubSizePlatform);
+    }
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingPrepareForInplaceIndexFill(gert::TilingParseContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "TilingPrepareForInplaceIndexFill is running.");
+
+    auto compileInfoPtr = context->GetCompiledInfo<InplaceIndexFillCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+bool InplaceIndexFillTilingBase::IsCapable()
+{
+    return true;
+}
+
+ge::graphStatus InplaceIndexFillTilingBase::DoOpTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InplaceIndexFillTilingBase::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InplaceIndexFillTilingBase::GetWorkspaceSize()
+{
+    auto sys_workspace = SYS_WORKSPACE_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InplaceIndexFillTilingBase::PostTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t InplaceIndexFillTilingBase::GetTilingKey() const
+{
+    return 0;
+}
+
+static ge::graphStatus InplaceIndexFillTilingArch35Func(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Tiling for InplaceIndexFill start.");
+    ge::graphStatus result = optiling::Tiling4InplaceIndexFillArch35(context);
+    OP_LOGD(context->GetNodeName(), "Tiling for InplaceIndexFill end.");
+    return result;
+}
+
+ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context)
+{
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
+IMPL_OP_OPTILING(InplaceIndexFill)
+    .Tiling(InplaceIndexFillTilingArch35Func)
+    .TilingParse<IndexFillCompileInfoArch35>(TilingPrepareForInplaceIndexFill);
+} // namespace optiling
