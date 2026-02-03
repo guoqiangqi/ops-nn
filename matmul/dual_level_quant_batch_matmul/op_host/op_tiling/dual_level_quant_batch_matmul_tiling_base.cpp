@@ -144,12 +144,7 @@ DualLevelQuantBatchMatmulBaseTiling::DualLevelQuantBatchMatmulBaseTiling(gert::T
 bool DualLevelQuantBatchMatmulBaseTiling::InitMatmulInfo()
 {
     // 初始化参数信息结构体
-    try {
-        matmulInfoPtr_ = std::make_unique<DualLevelQuantBatchMatmulInfo>();
-    } catch (const std::bad_alloc& e) {
-        return false;
-    }
-    matmulInfoPtr_->opName = context_->GetNodeName();
+    matmulInfo_.opName = context_->GetNodeName();
     return true;
 }
 
@@ -169,26 +164,26 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     OPS_LOG_I(context_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
     OP_TILING_CHECK(
-        !GetAttrs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetAttrs"),
+        !GetAttrs(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetAttrs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, matmulInfo_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        !GetDtype(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetDtype"),
+        !GetDtype(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetDtype"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, matmulInfo_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        !GetInputs(*matmulInfoPtr_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetInputs"),
+        !GetInputs(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetInputs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !Ops::NN::DLQBMMChecker::CheckInputs(context_, compileInfo_.npuArch, *matmulInfoPtr_),
+        !Ops::NN::DLQBMMChecker::CheckInputs(context_, compileInfo_.npuArch, matmulInfo_),
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check inputs."), return ge::GRAPH_FAILED);
-    LogDebugMatmulInfo(context_, *matmulInfoPtr_);
+    LogDebugMatmulInfo(context_, matmulInfo_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -231,7 +226,7 @@ bool DualLevelQuantBatchMatmulBaseTiling::SetPlatformInfoForTiling()
         compileInfo_ = *mmCompileInfo;
     }
 
-    matmulInfoPtr_->libApiWorkSpaceSize = compileInfo_.workspaceNum;
+    matmulInfo_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
 
     OP_LOGE_IF(
         compileInfo_.aivNum <= 0 || compileInfo_.aicNum == 0 || compileInfo_.l1Size == 0UL ||

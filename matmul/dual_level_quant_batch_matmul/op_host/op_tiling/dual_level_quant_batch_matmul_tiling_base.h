@@ -57,7 +57,7 @@ protected:
     bool SetPlatformInfoForTiling();
 
     // 输入信息
-    std::unique_ptr<DualLevelQuantBatchMatmulInfo> matmulInfoPtr_;
+    DualLevelQuantBatchMatmulInfo matmulInfo_;
     // 平台相关信息
     DualLevelQuantBatchMatmulCompileInfo compileInfo_;
     bool isCompileInfoInit = false;
