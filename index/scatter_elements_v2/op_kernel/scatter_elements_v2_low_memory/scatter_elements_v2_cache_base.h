@@ -20,12 +20,12 @@
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
+using namespace std;
 constexpr uint64_t X_LOCAL_LENGTH = 40000;
 constexpr uint64_t INDICES_LOCAL_LENGTH = 2048; // index is int32
 constexpr uint64_t UINT_32_MAX = 4294967295;
 constexpr uint64_t UINT_16_MAX = 65535;
 constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint64_t ALL_UB_SIZE = 196000;
 constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
 
 template <typename T, typename U>
@@ -54,7 +54,7 @@ public:
         this->indicesDim1 = indicesDim1;
     }
 
-    __aicore__ inline void SetupdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
+    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
         this->updatesDim0 = updatesDim0;
         this->updatesDim1 = updatesDim1;
     }
@@ -63,17 +63,13 @@ public:
         this->coreNums = coreNums;
     }
 
-    __aicore__ inline void SetTranspose(bool needTranspose) {
-        this->needTranspose = needTranspose;
-    }
-
 protected:
     __aicore__ inline void GetCoreTasks() {
         uint32_t frontCoreNum = 0;
         uint32_t tailCoreNum = 0;
         uint32_t frontCoreTaskNum = 0;
         uint32_t tailCoreTaskNum = 0;
-        uint32_t tasks = this->needTranspose ? this->indicesDim1 : this->indicesDim0; // 需要transpose时任务数为列数。
+        uint32_t tasks = this->indicesDim0; // 任务数为行数。
         tailCoreTaskNum = tasks / this->coreNums;
 
         if (tailCoreTaskNum == 0) {
@@ -120,58 +116,12 @@ protected:
         }
     }
 
-    __aicore__ inline void CopyInXCols(uint64_t startTask, uint64_t tasks) {
-        if (this->xDim1 * sizeof(T) < UINT_32_MAX && this->xDim0 < UINT_16_MAX) { // 可跳搬
-            DataCopyExtParams copyParams{static_cast<uint16_t>(this->xDim0), static_cast<uint32_t>(tasks * sizeof(T)),
-                                        static_cast<uint32_t>(this->xDim1 * sizeof(T) - tasks * sizeof(T)), 0, 0};
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            DataCopyPad(this->xLocalTensor, this->xGm[startTask], copyParams, padParams);
-        } else {
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * sizeof(T)), 0, 0, 0};
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            uint64_t aligned = BLOCK_SIZE / sizeof(T);
-            uint64_t tasksAligned = ((tasks + aligned - 1) / aligned) * aligned;
-            if (tasks == this->aggTasks) {
-                tasksAligned = tasks;
-            }
-
-            for (uint64_t i = 0; i < this->xDim0; i++) {
-                uint64_t src = i * this->xDim1 + startTask;
-                uint64_t dst = i * tasksAligned;
-                DataCopyPad(this->xLocalTensor[dst], this->xGm[src], copyParams, padParams);
-            }
-        }
-        this->PIPE_MTE2_S();
-    }
-
     __aicore__ inline void CopyInXRows(uint64_t startTask, uint64_t tasks) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         uint64_t src = startTask * this->xDim1;
         DataCopyPad(this->xLocalTensor, this->xGm[src], copyParams, padParams);
         this->PIPE_MTE2_S();
-    }
-
-    __aicore__ inline void CopyOutXCols(uint64_t startTask, uint64_t tasks) {
-        if (this->xDim1 * sizeof(T) < UINT_32_MAX && this->xDim0 < UINT_16_MAX) { // 可跳搬
-            DataCopyExtParams copyParams{static_cast<uint16_t>(this->xDim0), static_cast<uint32_t>(tasks * sizeof(T)),
-                                        0, static_cast<uint32_t>(this->xDim1 * sizeof(T) - tasks * sizeof(T)), 0};
-            DataCopyPad(this->xGm[startTask], this->xLocalTensor, copyParams);
-        } else {
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * sizeof(T)), 0, 0, 0};
-            uint64_t aligned = BLOCK_SIZE / sizeof(T);
-            uint64_t tasksAligned = ((tasks + aligned - 1) / aligned) * aligned;
-            if (tasks == this->aggTasks) {
-                tasksAligned = tasks;
-            }
-
-            for (uint64_t i = 0; i < this->xDim0; i++) {
-                uint64_t dst = i * this->xDim1 + startTask;
-                uint64_t src = i * tasksAligned;
-                DataCopyPad(this->xGm[dst], this->xLocalTensor[src], copyParams);
-            }
-        }
-        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void CopyOutXRows(uint64_t startTask, uint64_t tasks) {
@@ -223,15 +173,6 @@ protected:
         WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
     }
 
-    __aicore__ inline void GetColsXAggParams() {
-        // 由xDim0，决定一次处理多少任务。任务数由索引决定。
-        uint64_t aligned = BLOCK_SIZE / sizeof(T);
-        this->aggTasks = ((X_LOCAL_LENGTH / this->xDim0) / aligned) * aligned; // task要向下对齐，因为要作为1块搬进来。向上对齐会超X_LOCAL_LENGTH
-        this->aggTasks = (this->aggTasks > INDICES_LOCAL_LENGTH ? INDICES_LOCAL_LENGTH : this->aggTasks);
-        this->aggTimes = this->coreTasks / this->aggTasks;
-        this->aggLeftTasks = this->coreTasks - this->aggTimes * this->aggTasks; // left搬入的时候可以向上对齐
-    }
-
     __aicore__ inline void GetRowsXAggParams() {
         this->aggTasks = X_LOCAL_LENGTH / this->xDim1;
         this->aggTimes = this->coreTasks / this->aggTasks;
@@ -274,7 +215,6 @@ protected:
     uint64_t updatesDim1 = 0; // updates.shape[1]
     uint64_t coreStartTask = 0; // 核分到的起始任务，每个任务为1行或1列
     uint64_t coreTasks = 0; // 核分到的行数
-    int32_t needTranspose = 0;
     // 索引多行一起搬入时的参数:
     uint64_t aggTasks = 0; // 一次搬入的任务
     uint64_t aggTimes = 0; // coreTasks行，需要聚集多少次

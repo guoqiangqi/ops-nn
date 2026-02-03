@@ -45,7 +45,7 @@ static const int64_t TWO_DIM = 2;
 static const int64_t THREE_DIM = 3;
 static const int64_t MAX_EXACT_FLOAT = 16777216;
 static const int64_t NO_TRANSPOSE_DIM_MAX = 256;
-static const uint64_t NO_TRANSPOSE_TASKS_MIN = 768;
+static const uint64_t NO_TRANSPOSE_TASKS_MIN = 48;
 static const uint32_t SPCIAL_TASKS_MIN = 6144;
 
 static map<const op::DataType, const int32_t> DATA_BLOCK_LEN = {
@@ -342,33 +342,92 @@ bool UseScatterElements(
     }
 }
 
-static bool CheckTaskNums(const aclTensor* data, uint64_t axis, size_t tasks) {
+/**
+ * @brief 无转置场景下的性能校验，关于shape中具体值的校验全部在此函数，为最后一道校验。
+ * @param data 输入数据
+ * @param indices 索引数据
+ * @param axis 轴，已消负
+ * @return true 无转置场景下的性能校验通过
+ * @return false 无转置场景下的性能校验不通过
+ */
+static bool NoTransposePerformanceCheck(const aclTensor* data, const aclTensor* indices, uint64_t axis) {
+    // [batch, M, N] data.M * data.N > 32 * 32，但如果indices.M > 10，且indices.M > data.M / 10, 则可以。 M < 40000
     auto dataShape = data->GetViewShape();
-    if (dataShape.GetDim(axis) > NO_TRANSPOSE_DIM_MAX) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support var dim value in axis <= 256.");
-        return false;
-    }
+    auto indicesShape = indices->GetViewShape();
+    auto dataDimNum = dataShape.GetDimNum();
+    uint32_t batchSize = 1;
+    uint32_t dataM = 1;
+    uint32_t dataN = 1;
+    uint32_t indicesM = 1;
+    uint32_t indicesN = 1;
 
-    if (tasks < NO_TRANSPOSE_TASKS_MIN) {
-        OP_LOGD("ScatterElementsV2 Transpose performance is better than no Transpose.");
+    if (axis == 0) { // [M, N]首轴
+        dataM = dataShape.GetDim(0);
+        indicesM = indicesShape.GetDim(0);
+        for (size_t i = 1; i < dataDimNum; i++) {
+            dataN *= dataShape.GetDim(i);
+            indicesN *= indicesShape.GetDim(i);
+        }
+    } else if (axis == dataDimNum - 1) { // [M, N]尾轴
+        dataN = dataShape.GetDim(1);
+        indicesN = indicesShape.GetDim(1);
+        for (size_t i = 0; i < axis - 1; i++) {
+            dataM *= dataShape.GetDim(i);
+            indicesM *= indicesShape.GetDim(i);
+        }
+    } else { // [batch, m, n]
+        batchSize = dataShape.GetDim(0);
+        for (size_t i = 1; i < axis; i++) {
+            dataM *= dataShape.GetDim(i);
+            indicesM *= indicesShape.GetDim(i);
+        }
+        for (size_t i = axis + 1; i < dataDimNum; i++) {
+            dataN *= dataShape.GetDim(i);
+            indicesN *= indicesShape.GetDim(i);
+        }
+    }
+    OP_LOGD("NoTransposePerformanceCheck, batchSize: %u.", batchSize);
+    OP_LOGD("NoTransposePerformanceCheck, dataM: %u.", dataM);
+    OP_LOGD("NoTransposePerformanceCheck, dataN: %u.", dataN);
+    OP_LOGD("NoTransposePerformanceCheck, indicesM: %u.", indicesM);
+    OP_LOGD("NoTransposePerformanceCheck, indicesN: %u.", indicesN);
+
+    // [M, N] 尾轴场景（bool）, M大于10，N < 40000
+    if (axis == dataDimNum - 1 && !(dataN < 40000 && indicesM >= 10)) {
+        OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1 not support M > 40000 or N < 10.");
         return false;
     }
-    // fp32替换模式，首轴场景，dim 16，task 128 * 48
-    if (data->GetDataType() == op::DataType::DT_FLOAT && axis == 0 &&
-        (static_cast<int32_t>(dataShape.GetDim(axis)) > BLOCK_16 || tasks < SPCIAL_TASKS_MIN)) {
-        OP_LOGD("ScatterElementsV2 no transpose need small dim and big tasks when fp32 and axis=0");
+    // [M, N] 首轴场景，N > 48, M < 40000 && transpose耗时占比不能太大
+    if (axis == 0 && !(dataM < 40000 && indicesN >= 48 && indicesM >= dataM / 256)) {
+        OP_LOGD("ScatterElementsV2 No Transpose when realDim = %d, only support N > 48.", axis);
         return false;
+    }
+    // [batch, M, N] data.M * data.N > 32 * 32，但如果indices.M > 10，且indices.M > data.M / 10, 则可以。 M < 40000
+    if (axis != 0 && axis != dataDimNum - 1) {
+        if (!(dataM * dataN > 32 * 32 || indicesM >= dataM / 10) || dataM >= 40000) {
+            OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 || indices.M > data.M / 10 || data.M > 40000.");
+            return false;
+        }
     }
     return true;
 }
 
+/**
+ * @brief 无转置场景下的shape校验，判断可合轴场景。
+ * @param data 输入数据
+ * @param indices 索引数据
+ * @param updates 更新数据
+ * @param axis 轴，已消负
+ * @return true 无转置场景下的shape校验通过
+ * @return false 无转置场景下的shape校验不通过
+ */
 static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indices,
                                   const aclTensor* updates, uint64_t axis) {
     auto dataShape = data->GetViewShape();
     auto indicesShape = indices->GetViewShape();
     auto updatesShape = updates->GetViewShape();
     auto dataDimNum = dataShape.GetDimNum();
-    if ((updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) || updatesShape.GetDimNum() == 0) {
+    if (updatesShape.GetDimNum() == 0) {
         OP_LOGD("ScatterElementsV2 updates is scalar Tensor.");
         updatesShape = indicesShape;
     }
@@ -378,42 +437,67 @@ static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indice
         return false;
     }
 
-    size_t tasks = 1;
-    // 二维首轴
-    if (axis == 0 && static_cast<int64_t>(dataDimNum) == TWO_DIM) {
-        tasks *= indicesShape.GetDim(1);
-    }
-    // 多维首轴 要求后面维度完全相同
-    if (axis == 0 && static_cast<int64_t>(dataDimNum) != TWO_DIM) {
-        for (size_t i = 1; i < dataDimNum; i++) {
-            auto dataDimValue = dataShape.GetDim(i);
-            auto indicesDimValue = indicesShape.GetDim(i);
-            auto updatesDimValue = updatesShape.GetDim(i);
-            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
-                OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
+    if (dataDimNum == TWO_DIM) {
+        // 二维首轴无需校验
+        // 二维尾轴，非bool类型不支持
+        if (axis == dataDimNum - 1 && data->GetDataType() != op::DataType::DT_BOOL) {
+            OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
+            return false;
+        }
+    } else {
+        // 多维首轴 要求后面维度完全相同
+        if (axis == 0) {
+            for (size_t i = 1; i < dataDimNum; i++) {
+                auto dataDimValue = dataShape.GetDim(i);
+                auto indicesDimValue = indicesShape.GetDim(i);
+                auto updatesDimValue = updatesShape.GetDim(i);
+                if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                    OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
+                    return false;
+                }
+            }
+        }
+        // 多维尾轴，仅支持bool类型，且要求除0维外其他维度完全相同
+        if (axis == dataDimNum - 1) {
+            if (data->GetDataType() != op::DataType::DT_BOOL) {
+                OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
                 return false;
             }
-            tasks *= indicesDimValue;
-        }
-    }
-
-    // 尾轴 要求前面维度除了第一维度外完全相同
-    if (axis == dataDimNum - 1) {
-        tasks *= indicesShape.GetDim(0);
-        for (size_t i = 1; i < dataDimNum - 1; i++) {
-            auto dataDimValue = dataShape.GetDim(i);
-            auto indicesDimValue = indicesShape.GetDim(i);
-            auto updatesDimValue = updatesShape.GetDim(i);
-            if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
-                OP_LOGD("ScatterElementsV2 No Transpose when realDim = -1, only support var、indices、updates dim equal.");
-                return false;
+            // 多维尾轴，要求除0维外其他维度完全相同
+            for (size_t i = 1; i < dataDimNum - 1; i++) {
+                auto dataDimValue = dataShape.GetDim(i);
+                auto indicesDimValue = indicesShape.GetDim(i);
+                auto updatesDimValue = updatesShape.GetDim(i);
+                if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                    OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support var、indices、updates dim equal.");
+                    return false;
+                }
             }
-            tasks *= indicesDimValue;
         }
-    }
-
-    if (!CheckTaskNums(data, axis, tasks)) {
-        return false;
+        // 多维中轴，要求axis后面的维度一致，且1~axis的维度也一致
+        if (axis > 0 && axis < dataDimNum - 1) {
+            // 检测[1, realDim)区间上的维度是否相同
+            for (size_t i = 1; i < axis; i++) {
+                auto dataDimValue = dataShape.GetDim(i);
+                auto indicesDimValue = indicesShape.GetDim(i);
+                auto updatesDimValue = updatesShape.GetDim(i);
+                if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                    OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var、indices、updates dim equal in [1, realDim) range.");
+                    return false;
+                }
+            }
+            
+            // 检测[realDim+1, inputDimNum)区间上的维度是否相同
+            for (size_t i = axis + 1; i < dataDimNum; i++) {
+                auto dataDimValue = dataShape.GetDim(i);
+                auto indicesDimValue = indicesShape.GetDim(i);
+                auto updatesDimValue = updatesShape.GetDim(i);
+                if (!(dataDimValue == indicesDimValue && dataDimValue == updatesDimValue)) {
+                    OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var、indices、updates dim equal in [realDim+1, inputDimNum) range.");
+                    return false;
+                }
+            }
+        }
     }
     return true;
 }
@@ -435,80 +519,68 @@ static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, int64_
     return true;
 }
 
-static bool CheckDimNum(int64_t dataDimNum, int64_t axis) {
-    if (dataDimNum < TWO_DIM) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for var dims >= 2.");
-        return false;
-    }
-    if (axis != 0 && axis != dataDimNum - 1) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for axis in first dim or last dim.");
-        return false;
-    }
-    return true;
-}
-
 static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                       const std::string& reduction) {
+    // 非null，非空
     if (data == nullptr || indices == nullptr || updates == nullptr) {
         OP_LOGD("ScatterElementsV2 No Transpose not support nullptr");
         return false;
     }
+    if (data->IsEmpty() || indices->IsEmpty() || updates->IsEmpty()) {
+        OP_LOGD("ScatterElementsV2 No Transpose not support Empty Tensor");
+        return false;
+    }
+    // 仅支持DAV_2201
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_2201) {
         OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
         return false;
     }
+    // 仅支持none和add模式
     if (reduction != "none" && reduction != "add") {
         OP_LOGD("ScatterElementsV2 No Transpose only support for none and add");
         return false;
     }
-
-    if (data->IsEmpty() || indices->IsEmpty() || updates->IsEmpty()) {
-        OP_LOGD("ScatterElementsV2 No Transpose not support Empty Tensor");
+    // 仅支持DT_FLOAT16、DT_FLOAT32、DT_BFLOAT16、DT_UINT8、DT_INT8、DT_INT32、DT_BOOL
+    auto inputDtype = data->GetDataType();
+    if ((!CheckType(inputDtype, AICORE_910B_DTYPE_SUPPORT_LIST)) && (inputDtype != op::DataType::DT_BOOL)) {
+        OP_LOGD("ScatterElementsV2 No Transpose not support this self dtype.");
         return false;
     }
+    // 仅支持二维及以上维度
+    auto dataShape = data->GetViewShape();
+    if (dataShape.GetDimNum() < TWO_DIM) {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for var dims >= 2.");
+        return false;
+    }
+    // int8 uint8 bool，不支持累加模式
+    if (reduction == "add" && (inputDtype == op::DataType::DT_INT8 || inputDtype == op::DataType::DT_UINT8
+                               || inputDtype == op::DataType::DT_BOOL)) {
+        OP_LOGD("ScatterElementsV2 No Transpose not support add reduction for int8 uint8 bool.");
+        return false;
+    }
+
     return true;
 }
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
-    if (!BaseCheck(data, indices, updates, reduction)) {
-        return false;
-    }
-    auto inputDtype = data->GetDataType();
-    if (inputDtype != op::DataType::DT_FLOAT && inputDtype != op::DataType::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for var float or bool.");
-        return false;
-    }
-
     auto dataShape = data->GetViewShape();
-    auto indicesShape = indices->GetViewShape();
-    auto updatesShape = updates->GetViewShape();
     int64_t dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
     axis = axis >= 0 ? axis : axis + dataDimNum;
-    if (updatesShape.GetDimNum() == indicesShape.GetDimNum() && reduction == "none" && 
-        axis == dataDimNum - 1 && inputDtype == op::DataType::DT_FLOAT) {
-        OP_LOGD("ScatterElementsV2 when reduce=none, axis=-1 and fp32 will use original.");
-        return false;
-    }
-
-    if ((updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) || updatesShape.GetDimNum() == 0) {
-        OP_LOGD("ScatterElementsV2 updates is scalar Tensor.");
-        updatesShape = indicesShape;
-    }
-
-    if (!CheckDimNum(dataDimNum, axis)) {
-        return false;
-    }
-    if (indicesShape.GetDim(axis) != updatesShape.GetDim(axis)) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support indices and updates dim value equal in axis");
+    if (!BaseCheck(data, indices, updates, reduction)) {
         return false;
     }
     if (!NoTransposeShapeCheck(data, indices, updates, static_cast<uint64_t>(axis))) {
         return false;
     }
-
-    return MoeIndicesExpandCheck(indices, axis, dataDimNum);
+    if (!NoTransposePerformanceCheck(data, indices, static_cast<uint64_t>(axis))) {
+        return false;
+    }
+    if (!MoeIndicesExpandCheck(indices, axis, dataDimNum)) {
+        return false;
+    }
+    return true;
 }
 
 const aclTensor* ScatterElements(
