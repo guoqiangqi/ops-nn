@@ -701,8 +701,8 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "kirinx90" "ascend310b" "ascend910")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "kirinx90" "ascend310b1" "ascend910a")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "kirinx90" "kirin9030" "ascend310b" "ascend910")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "kirinx90" "kirin9030" "ascend310b1" "ascend910a")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
