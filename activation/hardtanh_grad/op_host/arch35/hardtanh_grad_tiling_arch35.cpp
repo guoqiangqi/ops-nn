@@ -26,7 +26,7 @@
 using namespace HardtanhGradOp;
 namespace optiling
 {
-const uint64_t ASCEND_WORKSPACE = 16777216;
+const uint64_t ASCEND_WORKSPACE = 0;
 const std::int32_t ATTR_HARDTANH_GRAD_MINVAL_POS = 0;
 const std::int32_t ATTR_HARDTANH_GRAD_MAXVAL_POS = 1;
 
@@ -44,7 +44,6 @@ protected:
     ge::graphStatus CalcOutputDtype();
     ge::graphStatus CalcInputDtype();
     ge::graphStatus CheckShape();
-    ge::graphStatus SetTilingData();
 
 private:
     uint64_t dType = 0;
@@ -54,21 +53,6 @@ private:
     ge::DataType inputDtype;
     ge::DataType inputDtype1;
 };
-
-ge::graphStatus HardtanhGradTiling::SetTilingData()
-{
-    OP_LOGD(tilingContext->GetNodeName(), "HardtanhGradTiling SetTilingData enter.");
-
-    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
-
-    schMode = tiling->baseTiling.scheMode;
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(schMode, dType);
-    OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tilingKey=%lu", tilingKey);
-    tilingContext->SetTilingKey(tilingKey);
-    tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
-    return ge::GRAPH_SUCCESS;
-}
 
 ge::graphStatus HardtanhGradTiling::CalcInputDtype()
 {
@@ -141,32 +125,34 @@ ge::graphStatus HardtanhGradTiling::RunTiling()
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = static_cast<uint64_t>(HardtanhGrad_TPL_FP16);
-        baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<half>::OpDag>(tiling->baseTiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling32B<HardtanhGradOp::HardtanhGradDag<half>::OpDag>();
     } else if (this->outputDtype == ge::DT_BF16) {
         dType = static_cast<uint64_t>(HardtanhGrad_TPL_BF16);
-        baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<bfloat16_t>::OpDag>(tiling->baseTiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling32B<HardtanhGradOp::HardtanhGradDag<bfloat16_t>::OpDag>();
     } else if (this->outputDtype == ge::DT_FLOAT) {
         dType = static_cast<uint64_t>(HardtanhGrad_TPL_FP32);
-        baseTilingResult = elewiseBaseTiling.DoTiling<HardtanhGradOp::HardtanhGradDag<float>::OpDag>(tiling->baseTiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling32B<HardtanhGradOp::HardtanhGradDag<float>::OpDag>();
     } else {
         OP_LOGE("HardtanhGrad", "output dtype not support");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
+    OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,   
                OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
 
     auto runtimeAttrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, runtimeAttrs);
     const float *minValPtr = runtimeAttrs->GetAttrPointer<float>(ATTR_HARDTANH_GRAD_MINVAL_POS);
-    if (minValPtr != nullptr) {
-        tiling->minVal = (*minValPtr);
-    }
     const float *maxValPtr = runtimeAttrs->GetAttrPointer<float>(ATTR_HARDTANH_GRAD_MAXVAL_POS);
-    if (maxValPtr != nullptr) {
-        tiling->maxVal = (*maxValPtr);
-    }
-
-    SetTilingData();
+    elewiseBaseTiling.SetScalar<float>(minValPtr == nullptr ? -1.0f : *minValPtr);
+    elewiseBaseTiling.SetScalar<float>(maxValPtr == nullptr ? 1.0f : *maxValPtr);
+ 	
+    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(schMode, dType);
+    
+    OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tilingKey=%lu", tilingKey);
+    tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetBlockDim(elewiseBaseTiling.GetBlockDim());
     return ge::GRAPH_SUCCESS;
 }
 
