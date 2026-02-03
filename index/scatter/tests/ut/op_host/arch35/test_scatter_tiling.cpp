@@ -2444,7 +2444,7 @@ TEST_F(ScatterTiling, scatter_david_indices_0_update_2) {
   map<string, string> soc_infos;
   map<string, string> aicore_spec;
   map<string, string> intrinsics;
-  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
   GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
   // platform info
@@ -2537,7 +2537,7 @@ TEST_F(ScatterTiling, scatter_david_indices_4_test) {
   map<string, string> soc_infos;
   map<string, string> aicore_spec;
   map<string, string> intrinsics;
-  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
   GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
   // platform info
@@ -2630,7 +2630,7 @@ TEST_F(ScatterTiling, scatter_david_onecore_test) {
   map<string, string> soc_infos;
   map<string, string> aicore_spec;
   map<string, string> intrinsics;
-  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
   GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
   // platform info
@@ -2723,7 +2723,7 @@ TEST_F(ScatterTiling, scatter_david_onecore_int64_test) {
   map<string, string> soc_infos;
   map<string, string> aicore_spec;
   map<string, string> intrinsics;
-  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
   GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
   // platform info
@@ -2816,7 +2816,7 @@ TEST_F(ScatterTiling, scatter_david_onecore_int32_test) {
   map<string, string> soc_infos;
   map<string, string> aicore_spec;
   map<string, string> intrinsics;
-  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+  std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
   GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
   // platform info
