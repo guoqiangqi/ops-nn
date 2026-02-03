@@ -146,14 +146,11 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 
     td_.set_totalTiles(totalTiles);
     td_.set_tilesPerCore(tilesPerCore);
-    td_.set_blockNum(blockNum);
+    td_.set_usedCoreNum(blockNum);
     td_.set_totalA1Len(a1);
     td_.set_totalRLen(r);
     td_.set_totalA0Len(a0);
-    td_.set_a1Outer(a1);
     td_.set_a0Outer(a0Outer);
-    td_.set_tileA1Len(a1Inner);
-    td_.set_tileA1Tail(a1);
     td_.set_tileA0Len(tileA0Len);
     td_.set_tileA0Tail(tileA0Tail);
     // attr
