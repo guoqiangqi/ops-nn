@@ -50,6 +50,7 @@ static constexpr int64_t BASE_UPDATES_SIZE = 1024;
 static constexpr int64_t SORT_LIMIT = 5;
 static constexpr int64_t FULL_LOAD_LIMIT = 16;
 static constexpr int64_t CORE_NUM = 64;
+static constexpr int64_t CUT_THRESHOLD = 128;
 
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
@@ -252,11 +253,17 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
     int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
     halfUbSize = halfUbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
     int64_t alignNum = ALIGN_SIZE / varTypeSize_;
+    int64_t afterAxisSize = afterAxis_ * varTypeSize_;
     /* split afterAxis */
-    eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
-    usedCoreNumBefore_ = Ops::Base::CeilDiv(afterAxis_, eachCoreAfterAxisCount_);
-    tailCoreAfterAxisCount_ = afterAxis_ - eachCoreAfterAxisCount_ * (usedCoreNumBefore_ - 1);
-
+    if (afterAxisSize < CUT_THRESHOLD) {
+        eachCoreAfterAxisCount_ = afterAxisSize;
+        usedCoreNumBefore_ = ONE;
+        tailCoreAfterAxisCount_ = afterAxisSize;
+    } else {
+        eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
+        usedCoreNumBefore_ = Ops::Base::CeilDiv(afterAxis_, eachCoreAfterAxisCount_);
+        tailCoreAfterAxisCount_ = afterAxis_ - eachCoreAfterAxisCount_ * (usedCoreNumBefore_ - 1);
+    }
     auto ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
     /* 同地址优化:搬入多少行indices,就搬入相同行数的updates, strideBuf放在RESERVE_SIZE中:
     * indicesFactor_: outOfsetBuf + indiecesQue + (sortIndicesQue + 2 * shiftOfset) + originIdxQue +
@@ -465,7 +472,7 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminstic()
 {
     /* 优先分after */
     int64_t splitThresh = totalCoreNum_ * MIN_HANDLE_SIZE / varTypeSize_;
-    if ((afterAxis_ > splitThresh) || (indicesAxis_ < (totalCoreNum_ / TWO))) {
+    if ((afterAxis_ > splitThresh) || (indicesAxis_ < (totalCoreNum_ / TWO)) || ((varInAxis_ / indicesAxis_) > 64)) {
         DoOpTilingSplitAfter();
         return;
     }
