@@ -487,7 +487,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | FLOAT32      | FLOAT32          | null          | null/INT32/FLOAT16/FLOAT32  | FLOAT16  |
     | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
     | INT4 | INT4 | null/FLOAT32 | FLOAT32          | null          | null/BFLOAT16               | BFLOAT16 |
-    | INT4 | INT4 | null         | FLOAT32          | null          | null/BFLOAT16               | FLOAT16  |
+    | INT4 | INT4 | null         | FLOAT32          | null          | null                        | FLOAT16  |
 
 </details>
 <details>
