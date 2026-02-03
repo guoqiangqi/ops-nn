@@ -630,6 +630,95 @@ private:
     }
 
     template <int32_t LAST_LOOP_NUMS>
+    __aicore__ inline void CalculateMeanCommon(
+        __local_mem__ float* xFp32Tmp, __local_mem__ float* varUb, __local_mem__ float* tmpUb, uint16_t curRows,
+        uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
+    {
+        uint32_t binaryAddQuotient = binaryAddQuotient_;
+        uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_FP32 - 1) / VL_FP32;
+
+        uint32_t lastBinaryAddNum = binaryAddQuotient / VL_FP32;
+        uint32_t lastBinaryAddNumAlign = (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32;
+
+        uint32_t binaryAddRemainder = reduceNum - binaryAddQuotient;
+        uint16_t binaryAddRemainderCeilLoop = (binaryAddRemainder + VL_FP32 - 1) / VL_FP32;
+        uint16_t binaryAddRemainderFloorLoop = binaryAddRemainder / VL_FP32;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x;
+            RegTensor<float> xFold;
+            RegTensor<float> sumReg;
+            RegTensor<float> vMean;
+
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregLoop;
+
+            for (uint16_t i = 0; i < curRows; ++i) {
+                uint32_t baseOffset = i * numColAlign;
+                for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; ++r) {
+                    uint32_t offset = r * VL_FP32 + baseOffset;
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregFull, offset);
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp + binaryAddQuotient, xFold, pregFull, offset);
+                    Add(sumReg, x, xFold, pregFull);
+                    ReduceSum(vMean, sumReg, pregFull);
+                    Muls(vMean, vMean, avgFactor, pregFull);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + r), vMean, pregOne);
+                }
+                uint32_t sregRemainder = binaryAddRemainder - binaryAddRemainderFloorLoop * VL_FP32;
+                for (uint16_t r = 0;
+                     r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
+                    uint16_t offset = baseOffset;
+                    pregLoop = UpdateMask<float>(sregRemainder);
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp + binaryAddRemainderFloorLoop * VL_FP32, x, pregFull, offset);
+                    LoadTensorForDtypeTIn<float>(
+                        xFp32Tmp + binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient, xFold, pregLoop, offset);
+                    ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregLoop);
+                    Add(sumReg, x, xFold, pregFull);
+                    ReduceSum(vMean, sumReg, pregFull);
+                    Muls(vMean, vMean, avgFactor, pregFull);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), vMean,
+                        pregOne);
+                }
+                for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
+                     r++) {
+                    uint32_t offset = r * VL_FP32 + baseOffset;
+                    LoadTensorForDtypeTIn<float>(xFp32Tmp + binaryAddRemainderCeilLoop * VL_FP32, x, pregFull, offset);
+                    ReduceSum(vMean, x, pregFull);
+                    Muls(vMean, vMean, avgFactor, pregFull);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r),
+                        vMean, pregOne);
+                }
+            }
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            if constexpr (LAST_LOOP_NUMS == 1) {
+                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
+                for (uint16_t i = 0; i < curRows; ++i) {
+                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+                    ReduceSum(vMean, x, pregLast);
+                    Muls(vMean, vMean, avgFactor, pregLast);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
+                }
+            } else if constexpr (LAST_LOOP_NUMS == 2) {
+                lastBinaryAddNum -= VL_FP32;
+                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
+                for (uint16_t i = 0; i < curRows; ++i) {
+                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+                    DataCopy(xFold, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + VL_FP32));
+                    ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregLast);
+                    Add(sumReg, x, xFold, pregFull);
+                    ReduceSum(vMean, sumReg, pregFull);
+                    Muls(vMean, vMean, avgFactor, pregFull);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varUb + i, vMean, pregOne);
+                }
+            }
+        }
+    }
+
+    template <int32_t LAST_LOOP_NUMS>
     __aicore__ inline void CalculateSquareReduceSumCommon(
         __local_mem__ float* xFp32Tmp, __local_mem__ float* varUb, __local_mem__ float* tmpUb, uint16_t curRows,
         uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
