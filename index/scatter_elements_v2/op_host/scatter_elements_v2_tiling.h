@@ -67,6 +67,9 @@ TILING_DATA_FIELD_DEF(uint64_t, indicesDim0);
 TILING_DATA_FIELD_DEF(uint64_t, indicesDim1);
 TILING_DATA_FIELD_DEF(uint64_t, updatesDim0);
 TILING_DATA_FIELD_DEF(uint64_t, updatesDim1);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, xDimsNum);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, indicesDimsNum);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, updatesDimsNum);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2TilingData)
