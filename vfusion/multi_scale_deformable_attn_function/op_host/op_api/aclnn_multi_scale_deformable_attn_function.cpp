@@ -168,7 +168,7 @@ static bool CheckShape(const aclTensor *value, const aclTensor *spatialShape, co
   int64_t locationNumLevels = locationShape.GetDim(3);
   int64_t attnWeightNumLevels = attnWeightShape.GetDim(3);
   
-  OP_CHECK(spatialShapeNumLevels != locationNumLevels || locationNumLevels != attnWeightNumLevels,
+  OP_CHECK(spatialShapeNumLevels == locationNumLevels && locationNumLevels == attnWeightNumLevels,
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLevels dimensions must be equal: spatialShape[0]=%ld, location[3]=%ld, attnWeight[3]=%ld", 
               spatialShapeNumLevels, locationNumLevels, attnWeightNumLevels),
       return false);
