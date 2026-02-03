@@ -10,7 +10,7 @@
 
 /*!
  * \file test_conv3d_tiling_engine.cpp
- * \brief Unit tests for Conv3dTilingEngine (attr limits, blockDim vs legacy).
+ * \brief Unit tests for Conv3dTilingEngine (attr limits, numBlocks vs legacy).
  */
 
 #include <gtest/gtest.h>
@@ -50,18 +50,18 @@ static void FillPlatformInfoForTest(Conv3dTilingEngine &engine,
 }
 
 // ---------------------------------------------------------------------------
-// BlockDimDecision: Conv3dTilingEngine::ComputeBlockDim vs legacy backtrack
+// NumBlocksDecision: Conv3dTilingEngine::ComputeNumBlocks vs legacy backtrack
 // ---------------------------------------------------------------------------
 
-static optiling::Conv3dOpsTiling::BlockDimRes ComputeLegacyBlockDim(Conv3dBaseTiling &base)
+static optiling::Conv3dOpsTiling::NumBlocksRes ComputeLegacyNumBlocks(Conv3dBaseTiling &base)
 {
-    base.GetBlockDimRange();
-    base.GetBlockDimInit();
-    base.CoreBlockDimDecision();
-    return base.blockDimRes;
+    base.GetNumBlocksRange();
+    base.GetNumBlocksInit();
+    base.CoreNumBlocksDecision();
+    return base.numBlocksRes;
 }
 
-static optiling::Conv3dOpsTiling::BlockDimRes ComputeEngineBlockDimFromBase(Conv3dBaseTiling &base)
+static optiling::Conv3dOpsTiling::NumBlocksRes ComputeEngineNumBlocksFromBase(Conv3dBaseTiling &base)
 {
     // Create local engine instance instead of accessing base.engine_
     Conv3dTilingEngine engine("Conv3DV2");
@@ -78,7 +78,7 @@ static optiling::Conv3dOpsTiling::BlockDimRes ComputeEngineBlockDimFromBase(Conv
     engine.attrInfo_.groupOpt = static_cast<int64_t>(base.attrInfo_.groupOpt);
     engine.outputOrder_ = base.outputOrder_;
 
-    bool success = engine.ComputeBlockDim();
+    bool success = engine.ComputeNumBlocks();
     EXPECT_TRUE(success);
 
     uint32_t batchDim = 0;
@@ -86,9 +86,9 @@ static optiling::Conv3dOpsTiling::BlockDimRes ComputeEngineBlockDimFromBase(Conv
     uint32_t nDim = 0;
     uint32_t doDim = 0;
     uint32_t groupDim = 0;
-    engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
+    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
 
-    optiling::Conv3dOpsTiling::BlockDimRes res;
+    optiling::Conv3dOpsTiling::NumBlocksRes res;
     res.batchDim = batchDim;
     res.mDim = mDim;
     res.nDim = nDim;
@@ -120,7 +120,7 @@ static void InitSimpleConv3dEngine(Conv3dTilingEngine &engine)
     engine.SetHF32(false);
 }
 
-TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_AllDimEqualTo1)
+TEST(TestConv3dTilingEngine, NumBlocks_EngineMatchesLegacy_AllDimEqualTo1)
 {
     uint32_t aicoreNum = 20;
     auto holder = gert::TilingContextFaker()
@@ -158,8 +158,8 @@ TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_AllDimEqualTo1)
     base.shapeInfo_.cinOpt = shapeInfo.cIn;
     base.shapeInfo_.coutOpt = shapeInfo.cOut;
 
-    auto legacy = ComputeLegacyBlockDim(base);
-    auto engine = ComputeEngineBlockDimFromBase(base);
+    auto legacy = ComputeLegacyNumBlocks(base);
+    auto engine = ComputeEngineNumBlocksFromBase(base);
 
     EXPECT_EQ(engine.batchDim, legacy.batchDim);
     EXPECT_EQ(engine.mDim, legacy.mDim);
@@ -168,7 +168,7 @@ TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_AllDimEqualTo1)
     EXPECT_EQ(engine.groupDim, legacy.groupDim);
 }
 
-TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_BatchDimEqualToAicore)
+TEST(TestConv3dTilingEngine, NumBlocks_EngineMatchesLegacy_BatchDimEqualToAicore)
 {
     uint32_t aicoreNum = 20;
     auto holder = gert::TilingContextFaker()
@@ -206,8 +206,8 @@ TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_BatchDimEqualToAicore)
     base.shapeInfo_.cinOpt = shapeInfo.cIn;
     base.shapeInfo_.coutOpt = shapeInfo.cOut;
 
-    auto legacy = ComputeLegacyBlockDim(base);
-    auto engine = ComputeEngineBlockDimFromBase(base);
+    auto legacy = ComputeLegacyNumBlocks(base);
+    auto engine = ComputeEngineNumBlocksFromBase(base);
 
     EXPECT_EQ(engine.batchDim, legacy.batchDim);
     EXPECT_EQ(engine.mDim, legacy.mDim);
@@ -216,7 +216,7 @@ TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_BatchDimEqualToAicore)
     EXPECT_EQ(engine.groupDim, legacy.groupDim);
 }
 
-TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_GroupConv)
+TEST(TestConv3dTilingEngine, NumBlocks_EngineMatchesLegacy_GroupConv)
 {
     uint32_t aicoreNum = 20;
     auto holder = gert::TilingContextFaker()
@@ -254,8 +254,8 @@ TEST(TestConv3dTilingEngine, BlockDim_EngineMatchesLegacy_GroupConv)
     base.shapeInfo_.cinOpt = shapeInfo.cIn;
     base.shapeInfo_.coutOpt = shapeInfo.cOut;
 
-    auto legacy = ComputeLegacyBlockDim(base);
-    auto engine = ComputeEngineBlockDimFromBase(base);
+    auto legacy = ComputeLegacyNumBlocks(base);
+    auto engine = ComputeEngineNumBlocksFromBase(base);
 
     EXPECT_EQ(engine.batchDim, legacy.batchDim);
     EXPECT_EQ(engine.mDim, legacy.mDim);
@@ -817,7 +817,7 @@ TEST(TestConv3dTilingEngine, GetConv3dApiTiling_HF32)
     // Initialize required state before calling GetConv3dApiTiling
     ASSERT_TRUE(engine.CheckAllParams());
     ASSERT_TRUE(engine.InitOutputOrder());
-    ASSERT_TRUE(engine.ComputeBlockDim());
+    ASSERT_TRUE(engine.ComputeNumBlocks());
 
     Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
     bool ok = engine.GetConv3dApiTiling(tilingData);
@@ -880,7 +880,7 @@ TEST(TestConv3dTilingEngine, CheckParameterConsistency_GroupChannelMismatch)
     EXPECT_FALSE(engine.GetGroupConvOpt());
 }
 
-TEST(TestConv3dTilingEngine, PerformanceTest_BlockDimDecisionComplexShape)
+TEST(TestConv3dTilingEngine, PerformanceTest_NumBlocksDecisionComplexShape)
 {
     Conv3dTilingEngine engine;
     InitConv3dEngineWithPlatform(engine);
@@ -898,12 +898,12 @@ TEST(TestConv3dTilingEngine, PerformanceTest_BlockDimDecisionComplexShape)
     engine.SetGroups(1);
     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
 
-    // Test that BlockDim decision completes successfully
-    EXPECT_TRUE(engine.ComputeBlockDim());
+    // Test that NumBlocks decision completes successfully
+    EXPECT_TRUE(engine.ComputeNumBlocks());
 
-    // Verify we get valid BlockDim values
+    // Verify we get valid NumBlocks values
     uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
+    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
 
     EXPECT_GT(batchDim, 0);
     EXPECT_GT(mDim, 0);
@@ -912,12 +912,12 @@ TEST(TestConv3dTilingEngine, PerformanceTest_BlockDimDecisionComplexShape)
     EXPECT_GT(groupDim, 0);
 }
 
-TEST(TestConv3dTilingEngine, ComputeBlockDim_TieBreakerPreference)
+TEST(TestConv3dTilingEngine, ComputeNumBlocks_TieBreakerPreference)
 {
     Conv3dTilingEngine engine;
     InitConv3dEngineWithPlatform(engine);
 
-    // Setup shape that creates multiple equal-cost BlockDim combinations
+    // Setup shape that creates multiple equal-cost NumBlocks combinations
     // This test ensures the preference order: batch > group > do
     std::vector<int64_t> fmapShape = {8, 32, 16, 32, 32};
     std::vector<int64_t> weightShape = {64, 1, 3, 3, 3};
@@ -931,11 +931,11 @@ TEST(TestConv3dTilingEngine, ComputeBlockDim_TieBreakerPreference)
     engine.SetGroups(4); // Multi-group to trigger groupDim consideration
     engine.SetDataType(Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16, Conv3dApiTiling::ConvDtype::BF16);
 
-    EXPECT_TRUE(engine.ComputeBlockDim());
+    EXPECT_TRUE(engine.ComputeNumBlocks());
 
-    // Verify BlockDim values follow the documented preference
+    // Verify NumBlocks values follow the documented preference
     uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
+    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
 
     EXPECT_GT(batchDim, 0);
     EXPECT_GT(groupDim, 0);
@@ -1337,7 +1337,7 @@ TEST(TestConv3dTilingEngine, CheckGroupOptAgainstWeightShape_Overflow)
     EXPECT_FALSE(engine.CheckGroupOptAgainstWeightShape(overflowWeightD, correctWeightN1));
 }
 
-TEST(TestConv3dTilingEngine, ComputeBlockDim_MinMaxScenarios)
+TEST(TestConv3dTilingEngine, ComputeNumBlocks_MinMaxScenarios)
 {
     Conv3dTilingEngine engine;
     InitSimpleConv3dEngine(engine);
@@ -1353,10 +1353,10 @@ TEST(TestConv3dTilingEngine, ComputeBlockDim_MinMaxScenarios)
     engine.platformInfo_.aicoreNum = 1; // Single core
 
     // Test with single core - should use minimum distribution
-    EXPECT_TRUE(engine.ComputeBlockDim());
+    EXPECT_TRUE(engine.ComputeNumBlocks());
 
     uint32_t batchDim, mDim, nDim, doDim, groupDim;
-    engine.GetBlockDimDetail(batchDim, mDim, nDim, doDim, groupDim);
+    engine.GetNumBlocksDetail(batchDim, mDim, nDim, doDim, groupDim);
 
     // With single core, total should be 1
     EXPECT_EQ(batchDim * mDim * nDim * doDim * groupDim, 1);

@@ -61,7 +61,7 @@ struct Conv3DV2TilingTestParam {
     std::string dataFormat;
 
     // output of op tiling
-    uint32_t blockDim = 0;
+    uint32_t numBlocks = 0;
     uint64_t tilingKey = 0;
     int32_t aicoreNum = 0;
 };
@@ -105,13 +105,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2AllDimEqualTo1)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {1, 1, 1, 1, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {1, 1, 1, 1, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BatchDimEqualToAicoreNum)
@@ -151,13 +151,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BatchDimEqualToAicoreNum)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {aicoreNum, 1, 1, 1, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {aicoreNum, 1, 1, 1, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 
@@ -198,7 +198,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2KB)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
+    conv3dBT.NumBlocksDecision();
 
     conv3dBT.tilingData_.conv3dApiTiling.groups = 1;
     conv3dBT.tilingData_.conv3dApiTiling.orgCi = 3;
@@ -284,13 +284,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NdimEqualToAicoreNum)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {1, 1, aicoreNum, 1, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {1, 1, aicoreNum, 1, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2MdimEqualToAicoreNum)
@@ -330,13 +330,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2MdimEqualToAicoreNum)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {1, aicoreNum, 1, 1, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {1, aicoreNum, 1, 1, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2DodimEqualToAicoreNum)
@@ -376,13 +376,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2DodimEqualToAicoreNum)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {1, 1, 1, aicoreNum, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {1, 1, 1, aicoreNum, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2GetGroupOptSuccess)
@@ -409,7 +409,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2GetGroupOptSuccess)
     EXPECT_EQ(res, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BlockDimEqualToHoDim)
+TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NumBlocksEqualToHoDim)
 {
     uint32_t aicoreNum = 20;
     auto holder = gert::TilingContextFaker()
@@ -448,13 +448,13 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BlockDimEqualToHoDim)
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
     conv3dBT.outputOrder_ = 1;
 
-    conv3dBT.BlockDimDecision();
-    optiling::Conv3dOpsTiling::BlockDimRes res = {1, static_cast<uint32_t>(shapeInfo.ho), 1, 1, 1, 1};
-    ASSERT_EQ(conv3dBT.blockDimRes.batchDim, res.batchDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.mDim, res.mDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
-    ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+    conv3dBT.NumBlocksDecision();
+    optiling::Conv3dOpsTiling::NumBlocksRes res = {1, static_cast<uint32_t>(shapeInfo.ho), 1, 1, 1, 1};
+    ASSERT_EQ(conv3dBT.numBlocksRes.batchDim, res.batchDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.mDim, res.mDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.nDim, res.nDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.doDim, res.doDim);
+    ASSERT_EQ(conv3dBT.numBlocksRes.groupDim, res.groupDim);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
@@ -504,17 +504,17 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
     uint64_t minL1LoadSize = conv3dBT.CalcMinL1LoadSize(0);
     ASSERT_LE(minL1LoadSize, opInfo.l1Size);
 
-    conv3dBT.blockDimRes.batchDim = 1;
-    conv3dBT.blockDimRes.mDim = 4;
-    conv3dBT.blockDimRes.nDim = 1;
-    conv3dBT.blockDimRes.doDim = 1;
-    conv3dBT.blockDimRes.groupDim = 1;
+    conv3dBT.numBlocksRes.batchDim = 1;
+    conv3dBT.numBlocksRes.mDim = 4;
+    conv3dBT.numBlocksRes.nDim = 1;
+    conv3dBT.numBlocksRes.doDim = 1;
+    conv3dBT.numBlocksRes.groupDim = 1;
     conv3dBT.SetSingleOutputShapeByMode();
     EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleCo, static_cast<int64_t>(shapeInfo.cOut));
     EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleDo, static_cast<int64_t>(shapeInfo.dOut));
     uint64_t expectedSingleM = optiling::Conv3dOpsTiling::CeilDiv(
         static_cast<uint64_t>(shapeInfo.ho * shapeInfo.wo),
-        static_cast<uint64_t>(conv3dBT.blockDimRes.mDim));
+        static_cast<uint64_t>(conv3dBT.numBlocksRes.mDim));
     EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleM, static_cast<uint64_t>(expectedSingleM));
 }
 
