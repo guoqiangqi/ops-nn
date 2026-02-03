@@ -103,10 +103,6 @@ static bool CheckDavidLimit(const aclTensor* scale, const aclIntArray* perm_x1, 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for ASCEND950 should be [0,1,2] or [0,2,1].");
         return false;
     }
-    if (scale != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND950 not support scale.");
-        return false;
-    }
     return true;
 }
 }
