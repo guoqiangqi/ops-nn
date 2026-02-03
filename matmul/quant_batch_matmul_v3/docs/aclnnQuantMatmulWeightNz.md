@@ -156,11 +156,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16， n0 = 32， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1, x2 shape中的n1与out的n满足以下关系: ceil(n / n0) = n1。</li>
           </ul>
         </td>
-<<<<<<< HEAD
-        <td>INT4、INT8、FLOAT4_E2M1、FLOAT32</td>
-=======
-        <td>INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN</td>
->>>>>>> 4366a857030b4b0d66ed687b12e0f25933857d85
+        <td>INT4、INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN</td>
         <td>NZ</td>
         <td>4-8</td>
         <td>x</td>
