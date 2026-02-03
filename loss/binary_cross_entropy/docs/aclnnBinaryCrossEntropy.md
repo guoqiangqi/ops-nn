@@ -40,12 +40,12 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(
-  const aclTensor* self,
-  const aclTensor* target,
-  const aclTensor* weight,
-  int64_t          reduction,
-  aclTensor*       out,
-  uint64_t*        workspaceSize,
+  const aclTensor* self, 
+  const aclTensor* target, 
+  const aclTensor* weight, 
+  int64_t          reduction, 
+  aclTensor*       out, 
+  uint64_t*        workspaceSize, 
   aclOpExecutor**  executor)
 ```
 
@@ -69,9 +69,9 @@ aclnnStatus aclnnBinaryCrossEntropy(void *workspace,
     | out | 输出 | 表示计算输出，公式中的$\ell(self,target)$。 | 如果reduction = None，shape与`self`一致，其他情况shape为[1]|  与`self`一致|ND|-|-|
     | workspaceSize | 输出 | 返回需要在Device侧申请的workspace大小。 | -|  -|-|-|-|
     | executor | 输出 | 返回op执行器，包含了算子计算流程。 | -|  -|-|-|-|
-
+  
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
-
+    
 - **返回值：**
  
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
