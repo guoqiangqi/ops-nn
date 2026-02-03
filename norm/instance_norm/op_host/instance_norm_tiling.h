@@ -37,6 +37,18 @@ static constexpr uint64_t IN_AR_WRLFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
 static constexpr uint64_t IN_ARA_WRLFORD_PRIORITY = 15000;
 
+
+constexpr float DEFAULT_EPSILON = 1e-5;
+constexpr int64_t INPUT_NUM = 3;
+constexpr uint32_t INPUT_X_INDEX = 0;
+constexpr uint32_t INPUT_GAMMA_INDEX = 1;
+constexpr uint32_t INPUT_BETA_INDEX = 2;
+constexpr uint32_t OUTPUT_Y_INDEX = 0;
+constexpr uint32_t OUTPUT_MEAN_INDEX = 1;
+constexpr uint32_t OUTPUT_VARIANCE_INDEX = 2;
+constexpr uint32_t ATTR_DATA_FORMAT_IDX = 0;
+constexpr uint32_t ATTR_EPSILON_IDX = 1;
+
 BEGIN_TILING_DATA_DEF(InstanceNormARFullReduceTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
 TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
@@ -139,6 +151,9 @@ protected:
     ge::graphStatus CheckOneInputShape(int64_t idx);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
 protected:
+    int64_t numN;
+    int64_t numC;
+    int64_t numR;
     int64_t a1;
     int64_t a0;
     int64_t r;
