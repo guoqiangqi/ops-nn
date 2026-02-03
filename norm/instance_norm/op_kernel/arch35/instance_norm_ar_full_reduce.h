@@ -492,10 +492,10 @@ private:
             CalculateMeanLessThanTwoVL(xFp32Tmp, meanUb, curRows, numColAlign, reduceNum, avgFactor);
             CalculateSquareReduceSumLessThanTwoVL(xFp32Tmp, varUb, curRows, numColAlign, reduceNum, avgFactor);
         } else if (reduceNum <= VL_FP32 * VL_FP32 * NUM_TWO) {
-            CalculateMeanCommonn<NUM_ONE>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
+            CalculateMeanCommon<NUM_ONE>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
             CalculateSquareReduceSumCommon<NUM_ONE>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
         } else {
-            CalculateMeanCommonn<NUM_TWO>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
+            CalculateMeanCommon<NUM_TWO>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
             CalculateSquareReduceSumCommon<NUM_TWO>(xFp32Tmp, varUb, tmpUb, curRows, numColAlign, reduceNum, avgFactor);
         }
     }
