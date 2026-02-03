@@ -13,6 +13,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/aicpu/aicpu_task.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -29,7 +30,7 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_950 =
 
 inline static bool IsAiCoreSupport(const aclTensor* self) {
   // ScatterNdAdd只需要判断self
-  if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND950) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_950);
   }
   return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
