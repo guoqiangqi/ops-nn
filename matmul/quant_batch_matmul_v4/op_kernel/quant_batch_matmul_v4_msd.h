@@ -198,32 +198,25 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         DataCopyGmToUb(xTensor_, xGlobal_[offset]);
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-        Cast(xHighHalfTensor_, xTensor_, AscendC::RoundMode::CAST_NONE, alignKSize_);
+        Cast(xHighHalfTensor_, xTensor_, AscendC::RoundMode::CAST_NONE, kSize_);
         PipeBarrier<PIPE_V>();
-        Muls(xHighHalfTensor_, xHighHalfTensor_, OneEight, alignKSize_);
+        Muls(xHighHalfTensor_, xHighHalfTensor_, OneEight, kSize_);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
-        Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_FLOOR, alignKSize_);
+        Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_FLOOR, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyUbToGm(yGlobal_[offset], xHighI4Tensor_.ReinterpretCast<int8_t>());
         SetFlag<HardEvent::MTE3_V>(EVENT_ID1);
-        if (repeatTimes > 0) {
-            And(xLowHalfTensor_.ReinterpretCast<int16_t>(), xTensor_.ReinterpretCast<int16_t>(), xLowI16Tensor_, AND_ONE_REPEAT_LENGTH, repeatTimes, {1,1,1,8,8,0});
-            PipeBarrier<PIPE_V>();      
-        }
-        if (last > 0) {
-            const uint32_t andOffset = AND_ONE_REPEAT_LENGTH * repeatTimes;
-            And(xLowHalfTensor_.ReinterpretCast<int16_t>()[andOffset], xTensor_.ReinterpretCast<int16_t>()[andOffset], xLowI16Tensor_, last, 1, {1,1,1,8,8,0});
-            PipeBarrier<PIPE_V>();
-        }
+        And(xLowHalfTensor_.ReinterpretCast<int16_t>(), xTensor_.ReinterpretCast<int16_t>(), xLowI16Tensor_, kSize_);
+        PipeBarrier<PIPE_V>(); 
         SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
-        Cast(xLowHalfTensor2_.ReinterpretCast<half>(), xLowHalfTensor_.ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, alignKSize_);
+        Cast(xLowHalfTensor2_.ReinterpretCast<half>(), xLowHalfTensor_.ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, kSize_);
         PipeBarrier<PIPE_V>();
-        Adds(xHighHalfTensor_, xLowHalfTensor2_, MINUS_EIGHT, alignKSize_);
+        Adds(xHighHalfTensor_, xLowHalfTensor2_, MINUS_EIGHT, kSize_);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
-        Cast(xLowI4Tensor_, xHighHalfTensor_.ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, alignKSize_);
+        Cast(xLowI4Tensor_, xHighHalfTensor_.ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
         DataCopyUbToGm(yGlobal_[offset + halfKSize], xLowI4Tensor_.ReinterpretCast<int8_t>());
@@ -408,7 +401,11 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
         if constexpr (quantType == QuantType::K_C) {
             mmObj_.SetSingleShape(curSingleM, curSingleN, kSize_);
             mmObj_.SetTensorA(x1Global_[x1Offset]);
-            mmObj_.SetTensorB(x2Global_[x2Offset]);
+            auto weightSlice = x2Global_[x2Offset];
+            if (blockDimM_ == 1) {
+                weightSlice.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+            }
+            mmObj_.SetTensorB(weightSlice);
             mmObj_.SetQuantVector(x2ScaleGlobal_[x2Offset]);
             mmObj_.Iterate();
             mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], 0, true);
