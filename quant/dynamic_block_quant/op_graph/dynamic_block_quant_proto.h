@@ -36,9 +36,9 @@ namespace ge {
 *   - 35: FLOAT8_E5M2
 *   - 36: FLOAT8_E4M3FN
 *   Defaults to 35 (FLOAT8_E5M2).
-- row_block_size: (Optional) Number of elements per block in row dimension.
+- row_block_size: (Optional) Number of elements per block in -2 dimension.
 * Only support 1, 128, 256, 512. Defaults to 1.
-- col_block_size: (Optional) Number of elements per block in column dimension.
+- col_block_size: (Optional) Number of elements per block in -1 dimension.
 * Only support 64, 128, 192, 256. Defaults to 128.
 
 * @par Outputs:
