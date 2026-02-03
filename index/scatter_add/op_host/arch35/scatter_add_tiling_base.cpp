@@ -713,7 +713,7 @@ ge::graphStatus ScatterAddTiling::TilingSimtSort()
 
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlock);
         int64_t updateSize = Ops::Base::CeilAlign(static_cast<int64_t>(mid * varShape_[1] * updatesDtypeSize_), ubBlock);
-        int64_t tmpTotalSize = (totalIndexSize + sortTmpSize + updateSize) * 2;
+        int64_t tmpTotalSize = totalIndexSize + sortTmpSize + updateSize;
         if (tmpTotalSize <= static_cast<int64_t>(ubSize_)) {
             start = mid;
         } else {
@@ -795,30 +795,30 @@ ge::graphStatus ScatterAddTiling::GetCastType()
 {
     indicesCastDtype_ = indicesDtype_;
 
-    if (indicesDtype_ == ge::DT_INT32) {
-        if (varShape_[0] < UINT8_MAX) {
-            indicesCastMode_ = CASTMODE4;          // int32 Cast uint8
-            indicesCastDtype_ = ge::DT_UINT8;
-        } else if (varShape_[0] < INT16_MAX) {
-            indicesCastMode_ = CASTMODE1;          // int32 Cast int16
-            indicesCastDtype_ = ge::DT_INT16;
-        }
-    } else {
-        if (varShape_[0] < UINT8_MAX) {
-            indicesCastMode_ = CASTMODE5;          // int64 Cast uint8
-            indicesCastDtype_ = ge::DT_UINT8;
-        } else if (varShape_[0] < INT16_MAX) {
-            indicesCastMode_ = CASTMODE3;          // int64 Cast int16
-            indicesCastDtype_ = ge::DT_INT16;
-        } else if (varShape_[0] < INT32_MAX) {
-            indicesCastMode_ = CASTMODE2;          // int64 Cast int32
-            indicesCastDtype_ = ge::DT_INT32;
-        }
-    }
+    // if (indicesDtype_ == ge::DT_INT32) {
+    //     if (varShape_[0] < UINT8_MAX) {
+    //         indicesCastMode_ = CASTMODE4;          // int32 Cast uint8
+    //         indicesCastDtype_ = ge::DT_UINT8;
+    //     } else if (varShape_[0] < INT16_MAX) {
+    //         indicesCastMode_ = CASTMODE1;          // int32 Cast int16
+    //         indicesCastDtype_ = ge::DT_INT16;
+    //     }
+    // } else {
+    //     if (varShape_[0] < UINT8_MAX) {
+    //         indicesCastMode_ = CASTMODE5;          // int64 Cast uint8
+    //         indicesCastDtype_ = ge::DT_UINT8;
+    //     } else if (varShape_[0] < INT16_MAX) {
+    //         indicesCastMode_ = CASTMODE3;          // int64 Cast int16
+    //         indicesCastDtype_ = ge::DT_INT16;
+    //     } else if (varShape_[0] < INT32_MAX) {
+    //         indicesCastMode_ = CASTMODE2;          // int64 Cast int32
+    //         indicesCastDtype_ = ge::DT_INT32;
+    //     }
+    // }
 
-    if (indicesCastMode_ != 0) {
-        indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
-    }
+    // if (indicesCastMode_ != 0) {
+    //     indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
+    // }
     return ge::GRAPH_SUCCESS;
 }
 
