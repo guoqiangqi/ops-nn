@@ -113,8 +113,8 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     // check rstd and mean shape must be the same
     CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true);
     // check gamma and pdbeta and pdgamma shape must be the same
-    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false);
-    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false);
+    CheckShapeSame(context_, INPUT_IDX_FIVE, OUTPUT_IDX_THREE, true, false);
+    CheckShapeSame(context_, INPUT_IDX_FIVE, OUTPUT_IDX_FOUR, true, false);
 
     // get input
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_ZERO);

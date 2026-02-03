@@ -301,14 +301,14 @@ static aclnnStatus GenOutWithMask(const aclTensor* tempOut, const aclTensor* out
 //调用前置操作、一个L2可能对应多个L0
 
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
-    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean, const aclTensor* rstd, 
+    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
     const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclBoolArray* outputMask, 
-    aclTensor* gradInputOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, 
+    aclTensor* gradInputOut,  aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, 
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnAdaLayerNormBackward,
-        DFX_IN(gradOut, input, normalizedShape, mean, rstd, scale, shift, weightOptional, biasOptional, outputMask),
+        DFX_IN(gradOut, input, normalizedShape, rstd, mean, scale, weightOptional, biasOptional, outputMask),
         DFX_OUT(gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut));
 
     // 固定写法，创建OpExecutor
