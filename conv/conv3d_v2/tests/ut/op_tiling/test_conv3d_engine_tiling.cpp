@@ -10,7 +10,7 @@
 
 /*!
  * \file test_conv3d_tiling_engine.cpp
- * \brief Unit tests for Conv3dTilingEngine (attr limits, blockDim vs legacy).
+ * \brief Unit tests for Conv3dTilingEngine (attr limits, numBlocks vs legacy).
  */
 
 #include <gtest/gtest.h>

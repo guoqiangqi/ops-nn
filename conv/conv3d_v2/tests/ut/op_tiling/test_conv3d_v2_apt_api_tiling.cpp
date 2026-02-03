@@ -18,7 +18,7 @@
 #include "tiling/conv/conv3d/conv3d_tiling.h"
 #include "platform/platform_info.h"
 #include "../../../op_host/op_tiling/arch35/conv3d_v2_api_tiling.h"
-#include "../../../../common/op_host/op_tiling/arch35/conv_base_blockdim_decision.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_base_numBlocks_decision.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 

@@ -170,7 +170,7 @@ private:
     Conv3DTilingFlag flagInfo_;
     Conv3DOrignalFormat originalFormat_;
 
-    // blockdim decision
+    // numBlocks decision
     BlockDimRange blockDimRanges;
     BlockDimConstParas blockDimConst;
     std::vector<uint32_t> blockDimInit;
@@ -225,7 +225,7 @@ private:
     void GetConv3DParasHf32Mode(const uint32_t enableHf32Idx, uint32_t& hf32Mode);
     bool Is3DFp32InputFp32Output();
 
-    // blockdim decision
+    // numBlocks decision
     bool IsExceedMinBurstNum(uint64_t input);
     uint64_t GetMinBurstNum();
     uint64_t CalcFixParamSize() const;

@@ -353,7 +353,7 @@ TEST_P(Conv2DTilingRepo, general_cases_001) {
 
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    auto block_dim = tiling_context->GetBlockDim();
+    auto block_dim = tiling_context->GetNumBlocks();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
 }
 

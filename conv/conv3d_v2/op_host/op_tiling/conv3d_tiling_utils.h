@@ -97,7 +97,7 @@ constexpr uint32_t CONST_VALUE_2 = 2;
 constexpr uint32_t BATCH_AICORE_COF = 2;
 constexpr uint32_t C0_SIZE = 32;
 
-//blockdim: [batchDim, mdim, nDim, doDim, groupDim]
+//numBlocks: [batchDim, mdim, nDim, doDim, groupDim]
 constexpr uint32_t BLOCKDIM_DEC_NUM = 5;
 constexpr uint32_t BLOCKDIM_BATCH_IDX = 0;
 constexpr uint32_t BLOCKDIM_M_IDX = 1;

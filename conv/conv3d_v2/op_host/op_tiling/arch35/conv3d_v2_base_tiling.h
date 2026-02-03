@@ -92,7 +92,7 @@ private:
     ConvAscendcTilingFlag flagInfo_;
     ConvBase convBase_;
     ConvParamInfo paramInfo_;
-    // blockdim decision
+    // numBlocks decision
     BlockDimRange blockDimRanges;
     std::vector<uint32_t> blockDimInit;
     BlockDimRes blockDimRes;
@@ -140,7 +140,7 @@ private:
     uint64_t GetLoad3dMaxFilterHW();
     ge::graphStatus CheckNullPtr();
     void InitblockDimConstParas();
-    // blockdim decision
+    // numBlocks decision
     void BlockDimDecision();
 	void SetConvBase();
     ge::graphStatus GetOriPadFromAttrPad();
