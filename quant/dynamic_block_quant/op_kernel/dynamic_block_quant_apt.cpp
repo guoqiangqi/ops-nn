@@ -59,35 +59,35 @@ __aicore__ inline void SingleUB(
     GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData& tilingData, TPipe& pipe)
 {
     if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E5M2_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<half, fp8_e5m2_t, MODE_RINT> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<half, fp8_e5m2_t, MODE_RINT> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E5M2_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<bfloat16_t, fp8_e5m2_t, MODE_RINT> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<bfloat16_t, fp8_e5m2_t, MODE_RINT> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E4M3_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<half, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<half, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E4M3_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<bfloat16_t, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<bfloat16_t, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_ROUND_FP16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<half, hifloat8_t, MODE_ROUND> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<half, hifloat8_t, MODE_ROUND> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_ROUND_BF16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<bfloat16_t, hifloat8_t, MODE_ROUND> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<bfloat16_t, hifloat8_t, MODE_ROUND> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FP16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<half, hifloat8_t, MODE_HYBRID> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<half, hifloat8_t, MODE_HYBRID> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_HYBRID_BF16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSamllBlock<bfloat16_t, hifloat8_t, MODE_HYBRID> op(&pipe);
+        DynamicBlockQuant::DynamicBlockQuantSmallBlock<bfloat16_t, hifloat8_t, MODE_HYBRID> op(&pipe);
         op.Init(x, y, scale, tilingData);
         op.Process();
     }

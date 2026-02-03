@@ -24,9 +24,9 @@ namespace DynamicBlockQuant {
 using namespace AscendC;
 
 template <typename T, typename U, int64_t RMode>
-class DynamicBlockQuantSamllBlock {
+class DynamicBlockQuantSmallBlock {
 public:
-    __aicore__ inline DynamicBlockQuantSamllBlock(TPipe* pipe)
+    __aicore__ inline DynamicBlockQuantSmallBlock(TPipe* pipe)
     {
         Ppipe = pipe;
     }
@@ -127,7 +127,7 @@ private:
 };
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData& tilingData)
 {
     #if (__NPU_ARCH__ == 3101)
@@ -229,7 +229,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ParseTilingData(const DynamicBlockQuantTilingData& tilingData)
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::ParseTilingData(const DynamicBlockQuantTilingData& tilingData)
 {
     totalCoreNum_ = tilingData.totalCoreNum;
     ubSize_ = tilingData.ubSize;
@@ -263,7 +263,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ParseTilingData
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Process()
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Process()
 {
     if (blockIdx_ >= usedCoreNum_) {
         return;
@@ -298,7 +298,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Process()
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::CopyIn(
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::CopyIn(
     int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock)
 {
     LocalTensor<T> inLocal = inQueue_.AllocTensor<T>();
@@ -333,7 +333,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::CopyIn(
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ float *scaleOutAddr, __ubuf__ U * yOutAddr)
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ float *scaleOutAddr, __ubuf__ U * yOutAddr)
 {
     constexpr uint32_t vfLen = platform::GetVRegSize() / sizeof(T);     // 寄存器单次能处理的长度
     constexpr uint32_t vfNum = platform::GetVRegSize() / sizeof(float); // cast到FP32后单个寄存器中的元素个数
@@ -418,7 +418,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::ComputeVF(int64
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Compute(
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Compute(
     int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t nowRowBlock)
 {
     LocalTensor<T> inLocal = inQueue_.DeQue<T>();
@@ -459,7 +459,7 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Compute(
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::CopyOut(
+__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
     int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset,
     int64_t baseScaleOffset, int64_t nowRowBlock)
 {
