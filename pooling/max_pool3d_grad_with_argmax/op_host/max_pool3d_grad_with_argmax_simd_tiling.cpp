@@ -87,15 +87,12 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     //     return false;
     // }
     // // ub is not enough
-    // splitData.highAxisInner = 1;
-    // splitData.dOutputInner = 1;
-    // splitData.hOutputInner = 1;
-    // splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
-    // DoBufferCalculate();
-    // return splitData.totalBufferSize <= baseData.availableUb;
-
-    //全走simd
-    return true;
+    splitData.highAxisInner = 1;
+    splitData.dOutputInner = 1;
+    splitData.hOutputInner = 1;
+    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
+    DoBufferCalculate();
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
