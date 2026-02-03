@@ -1798,19 +1798,23 @@ static aclnnStatus modifyScaleStorageShape(const aclTensor *scale) {
 }
 
 static aclnnStatus preProcessTensor(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale,
+    aclOpExecutor* executor)
 {
     if (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT) {
         UnpackB32ToB4(x2);
-        // mx场景下修正x1_scale和x2_scale的1维的storage shape
+        // mx场景下修正x1_scale和x2_scale的1维的storage shape和连续性
+        bool transposeX2 = false;
         if (x1Scale != nullptr) {
             auto ret = modifyScaleStorageShape(x1Scale);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            CHECK_RET(TensorContiguousProcess(x1Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (x2Scale != nullptr) {
             auto ret = modifyScaleStorageShape(x2Scale);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            CHECK_RET(TensorContiguousProcess(x2Scale, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
         }
     }
 
@@ -1844,9 +1848,10 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
         return ACLNN_ERR_PARAM_INVALID;
     }
+    auto uniqueExecutor = CREATE_EXECUTOR();
 
     // 修改传入tensor的format和shape
-    ret = preProcessTensor(x1, x2, x1Scale, x2Scale);
+    ret = preProcessTensor(x1, x2, x1Scale, x2Scale, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
@@ -1860,7 +1865,6 @@ affinity format.");
       return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
     x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
         std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias, yScale, groupSize),
