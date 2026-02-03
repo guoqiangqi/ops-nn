@@ -170,11 +170,11 @@ private:
     Conv3DTilingFlag flagInfo_;
     Conv3DOrignalFormat originalFormat_;
 
-    // blockdim decision
-    BlockDimRange blockDimRanges;
-    BlockDimConstParas blockDimConst;
-    std::vector<uint32_t> blockDimInit;
-    BlockDimRes blockDimRes;
+    // numBlocks decision
+    NumBlocksRange numBlocksRanges;
+    NumBlocksConstParas numBlocksConst;
+    std::vector<uint32_t> numBlocksInit;
+    NumBlocksRes numBlocksRes;
 
     bool useTilingRepo_ = false;
     bool isPointWise = false;
@@ -225,19 +225,19 @@ private:
     void GetConv3DParasHf32Mode(const uint32_t enableHf32Idx, uint32_t& hf32Mode);
     bool Is3DFp32InputFp32Output();
 
-    // blockdim decision
+    // numBlocks decision
     bool IsExceedMinBurstNum(uint64_t input);
     uint64_t GetMinBurstNum();
     uint64_t CalcFixParamSize() const;
     uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim, uint32_t doDim, uint32_t groupDim);
-    void BlockDimDecision();
-    void GetBlockDimRange();
-    void GetBlockDimInit();
-    void BlockDimDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges, uint32_t rangeIdx,
+    void NumBlocksDecision();
+    void GetNumBlocksRange();
+    void GetNumBlocksInit();
+    void NumBlocksDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges, uint32_t rangeIdx,
                                    std::vector<uint32_t> &record);
-    void CoreBlockDimDecision();
-    void BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange, const std::vector<uint32_t> &mixRange);
-    void GetBlockDimRangeforGroupRange(std::vector<uint32_t> &groupRange);
+    void CoreNumBlocksDecision();
+    void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange, const std::vector<uint32_t> &mixRange);
+    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange);
 };
 
 } // namespace Conv3dOpsTiling
