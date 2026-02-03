@@ -51,5 +51,5 @@ public:
     int64_t coreNumInCol{0};
 
 };
-
+#endif 
 
