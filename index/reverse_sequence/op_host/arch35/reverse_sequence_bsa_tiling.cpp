@@ -118,11 +118,16 @@ int64_t ReverseSequenceBSATiling::CalcBufferSize(int64_t inB, int64_t inS, int64
 
     int64_t tmpTotalBufferSize = (tmpInDataBufferSize + tmpOutDataBufferSize) * DOUBLE_BUFFER;
     if (inputData_.inputDim[DIM_A] * inputData_.xDtypeSize < GATHER_THRESHOLD) {
+        int64_t gatherSize = 0;
         if (isSplitB) {
-            tmpTotalBufferSize += Ops::Base::CeilAlign(inputData_.inputDim[DIM_A] * inputData_.inputDim[DIM_S], oneBlockNum_);
+            gatherSize = Ops::Base::CeilAlign(inputData_.inputDim[DIM_A] * inputData_.inputDim[DIM_S], oneBlockNum_);
         } else {
-            tmpTotalBufferSize += tmpInDataBufferSize;
+            gatherSize = tmpInDataBufferSize;
         }
+        if (inputData_.xDtypeSize == 1) {
+            gatherSize += gatherSize;
+        }
+        tmpTotalBufferSize += gatherSize;
     }
     return tmpTotalBufferSize;
 }
