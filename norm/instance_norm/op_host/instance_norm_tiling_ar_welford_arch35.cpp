@@ -173,5 +173,5 @@ ge::graphStatus InstanceNormARWelfordTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARWelfordTiling, IN_AR_WRLFORD_PRIORITY);
+// REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARWelfordTiling, IN_AR_WRLFORD_PRIORITY);
 } // namespace optiling

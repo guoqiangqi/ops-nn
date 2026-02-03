@@ -247,6 +247,7 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
+    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARAFullReduceTilingData td_;
 };
