@@ -603,9 +603,10 @@ function(add_kernel_sources)
 
   foreach(unit ${filtered_units})
     map_compute_unit(${unit} compute_unit_long)
+    set(input_param_file "")
     set(binary_json "${op_dir}/op_host/config/${unit}/${op_name}_binary.json")
-    if(NOT EXISTS ${binary_json})
-      message(FATAL_ERROR "add_kernel_sources requires binary json: ${binary_json}")
+    if(EXISTS ${binary_json})
+      set(input_param_file "--input-param-file=${binary_json_implMode}")
     endif()
 
     set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
@@ -617,9 +618,11 @@ function(add_kernel_sources)
     )
     string(STRIP "${exec_output}" binary_json_implMode)
 
-    npu_op_kernel_options(ascendc_kernels_lib ${OP_TYPE}
-      OPTIONS --input-param-file=${binary_json_implMode} ${KERNEL_OPTIONS}
-      COMPUTE_UNIT ${compute_unit_long})
+    if (input_param_file AND KERNEL_OPTIONS)
+      npu_op_kernel_options(ascendc_kernels_lib ${OP_TYPE}
+        OPTIONS  ${KERNEL_OPTIONS}
+        COMPUTE_UNIT ${compute_unit_long})
+    endif()
 
     npu_op_kernel_sources(ascendc_kernels_lib
       OP_TYPE ${OP_TYPE}
