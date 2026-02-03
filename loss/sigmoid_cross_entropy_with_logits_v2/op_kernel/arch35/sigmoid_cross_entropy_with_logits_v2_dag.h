@@ -62,36 +62,20 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
             MicroAPI::RegTensor<T> regPosWeight;
             MicroAPI::RegTensor<T> regLoss;
 
-            // MicroAPI::RegTensor<T> regMinVal;
-            // MicroAPI::RegTensor<T> regAbsX;
-            // MicroAPI::RegTensor<T> regNegAbsX;
-            // MicroAPI::RegTensor<T> regExpNegAbsX;
-            // MicroAPI::RegTensor<T> regOneAddExp;
-            // MicroAPI::RegTensor<T> regLog;
-            // MicroAPI::RegTensor<T> regLogSigmoid;
-            // MicroAPI::RegTensor<T> regPWSubOne;
-            // MicroAPI::RegTensor<T> regPWSubOneMulY;
-            // MicroAPI::RegTensor<T> regPWSubOneMulYAddOne;
-            // MicroAPI::RegTensor<T> regOneSubY;
-            // MicroAPI::RegTensor<T> regOneSubYMulX;
-
-            MicroAPI::RegTensor<T> regOne;
-
-            MicroAPI::RegTensor<T> regNegX;
-            MicroAPI::RegTensor<T> regMaxNegXandZero;
-            MicroAPI::RegTensor<T> regNegMaxVal;
-            MicroAPI::RegTensor<T> regExpNegMaxVal;
-            MicroAPI::RegTensor<T> regSubExpNegMaxValAndZero;
-            MicroAPI::RegTensor<T> regExpSubExpNegMaxValAndZero;
-            MicroAPI::RegTensor<T> regSumExp;
-            MicroAPI::RegTensor<T> regLogSumExp;
-            MicroAPI::RegTensor<T> regSumLogSumExp;
-            MicroAPI::RegTensor<T> regSubTarget;
-            MicroAPI::RegTensor<T> regMulPredictAndTarget;
-
+            MicroAPI::RegTensor<T> regMinVal;
+            MicroAPI::RegTensor<T> regAbsX;
+            MicroAPI::RegTensor<T> regNegAbsX;
+            MicroAPI::RegTensor<T> regExpNegAbsX;
+            MicroAPI::RegTensor<T> regOneAddExp;
+            MicroAPI::RegTensor<T> regLog;
+            MicroAPI::RegTensor<T> regLogSigmoid;
             MicroAPI::RegTensor<T> regPWSubOne;
             MicroAPI::RegTensor<T> regPWSubOneMulY;
             MicroAPI::RegTensor<T> regPWSubOneMulYAddOne;
+            MicroAPI::RegTensor<T> regOneSubY;
+            MicroAPI::RegTensor<T> regOneSubYMulX;
+
+            MicroAPI::RegTensor<T> regOne;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<T>(totalLen);
@@ -105,56 +89,29 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
                     MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr, (int32_t)oneRepeat);
                 }
 
-                MicroAPI::Neg(regNegX, regX, pregUp);
-                MicroAPI::Maxs(regMaxNegXandZero, regNegX, (T)0.0f, pregUp);
+                MicroAPI::Mins(regMinVal, regX, (T)0.0f, pregUp);
+                MicroAPI::Abs(regAbsX, regX, pregUp);
+                MicroAPI::Neg(regNegAbsX, regAbsX, pregUp);
+                MicroAPI::Exp(regExpNegAbsX, regNegAbsX, pregUp);
+                MicroAPI::Adds(regOneAddExp, regExpNegAbsX, (T)1.0f, pregUp);
+                MicroAPI::Log(regLog, regOneAddExp, pregUp);
 
-                MicroAPI::Neg(regNegMaxVal, regMaxNegXandZero, pregUp);
-                MicroAPI::Exp(regExpNegMaxVal, regNegMaxVal, pregUp);
-                MicroAPI::Sub(regSubExpNegMaxValAndZero, regNegMaxVal, regX, pregUp);
-                MicroAPI::Exp(regExpSubExpNegMaxValAndZero, regSubExpNegMaxValAndZero, pregUp);
-                MicroAPI::Add(regSumExp, regExpNegMaxVal, regExpSubExpNegMaxValAndZero, pregUp);
-                MicroAPI::Log(regLogSumExp, regSumExp, pregUp);
-                MicroAPI::Add(regSumLogSumExp, regLogSumExp, regMaxNegXandZero, pregUp);
+                MicroAPI::Sub(regLogSigmoid, regMinVal, regLog, pregUp);
 
-                MicroAPI::Sub(regSubTarget, regOne, regY, pregUp);
-                MicroAPI::Mul(regMulPredictAndTarget, regSubTarget, regX, pregUp);
-
-                if constexpr (HAS_POS_WEIGHT) {
+                if constexpr (HAS_POS_WEIGHT){
                     MicroAPI::Sub(regPWSubOne, regPosWeight, regOne, pregUp);
                     MicroAPI::Mul(regPWSubOneMulY, regPWSubOne, regY, pregUp);
                     MicroAPI::Adds(regPWSubOneMulYAddOne, regPWSubOneMulY, (T)1.0f, pregUp);
-                    MicroAPI::Mul(regLoss, regMulPredictAndTarget, regPWSubOneMulYAddOne, pregUp);
-                } else {
-                    MicroAPI::Mul(regLoss, regMulPredictAndTarget, regSumLogSumExp, pregUp);
+                    MicroAPI::Mul(regLogSigmoid, regLogSigmoid, regPWSubOneMulYAddOne, pregUp);
                 }
+
+                MicroAPI::Sub(regOneSubY, regOne, regY, pregUp);
+                MicroAPI::Mul(regOneSubYMulX, regOneSubY, regX, pregUp);
+                MicroAPI::Sub(regLoss, regOneSubYMulX, regLogSigmoid, pregUp);
 
                 if constexpr (HAS_WEIGHT){
                     MicroAPI::Mul(regLoss, regLoss, regWeight, pregUp);
                 }
-
-                // MicroAPI::Mins(regMinVal, regX, (T)0.0f, pregUp);
-                // MicroAPI::Abs(regAbsX, regX, pregUp);
-                // MicroAPI::Neg(regNegAbsX, regAbsX, pregUp);
-                // MicroAPI::Exp(regExpNegAbsX, regNegAbsX, pregUp);
-                // MicroAPI::Adds(regOneAddExp, regExpNegAbsX, (T)1.0f, pregUp);
-                // MicroAPI::Log(regLog, regOneAddExp, pregUp);
-
-                // MicroAPI::Sub(regLogSigmoid, regMinVal, regLog, pregUp);
-
-                // if constexpr (HAS_POS_WEIGHT){
-                //     MicroAPI::Sub(regPWSubOne, regPosWeight, regOne, pregUp);
-                //     MicroAPI::Mul(regPWSubOneMulY, regPWSubOne, regY, pregUp);
-                //     MicroAPI::Adds(regPWSubOneMulYAddOne, regPWSubOneMulY, (T)1.0f, pregUp);
-                //     MicroAPI::Mul(regLogSigmoid, regLogSigmoid, regPWSubOneMulYAddOne, pregUp);
-                // }
-
-                // MicroAPI::Sub(regOneSubY, regOne, regY, pregUp);
-                // MicroAPI::Mul(regOneSubYMulX, regOneSubY, regX, pregUp);
-                // MicroAPI::Sub(regLoss, regOneSubYMulX, regLogSigmoid, pregUp);
-
-                // if constexpr (HAS_WEIGHT){
-                //     MicroAPI::Mul(regLoss, regLoss, regWeight, pregUp);
-                // }
 
                 MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat, pregUp);
             }
