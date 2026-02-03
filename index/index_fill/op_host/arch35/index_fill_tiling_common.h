@@ -48,7 +48,7 @@ struct IndexFillInputInfo {
     uint32_t tilingKey = 0;
 };
 
-class IndexFillCommonTiling : public TilingBaseClass
+class IndexFillCommonTiling : public Ops::NN::Optiling::TilingBaseClass
 {
 public:
     explicit IndexFillCommonTiling(gert::TilingContext* context) : TilingBaseClass(context)
