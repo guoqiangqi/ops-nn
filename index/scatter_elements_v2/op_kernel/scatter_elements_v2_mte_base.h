@@ -167,7 +167,7 @@ public:
             for (uint64_t i =0; i < rows; i++) {
                 uint64_t updatesRowId = startRow + i;
                 auto dst = i * stride;
-                src = updatesRowId * this->updatesDimValue + startCol;
+                auto src = updatesRowId * this->updatesDimValue + startCol;
                 DataCopyPad(this->updatesLocalTensor[dst], this->updatesGm[src], copyParams, padParams);
             }
         } else {
@@ -191,6 +191,7 @@ public:
             updatesRowId += coordinate * this->updatesDimsTail[i];
             indicesRowId -= coordinate * this->indicesDimsTail[i];
         }
+        return updatesRowId
     }
 
     __aicore__ inline uint64_t GetXRowId(uint64_t indicesRowId) {
@@ -200,6 +201,7 @@ public:
             xRowId += coordinate * this->xDimsTail[i];
             indicesRowId -= coordinate * this->indicesDimsTail[i];
         }
+        return xRowId;
     }
 
     __aicore__ inline void CopyInIndices(uint64_t rows, uint64_t startRow, uint64_t cols, uint64_t startCol) {
@@ -208,7 +210,7 @@ public:
         DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
         uint64_t dst = 0;
         uint64_t src = startRow * this->indicesDimValue + startCol;
-        DataCopyPad(this->indicesLocalTensor[dst], this->xGm[src], copyParams, padParams);
+        DataCopyPad(this->indicesLocalTensor[dst], this->indicesGm[src], copyParams, padParams);
     }
 
     __aicore__ inline void GetTaskInfo() {
@@ -287,7 +289,7 @@ protected:
     GlobalTensor<U> indicesGm;
     GlobalTensor<T> updatesGm;
     GlobalTensor<T> xGm;
-
+    int32_t coreNums = 0;
     uint64_t xDimsNum [8];
     uint64_t indicesDimsNum [8];
     uint64_t updatesDimsNum [8];
