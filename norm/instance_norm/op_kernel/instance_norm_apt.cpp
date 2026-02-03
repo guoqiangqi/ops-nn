@@ -28,30 +28,38 @@ using namespace InstanceNormOps;
 #define TILINGKEY_ARA_WELFORD 500000
 
 extern "C" __global__ __aicore__ void instance_norm(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean_out, GM_ADDR variance_out, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean_out, GM_ADDR variance_out, GM_ADDR workspace,
+    GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
-        GET_TILING_DATA_WITH_STRUCT(InstanceNormARFullReduceTilingData, tilingData, tiling);
-        InstanceNormARFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
-        op.Process();
-    } /*else if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
-        GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
-        InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
-        op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_ARA_FULL_REDUCE)) {
+    // if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
+    //     GET_TILING_DATA_WITH_STRUCT(InstanceNormARFullReduceTilingData, tilingData, tiling);
+    //     InstanceNormARFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
+    //     op.Init(x, gamma, beta, y, mean_out, variance_out);
+    //     op.Process();
+    // } else if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
+    //     GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
+    //     InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
+    //     op.Init(x, gamma, beta, y, mean_out, variance_out);
+    //     op.Process();
+    // } else if (TILING_KEY_IS(TILINGKEY_ARA_FULL_REDUCE)) {
+    //     GET_TILING_DATA_WITH_STRUCT(InstanceNormARAFullReduceTilingData, tiling_data_in, tiling);
+    //     const InstanceNormARAFullReduceTilingData* __restrict tilingData = &tiling_data_in;
+    //     InstanceNormARAFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
+    //     op.Init(x, gamma, beta, y, mean_out, variance_out);
+    //     op.Process();
+    // } else if (TILING_KEY_IS(TILINGKEY_ARA_WELFORD)) {
+    //     GET_TILING_DATA_WITH_STRUCT(InstanceNormARAWelfordTilingData, tiling_data_in, tiling);
+    //     const InstanceNormARAWelfordTilingData* __restrict tilingData = &tiling_data_in;
+    //     InstanceNormARAWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
+    //     op.Init(x, gamma, beta, y, mean_out, variance_out);
+    //     op.Process();
+    // }
+    if (TILING_KEY_IS(TILINGKEY_ARA_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormARAFullReduceTilingData, tiling_data_in, tiling);
         const InstanceNormARAFullReduceTilingData* __restrict tilingData = &tiling_data_in;
         InstanceNormARAFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
         op.Init(x, gamma, beta, y, mean_out, variance_out);
         op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_ARA_WELFORD)) {
-        GET_TILING_DATA_WITH_STRUCT(InstanceNormARAWelfordTilingData, tiling_data_in, tiling);
-        const InstanceNormARAWelfordTilingData* __restrict tilingData = &tiling_data_in;
-        InstanceNormARAWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
-        op.Process();
-    }*/
+    }
 }

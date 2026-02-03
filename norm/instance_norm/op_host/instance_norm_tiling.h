@@ -79,27 +79,21 @@ REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
 
 
 BEGIN_TILING_DATA_DEF(InstanceNormARAFullReduceTilingData)
-TILING_DATA_FIELD_DEF(int64_t, a1);
-TILING_DATA_FIELD_DEF(int64_t, r);
-TILING_DATA_FIELD_DEF(int64_t, a0);
-
-TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
 TILING_DATA_FIELD_DEF(int64_t, totalA1Len);
 TILING_DATA_FIELD_DEF(int64_t, totalRLen);
 TILING_DATA_FIELD_DEF(int64_t, totalA0Len);
-TILING_DATA_FIELD_DEF(int64_t, a1Outer);
 TILING_DATA_FIELD_DEF(int64_t, a0Outer);
-TILING_DATA_FIELD_DEF(uint64_t, tileA1Len);
-TILING_DATA_FIELD_DEF(uint64_t, tileA1Tail);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Len);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Tail); 
 
+TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddK);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
-TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
+
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_400000, InstanceNormARAFullReduceTilingData);
@@ -236,7 +230,7 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum;
+    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARAFullReduceTilingData td_;
 };

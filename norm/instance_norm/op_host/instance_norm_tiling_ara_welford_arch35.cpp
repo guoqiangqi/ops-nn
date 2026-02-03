@@ -201,5 +201,5 @@ ge::graphStatus InstanceNormARAWelfordTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARAWelfordTiling, IN_ARA_WRLFORD_PRIORITY);
+// REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARAWelfordTiling, IN_ARA_WRLFORD_PRIORITY);
 } // namespace optiling
