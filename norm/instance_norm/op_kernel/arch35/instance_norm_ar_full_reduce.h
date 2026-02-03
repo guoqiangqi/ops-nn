@@ -634,8 +634,7 @@ private:
         __local_mem__ float* xFp32Tmp, __local_mem__ float* varUb, __local_mem__ float* tmpUb, uint16_t curRows,
         uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
     {
-        // uint32_t binaryAddQuotient = binAddQuotient;
-        uint32_t binaryAddQuotient = 0;
+        uint32_t binaryAddQuotient = binaryAddQuotient_;
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_FP32 - 1) / VL_FP32;
 
         uint32_t lastBinaryAddNum = binaryAddQuotient / VL_FP32;
