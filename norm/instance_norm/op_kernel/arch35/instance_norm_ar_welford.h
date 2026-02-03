@@ -60,6 +60,17 @@ class InstanceNormARWelford {
 public:
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
+        printf("tilingData->a1:%d \n", tilingData->a1);
+        printf("tilingData->r:%d \n", tilingData->r);
+
+        printf("tilingData->blockNum:%d \n", tilingData->blockNum);
+        printf("tilingData->aBlockFactor:%d \n", tilingData->aBlockFactor);
+        printf("tilingData->tileLength:%d \n", tilingData->tileLength);
+        printf("tilingData->welfordTempSize:%d \n", tilingData->welfordTempSize);
+        printf("tilingData->welfordUpdateTimes:%d \n", tilingData->welfordUpdateTimes);
+        printf("tilingData->welfordUpdateTail:%d \n", tilingData->welfordUpdateTail);
+        printf("tilingData->apiTempBufferSize:%d \n", tilingData->apiTempBufferSize);
+
         this->blockNum_ = tilingData->blockNum;   // 用tiling传进来的blockNum值，可以兼容a较小的情况
         this->r_ = tilingData->r;
         this->a1_ = tilingData->a1;
