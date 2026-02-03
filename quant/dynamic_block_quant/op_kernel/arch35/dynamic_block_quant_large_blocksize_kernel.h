@@ -131,7 +131,7 @@ private:
 
     // 当前所在batch
     int64_t preBatch_ = 0;
-    int64_t preSingleBathBlock_ = 0;
+    int64_t preSingleBatchBlock_ = 0;
     // 行尾块行数
     int64_t tailBlockSizeRow_ = 0;
 
@@ -183,14 +183,14 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitGmOffse
         rowUbLoop_ = rowCoreTileNum_ / rowUbBlockLoopNum_;
     }
     preBatch_ = preRowBlockNum_ / singleBatchRowBlockLoopNum_;
-    preSingleBathBlock_ = preRowBlockNum_ % singleBatchRowBlockLoopNum_;
-    xRowGmOffset = preBatch_ * rowNum_ * colNum_ + preSingleBathBlock_ * blockSizeRow_ * colNum_;
+    preSingleBatchBlock_ = preRowBlockNum_ % singleBatchRowBlockLoopNum_;
+    xRowGmOffset = preBatch_ * rowNum_ * colNum_ + preSingleBatchBlock_ * blockSizeRow_ * colNum_;
     scaleGmRowOffset = preRowBlockNum_;
 
     int64_t endRowBlockNum_ = preRowBlockNum_ + rowCoreTileNum_;
     int64_t endBath = endRowBlockNum_ / singleBatchRowBlockLoopNum_;
-    int64_t endSingleBathBlock = endRowBlockNum_ % singleBatchRowBlockLoopNum_;
-    coreRowNum_ = (endBath - preBatch_) * rowNum_ + (endSingleBathBlock - preSingleBathBlock_) * blockSizeRow_;
+    int64_t endSingleBatchBlock = endRowBlockNum_ % singleBatchRowBlockLoopNum_;
+    coreRowNum_ = (endBath - preBatch_) * rowNum_ + (endSingleBatchBlock - preSingleBatchBlock_) * blockSizeRow_;
 
     if (isColTailCore_) {
         colCoreTileNum_ = tailCoreColTileNum_;
@@ -310,8 +310,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::Process()
                 blockRowNum = tailBlockSizeRow_;
             }
             int64_t nowBatch = nowRowBlockNum / singleBatchRowBlockLoopNum_;
-            int64_t nowSingleBathBlock = nowRowBlockNum % singleBatchRowBlockLoopNum_;
-            int64_t baseXGmOffset = ((nowBatch - preBatch_) * rowNum_ + (nowSingleBathBlock - preSingleBathBlock_) * blockSizeRow_) * colNum_ + colUbLoopIdx * blockSizeCol_;
+            int64_t nowSingleBatchBlock = nowRowBlockNum % singleBatchRowBlockLoopNum_;
+            int64_t baseXGmOffset = ((nowBatch - preBatch_) * rowNum_ + (nowSingleBatchBlock - preSingleBatchBlock_) * blockSizeRow_) * colNum_ + colUbLoopIdx * blockSizeCol_;
             
             int64_t baseScaleOffset = rowUbLoopIdx * colBlockLoopNum_ + colUbLoopIdx;
             // 处理单block
