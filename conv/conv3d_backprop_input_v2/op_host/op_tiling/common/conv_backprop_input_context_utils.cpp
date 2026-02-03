@@ -325,16 +325,16 @@ bool CheckAttrRangePads(const gert::TilingContext *context, const int64_t *pads)
     if (IsSocVersionFuse(context)) {
       kPadUpTmp = kPadUp;
     }
-    OP_CHECK_IF(
-      !CheckRangeInt64(pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
-      OP_LOGE(op_name, "pad_h value [%ld] is invalid, support range [%d, %d]",
-              pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
-      return false);
-    OP_CHECK_IF(
-      !CheckRangeInt64(pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
-      OP_LOGE(op_name, "pad_t value [%ld] is invalid, support range [%d, %d]",
-              pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
-      return false);
+    // OP_CHECK_IF(
+    //   !CheckRangeInt64(pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
+    //   OP_LOGE(op_name, "pad_h value [%ld] is invalid, support range [%d, %d]",
+    //           pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
+    //   return false);
+    // OP_CHECK_IF(
+    //   !CheckRangeInt64(pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
+    //   OP_LOGE(op_name, "pad_t value [%ld] is invalid, support range [%d, %d]",
+    //           pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
+    //   return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_UP_IDX], 0, kPadUp),
       OP_LOGE(op_name, "pad_u value [%ld] is invalid, support range [%d, %d]",
