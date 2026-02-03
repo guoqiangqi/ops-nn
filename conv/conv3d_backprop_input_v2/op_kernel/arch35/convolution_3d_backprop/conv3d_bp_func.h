@@ -834,7 +834,7 @@ struct Iterate {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
-                    Compute<Intf>(self);
+                    // Compute<Intf>(self);
                     return true;
                 }
             }
@@ -860,7 +860,7 @@ struct Iterate {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
-                    Compute<Intf>(self);
+                    // Compute<Intf>(self);
                     return true;
                 }
             }
@@ -891,7 +891,7 @@ struct Iterate {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
-                    Compute<Intf>(self);
+                    // Compute<Intf>(self);
                     return true;
                 }
             }
@@ -916,7 +916,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        Compute<Intf>(self);
+        // Compute<Intf>(self);
         return true;
     }
 };
