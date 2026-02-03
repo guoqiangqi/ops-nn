@@ -233,21 +233,18 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2outForA4W4() const
         if (context_->GetOptionalInputDesc(PERTOKEN_SCALE_INDEX) == nullptr ||
             context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX) == nullptr) {
             OP_TILING_CHECK(
-                inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64 &&
-                    inputParams_.scaleDtype != ge::DT_FLOAT,
-                CUBE_INNER_ERR_REPORT(
-                    inputParams_.opName,
-                    "When input dtype is int4 without pertoken scale, scale dtype should be \
- 	                UINT64 or INT64 or FLOAT, actual dtype is %s.",
- 	                DType2Str(inputParams_.scaleDtype).c_str()), return false);
- 	        OP_TILING_CHECK(
- 	            context_->GetOptionalInputDesc(BIAS_INDEX) != nullptr && inputParams_.biasDtype != ge::DT_INT32 &&
- 	                inputParams_.biasDtype != ge::DT_BF16,
- 	            CUBE_INNER_ERR_REPORT(
- 	                inputParams_.opName,
- 	                "When input dtype is int4 without pertoken scale, bias dtype \
- 	                should be INT32 or BF16, actual dtype is %s.",
- 	                DType2Str(inputParams_.biasDtype).c_str()),
+                inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64,
+                CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                    "When input dtype is int4 without pertoken scale, scale dtype should be \
+        UINT64 or INT64, actual dtype is %s.",
+                                    DType2Str(inputParams_.scaleDtype).c_str()),
+                return false);
+            OP_TILING_CHECK(
+                context_->GetOptionalInputDesc(BIAS_INDEX) != nullptr && inputParams_.biasDtype != ge::DT_INT32,
+                CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                    "When input dtype is int4 without pertoken scale, bias dtype \
+        should be INT32, actual dtype is %s.",
+                                    DType2Str(inputParams_.biasDtype).c_str()),
                 return false);
             } else if (!CheckDtypeOnOnlyL0c2outForPertoken()) {
                 return false;
