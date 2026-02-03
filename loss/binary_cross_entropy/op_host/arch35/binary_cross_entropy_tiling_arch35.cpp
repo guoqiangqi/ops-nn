@@ -107,18 +107,18 @@ ge::graphStatus BinaryCrossEntropyTiling::DoElewiseTiling()
     if (this->outputDtype == ge::DT_FLOAT16 || this->outputDtype == ge::DT_BF16) {
         if (static_cast<int32_t>(bceTilingKey.hasWeight) == 1) {
             // fp16 or bf16 dtype and optional input weight is not null
-            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEHasWeightElewise<half>::OpDag>(tiling.eleBaseTiling);
+            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEHasWeightElewise<half>::OpDag>(tiling->eleBaseTiling);
         } else {
             // fp16 or bf16 dtype and optional input weight is null
-            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEElewise<half>::OpDag>(tiling.eleBaseTiling);
+            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEElewise<half>::OpDag>(tiling->eleBaseTiling);
         }
     } else if (this->outputDtype == ge::DT_FLOAT) {
         if (static_cast<int32_t>(bceTilingKey.hasWeight) == 1) {
             // fp32 dtype and optional input weight is not null
-            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEHasWeightElewise<float>::OpDag>(tiling.eleBaseTiling);
+            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEHasWeightElewise<float>::OpDag>(tiling->eleBaseTiling);
         } else {
             // fp32 dtype and optional input weight is null
-            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEElewise<float>::OpDag>(tiling.eleBaseTiling);
+            eleBaseTilingResult = elewiseBaseTiling.DoTiling<BCEElewise<float>::OpDag>(tiling->eleBaseTiling);
         }
     } else {
         OP_LOGE(tilingContext->GetNodeName(), "output dtype not support");
@@ -246,7 +246,7 @@ ge::graphStatus BinaryCrossEntropyTiling::SetTilingData()
     if (strcmp(this->reducationStr, "none") == 0) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
         currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
-        tilingContext->SetBlockDim(tiling.eleBaseTiling.blockNum);
+        tilingContext->SetBlockDim(tiling->eleBaseTiling.blockNum);
     }
     tilingContext->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;

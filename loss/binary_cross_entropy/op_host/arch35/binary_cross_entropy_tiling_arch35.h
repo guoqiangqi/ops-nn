@@ -40,7 +40,7 @@ class BinaryCrossEntropyTiling
 public:
     explicit BinaryCrossEntropyTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling(const BinaryCrossEntropyCompileInfo *compileInfo);
-    BinaryCrossEntropyTilingData tiling;
+    BinaryCrossEntropyTilingData* tiling;
 
 protected:
     ge::graphStatus CalcOutputDtype();
