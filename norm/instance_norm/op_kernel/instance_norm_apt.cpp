@@ -15,8 +15,8 @@
 
 #include "kernel_operator.h"
 #include "arch35/instance_norm_common.h"
-#include "arch35/instance_norm_ar_full_reduce.h"
-#include "arch35/instance_norm_ar_welford.h"
+// #include "arch35/instance_norm_ar_full_reduce.h"
+// #include "arch35/instance_norm_ar_welford.h"
 // #include "arch35/instance_norm_ara_full_reduce.h"
 
 using namespace AscendC;
@@ -32,15 +32,15 @@ extern "C" __global__ __aicore__ void instance_norm(
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
-        GET_TILING_DATA_WITH_STRUCT(InstanceNormARFullReduceTilingData, tilingData, tiling);
-        InstanceNormARFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
-        op.Process();
+        // GET_TILING_DATA_WITH_STRUCT(InstanceNormARFullReduceTilingData, tilingData, tiling);
+        // InstanceNormARFullReduce<DTYPE_X> op(&tilingData);
+        // op.Init(x, gamma, beta, y, mean_out, variance_out);
+        // op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
-        GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
-        InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
-        op.Process();
+        // GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
+        // InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
+        // op.Init(x, gamma, beta, y, mean_out, variance_out);
+        // op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_ARA_FULL_REDUCE)) {
         // GET_TILING_DATA_WITH_STRUCT(InstanceNormARAFullReduceTilingData, tilingData, tiling);
         // InstanceNormARAFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
