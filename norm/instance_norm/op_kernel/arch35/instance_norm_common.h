@@ -30,8 +30,8 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
-constexpr static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
-constexpr static constexpr uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
+constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
+constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
 constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr static uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 
