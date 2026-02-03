@@ -444,7 +444,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2GetGroupOptSuccess)
     EXPECT_TRUE(res);
 }
 
-TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BlockDimEqualToHoDim)
+TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NumBlocksEqualToHoDim)
 {
     uint32_t aicoreNum = 20;
     auto holder = gert::TilingContextFaker()
