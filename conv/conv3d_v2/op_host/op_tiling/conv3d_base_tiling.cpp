@@ -493,25 +493,25 @@ uint64_t Conv3dBaseTiling::CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint3
     double loadFeatureMapCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
                                 static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
                                 static_cast<double>(shapeInfo_.hi * shapeInfo_.wi) / static_cast<double>(mDim) *
-                                static_cast<double>(shapeInfo_.kd * blockDimConst.ci1 * blockDimConst.k0) /
+                                static_cast<double>(shapeInfo_.kd * numBlocksConst.ci1 * numBlocksConst.k0) /
                                 static_cast<double>(opInfo_.l2Rate);
-    double loadWeightCost = static_cast<double>(blockDimConst.co1 * blockDimConst.n0) / static_cast<double>(nDim) *
-                            static_cast<double>(shapeInfo_.kd * blockDimConst.ci1 *
-                            shapeInfo_.kh * shapeInfo_.kw * blockDimConst.k0) *
+    double loadWeightCost = static_cast<double>(numBlocksConst.co1 * numBlocksConst.n0) / static_cast<double>(nDim) *
+                            static_cast<double>(shapeInfo_.kd * numBlocksConst.ci1 *
+                            shapeInfo_.kh * shapeInfo_.kw * numBlocksConst.k0) *
                             static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) /
                             static_cast<double>(opInfo_.l2Rate);
     double loadOutputCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
-                            static_cast<double>(blockDimConst.co1 * blockDimConst.n0) / static_cast<double>(nDim) *
+                            static_cast<double>(numBlocksConst.co1 * numBlocksConst.n0) / static_cast<double>(nDim) *
                             static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
                             static_cast<double>(shapeInfo_.ho * shapeInfo_.wo) /
                             static_cast<double>(mDim) / static_cast<double>(opInfo_.l2Rate);
     double singleM1 = outputOrder_ == M_MODE ?
-            static_cast<double>(CeilDiv(shapeInfo_.ho * shapeInfo_.wo, blockDimConst.m0)) / static_cast<double>(mDim) :
-            static_cast<double>(CeilDiv(CeilDiv(shapeInfo_.ho, mDim) * shapeInfo_.wo, blockDimConst.m0));
+            static_cast<double>(CeilDiv(shapeInfo_.ho * shapeInfo_.wo, numBlocksConst.m0)) / static_cast<double>(mDim) :
+            static_cast<double>(CeilDiv(CeilDiv(shapeInfo_.ho, mDim) * shapeInfo_.wo, numBlocksConst.m0));
     double cubeCalcCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
-                          static_cast<double>(blockDimConst.co1) / static_cast<double>(nDim) *
+                          static_cast<double>(numBlocksConst.co1) / static_cast<double>(nDim) *
                           static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
-                          static_cast<double>(shapeInfo_.kd * blockDimConst.ci1 * shapeInfo_.kh * shapeInfo_.kw) *
+                          static_cast<double>(shapeInfo_.kd * numBlocksConst.ci1 * shapeInfo_.kh * shapeInfo_.kw) *
                           singleM1;
     if (attrInfo_.groups != 1) {
         loadFeatureMapCost = loadFeatureMapCost * static_cast<double>(attrInfo_.groupOpt) / static_cast<double>(groupDim);
@@ -789,7 +789,7 @@ void Conv3dBaseTiling::GetConv3dApiTilingSetGroupsInfo()
 {
     conv3dApiTiling_.SetGroups(static_cast<int64_t>(attrInfo_.groups));
 
-    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, blockDimRes.groupDim));
+    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, numBlocksRes.groupDim));
     conv3dApiTiling_.SetOptGroupInfo(static_cast<int64_t>(attrInfo_.groupOpt), singleCoreGroupOpt,
                                      static_cast<int64_t>(shapeInfo_.cinOpt), static_cast<int64_t>(shapeInfo_.coutOpt));
     SetSingleOutputShapeByMode();
@@ -848,14 +848,14 @@ ge::graphStatus Conv3dBaseTiling::GetConv3dApiTiling()
 
 void Conv3dBaseTiling::SetSingleOutputShapeByMode()
 {
-    int32_t singleCoreCo = blockDimRes.nDim == 1 ? shapeInfo_.coutOpt :
-        AlignB(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX)) / blockDimRes.nDim;
-    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), blockDimRes.doDim);
+    int32_t singleCoreCo = numBlocksRes.nDim == 1 ? shapeInfo_.coutOpt :
+        AlignB(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX)) / numBlocksRes.nDim;
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), numBlocksRes.doDim);
     if (outputOrder_ == M_MODE) {
-        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(blockDimRes.mDim));
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(numBlocksRes.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo);
     } else {
-        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(blockDimRes.mDim));
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(numBlocksRes.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo);
     }
 }
@@ -874,11 +874,11 @@ ge::graphStatus Conv3dBaseTiling::InitConv3dApiTiling()
     tilingData_.conv3dRunInfo.dout = shapeInfo_.dOut;
     tilingData_.conv3dRunInfo.hout = shapeInfo_.ho;
     tilingData_.conv3dRunInfo.wout = shapeInfo_.wo;
-    tilingData_.conv3dRunInfo.batchDim = blockDimRes.batchDim;
-    tilingData_.conv3dRunInfo.mDim = blockDimRes.mDim;
-    tilingData_.conv3dRunInfo.nDim = blockDimRes.nDim;
-    tilingData_.conv3dRunInfo.doDim = blockDimRes.doDim;
-    tilingData_.conv3dRunInfo.groupDim = blockDimRes.groupDim;
+    tilingData_.conv3dRunInfo.batchDim = numBlocksRes.batchDim;
+    tilingData_.conv3dRunInfo.mDim = numBlocksRes.mDim;
+    tilingData_.conv3dRunInfo.nDim = numBlocksRes.nDim;
+    tilingData_.conv3dRunInfo.doDim = numBlocksRes.doDim;
+    tilingData_.conv3dRunInfo.groupDim = numBlocksRes.groupDim;
     tilingData_.conv3dRunInfo.strideH = attrInfo_.strideH;
     tilingData_.conv3dRunInfo.strideW = attrInfo_.strideW;
     tilingData_.conv3dRunInfo.strideD = attrInfo_.strideD;
@@ -904,11 +904,11 @@ ge::graphStatus Conv3dBaseTiling::DoOpTiling()
 
     if (GetTilingFromRepo()) {
         OP_LOGD(context_->GetNodeName(), "Conv3D AscendC: get tiling from knowledge_tiling.");
-        blockDimRes.batchDim = tilingData_.conv3dRunInfo.batchDim;
-        blockDimRes.nDim = tilingData_.conv3dRunInfo.nDim;
-        blockDimRes.mDim = tilingData_.conv3dRunInfo.mDim;
-        blockDimRes.doDim = tilingData_.conv3dRunInfo.doDim;
-        blockDimRes.groupDim = tilingData_.conv3dRunInfo.groupDim;
+        numBlocksRes.batchDim = tilingData_.conv3dRunInfo.batchDim;
+        numBlocksRes.nDim = tilingData_.conv3dRunInfo.nDim;
+        numBlocksRes.mDim = tilingData_.conv3dRunInfo.mDim;
+        numBlocksRes.doDim = tilingData_.conv3dRunInfo.doDim;
+        numBlocksRes.groupDim = tilingData_.conv3dRunInfo.groupDim;
 
         SetAdditionalTilingInfo();
 
@@ -927,7 +927,7 @@ ge::graphStatus Conv3dBaseTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Conv3D AscendC: get tiling from fast_tiling.");
     PrintTilingInfo();
 
-    BlockDimDecision();
+    NumBlocksDecision();
 
     (void)InitConv3dApiTiling();
 
@@ -1387,7 +1387,7 @@ void Conv3dBaseTiling::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DTunn
 
 void Conv3dBaseTiling::SetAdditionalTilingInfo()
 {
-    uint64_t singleCoreGroupOpt = CeilDiv(attrInfo_.groupOpt, blockDimRes.groupDim);
+    uint64_t singleCoreGroupOpt = CeilDiv(attrInfo_.groupOpt, numBlocksRes.groupDim);
     uint32_t k0 = static_cast<uint32_t>(g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_K_IDX));
     uint64_t n0 = static_cast<uint64_t>(g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX));
     uint64_t singleCi1 = CeilDiv(shapeInfo_.cinOpt, k0);
@@ -1505,60 +1505,60 @@ uint64_t Conv3dBaseTiling::GetTilingKey() const
     return tilingKey_;
 }
 
-void Conv3dBaseTiling::BlockDimDecisionBackTrack(const vector<vector<uint32_t>> &inputRanges,
+void Conv3dBaseTiling::NumBlocksDecisionBackTrack(const vector<vector<uint32_t>> &inputRanges,
                                                  uint32_t rangeIdx, vector<uint32_t> &record)
 {
     if (record.size() == inputRanges.size()) {
-        uint32_t curBlockDim = record[BLOCKDIM_BATCH_IDX] * record[BLOCKDIM_M_IDX] * record[BLOCKDIM_N_IDX] *
-                               record[BLOCKDIM_DO_IDX] * record[BLOCKDIM_GROUP_IDX];
-        if (curBlockDim > opInfo_.aicoreNum) {
+        uint32_t curNumBlocks = record[NUMBLOCKS_BATCH_IDX] * record[NUMBLOCKS_M_IDX] * record[NUMBLOCKS_N_IDX] *
+                               record[NUMBLOCKS_DO_IDX] * record[NUMBLOCKS_GROUP_IDX];
+        if (curNumBlocks > opInfo_.aicoreNum) {
             return;
         }
         bool updateFlag = false;
-        uint64_t curCost = CalcTotalCost(record[BLOCKDIM_BATCH_IDX], record[BLOCKDIM_M_IDX], record[BLOCKDIM_N_IDX],
-                                         record[BLOCKDIM_DO_IDX], record[BLOCKDIM_GROUP_IDX]);
-        if (curCost < blockDimRes.minCost) {
+        uint64_t curCost = CalcTotalCost(record[NUMBLOCKS_BATCH_IDX], record[NUMBLOCKS_M_IDX], record[NUMBLOCKS_N_IDX],
+                                         record[NUMBLOCKS_DO_IDX], record[NUMBLOCKS_GROUP_IDX]);
+        if (curCost < numBlocksRes.minCost) {
             updateFlag = true;
-        } else if (curCost == blockDimRes.minCost) {
+        } else if (curCost == numBlocksRes.minCost) {
             // for same cost, preference: batch > group > dout
-            if (blockDimRes.batchDim < record[BLOCKDIM_BATCH_IDX]) {
+            if (numBlocksRes.batchDim < record[NUMBLOCKS_BATCH_IDX]) {
                 updateFlag = true;
-            } else if ((blockDimRes.batchDim == record[BLOCKDIM_BATCH_IDX]) &&
-                        (blockDimRes.groupDim < record[BLOCKDIM_GROUP_IDX])) {
+            } else if ((numBlocksRes.batchDim == record[NUMBLOCKS_BATCH_IDX]) &&
+                        (numBlocksRes.groupDim < record[NUMBLOCKS_GROUP_IDX])) {
                 updateFlag = true;
-            } else if ((blockDimRes.batchDim == record[BLOCKDIM_BATCH_IDX]) &&
-                       (blockDimRes.groupDim == record[BLOCKDIM_GROUP_IDX]) &&
-                       (blockDimRes.doDim < record[BLOCKDIM_DO_IDX])) {
+            } else if ((numBlocksRes.batchDim == record[NUMBLOCKS_BATCH_IDX]) &&
+                       (numBlocksRes.groupDim == record[NUMBLOCKS_GROUP_IDX]) &&
+                       (numBlocksRes.doDim < record[NUMBLOCKS_DO_IDX])) {
                 updateFlag = true;
             }
         }
         if (updateFlag) {
-            blockDimRes.batchDim = record[BLOCKDIM_BATCH_IDX];
-            blockDimRes.mDim = record[BLOCKDIM_M_IDX];
-            blockDimRes.nDim = record[BLOCKDIM_N_IDX];
-            blockDimRes.doDim = record[BLOCKDIM_DO_IDX];
-            blockDimRes.groupDim = record[BLOCKDIM_GROUP_IDX];
-            blockDimRes.minCost = curCost;
+            numBlocksRes.batchDim = record[NUMBLOCKS_BATCH_IDX];
+            numBlocksRes.mDim = record[NUMBLOCKS_M_IDX];
+            numBlocksRes.nDim = record[NUMBLOCKS_N_IDX];
+            numBlocksRes.doDim = record[NUMBLOCKS_DO_IDX];
+            numBlocksRes.groupDim = record[NUMBLOCKS_GROUP_IDX];
+            numBlocksRes.minCost = curCost;
         }
         return;
     }
 
-    if (rangeIdx >= inputRanges.size() || rangeIdx >= blockDimInit.size()) {
+    if (rangeIdx >= inputRanges.size() || rangeIdx >= numBlocksInit.size()) {
         return;
     }
 
     for (uint32_t i = 0; i < inputRanges[rangeIdx].size(); i++) {
-        if (inputRanges[rangeIdx][i] < blockDimInit[rangeIdx] && i < inputRanges[rangeIdx].size() - 1) {
+        if (inputRanges[rangeIdx][i] < numBlocksInit[rangeIdx] && i < inputRanges[rangeIdx].size() - 1) {
             continue;
         }
 
-        if (inputRanges[rangeIdx][i] < blockDimInit[rangeIdx] && i == inputRanges[rangeIdx].size() - 1) {
+        if (inputRanges[rangeIdx][i] < numBlocksInit[rangeIdx] && i == inputRanges[rangeIdx].size() - 1) {
             record.emplace_back(1);
         } else {
             record.emplace_back(inputRanges[rangeIdx][i]);
         }
 
-        BlockDimDecisionBackTrack(inputRanges, rangeIdx + 1, record);
+        NumBlocksDecisionBackTrack(inputRanges, rangeIdx + 1, record);
         record.pop_back();
     }
 }
@@ -1569,8 +1569,8 @@ ge::graphStatus Conv3dBaseTiling::GetWorkspaceSize()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t wssize = MIN_WORKSPACE_SIZE;
     if (flagInfo_.hasScale) {
-        wssize += blockDimRes.batchDim * blockDimRes.nDim * blockDimRes.mDim *
-                blockDimRes.doDim * blockDimRes.groupDim * WORKSPACE_NUM *
+        wssize += numBlocksRes.batchDim * numBlocksRes.nDim * numBlocksRes.mDim *
+                numBlocksRes.doDim * numBlocksRes.groupDim * WORKSPACE_NUM *
                 tilingData_.conv3dApiTiling.nL0 * tilingData_.conv3dApiTiling.mL0 *
                 g_dtypeSizeTab.at(conv3dApiTiling_.cubeInfo.madType);
     }
@@ -1595,8 +1595,8 @@ ge::graphStatus Conv3dBaseTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(tilingData_));
-    context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.nDim * blockDimRes.mDim *
-                          blockDimRes.doDim * blockDimRes.groupDim);
+    context_->SetNumBlocks(numBlocksRes.batchDim * numBlocksRes.nDim * numBlocksRes.mDim *
+                          numBlocksRes.doDim * numBlocksRes.groupDim);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -1617,81 +1617,81 @@ uint64_t Conv3dBaseTiling::CalcFixParamSize() const
     return 0;
 }
 
-void Conv3dBaseTiling::GetBlockDimRange()
+void Conv3dBaseTiling::GetNumBlocksRange()
 {
-    CalcCommFactor(opInfo_.aicoreNum, opInfo_.aicoreNum, blockDimRanges.aicNumRange);
+    CalcCommFactor(opInfo_.aicoreNum, opInfo_.aicoreNum, numBlocksRanges.aicNumRange);
     // batchRange
-    CalcCommFactor(shapeInfo_.batch, opInfo_.aicoreNum, blockDimRanges.batchRange);
+    CalcCommFactor(shapeInfo_.batch, opInfo_.aicoreNum, numBlocksRanges.batchRange);
     if (shapeInfo_.batch >= BATCH_AICORE_COF * opInfo_.aicoreNum) {
-        blockDimRanges.batchRange = blockDimRanges.aicNumRange;
+        numBlocksRanges.batchRange = numBlocksRanges.aicNumRange;
     } else {
-        BlockDimFactorMix(shapeInfo_.batch, blockDimRanges.batchRange, blockDimRanges.aicNumRange);
+        NumBlocksFactorMix(shapeInfo_.batch, numBlocksRanges.batchRange, numBlocksRanges.aicNumRange);
     }
     // nRange
     uint32_t n0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX);
-    CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), opInfo_.aicoreNum, blockDimRanges.nRange);
+    CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), opInfo_.aicoreNum, numBlocksRanges.nRange);
     if (outputOrder_ == M_MODE) {
         // mRange
         uint32_t m0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_M_IDX);
         uint64_t m1 = CeilDiv(shapeInfo_.ho * shapeInfo_.wo, m0);
-        CalcCommFactor(m1, opInfo_.aicoreNum, blockDimRanges.mRange);
-        BlockDimFactorMix(m1, blockDimRanges.mRange, blockDimRanges.aicNumRange);
+        CalcCommFactor(m1, opInfo_.aicoreNum, numBlocksRanges.mRange);
+        NumBlocksFactorMix(m1, numBlocksRanges.mRange, numBlocksRanges.aicNumRange);
     } else {
         // hoRange
-        CalcCommFactor(shapeInfo_.ho, opInfo_.aicoreNum, blockDimRanges.mRange);
-        BlockDimFactorMix(shapeInfo_.ho, blockDimRanges.mRange, blockDimRanges.aicNumRange);
+        CalcCommFactor(shapeInfo_.ho, opInfo_.aicoreNum, numBlocksRanges.mRange);
+        NumBlocksFactorMix(shapeInfo_.ho, numBlocksRanges.mRange, numBlocksRanges.aicNumRange);
     }
     // doRange
-    CalcCommFactor(shapeInfo_.dOut, opInfo_.aicoreNum, blockDimRanges.doRange);
-    BlockDimFactorMix(shapeInfo_.dOut, blockDimRanges.doRange, blockDimRanges.aicNumRange);
+    CalcCommFactor(shapeInfo_.dOut, opInfo_.aicoreNum, numBlocksRanges.doRange);
+    NumBlocksFactorMix(shapeInfo_.dOut, numBlocksRanges.doRange, numBlocksRanges.aicNumRange);
     // groupRange
     if (attrInfo_.groups == 1) {
-        GetBlockDimRangeforGroupRange(blockDimRanges.groupRange);
+        GetNumBlocksRangeforGroupRange(numBlocksRanges.groupRange);
     } else {
-        CalcCommFactor(attrInfo_.groupOpt, opInfo_.aicoreNum, blockDimRanges.groupRange);
+        CalcCommFactor(attrInfo_.groupOpt, opInfo_.aicoreNum, numBlocksRanges.groupRange);
     }
 }
 
-void Conv3dBaseTiling::GetBlockDimInit()
+void Conv3dBaseTiling::GetNumBlocksInit()
 {
-    blockDimInit.resize(BLOCKDIM_DEC_NUM, 1);
-    blockDimInit[BLOCKDIM_BATCH_IDX] = blockDimRanges.batchRange[0];
-    blockDimInit[BLOCKDIM_M_IDX] = blockDimRanges.mRange[0];
-    blockDimInit[BLOCKDIM_N_IDX] = blockDimRanges.nRange[0];
-    blockDimInit[BLOCKDIM_DO_IDX] = blockDimRanges.doRange[0];
-    blockDimInit[BLOCKDIM_GROUP_IDX] = blockDimRanges.groupRange[0];
+    numBlocksInit.resize(NUMBLOCKS_DEC_NUM, 1);
+    numBlocksInit[NUMBLOCKS_BATCH_IDX] = numBlocksRanges.batchRange[0];
+    numBlocksInit[NUMBLOCKS_M_IDX] = numBlocksRanges.mRange[0];
+    numBlocksInit[NUMBLOCKS_N_IDX] = numBlocksRanges.nRange[0];
+    numBlocksInit[NUMBLOCKS_DO_IDX] = numBlocksRanges.doRange[0];
+    numBlocksInit[NUMBLOCKS_GROUP_IDX] = numBlocksRanges.groupRange[0];
 
-    blockDimConst.m0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_M_IDX);
-    blockDimConst.k0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_K_IDX);
-    blockDimConst.n0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX);
-    blockDimConst.ci1 = CeilDiv(shapeInfo_.cinOpt, blockDimConst.k0);
-    blockDimConst.co1 = CeilDiv(shapeInfo_.coutOpt, blockDimConst.n0);
+    numBlocksConst.m0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_M_IDX);
+    numBlocksConst.k0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_K_IDX);
+    numBlocksConst.n0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX);
+    numBlocksConst.ci1 = CeilDiv(shapeInfo_.cinOpt, numBlocksConst.k0);
+    numBlocksConst.co1 = CeilDiv(shapeInfo_.coutOpt, numBlocksConst.n0);
 }
 
-void Conv3dBaseTiling::CoreBlockDimDecision()
+void Conv3dBaseTiling::CoreNumBlocksDecision()
 {
-    blockDimRes.batchDim = 1;
-    blockDimRes.mDim = 1;
-    blockDimRes.nDim = 1;
-    blockDimRes.doDim = 1;
-    blockDimRes.groupDim = 1;
-    blockDimRes.minCost = MAX_64_BIT_NUM;
+    numBlocksRes.batchDim = 1;
+    numBlocksRes.mDim = 1;
+    numBlocksRes.nDim = 1;
+    numBlocksRes.doDim = 1;
+    numBlocksRes.groupDim = 1;
+    numBlocksRes.minCost = MAX_64_BIT_NUM;
 
-    vector<vector<uint32_t>> allRanges(BLOCKDIM_DEC_NUM, vector<uint32_t>(1, 1));
-    allRanges[BLOCKDIM_BATCH_IDX] = blockDimRanges.batchRange;
-    allRanges[BLOCKDIM_M_IDX] = blockDimRanges.mRange;
-    allRanges[BLOCKDIM_N_IDX] = blockDimRanges.nRange;
-    allRanges[BLOCKDIM_DO_IDX] = blockDimRanges.doRange;
-    allRanges[BLOCKDIM_GROUP_IDX] = blockDimRanges.groupRange;
+    vector<vector<uint32_t>> allRanges(NUMBLOCKS_DEC_NUM, vector<uint32_t>(1, 1));
+    allRanges[NUMBLOCKS_BATCH_IDX] = numBlocksRanges.batchRange;
+    allRanges[NUMBLOCKS_M_IDX] = numBlocksRanges.mRange;
+    allRanges[NUMBLOCKS_N_IDX] = numBlocksRanges.nRange;
+    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges.doRange;
+    allRanges[NUMBLOCKS_GROUP_IDX] = numBlocksRanges.groupRange;
     vector<uint32_t> dimsRecord;
-    BlockDimDecisionBackTrack(allRanges, BLOCKDIM_BATCH_IDX, dimsRecord);
+    NumBlocksDecisionBackTrack(allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
 }
 
-void Conv3dBaseTiling::BlockDimDecision()
+void Conv3dBaseTiling::NumBlocksDecision()
 {
-    GetBlockDimRange();
-    GetBlockDimInit();
-    CoreBlockDimDecision();
+    GetNumBlocksRange();
+    GetNumBlocksInit();
+    CoreNumBlocksDecision();
 }
 
 ge::graphStatus Conv3dBaseTiling::GetGroupConvOpt()
@@ -1717,7 +1717,7 @@ ge::graphStatus Conv3dBaseTiling::GetGroupConvOpt()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3dBaseTiling::BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
+void Conv3dBaseTiling::NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
                                          const std::vector<uint32_t> &mixRange)
 {
     std::vector<uint32_t> tmpSelectMixRange;
@@ -1731,7 +1731,7 @@ void Conv3dBaseTiling::BlockDimFactorMix(uint32_t orgDim, std::vector<uint32_t> 
     inputRange.assign(tmpRanges.begin(), tmpRanges.end());
 }
 
-void Conv3dBaseTiling::GetBlockDimRangeforGroupRange(std::vector<uint32_t> &groupRange)
+void Conv3dBaseTiling::GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange)
 {
     // groupDim = 1, groupRange = {1}
     groupRange.assign(1, 1);
