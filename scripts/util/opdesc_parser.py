@@ -247,41 +247,6 @@ def _trans_soc_ver_to_short(soc_ver: str):
     return SOC_TO_SHORT_SOC_MAP[low_soc_ver]
 
 
-def _get_op_custom_options(op_descs: list, auto_gen_dir: str):
-    if auto_gen_dir is None:
-        return {}
-    file = os.path.join(auto_gen_dir, "custom_compile_options.ini")
-    if not os.path.exists(file):
-        print(f'WARNING: cannot find {auto_gen_dir}/custom_compile_options.ini')
-        return {}
-    with open (file, 'r') as fd:
-        lines = fd.readlines()
-        for line in lines:
-            param_list = str.split(line.rstrip('\n'), ',')
-            if len(param_list) != 3:
-                raise Exception(f'ERROR: custom compile option {param_list} len is not 3')
-            op_type = param_list[0]
-            if op_type.upper() == 'ALL':
-                op_type = OP_ALL
-            if op_type != OP_ALL and _is_op_type_in_opdesc(op_descs, op_type) == False:
-                continue
-            soc_ver_compile_options = {}
-            soc_ver = param_list[1]
-            options_str = param_list[2]
-            options = str.split(options_str, ';')
-            if soc_ver == '':
-                soc_ver_compile_options[SOC_ALL] = options
-            else:
-                soc_ver_list = str.split(soc_ver, ';')
-                for ver in soc_ver_list:
-                    short_ver = _trans_soc_ver_to_short(ver)
-                    soc_ver_compile_options[short_ver] = options
-            if op_type == OP_ALL:
-                _set_all_options_to_opdescs(op_descs, soc_ver_compile_options)
-            else:
-                _set_options_to_opdesc(op_descs, op_type, soc_ver_compile_options)
-
-
 def get_op_desc(file: str, batch_list: list, iterator_list: list, builder: any,
                 op_type: list, auto_gen_dir: str = None) -> list:
     op_descs = []
@@ -328,5 +293,4 @@ def get_op_desc(file: str, batch_list: list, iterator_list: list, builder: any,
                 op_desc.parse_attr_list(line)
             elif line.startswith('attr_'):
                 op_desc.parse_attr_val(line)
-    _get_op_custom_options(op_descs, auto_gen_dir)
     return op_descs

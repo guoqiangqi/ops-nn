@@ -656,26 +656,6 @@ function(get_system_info SYSTEM_INFO)
   endif()
 endfunction()
 
-# ######################################################################################################################
-# add compile options, e.g.: -g -O0
-# ######################################################################################################################
-function(add_ops_compile_options OP_TYPE)
-  cmake_parse_arguments(OP_COMPILE "" "OP_TYPE" "COMPUTE_UNIT;OPTIONS" ${ARGN})
-  execute_process(
-    COMMAND
-      ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_gen_options.py
-      ${ASCEND_AUTOGEN_PATH}/${CUSTOM_COMPILE_OPTIONS} ${OP_TYPE} ${OP_COMPILE_COMPUTE_UNIT} ${OP_COMPILE_OPTIONS}
-    RESULT_VARIABLE EXEC_RESULT
-    OUTPUT_VARIABLE EXEC_INFO
-    ERROR_VARIABLE EXEC_ERROR
-    )
-  if(${EXEC_RESULT})
-    message("add ops compile options info: ${EXEC_INFO}")
-    message("add ops compile options error: ${EXEC_ERROR}")
-    message(FATAL_ERROR "add ops compile options failed!")
-  endif()
-endfunction()
-
 ###################################################################################################
 # get op_type from *_binary.json
 ###################################################################################################

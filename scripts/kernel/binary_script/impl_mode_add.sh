@@ -9,9 +9,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-IMPL_FILE_NAME="all_ops_impl_mode.ini"
-FILE_NAME="$(basename $0)"
-
 source get_threadnum_with_op.sh
 source build_env.sh
 
