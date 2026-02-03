@@ -208,8 +208,7 @@ aclnnStatus aclnnEinsum(
 
 ## 约束说明
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnEinsum默认确定性实现。
-  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnEinsum默认确定性实现。
+  - aclnnEinsum默认确定性实现。
 
 - 目前equation需完全匹配，才能找到对应函数。
 
