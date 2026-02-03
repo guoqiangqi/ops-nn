@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 /*!
- * \file index_fill_simd_big_q.h
+ * \file index_fill_simd.h
  * \brief
  */
 
-#ifndef INDEX_FILL_SIMD_BIG_Q_H
-#define INDEX_FILL_SIMD_BIG_Q_H
+#ifndef INDEX_FILL_SIMD_H
+#define INDEX_FILL_SIMD_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -89,4 +89,4 @@ __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Process()
 
 } // namespace IndexFillSimd
 
-#endif // INDEX_FILL_SIMD_BIG_Q_H
+#endif // INDEX_FILL_SIMD_H
