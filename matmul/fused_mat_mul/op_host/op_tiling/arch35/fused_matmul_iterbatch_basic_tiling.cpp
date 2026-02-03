@@ -24,9 +24,6 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, ASCEND95
 
 bool FusedMatMulIterBatchApiTiling::IsCapable()
 {
-    if (args_.batchInfo->batchC <= 1) {
-        return false;
-    }
     bool status = BatchMatMulV3IterBatchBasicApiTiling::IsCapable();
     if (!status) {
         OP_LOGD(args_.opName, "IterBatch model is not supported for this shape");
@@ -50,7 +47,7 @@ uint64_t FusedMatMulIterBatchApiTiling::GetTilingKey() const
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
-        .SetL0C2Out(l0C2Out_)
+        .SetL0C2Out(BatchMatMulV3IterBatchBasicApiTiling::l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
