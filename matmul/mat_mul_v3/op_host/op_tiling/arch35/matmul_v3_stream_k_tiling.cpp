@@ -99,7 +99,7 @@ MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args & /* args */)
 MatMulV3L0C2Out GetL0C2OutFlag91095(const MatMulV3Args &args)
 {
     if (args.nValue > BASIC_BLOCK_SIZE_64 && args.nValue % BASIC_BLOCK_SIZE_16 != 0 && args.mValue > NUM_TWO &&
-        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256) {
+        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256 && (compileInfo_.aivNum >= (compileInfo_.aicNum * NUM_TWO))) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
     return MatMulV3L0C2Out::ON_THE_FLY;

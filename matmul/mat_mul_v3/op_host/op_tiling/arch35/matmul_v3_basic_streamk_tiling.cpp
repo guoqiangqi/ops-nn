@@ -105,7 +105,7 @@ MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args & /* args */)
 MatMulV3L0C2Out GetL0C2OutFlag91095(const MatMulV3Args &args)
 {
     if (args.nValue > BASIC_BLOCK_SIZE_64 && args.nValue % BASIC_BLOCK_SIZE_16 != 0 && args.mValue > NUM_TWO &&
-        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256) {
+        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256 && (compileInfo_.aivNum >= (compileInfo_.aicNum * NUM_TWO))) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
     return MatMulV3L0C2Out::ON_THE_FLY;
@@ -156,6 +156,10 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
     }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+        return false;
+    }
+    if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
+        OP_LOGD(args_.opName, "streamk only support aivNum >= aicNum * 2");
         return false;
     }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
