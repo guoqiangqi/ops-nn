@@ -45,7 +45,7 @@ bool AvgPoolV2GradNHWCTiling::IsCapable()
     splitData.nOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
-    splitData.cOutputInner = std::min(inputData.outShape[C_DIM], baseData.proDataNumInOneBeat);
+    splitData.cOutputInner = std::min(inputData.channels, baseData.proDataNumInOneBeat);
     return IsMeetUBSize()
 }
 
