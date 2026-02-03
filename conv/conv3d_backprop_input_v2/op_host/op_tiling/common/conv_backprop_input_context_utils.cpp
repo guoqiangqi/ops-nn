@@ -325,16 +325,16 @@ bool CheckAttrRangePads(const gert::TilingContext *context, const int64_t *pads)
     if (IsSocVersionFuse(context)) {
       kPadUpTmp = kPadUp;
     }
-    // OP_CHECK_IF(
-    //   !CheckRangeInt64(pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
-    //   OP_LOGE(op_name, "pad_h value [%ld] is invalid, support range [%d, %d]",
-    //           pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
-    //   return false);
-    // OP_CHECK_IF(
-    //   !CheckRangeInt64(pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
-    //   OP_LOGE(op_name, "pad_t value [%ld] is invalid, support range [%d, %d]",
-    //           pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
-    //   return false);
+    OP_CHECK_IF(
+      !CheckRangeInt64(pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
+      OP_LOGE(op_name, "pad_h value [%ld] is invalid, support range [%d, %d]",
+              pads[K_CONV3D_PAD_HEAD_IDX], 0, kPadUpTmp),
+      return false);
+    OP_CHECK_IF(
+      !CheckRangeInt64(pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
+      OP_LOGE(op_name, "pad_t value [%ld] is invalid, support range [%d, %d]",
+              pads[K_CONV3D_PAD_TAIL_IDX], 0, kPadUpTmp),
+      return false);
     OP_CHECK_IF(
       !CheckRangeInt64(pads[K_CONV3D_PAD_UP_IDX], 0, kPadUp),
       OP_LOGE(op_name, "pad_u value [%ld] is invalid, support range [%d, %d]",
@@ -1704,17 +1704,17 @@ bool CheckAttrs(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherPara
       OP_LOGE(opName, "cannot support stride_d: %d > kernel_d: %ld", runInfoV2.stride_d, otherParams.b_shape.d),
       return false);
 
-  OP_CHECK_IF(CheckRange(runInfoV2.stride_h, DIM_LOW, strideHwUp) == false,
-      OP_LOGE(opName, "stride_h: %d is invalid, support range [%d, %d]", runInfoV2.stride_h, DIM_LOW, strideHwUp),
-      return false);
+  // OP_CHECK_IF(CheckRange(runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP) == false,
+  //     OP_LOGE(opName, "stride_h: %d is invalid, support range [%d, %d]", runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP),
+  //     return false);
 
-  OP_CHECK_IF(CheckRange(runInfoV2.stride_w, DIM_LOW, strideHwUp) == false,
-      OP_LOGE(opName, "stride_w: %d is invalid, support range [%d, %d]", runInfoV2.stride_w, DIM_LOW, strideHwUp),
-      return false);
+  // OP_CHECK_IF(CheckRange(runInfoV2.stride_w, DIM_LOW, STRIDES_DIM_HW_UP) == false,
+  //     OP_LOGE(opName, "stride_w: %d is invalid, support range [%d, %d]", runInfoV2.stride_w, DIM_LOW, STRIDES_DIM_HW_UP),
+  //     return false);
 
-  OP_CHECK_IF(CheckRange(runInfoV2.stride_d, DIM_LOW, strideDUp) == false,
-      OP_LOGE(opName, "stride_d: %d is invalid, support range [%d, %d]", runInfoV2.stride_d, DIM_LOW, strideDUp),
-      return false);
+  // OP_CHECK_IF(CheckRange(runInfoV2.stride_d, DIM_LOW, STRIDES_DIM_DEPTH_UP) == false,
+  //     OP_LOGE(opName, "stride_d: %d is invalid, support range [%d, %d]", runInfoV2.stride_d, DIM_LOW, STRIDES_DIM_DEPTH_UP),
+  //     return false);
   uint64_t curL0CDstStride = static_cast<uint64_t>(otherParams.c_shape.h) * otherParams.c_shape.w;
   OP_CHECK_IF(curL0CDstStride > UINT32_MAX,
       OP_LOGE(opName, "cannot support hi * wi=%lu over %u", curL0CDstStride, UINT32_MAX),
