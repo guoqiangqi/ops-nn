@@ -253,6 +253,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
 {
     int64_t ubSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE));
     ubSize = ubSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
+    int64_t alignNum = ALIGN_SIZE / varTypeSize_;
     int64_t afterAxisSize = afterAxis_ * varTypeSize_;
     /* split afterAxis */
     if (afterAxisSize < CUT_THRESHOLD) {
