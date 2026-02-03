@@ -506,6 +506,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     int64_t dstOffset = 0;
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
     if (self->ctx.headWi_ != 0) { // 需要首块
+        printf("[LoadL0c2GmForKernelSplitH] head");
 //        fixPipeParams.params.dnNum = 1; // not use
 //        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
 //        fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
@@ -518,6 +519,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     }
 
     if (self->ctx.midHi_ != 0) { // 需要中间块
+        printf("[LoadL0c2GmForKernelSplitH] mid");
 //        fixPipeParams.params.dnNum = self->ctx.midHi_; // 循环中间块的行数
 //        fixPipeParams.params.srcNzMatrixStride = srcWi; // loop3_src_stride
 //        fixPipeParams.params.dstDnMatrixStride = skipDstOffset + self->ctx.tiling_->wi; // loop3_dst_stride
@@ -531,6 +533,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     }
 
     if (self->ctx.tailWi_ != 0) { // 需要尾块
+        printf("[LoadL0c2GmForKernelSplitH] tail");
 //        fixPipeParams.params.dnNum = 1; // not use
 //        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
 //        fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
