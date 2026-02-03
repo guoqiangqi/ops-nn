@@ -34,6 +34,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
+#include "op_api/aclnn_util.h"
 #include "op_api/level2_base.h"
 
 using namespace op;
@@ -54,7 +55,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
     op::DataType::DT_BF16};
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut, const aclTensor* countsOut) {
-  if (SocVersion::ASCEND950 == GetCurrentPlatformInfo().GetSocVersion()) {
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, return false);  
   } else {
     auto supportList = GetDtypeSupportListV1(ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_DTYPE_SUPPORT_LIST);
@@ -110,7 +111,7 @@ static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND950
 
 bool SupportAicore4Unique2(const aclTensor* self) {
     SocVersion version = GetCurrentPlatformInfo().GetSocVersion();
-    OP_CHECK(SocVersion::ASCEND950 == version, OP_LOGW("Aicore Unique2 only support ASCEND950."),
+    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore Unique2 only support ASCEND950."),
              return false);
 
     size_t dimNums = self->GetStorageShape().GetDimNum();
@@ -138,7 +139,7 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
     Shape dummyShape{1};
     aclTensor* dummyInverseOut = nullptr;
     aclTensor* dummyCountsOut = nullptr;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         dummyInverseOut = executor->AllocTensor(inverseOut->GetStorageShape(), inverseOut->GetDataType(), Format::FORMAT_ND);
         dummyCountsOut = executor->AllocTensor(countsOut->GetStorageShape(), countsOut->GetDataType(), Format::FORMAT_ND);      
     } else {
@@ -165,7 +166,7 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
         CHECK_RET(newData != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto inverseIdx = l0op::ScatterElements(newData, sortedIndices, sumIdx, 0, "none", executor);
         const aclTensor* viewCopyInverseIdx = nullptr;
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdx, inverseOut, executor);
             CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
         } else {
