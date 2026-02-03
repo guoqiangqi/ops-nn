@@ -8,15 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 需要将Tiling依赖的文件添加到CMakeLists.txt中
-set(elewise_common_tiling_files 
-    ${CANN_ROOT}/ops/built-in/op_tiling/runtime/elewise_tiling.cc
-)
 # 算子自己的tiling文件路径
 set(log_sigmoid_tiling_files
-    ${CANN_ROOT}/activation/log_sigmoid/op_host/arch35/log_sigmoid_tiling_arch35.cpp
-    ${elewise_common_tiling_files}
-)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/log_sigmoid_tiling_arch35.cpp
+    )
+
 # 使用AddOpTestCase
 # param1：算子名称，以kernel方式命名
 # param2：soc版本，多个以分号分隔，例如："ascend950PR_9599;AscendB1"
