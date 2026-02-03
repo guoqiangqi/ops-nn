@@ -97,8 +97,8 @@ struct BCEGSumHasWeight {
     using OpCopyWeight = Bind<Vec::CopyInBrc<U>, Placeholder::In3<U>>;
     using OpCopyXCast = Bind<Vec::Cast<T, U, 0>, OpCopyX>;
     using OpCopyYCast = Bind<Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyGradOutputCast = Bind<Vec::Cast<T, U, 0>, OpCopyGradOutput>;
     using OpCopyWeightCast = Bind<Vec::Cast<T, U, 0>, OpCopyWeight>;
+    using OpCopyGradOutputCast = Bind<Vec::Cast<T, U, 0>, OpCopyGradOutput>;
     // grad_output * weight * (x - y) / ((1 - x) * x)
     using OpOne = MAKE_CONST(T, 1);
     using OpXSubY = Bind<Vec::Sub<T>, OpCopyXCast, OpCopyYCast>;
@@ -124,9 +124,9 @@ struct BCEGSumHasNoWeight {
     using OpCopyX = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
     using OpCopyY = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
     using OpCopyGradOutput = Bind<Vec::CopyInBrc<U>, Placeholder::In2<U>>;
+    using OpCopyGradOutputCast = Bind<Vec::Cast<T, U, 0>, OpCopyGradOutput>;
     using OpCopyXCast = Bind<Vec::Cast<T, U, 0>, OpCopyX>;
     using OpCopyYCast = Bind<Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyGradOutputCast = Bind<Vec::Cast<T, U, 0>, OpCopyGradOutput>;
     // grad_output * (x - y) / ((1 - x) * x)
     using OpOne = MAKE_CONST(T, 1);
     using OpXSubY = Bind<Vec::Sub<T>, OpCopyXCast, OpCopyYCast>;
