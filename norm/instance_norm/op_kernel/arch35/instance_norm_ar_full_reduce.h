@@ -47,6 +47,11 @@ public:
         return 0;
     }
 
+    __aicore__ inline uint64_t CeilAlign(uint64_t a, uint64_t b)
+    {
+        return (a + b - 1) / b * b;
+    }
+
     __aicore__ inline InstanceNormARFullReduce(const InstanceNormARFullReduceTilingData* tilingData)
     {
         this->blockNum_ = tilingData->blockNum;   // 用tiling传进来的blockNum值，可以兼容a较小的情况
@@ -60,9 +65,8 @@ public:
         this->powerOfTwoForR_ = tilingData->powerOfTwoForR;
         this->epsilon_ = tilingData->epsilon;
         this->avgFactor_ = (this->r_ == 0U) ? 0.0f : 1.0f / static_cast<float>(this->r_);
-
         // 修正尾核要处理的A数据行数
-        this->aBlockFactor_ = (blockIdx_ < blockNum_ - 1) ? aBlockFactor_ : a1_ - (blockNum_ - 1) * aBlockFactor_;
+        this->aBlockCurrent_ = (blockIdx_ < blockNum_ - 1) ? aBlockFactor_ : a1_ - (blockNum_ - 1) * aBlockFactor_;
         this->rAlign_ = tilingData->rAlign;
     }
 
@@ -73,8 +77,8 @@ public:
             return;
         }
 
-        uint64_t gmOffset = this->blockIdx_ * this->aBlockFactor_ * this->r_;
-        uint64_t gmLen = this->aBlockFactor_ * this->r_;
+        uint64_t gmOffset = this->blockIdx_ * this->aBlockCurrent_ * this->r_;
+        uint64_t gmLen = this->aBlockCurrent_ * this->r_;
 
         xGm_.SetGlobalBuffer((__gm__ T*)x + gmOffset, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_BETA*)gamma, this->r_);
@@ -83,14 +87,14 @@ public:
         meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean + gmOffset, gmLen);
         varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + gmOffset, gmLen);
 
-        // uint64_t ubFactorRstd = CeilAlign(aBlockFactor_, B32_BLOCK_NUM);
-        pipe_->InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T) * this->aFactor_);
-        pipe_->InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T_BETA));
-        pipe_->InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T_BETA));
-        pipe_->InitBuffer(outQueueY_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T) * this->aFactor_);
-        pipe_->InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, this->aBlockFactor_ * sizeof(T_MEAN));
-        pipe_->InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, this->aBlockFactor_ * sizeof(T_MEAN));
-        pipe_->InitBuffer(rstdBuf_, this->aBlockFactor_ * sizeof(float));
+        uint64_t ubFactorMeanVar = CeilAlign(aBlockFactor_, BLK_B32) * sizeof(T_MEAN);
+        pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T) * this->aFactor_);
+        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T_BETA));
+        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T_BETA));
+        pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER_NUM, this->rAlign_ * sizeof(T) * this->aFactor_);
+        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, ubFactorMeanVar);
+        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, ubFactorMeanVar);
+        pipe_.InitBuffer(rstdBuf_, ubFactorMeanVar);
     }
 
     __aicore__ inline void Process()
@@ -98,11 +102,11 @@ public:
         CopyInGammaBeta(); // 拷贝输入gamma、beta到UB
         LocalTensor<T> gammaLocal = inQueueGamma_.DeQue<T>();
         LocalTensor<T> betaLocal = inQueueBeta_.DeQue<T>();
-        uint32_t repeatTimes = CEIL_DIV(aBlockFactor_, aFactor_);
+        uint32_t repeatTimes = CEIL_DIV(aBlockCurrent_, aFactor_);
         for (uint32_t repeat = 0; repeat < repeatTimes; repeat++) {
             uint64_t offset = repeat * aFactor_ * r_;
             // uint32_t curRows = Min(aBlockFactor_ - repeat * aFactor_, aFactor_);
-            uint32_t curRows = (aBlockFactor_ - repeat * aFactor_) > aFactor_ ? aFactor_ : (aBlockFactor_ - repeat * aFactor_);
+            uint32_t curRows = (aBlockCurrent_ - repeat * aFactor_) > aFactor_ ? aFactor_ : (aBlockCurrent_ - repeat * aFactor_);
             Compute(repeat, gammaLocal, betaLocal, curRows, offset);
         }
         inQueueGamma_.FreeTensor(gammaLocal);
@@ -524,31 +528,6 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateMeanReduceSumLessThanVL(
-        __local_mem__ float* xFp32Tmp, __local_mem__ float* meanUb, uint16_t curRows, uint32_t numColAlign,
-        uint32_t reduceNum, float avgFactor)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> mean;
-
-            uint32_t sreg0 = reduceNum;
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-            for (uint16_t i = 0; i < curRows; i++) {
-                LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, i * numColAlign);
-                
-                ReduceSum(mean, x, pregLoop);
-                Muls(mean, mean, avgFactor, pregLoop);
-                Sub(x, x, mean, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb + i, mean, pregOne);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xFp32Tmp + i, x, pregOne);
-            }
-        }
-    }
-
     __aicore__ inline void CalculateSquareReduceSumLessThanVL(
         __local_mem__ float* xFp32Tmp, __local_mem__ float* varUb, uint16_t curRows, uint32_t numColAlign,
         uint32_t reduceNum, float avgFactor)
@@ -884,7 +863,7 @@ private:
     }
 
 private:
-    TPipe* pipe_ = nullptr;
+    TPipe pipe_;
     // GM Buffer
     /* global memory address */
     GlobalTensor<T> xGm_;
@@ -909,6 +888,7 @@ private:
     uint64_t a1_{0};
     uint64_t aFactor_{0};
     uint64_t aBlockFactor_{0};
+    uint64_t aBlockCurrent_{0};
     uint64_t blockNum_{0};
     uint64_t binaryAddQuotient_{0};
     uint64_t binaryAddK_{0};
