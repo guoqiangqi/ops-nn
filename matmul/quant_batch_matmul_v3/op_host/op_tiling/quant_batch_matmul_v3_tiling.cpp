@@ -596,24 +596,24 @@ bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
     if (inputParams_.batchC != 1) {
         return false;
     }
-    // 3. decode m <= 256
+    // 3. only support m <= 256
     if (inputParams_.mSize > 256UL) {
         return false;
     }
-    // 4. no bias
+    // 4. only support no bias
     if (inputParams_.hasBias) {
         return false;
     }
-    // 5. transA = false, weightnz-transB = false, weightnd-transA = true
+    // 5. only support transA = false, weightnz-transB = false or weightnd-transB = true
     if (inputParams_.transA || (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB) ||
         (inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB)) {
         return false;
     }
-    // 6. K/N 64 aligned
+    // 6. only support K/N 64 aligned
     if (inputParams_.kSize % 64UL != 0 || inputParams_.nSize % 64UL != 0) {
         return false;
     }
-    // 7. one baseM for one core
+    // 7. only support singleCoreM <= baseM for one core
     if (ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(tbeTiling_.m_dim)) >
         static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE) {
         return false;
