@@ -37,7 +37,6 @@ constexpr uint32_t TAIL_P_KEY = 4;
 constexpr uint32_t TAIL_N_LIMIT = 256;
 constexpr uint32_t COMPARE_ALIGNED = 128;
 
-
 struct TilingDataStructIndexFill {
   uint32_t coreNum = 0;
   uint64_t N = 0; // x在axis上的维度值
@@ -53,7 +52,6 @@ struct TilingDataStructIndexFill {
 
   uint32_t tilingKey = 0;
 };
-
 
 class IndexFillTilingOp {
 public:
@@ -97,6 +95,7 @@ void IndexFillTilingOp::SetKernelTiling() {
   kernelTiling.set_ubSize(tilingData.ubSize);
   kernelTiling.set_P(tilingData.P);
   kernelTiling.set_Q(tilingData.Q);
+
   context->SetBlockDim(tilingData.coreNum);
   context->SetTilingKey(tilingData.tilingKey);
 
@@ -223,7 +222,6 @@ void IndexFillTilingOp::Init() {
   SetKernelTiling();
   TilingDataPrint();
 }
-
 
 static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 {
