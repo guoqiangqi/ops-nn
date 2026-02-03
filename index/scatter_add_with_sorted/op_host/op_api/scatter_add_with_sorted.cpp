@@ -29,8 +29,9 @@ const aclTensor* ScatterAddWithSorted(
     L0_DFX(ScatterAddWithSorted, self, value, sorted_index, pos);
 
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[ScatterAddWithSorted] only support ASCEND910B and ASCEND910_93");
+    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
+        socVersion != SocVersion::ASCEND950) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[ScatterAddWithSorted] only support ASCEND910B, ASCEND910_93 and ASCEND950");
     }
 
     auto selfOut = const_cast<aclTensor*>(self);
