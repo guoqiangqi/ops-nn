@@ -86,12 +86,12 @@ static ge::graphStatus InferShape4UniqueConsecutive(gert::InferShapeContext* con
 
 static ge::graphStatus InferDtype4UniqueConsecutive(gert::InferDataTypeContext* context) {
     OP_LOGD(context->GetNodeName(), "InferDtype4UniqueConsecutive begin");
-    OP_LOGD(context->GetNodeName(), "InferDtype4UniqueConsecutive begin");
     auto input_dtype = context->GetInputDataType(0);
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     int64_t count_dtype = static_cast<int64_t>(ge::DataType::DT_INT64);
     ge::DataType output_dtype = ge::DT_INT64;
+    OP_LOGI(context->GetNodeName(), "The default dtype of idx/count is int64.");
     auto out_idx_dtype_ptr = attrs->GetAttrPointer<int64_t>(COUNTS_DTYPE_IDX);
     if (out_idx_dtype_ptr != nullptr) {
         count_dtype = *out_idx_dtype_ptr;
