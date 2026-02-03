@@ -30,19 +30,20 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
-constexpr static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
-constexpr static constexpr uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
-constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
-constexpr static uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
+constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
+constexpr uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
+constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
+constexpr uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
+constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
-constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
+constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::UNKNOWN,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
+constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::NO_SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
