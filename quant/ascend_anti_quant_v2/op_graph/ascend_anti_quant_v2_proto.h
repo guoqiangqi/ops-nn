@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,12 +18,11 @@ namespace ge {
 * @brief Anti quantizes the input . 
 
 * @par Inputs:
-* @li x: A multi-dimensional tensor of type int8/int4, specifying the input.
+* @li x: A multi-dimensional tensor of type int8/int4/hifloat8/float8_e5m2/float8_e4m3, specifying the input.
   The maximum dimension should not exceed 8 dimensions. Format support ND. 
-* @li scale: A 1-D tensor of type float32/bfloat16, specifying the scale.
-  Shape is (n,), where n can be 1. If n is not 1, it must be the same as
-  the size of last dimension of x. Format support ND. 
-* @li offset: A optional 1-D tensor of type float32/bfloat16, specifying the offset.
+* @li scale: A multi-dimensional tensor of type float32/bfloat16, specifying the scale.
+  The maximum dimension should not exceed 8 dimensions. Format support ND.
+* @li offset: A multi-dimensional tensor of type float32/bfloat16, specifying the offset.
   The shape and dtype of offset should be same to scale. Format support ND. 
 
 * @par Attributes:
@@ -36,10 +35,10 @@ namespace ge {
 
 */
 REG_OP(AscendAntiQuantV2)
-    .INPUT(x, TensorType({DT_INT8, DT_INT4}))
-    .INPUT(scale, TensorType({DT_FLOAT, DT_BFLOAT16}))
-    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT, DT_BFLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BFLOAT16}))
+    .INPUT(x, TensorType({DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .INPUT(scale, TensorType({DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(dst_type, Int, DT_FLOAT16)
     .ATTR(sqrt_mode, Bool, false)
     .OP_END_FACTORY_REG(AscendAntiQuantV2)
