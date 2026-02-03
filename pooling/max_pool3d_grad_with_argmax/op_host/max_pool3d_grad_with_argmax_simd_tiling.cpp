@@ -72,7 +72,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
-    // InitializationVars();
+     InitializationVars();
     // if(inputData.dGrad * inputData.hGrad * inputData.wGrad < 256 && inputData.nGrad * inputData.cGrad < 256) {
     //     return false;
     // }
