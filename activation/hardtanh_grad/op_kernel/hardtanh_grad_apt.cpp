@@ -16,7 +16,7 @@
 #include "arch35/hardtanh_grad_dag.h"
 #include "arch35/hardtanh_grad_struct.h"
 #include "arch35/hardtanh_grad_tilingdata.h"
-#include "atvoss/elewise/elewise_sch.h"
+#include "atvoss/elewise/elewise_sch_with_scalar.h"
 #include "atvoss/util/dfx.h"
 
 using namespace AscendC;
@@ -25,27 +25,20 @@ using namespace HardtanhGradOp;
 template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void hardtanh_grad(GM_ADDR result, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace,
                                                   GM_ADDR tiling) {
-    GET_TILING_DATA(tilingData, tiling);
+    GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData32B, tilingData, tiling);    
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(HardtanhGradTilingData);
+    REGISTER_TILING_DEFAULT(EleBaseTilingData32B);
 
-    TPipe pipe;
     if constexpr (dType == static_cast<uint64_t>(HardtanhGrad_TPL_FP16)) {
-        ElementwiseSch<schMode, HardtanhGradOp::HardtanhGradDag<half>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.minVal));
-        sch.template SetVar<float, 1>(static_cast<float>(tilingData.maxVal));
+        ElementwiseSchWithScalar<EleBaseTilingData32B, schMode, typename HardtanhGradOp::HardtanhGradDag<half>::OpDag> sch(tilingData);
         sch.Init(result, grad, y);
         sch.Process();
     } else if constexpr (dType == static_cast<uint64_t>(HardtanhGrad_TPL_BF16)) {
-        ElementwiseSch<schMode, HardtanhGradOp::HardtanhGradDag<bfloat16_t>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.minVal));
-        sch.template SetVar<float, 1>(static_cast<float>(tilingData.maxVal));
+        ElementwiseSchWithScalar<EleBaseTilingData32B, schMode, typename HardtanhGradOp::HardtanhGradDag<bfloat16_t>::OpDag> sch(tilingData);
         sch.Init(result, grad, y);
         sch.Process();
     } else if constexpr (dType == static_cast<uint64_t>(HardtanhGrad_TPL_FP32)) {
-        ElementwiseSch<schMode, HardtanhGradOp::HardtanhGradDag<float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, 0>(static_cast<float>(tilingData.minVal));
-        sch.template SetVar<float, 1>(static_cast<float>(tilingData.maxVal));
+        ElementwiseSchWithScalar<EleBaseTilingData32B, schMode, typename HardtanhGradOp::HardtanhGradDag<float>::OpDag> sch(tilingData);
         sch.Init(result, grad, y);
         sch.Process();
     }
