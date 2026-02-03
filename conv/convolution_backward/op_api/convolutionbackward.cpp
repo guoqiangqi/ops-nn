@@ -1658,7 +1658,11 @@ bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
 static bool IsNHTransposeRuleValid(uint64_t inputN, uint64_t dedyC, uint64_t inputW, uint64_t inputC, uint64_t dedyW){
   constexpr int64_t CW_MULTIPLIER_TRANSPOSE_N2H_RULE_MAX = 2000;
   constexpr int64_t NW_DIVIDER_TRANSPOSE_N2H_RULE_MIN = 65;
-
+  
+  if (dedyW == 0) {
+    OP_LOGD("unsupported dataType , NH transpose disable.");
+    return false;
+  }
   if (inputN < N_TRANSPOSE_N2H_RULE_MIN || inputN > N_TRANSPOSE_N2H_RULE_MAX || dedyC > C_TRANSPOSE_N2H_RULE_MAX 
     || inputW > W_TRANSPOSE_N2H_RULE_MAX || inputC > C_TRANSPOSE_N2H_RULE_MAX 
     || (inputW*inputC > CW_MULTIPLIER_TRANSPOSE_N2H_RULE_MAX) || (inputN/dedyW < NW_DIVIDER_TRANSPOSE_N2H_RULE_MIN)) {
@@ -1670,7 +1674,6 @@ static bool IsNHTransposeRuleValid(uint64_t inputN, uint64_t dedyC, uint64_t inp
   }
 
   return true;
-
 }
 
 static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *outBackprop,const aclIntArray *stride5,
@@ -1738,11 +1741,6 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
   // check input and output, prevent Transpose cost excessive time
   uint64_t dedyC = dedyShape[C_DIM_NCDHW_INDEX];
   uint64_t dedyW = dedyShape[W_DIM_NCDHW_INDEX];
-  if (dedyW == 0) {
-    OP_LOGD("unsupported dataType , NH transpose disable.");
-    return false;
-  }
-
   if (!IsNHTransposeRuleValid(inputN, dedyC, inputW, inputC, dedyW)) {
     return false;
   }
