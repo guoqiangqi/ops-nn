@@ -252,9 +252,12 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext *context)
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
-
+    compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(compileInfo->coreNum <= 0,
-        OP_LOGE(context->GetNodeName(), "FlatQuanrtTiling GetHardwareInfo Failed"),
+        OP_LOGE(context->GetNodeName(), "FlatQuantTiling GetHardwareInfo Failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo.aivNum < (compileInfo_.coreNum * NUM_TWO),
+        OP_LOGE(context->GetNodeName(), "FlatQuantTiling is not supported for this aivCorenum"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

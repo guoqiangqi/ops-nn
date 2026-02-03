@@ -137,6 +137,11 @@ const static std::map<platform_ascendc::SocVersion, ResetBaseFunc> ResetBaseFunc
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
+
+inline bool IsSupportMixCore() {
+    return compileInfo.aivNum >= (compileInfo_.aicNum * NUM_TWO);
+}
+
 MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */,
                               const MatMulV3RunInfo & /* runInfo */)
 {
@@ -155,7 +160,7 @@ MatMulV3L0C2Out GetL0C2Out91095(const MatmulV3CompileInfo &compileInfo, const Ma
     // 128: SMALL_SHAPE_LOWER_THRES
     bool isUnalignedN = args.nValue * cDtypeSize % 128UL != 0 && args.nValue * cDtypeSize > BASIC_BLOCK_SIZE_256;
     bool fixpipeBound = isValidMKN && isMultiRound && isUnalignedN;
-    if (!fixpipeBound || (compileInfo.aivNum < (compileInfo.aicNum * NUM_TWO))) {
+    if (!fixpipeBound || !IsSupportMixCore()) {
         return MatMulV3L0C2Out::ON_THE_FLY;
     }
     if (args.aType == ge::DT_FLOAT16 || args.aType == ge::DT_BF16) {

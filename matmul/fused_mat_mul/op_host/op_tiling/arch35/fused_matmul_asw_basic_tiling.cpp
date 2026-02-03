@@ -31,6 +31,10 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
+    if (args_.hasX3Input && !IsSupportMixCore()) {
+        OP_LOGD(args_.opName, "basic model is not supported for this aivCorenum");
+        return false;
+    }
 
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
