@@ -36,7 +36,9 @@ function MergeOpsImpl()
     local srcOpsImplDir=$SRC_TBE_DIR/custom_nn_impl/dynamic
     local dstOpsImplDir=$DST_TBE_DIR/impl/ops_nn/dynamic
     mkdir -p $dstOpsImplDir
-    cp -f $srcOpsImplDir/*.py $dstOpsImplDir/
+    if [ $(ls -1 $srcOpsImplDir/*.py | wc -l) -gt 0 ]; then
+        cp -f $srcOpsImplDir/*.py $dstOpsImplDir/
+    fi
 }
 
 function MergeKernel()
