@@ -1,12 +1,12 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 #include "aclnn_threshold_backward.h"
 #include "relu_grad.h"
 #include "../../../../../activation/threshold_grad_v2_d/op_host/op_api/threshold_grad.h"
@@ -40,7 +40,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16,
     op::DataType::DT_INT8, op::DataType::DT_UINT8, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16,
     op::DataType::DT_INT8, op::DataType::DT_UINT8, op::DataType::DT_BF16, op::DataType::DT_INT64};
 
@@ -57,9 +57,9 @@ static bool CheckPtrValid(const aclTensor *gradOutput, const aclTensor *self) {
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if (socVersion >= SocVersion::ASCEND910B && socVersion <= SocVersion::ASCEND910E) {
-    if (socVersion == SocVersion::ASCEND910_95 && IsFloatEqual(thresholdVal_, 0.0)) {
+    if (socVersion == SocVersion::ASCEND950 && IsFloatEqual(thresholdVal_, 0.0)) {
       // relugrad 支持int64
-      return ASCEND910_95_DTYPE_DTYPE_SUPPORT_LIST;
+      return ASCEND950_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
       return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     }
