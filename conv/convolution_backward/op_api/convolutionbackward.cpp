@@ -38,6 +38,7 @@ const int64_t H_DIM_NCDHW_INDEX = 3;
 const int64_t W_DIM_NCDHW_INDEX = 4;
 const FVector<int64_t> OUTPUT_BACKPROP_N2H_SHAPE_DIMS = {3, 2, 0, 4, 1};
 const FVector<int64_t> WEIGHT_N2H_SHAPE_DIMS = {0, 2, 3, 4, 1};
+const FVector<int64_t> WEIGHT_TRANSPOSE_SHAPE_DIMS = {0, 2, 3, 4, 1};
 constexpr int64_t C1_DIM_NDC1HWC0_INDEX = 2;
 constexpr int64_t C0_DIM_NDC1HWC0_INDEX = 5;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
@@ -1977,6 +1978,40 @@ static bool CheckN2HEnable(const aclTensor *weight, aclTensor *&output,
     return CheckN2HNativeAttrAvailable(weight, output);
 }
 
+static bool CheckWeightPreTransposeEnable(const aclTensor *weight, int groups) {
+    OP_LOGD("Enter CheckWeightPreTransposeEnable.");
+    // if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    //     return false;
+    // }
+    if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+        return false;
+    }
+
+    auto dataType = weight->GetDataType();
+    if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16) {
+        return false;
+    }
+
+    auto weightShape = weight->GetOriginalShape();
+    for (size_t i = 0; i < weightShape.GetDimNum(); i++) {
+        if (weightShape[i] <= 0) {
+            return false;
+        }
+    }
+    uint64_t weightC = weightShape[C_DIM_NCDHW_INDEX];
+    uint64_t weightD = weightShape[D_DIM_NCDHW_INDEX];
+    uint64_t weightH = weightShape[H_DIM_NCDHW_INDEX];
+    uint64_t weightW = weightShape[W_DIM_NCDHW_INDEX];
+
+    if (weightD * weightH * weightW <= 1) {
+        return false;
+    }
+    if ((weightC != 16 && weightC < 32) || weightC <= weightD * weightH * weightW) {
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus N2HOptimize(const aclTensor *&weight, const aclTensor *&outBackprop,
                                aclTensor *&output, aclIntArray *&stride5, aclOpExecutor *executor) {
     OP_LOGD("Enable N2H optimize.");
@@ -2062,6 +2097,21 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
           return ACLNN_ERR_INNER_NULLPTR;
       }
   }
+
+  if (CheckWeightPreTransposeEnable(weight, groups)) {
+      OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
+      // transpose weight NCDHW -> NDHWC
+      auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
+      CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      weight = l0op::Transpose(weight, permAfter, executor);
+
+      // change weight format
+      CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+      const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
+  }
+
   if (useV2Flag) {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropInputV2, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
