@@ -26,6 +26,10 @@
 #include "opdev/op_dfx.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_executor.h"
+#include "index/scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
+#include "level0/sort.h"
+#include "runtime/context.h"
+#include "acl/acl_rt.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -44,6 +48,26 @@ static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT64, op::DataType::DT_INT32};
 
 static const std::initializer_list<op::DataType> NULL_SUPPORT_LIST = {};
+
+static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_BF16};
+
+static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
+{
+    int64_t deterministicValue = 0;
+    rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+
+    OP_LOGD("确定性开启情况deterministicValue=%ld", deterministicValue);
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+
+    if (!(isAscend950 && deterministicValue)) {
+        return false;
+    }
+    return CheckType(varRef->GetDataType(), SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST);
+}
 
 static bool CheckNotNull(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
@@ -173,6 +197,40 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
     return ACLNN_SUCCESS;
 }
 
+static void ViewDataType(const aclTensor* input, const op::DataType dtype)
+{
+    auto tmpTensor = const_cast<aclTensor*>(input);
+    tmpTensor->SetDataType(dtype);
+    input = tmpTensor;
+}
+
+static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
+    const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, aclOpExecutor* executor)
+{
+    auto indexSize = static_cast<int64_t>(indices->Size());
+    const aclTensor* indexInt32 = nullptr;
+    const aclTensor* scatterAddRes = nullptr;
+    indexInt32 = l0op::Cast(indices, op::DataType::DT_INT32, executor);
+    CHECK_RET(indexInt32 != nullptr, nullptr);
+
+    if (indexSize > 1) {
+        const aclTensor* indicesViewFloat = executor->CreateView(indexInt32, {indexSize}, indexInt32->GetViewOffset());
+        ViewDataType(indicesViewFloat, op::DataType::DT_FLOAT);
+        auto sortResult = l0op::Sort(indicesViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
+        auto sortIdxOut = std::get<0>(sortResult);
+        auto posIdx = std::get<1>(sortResult);
+        CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
+        auto sortIndices = executor->CreateView(sortIdxOut, {indexSize}, sortIdxOut->GetViewOffset());
+        sortIndices->SetDataType(op::DataType::DT_INT32);
+        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIndices, posIdx, "add", executor);
+    } else {
+        const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+        CHECK_RET(posTensor != nullptr, nullptr);
+        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, indexInt32, posTensor, "add", executor);
+    }
+    return scatterAddRes;
+}
+
 aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
     aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, uint64_t* workspaceSize,
     aclOpExecutor** executor)
@@ -215,23 +273,39 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto scatterAddResFloat =
-            useScatterNd ?
-                l0op::ScatterNdAdd(
-                    varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get()) :
-                l0op::ScatterAdd(
-                    varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get());
+         const aclTensor* scatterAddResFloat = nullptr;
+         OP_LOGD("IsUseScatterAddWithSorted=%ld", IsUseScatterAddWithSorted(varRefContiguousFloat));
+         OP_LOGD("useScatterNd=%ld", useScatterNd);
+        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat)) {
+            OP_LOGD("进入DoScatterAddWithSortedForTfScatterAdd");
+            scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(
+                varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, uniqueExecutor.get());
+        } else {
+            scatterAddResFloat =
+                useScatterNd ?
+                    l0op::ScatterNdAdd(
+                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get()) :
+                    l0op::ScatterAdd(
+                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get());
+        }
         CHECK_RET(scatterAddResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        // 执行L0算子
-        scatterAddRes =
-            useScatterNd ?
-                l0op::ScatterNdAdd(
-                    varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
-                l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+         OP_LOGD("IsUseScatterAddWithSorted=%ld", IsUseScatterAddWithSorted(varRefContiguous));
+         OP_LOGD("useScatterNd=%ld", useScatterNd);
+        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous)) {
+            OP_LOGD("进入DoScatterAddWithSortedForTfScatterAdd");
+            scatterAddRes = DoScatterAddWithSortedForTfScatterAdd(
+                varRefContiguous, indicesContiguous, updatesContiguous, uniqueExecutor.get());
+        } else {
+            scatterAddRes =
+                useScatterNd ?
+                    l0op::ScatterNdAdd(
+                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
+                    l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+        }
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
