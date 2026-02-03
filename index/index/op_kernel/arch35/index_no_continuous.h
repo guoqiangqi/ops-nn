@@ -154,6 +154,7 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(
     GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
     IndexNonContinuousTilingData tilingData, GM_ADDR value)
 {
+    uint32_t blockSize = Ops::Base::GetUbBlockSize();
     if (value != nullptr) {
         isIndexPut_ = true;
         inputXGm_.SetGlobalBuffer((__gm__ T*)(value));
@@ -163,7 +164,7 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(
         outputGm_.SetGlobalBuffer((__gm__ T*)(output));
     }
     indexedSizeGm_.SetGlobalBuffer((__gm__ int64_t*)(indexedSizes));
-    pipe.InitBuffer(Buf_, sizeof(noConcalcParams<T2>));
+    pipe.InitBuffer(Buf_, Ops::Base::CeilAlign(sizeof(noConcalcParams<T2>), static_cast<uint64_t>(blockSize)));
     LocalTensor<int64_t> calcParamsUb = Buf_.Get<int64_t>();
     calcParamsPtr_ = (__ubuf__ noConcalcParams<T2>*)calcParamsUb.GetPhyAddr();
 
