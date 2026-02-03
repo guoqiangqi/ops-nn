@@ -16,19 +16,16 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "op_log.h"
-#include "runtime2_util.h"
+
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "experiment_ops.h"
-#include "array_ops.h"
-#include "nn_other.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
-#include "../../../../op_host/arch35/log_sigmoid_tiling_arch35.h"
+#include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "test_cube_util.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "atvoss/elewise/elewise_tiling.h"
+#include "../../../../op_host/arch35/log_sigmoid_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
@@ -85,8 +82,7 @@ static void ExecuteTestCase(
     platform_info.Init();
 
     // compile info
-    optiling::ElewiseCompileInfo compile_info;
-    compile_info.isAscendC = true;
+    Ops::Base::ElewiseCompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
