@@ -52,37 +52,24 @@ extern "C" __global__ __aicore__ void unsorted_segment_min(GM_ADDR x, GM_ADDR se
         op.Init(x, segment_ids, output);
         op.Process();
     } else if (TILING_KEY_IS(TEMPLATE_SIMD_NON_SORT)) {
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
-            return;
-        } else {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 6000", UnsortedSegmentSimdNonSortTilingData);
-            GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdNonSortTilingData, tilingData, tiling);
-            UnsortedSegment::KernelSimdNonSort<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&tilingData, &pipe);
-            op.Init(x, segment_ids, output);
-            op.Process();
-        }
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 6000", UnsortedSegmentSimdNonSortTilingData);
+        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdNonSortTilingData, tilingData, tiling);
+        UnsortedSegment::KernelSimdNonSort<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
     } else if (TILING_KEY_IS(TEMPLATE_SIMD_DYN_SORT)) {
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
-            return;
-        } else {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 7000", UnsortedSegmentSimdDynSortTilingData);
-            GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdDynSortTilingData, tilingData, tiling);
-            UnsortedSegment::KernelSimdDynSort<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&tilingData, &pipe);
-            op.Init(x, segment_ids, output);
-            op.Process();
-        }
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 7000", UnsortedSegmentSimdDynSortTilingData);
+        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdDynSortTilingData, tilingData, tiling);
+        UnsortedSegment::KernelSimdDynSort<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
     } else if (TILING_KEY_IS(TEMPLATE_ADD_TILING_KEY)) {
-        if constexpr (
-            std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
-            std::is_same<int64_t, DTYPE_X>::value) {
-            return;
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4000", UnsortedSegmentOutFlTilingData);
+        GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentOutFlTilingData, tilingData, tiling);
+        if (tilingData.inputOuterDim * tilingData.innerDim == 0) { // 空tensor场景
+            UnsortedSegment::KernelUnsortedSegmentSortSimt<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&tilingData, &pipe);
+            op.Init(x, segment_ids, output);
         } else {
-            REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4000", UnsortedSegmentOutFlTilingData);
-            GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentOutFlTilingData, tilingData, tiling);
             UnsortedSegment::KernelUnsortedSegmentFL<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE> op(&pipe);
             op.Init(x, segment_ids, output, &tilingData);
             op.Process();
