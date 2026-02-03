@@ -28,11 +28,12 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 8;
+constexpr int64_t VECTOR_LENGTH = 256;
 
 } // namespace
 
 namespace optiling {
-inline static int64_t CeilDiv(int64_t value, int64_t factor) 
+inline static int64_t CeilDiv(int64_t value, int64_t factor)
 {
     int64_t valueNum = 0;
     if (factor == 0) {
@@ -48,7 +49,7 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
 
 bool InstanceNormARAFullReduceTiling::IsCapable()
 {
-    int64_t a0TileBase = vectorLength / sizeof(float);
+    int64_t a0TileBase = VECTOR_LENGTH / sizeof(float);
 
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
@@ -59,12 +60,17 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
         gammaElemSize = FP16_BYTE;
     }
 
-    // 切a0, 尽量占多核
+    // 切a0, 尽量占多核 factorMax -> aInner
     int64_t factorMax = aicoreParams_.ubSize /
-        ((elemSize * DOUBLE_BUFFER + FP32_BYTE * DOUBLE_BUFFER + FP32_BYTE) * r + FP32_BYTE + FP32_BYTE) / a0TileBase;
+                        ((elemSize * DOUBLE_BUFFER * 2 + // x + y
+                          FP32_BYTE)                     // castbuf
+                             * (r + 1) +
+                         FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
+                         FP32_BYTE * 2 +                 // gamma + beta
+                         FP32_BYTE) /                    // rstdbuf
+                        a0TileBase;
 
     if (factorMax >= 1) {
-        // td_.set_aFactor(aFactorAlign);
         return true;
     }
     return false;
@@ -100,13 +106,6 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
-    // dim
-    td_.set_r(r);
-    td_.set_a1(a1);
-    td_.set_a0(a0);
-    // attr
-    td_.set_epsilon(epsilon);
-
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
@@ -120,12 +119,13 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 
     // 切a0, 尽量占多核
     int64_t factorMax = aicoreParams_.ubSize /
-        ((elemSize * DOUBLE_BUFFER + FP32_BYTE * DOUBLE_BUFFER + FP32_BYTE) * r + FP32_BYTE + FP32_BYTE) / a0TileBase;
-
-    OP_CHECK_IF(factorMax <= 0, OP_LOGI(context_->GetNodeName(),
-                        "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                        "tileBase: %ld, ub factor: %ld.", a1, r, a0, aicoreParams_.ubSize, a0TileBase, factorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+                        ((elemSize * DOUBLE_BUFFER * 2 + // x + y
+                          FP32_BYTE)                     // castbuf
+                             * (r + 1) +
+                         FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
+                         FP32_BYTE * 2 +                 // gamma + beta
+                         FP32_BYTE) /                    // rstdbuf
+                        a0TileBase;
 
     int64_t a0FactorMax = CeilDiv(a0, a0TileBase);
     int64_t totalTilesMax = a1 * a0FactorMax;
@@ -156,6 +156,8 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     td_.set_tileA1Tail(a1);
     td_.set_tileA0Len(tileA0Len);
     td_.set_tileA0Tail(tileA0Tail);
+    // attr
+    td_.set_epsilon(epsilon);
 
     if (r <= ARA_BINARY_ADD_THRESHOLD) {
         return ge::GRAPH_SUCCESS;
@@ -178,8 +180,8 @@ ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
     OP_CHECK_IF(
         td_.GetDataSize() > rawTilingData->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            td_.GetDataSize(), rawTilingData->GetCapacity()),
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", td_.GetDataSize(),
+            rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
     td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(td_.GetDataSize());
