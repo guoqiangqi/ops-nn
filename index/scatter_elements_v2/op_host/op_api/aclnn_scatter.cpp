@@ -25,9 +25,9 @@
 #include "level0/arange.h"
 #include "level0/tensor_move.h"
 #include "index/scatter_update/op_api/scatter_update.h"
-#include "../../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
-#include "../../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
-#include "../../../linear_index/op_host//op_api//linear_index.h"
+#include "../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
+#include "../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
+#include "../../linear_index/op_host/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/slice.h"
@@ -40,6 +40,9 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
+#include "runtime/context.h"
+#include "acl/acl_rt.h"
+
 
 using namespace op;
 #ifdef __cplusplus
@@ -71,8 +74,27 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {
     op::DataType::DT_INT64, op::DataType::DT_INT32};
 
 static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, 
-    op::DataType::DT_INT32, op::DataType::DT_INT8, op::DataType::DT_UINT8};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+    op::DataType::DT_INT32, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
+
+static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,  op::DataType::DT_BF16};
+
+static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
+{
+    int64_t deterministicValue = 0;
+    rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+    deterministicValue = 1;
+    OP_LOGD("确定性开启情况deterministicValue=%ld",deterministicValue);
+    bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
+    if (!(isAscend950 && deterministicValue)) {
+        return false;
+    }
+    return CheckType(varRef->GetDataType(), SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST);
+}
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
@@ -536,7 +558,6 @@ static aclnnStatus ExecScatterBase(
     aclOpExecutor* executor)
 {
     const std::string& reduction = GetReduceStr(reduce);
-
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -612,10 +633,22 @@ static aclnnStatus ExecScatterBase(
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
         return ACLNN_SUCCESS;
     }
-    
+
     bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
-        strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
-    if (expandFlagRegbase && IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
+                             strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 &&
+                             shape.GetDimNum() == 1;
+    OP_LOGD("XXXXXXX:scatterAddRegbaseSupport =%ld.XXXXXXXXXXXXXXXXXX", scatterAddRegbaseSupport);
+    OP_LOGD("XXXXXXX:selfDimNum == TWO_DIM =%ld.XXXXXXXXXXXXXXXXXX", selfDimNum == TWO_DIM);
+    OP_LOGD("XXXXXXX:dimFinal =%ld.XXXXXXXXXXXXXXXXXX", dimFinal);
+    OP_LOGD("XXXXXXX:strides[selfDimNum + NEG_TWO] =%ld.XXXXXXXXXXXXXXXXXX", strides[selfDimNum + NEG_TWO]);
+    OP_LOGD("XXXXXXX:strides[selfDimNum + NEG_ONE] =%ld.XXXXXXXXXXXXXXXXXX", strides[selfDimNum + NEG_ONE]);
+    OP_LOGD("XXXXXXX:shape.GetDimNum() =%ld.XXXXXXXXXXXXXXXXXX", shape.GetDimNum());
+    OP_LOGD("XXXXXXX:expandFlagRegbase =%ld.XXXXXXXXXXXXXXXXXX", expandFlagRegbase);
+    OP_LOGD(
+        "XXXXXXX:IsMeetScatterAddShape =%ld.XXXXXXXXXXXXXXXXXX",
+        IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal));
+    if (expandFlagRegbase &&
+        IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
         OP_LOGD("Use AICORE for ScatterAdd.");
         op::Shape newViewShape;
         newViewShape.SetDimNum(dimFinal + 1);
@@ -623,8 +656,39 @@ static aclnnStatus ExecScatterBase(
         auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
         CHECK_RET(indexTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
         indexTmp->SetDataType(index->GetDataType());
-        
-        const aclTensor *scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+
+        const aclTensor* scatterRes = nullptr;
+        OP_LOGD("IsUseScatterAddWithSorted=%ld", IsUseScatterAddWithSorted(selfContiguous));
+        if (IsUseScatterAddWithSorted(selfContiguous)) {
+            // 950 平台的 Sort AiCore 支持 int32 和 int64，不需要 Cast 和 ViewDataType
+            // 直接使用 indexTmp 的原始 dtype，避免 int64 大数溢出问题
+            auto indexSize = static_cast<int64_t>(indexTmp->Size());
+            if (indexSize > 1) {
+                // 直接对 indexTmp 排序，输出 indices 类型与输入相同
+                auto indicesType = indexTmp->GetDataType();
+                OP_LOGD("XXXXXXX:进入l0op::Sort.XXXXXXXXXXXXXXXXXX");
+                auto sortResult = l0op::Sort(indexTmp, -1, false, true, indicesType, executor);
+                OP_LOGD("XXXXXXX:进入l0op::Sort.XXXXXXXXXXXXXXXXXX");
+                auto sortIdxOut = std::get<0>(sortResult);
+                auto posIdx = std::get<1>(sortResult);
+                CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                OP_LOGD("XXXXXXX:进入l0op::ScatterAddWithSorted.XXXXXXXXXXXXXXXXXX");
+                scatterRes =
+                    l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, sortIdxOut, posIdx, "add", executor);
+                OP_LOGD("XXXXXXX:完成l0op::ScatterAddWithSorted.XXXXXXXXXXXXXXXXXX");
+            } else {
+                // indexSize == 1 时，不需要 Sort，直接使用原始 indexTmp
+                const aclTensor* posTensor =
+                    executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
+                CHECK_RET(posTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                OP_LOGD("XXXXXXX:进入l0op::ScatterAddWithSorted.XXXXXXXXXXXXXXXXXX");
+                scatterRes =
+                    l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, indexTmp, posTensor, "add", executor);
+                OP_LOGD("XXXXXXX:完成l0op::ScatterAddWithSorted.XXXXXXXXXXXXXXXXXX");
+            }
+        } else {
+            scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+        }
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
@@ -732,6 +796,12 @@ static aclnnStatus ExecScatterGetWorkspaceSize(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    int64_t deterministicValue = 0;
+    rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        deterministicValue = 0;
+    }
+    OP_LOGD("确定性开启情况deterministicValuewkkkkkkkkk=%ld", deterministicValue);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
     bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
