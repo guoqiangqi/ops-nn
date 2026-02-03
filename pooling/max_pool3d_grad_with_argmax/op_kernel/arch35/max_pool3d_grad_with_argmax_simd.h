@@ -165,29 +165,33 @@ __aicore__ inline void IndexConvNcdhw(MicroAPI::RegTensor<T>& argmaxReg,
         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
     AscendC::MicroAPI::Div(dTmpIndexReg, argmaxReg, hwOutputConstReg, allMask);
-    AscendC::MicroAPI::Mul(remReg, dTmpIndexReg, hwOutputConstReg, allMask);
-    AscendC::MicroAPI::Sub(remReg, argmaxReg, remReg, allMask);
-    AscendC::MicroAPI::Div(hTmpIndexReg, remReg, wOutputConstReg, allMask);
-    AscendC::MicroAPI::Mul(wTmpIndexReg, hTmpIndexReg, wOutputConstReg, allMask);
-    AscendC::MicroAPI::Sub(wTmpIndexReg, remReg, wTmpIndexReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Adds(tmpReg, dTmpIndexReg, T(-curDIndex), allMask);
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(dIndexReg, tmpReg, allMask);
         AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)dIndexReg,
                                 (AscendC::MicroAPI::RegTensor<int64_t>&)dIndexReg);
-
+    } else {
+        AscendC::MicroAPI::Adds(dIndexReg, dTmpIndexReg, T(-curDIndex), allMask);
+    }
+    AscendC::MicroAPI::Mul(remReg, dTmpIndexReg, hwOutputConstReg, allMask);
+    AscendC::MicroAPI::Sub(remReg, argmaxReg, remReg, allMask);
+    AscendC::MicroAPI::Div(hTmpIndexReg, remReg, wOutputConstReg, allMask);
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Adds(tmpReg, hTmpIndexReg, T(-curHIndex), allMask);
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(hIndexReg, tmpReg, allMask);
         AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)hIndexReg,
                                 (AscendC::MicroAPI::RegTensor<int64_t>&)hIndexReg);
-
+    } else {
+        AscendC::MicroAPI::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
+    }
+    AscendC::MicroAPI::Mul(wTmpIndexReg, hTmpIndexReg, wOutputConstReg, allMask);
+    AscendC::MicroAPI::Sub(wTmpIndexReg, remReg, wTmpIndexReg, allMask);
+    if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::MicroAPI::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(wIndexReg, tmpReg, allMask);
         AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)wIndexReg,
                                 (AscendC::MicroAPI::RegTensor<int64_t>&)wIndexReg);
     } else {
-        AscendC::MicroAPI::Adds(dIndexReg, dTmpIndexReg, T(-curDIndex), allMask);
-        AscendC::MicroAPI::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
         AscendC::MicroAPI::Adds(wIndexReg, wTmpIndexReg, T(-curWIndex), allMask);
     }
 
