@@ -504,38 +504,38 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
 //    fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
     int64_t srcOffset = 0;
     int64_t dstOffset = 0;
-//    // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
-//    if (self->ctx.headWi_ != 0) { // 需要首块
+    // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
+    if (self->ctx.headWi_ != 0) { // 需要首块
 //        fixPipeParams.params.dnNum = 1; // not use
 //        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
 //        fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 //
 //        fixPipeParams.mSize = self->ctx.headWi_; // M: 首块的长度
-//        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
-//        // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
+        // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
 //        srcOffset += self->ctx.headWi_ * BLOCK_CUBE; // headWi_/2是一个子kernel首块w的长度
 //        dstOffset += self->ctx.headWi_ + skipDstOffset;
-//    }
-//
-//    if (self->ctx.midHi_ != 0) { // 需要中间块
+    }
+
+    if (self->ctx.midHi_ != 0) { // 需要中间块
 //        fixPipeParams.params.dnNum = self->ctx.midHi_; // 循环中间块的行数
 //        fixPipeParams.params.srcNzMatrixStride = srcWi; // loop3_src_stride
 //        fixPipeParams.params.dstDnMatrixStride = skipDstOffset + self->ctx.tiling_->wi; // loop3_dst_stride
 //
 //        fixPipeParams.mSize = srcWi; // M: 中间块一行的长度
-//        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
-//            useC1Buf[srcOffset], fixPipeParams);
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
+            useC1Buf[srcOffset], fixPipeParams);
 //        // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
 //        srcOffset += self->ctx.midHi_ * srcWi * BLOCK_CUBE; // srcWi是一个子kernel中间块w的长度
 //        dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstDnMatrixStride);
-//    }
+    }
 
     if (self->ctx.tailWi_ != 0) { // 需要尾块
-        fixPipeParams.params.dnNum = 1; // not use
-        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
-        fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
-
-        fixPipeParams.mSize = self->ctx.tailWi_; // M: 尾块的长度
+//        fixPipeParams.params.dnNum = 1; // not use
+//        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
+//        fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
+//
+//        fixPipeParams.mSize = self->ctx.tailWi_; // M: 尾块的长度
         Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
             useC1Buf[srcOffset], fixPipeParams);
     }
