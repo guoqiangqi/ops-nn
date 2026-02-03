@@ -212,16 +212,16 @@ protected:
     }
     __aicore__ inline void VecNotifyCube()
     {
-#if (__NPU_ARCH__ == 5102)
-        ffts_cross_core_sync(PIPE_MTE3, GetffstMsg(0x0, SYNC_AIV_AIC_DET_FLAG));  // don't support mode 0
-        wait_flag_dev(PIPE_MTE3, SYNC_AIV_AIC_DET_FLAG);
-        AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
-        sync.SetFlag((event_t)SYNC_AIV_AIC_DET_FLAG);
-#else
+//#if (__NPU_ARCH__ == 5102)
+//        ffts_cross_core_sync(PIPE_MTE3, GetffstMsg(0x0, SYNC_AIV_AIC_DET_FLAG));  // don't support mode 0
+//        wait_flag_dev(PIPE_MTE3, SYNC_AIV_AIC_DET_FLAG);
+//        AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
+//        sync.SetFlag((event_t)SYNC_AIV_AIC_DET_FLAG);
+//#else
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
         CrossCoreWaitFlag(SYNC_AIV_ONLY_ALL_DET_FLAG);
         CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_DET_FLAG);
-#endif
+//#endif
     }
 public:
     __aicore__ inline Conv3dDxVecTranspose() {}

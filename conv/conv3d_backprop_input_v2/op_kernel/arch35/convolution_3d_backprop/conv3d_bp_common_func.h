@@ -130,7 +130,6 @@ static __aicore__ inline void ComputeBTBias(Intf *self)
     }
     Convolution3DBackpropFunc::LoadBiasToBT<Intf>(self);
 }
-
 #endif
 
 template <class Intf>

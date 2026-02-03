@@ -333,16 +333,13 @@ struct FreeB1Tensor {
     }
 };
 
+
 template <class Intf>
 __aicore__ inline void CrossCoreCSeitVForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        if (self->ctx.kSUseWorkSpace_) {
-            CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
-        } else {
-            CvCrossCoreSet<Intf, PIPE_FIX, PIPE_V>(self, FLAG_MTE2_VEC_ID);
-        }
+        CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(FLAG_MTE2_VEC_ID);
     }
 #endif
 }
@@ -352,7 +349,7 @@ __aicore__ inline void CrossCoreCWaitVForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
+        CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
     }
 #endif
 }
@@ -362,7 +359,7 @@ __aicore__ inline void CrossCoreVSeitCForKS(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
-        CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
+        CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
     }
 #endif
 }
@@ -373,10 +370,10 @@ __aicore__ inline void CrossCoreVWaitCForKS(Intf *self)
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
         if (self->ctx.kSUseWorkSpace_) {
-            // workspace方案会存在从gm往ub写的过程，因此vec首指令为MTE2
-            CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
+        // workspace方案会存在从gm往ub写的过程，因此vec首指令为MTE2
+            CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE2>(FLAG_MTE2_VEC_ID);
         } else {
-            CvCrossCoreWait<Intf, PIPE_FIX, PIPE_V>(self, FLAG_MTE2_VEC_ID);
+            CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE2_VEC_ID);
         }
     }
 #endif
