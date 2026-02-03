@@ -169,6 +169,9 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitGmOffse
     int64_t scaleGmOffset = 0;
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
+    if (tailBlockSizeRow_ == 0) {
+        tailBlockSizeRow_ = blockSizeRow_;
+    }
     if (isRowTailCore_) {
         rowCoreTileNum_ = tailCoreRowTileNum_;
         rowUbBlockLoopNum_ = rowUbBlockLoopNum_ > rowCoreTileNum_ ? rowCoreTileNum_ : rowUbBlockLoopNum_;

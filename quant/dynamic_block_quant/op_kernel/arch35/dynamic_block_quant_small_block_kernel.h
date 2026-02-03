@@ -174,6 +174,9 @@ __aicore__ inline void DynamicBlockQuantSamllBlock<T, U, RMode>::Init(
     }
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
+    if (tailBlockSizeRow_ == 0) {
+        tailBlockSizeRow_ = blockSizeRow_;
+    }
 
     if (isRowTailCore_) {
         rowCoreTileNum_ = tailCoreRowTileNum_;
