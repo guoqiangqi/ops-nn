@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file segment_sum_simd_tiling.cpp
- * \brief segment_sum_simd_tiling
+ * \file scatter_add_with_sorted_simd_tiling.cpp
+ * \brief scatter_add_with_sorted_simd_tiling
  */
  
  #include "scatter_add_with_sorted_simd_tiling.h"
@@ -27,8 +27,8 @@ constexpr uint64_t BUFFER_NUM = 2;
 bool ScatterAddWithSortedSimdTiling::IsCapable() 
 {
     if (context_->GetDeterministic() && !isUpdateScalar_ &&
-    ScatterAddWithSortedDeterminsiticType.find(varDtype_) != ScatterAddWithSortedDeterminsiticType.end()) {
-    isDeterminTemplate_ = 1;
+        ScatterAddWithSortedDeterminsiticType.find(varDtype_) != ScatterAddWithSortedDeterminsiticType.end()) {
+        isDeterminTemplate_ = 1;
     }
 
     bool isSimd = varShape_[1] * updatesDtypeSize_ > SIMD_INNER_THRES;

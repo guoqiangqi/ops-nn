@@ -31,7 +31,7 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
 
     if (TILING_KEY_IS(SIMD_SCATTER_ADD_WITH_SORTED_TENSOR_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimdTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMD<DTYPE_VAR, DTYPE_INDICES, false> op;
+        ScatterAddWithSortedSIMD<DTYPE_VAR, DTYPE_SORTED_INDEX, false> op;
         op.Init(var, updates, indices, pos, y, workspace, pipe, &tilingData);
         op.Process();
     }     
