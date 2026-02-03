@@ -78,8 +78,8 @@ ge::graphStatus WeightQuantBatchMatmulV2Msd::PostTiling()
     context_->SetBlockDim(blkDim);
     OP_LOGD(opName_, "set blkDim %d", blkDim);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    if ( (socVersion == platform_ascendc::SocVersion::ASCEND910B) || (socVersion == platform_ascendc::SocVersion::ASCEND910_93) ) {
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if ( npuArch == NpuArch::DAV_2201 ) {
         // WeightQuantBatchMatmulV2MsdMultiCoreKernel/WeightQuantBatchMatmulV2MsdSplitKKernel kernel use SyncAll()
         context_->SetScheduleMode(1); 
     }

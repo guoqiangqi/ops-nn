@@ -228,8 +228,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::PostTiling()
     context_->SetBlockDim(
         std::max(usedAicNum, CalcTschBlockDim(usedAivNum, compileInfoPtr_->aicNum, compileInfoPtr_->aivNum)));
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    if ( (socVersion == platform_ascendc::SocVersion::ASCEND910B) || (socVersion == platform_ascendc::SocVersion::ASCEND910_93) ) {
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if ( npuArch == NpuArch::DAV_2201 ) {
         context_->SetScheduleMode(1); // WeightQuantBatchMatmulV2MixSplitKKernel kernel use SyncAll()
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace

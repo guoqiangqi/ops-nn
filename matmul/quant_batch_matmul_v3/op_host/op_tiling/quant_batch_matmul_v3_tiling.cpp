@@ -944,8 +944,8 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
         optionAttrs = NeedAtomiClean();
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion == platform_ascendc::SocVersion::ASCEND310P && optionAttrs == QUANT_BATCH_MATMUL_V3_NEED_ATOMICLEAN) {
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_2002 && optionAttrs == QUANT_BATCH_MATMUL_V3_NEED_ATOMICLEAN) {
         context_->SetScheduleMode(1); // kernel use SyncAll()
     }
     if (NeedAtomiClean() && compileInfo_.supportL0c2Out) {

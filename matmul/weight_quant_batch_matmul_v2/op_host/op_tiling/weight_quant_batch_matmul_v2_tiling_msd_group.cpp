@@ -45,8 +45,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMsdGroup::PostTiling()
     uint32_t usedAivNum = std::max(static_cast<uint32_t>(matmulInfoPtr_->mSize), usedAicNum * 2);
     context_->SetBlockDim(CalcTschBlockDim(usedAivNum, compileInfoPtr_->aicNum, compileInfoPtr_->aivNum));
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    if ( (socVersion == platform_ascendc::SocVersion::ASCEND910B) || (socVersion == platform_ascendc::SocVersion::ASCEND910_93) ) {
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if ( npuArch == NpuArch::DAV_2201 ) {
         context_->SetScheduleMode(1); // WeightQuantBatchMatMulV2MsdGroupKernel kernel use SyncAll()
     }
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
