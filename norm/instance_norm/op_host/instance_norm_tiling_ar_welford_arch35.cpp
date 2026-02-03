@@ -46,6 +46,8 @@ bool InstanceNormARWelfordTiling::IsCapable()
         }
     }
 
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling IsCapable: IsCapable is true !");
+
     return true;
 }
 
