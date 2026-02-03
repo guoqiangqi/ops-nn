@@ -191,7 +191,7 @@ public:
             updatesRowId += coordinate * this->updatesDimsTail[i];
             indicesRowId -= coordinate * this->indicesDimsTail[i];
         }
-        return updatesRowId
+        return updatesRowId;
     }
 
     __aicore__ inline uint64_t GetXRowId(uint64_t indicesRowId) {
