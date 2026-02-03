@@ -264,7 +264,7 @@ static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
   {
     ge::graphStatus result = optiling::Tiling4IndexFillV2(context);
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill end.");
-    return ge::GRAPH_SUCCESS;
+    return result;
   }
 
   OPS_ERR_IF(CheckIndexFillInputDtypeValid(context) == ge::GRAPH_FAILED, OPS_REPORT_VECTOR_INNER_ERR(context, "check input dtype failed"),
