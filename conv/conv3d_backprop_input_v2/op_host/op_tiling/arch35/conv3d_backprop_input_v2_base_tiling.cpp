@@ -902,27 +902,27 @@ void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(conv_bp_v2_kernel::TC
     int64_t bpPadTail = runInfo_.dedx_d - (static_cast<int64_t>(runInfo_.dedy_d - 1) * runInfo_.stride_d + 1) +
                         (runInfo_.kernel_d - 1) * runInfo_.dilation_d - runInfo_.backprop_pad_h;
     if (bpPadTail < PAD_DIM_LOW || bpPadTail > PAD_DIM_UP) {
-        dxt.backpropPadTail = runInfo_.backprop_pad_t;
+        dxt.backpropPadTail = runInfo_.backprop_pad_t < 0 ? 0 : runInfo_.backprop_pad_t;
     } else {
         dxt.backpropPadTail = static_cast<uint32_t>(bpPadTail);
     }
     OP_LOGD(opName_, "backprop tail pad: %ld, origin backprop_pad_t: %d", bpPadTail, runInfo_.backprop_pad_t);
 
-    dxt.backpropPadUp = runInfo_.backprop_pad_u;
+    dxt.backpropPadUp = runInfo_.backprop_pad_u < 0 ? 0 : runInfo_.backprop_pad_u;
     int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
                         (runInfo_.kernel_h - 1) * runInfo_.dilation_h - runInfo_.backprop_pad_u;
     if (bpPadDown < PAD_DIM_LOW || bpPadDown > PAD_DIM_UP) {
-        dxt.backpropPadDown = runInfo_.backprop_pad_d;
+        dxt.backpropPadDown = runInfo_.backprop_pad_d < 0 ? 0 : runInfo_.backprop_pad_d;
     } else {
         dxt.backpropPadDown = static_cast<uint32_t>(bpPadDown);
     }
     OP_LOGD(opName_, "backprop down pad: %ld, origin backprop_pad_d: %d", bpPadDown, runInfo_.backprop_pad_d);
 
-    dxt.backpropPadLeft = runInfo_.backprop_pad_l;
+    dxt.backpropPadLeft = runInfo_.backprop_pad_l < 0 ? 0 : runInfo_.backprop_pad_l;
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
                          (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
     if (bpPadRight < PAD_DIM_LOW || bpPadRight > PAD_DIM_UP) {
-        dxt.backpropPadRight = runInfo_.backprop_pad_r;
+        dxt.backpropPadRight = runInfo_.backprop_pad_r < 0 ? 0 : runInfo_.backprop_pad_r;
     } else {
         dxt.backpropPadRight = static_cast<uint32_t>(bpPadRight);
     }
