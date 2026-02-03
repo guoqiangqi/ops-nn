@@ -518,7 +518,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
 //        dstOffset += self->ctx.headWi_ + skipDstOffset;
     }
 
-    if (self->ctx.midHi_ != 0) { // 需要中间块
+    else if (self->ctx.midHi_ != 0) { // 需要中间块
         printf("[LoadL0c2GmForKernelSplitH] mid");
 //        fixPipeParams.params.dnNum = self->ctx.midHi_; // 循环中间块的行数
 //        fixPipeParams.params.srcNzMatrixStride = srcWi; // loop3_src_stride
@@ -532,7 +532,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
 //        dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstDnMatrixStride);
     }
 
-    if (self->ctx.tailWi_ != 0) { // 需要尾块
+    else if (self->ctx.tailWi_ != 0) { // 需要尾块
         printf("[LoadL0c2GmForKernelSplitH] tail");
 //        fixPipeParams.params.dnNum = 1; // not use
 //        fixPipeParams.params.srcNzMatrixStride = 0; // loop3_src_stride
