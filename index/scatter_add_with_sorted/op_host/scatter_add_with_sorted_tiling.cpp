@@ -338,7 +338,7 @@ ge::graphStatus TilingScatterAddWithSorted(gert::TilingContext* context)
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return tilingObject.RunKernelTiling();
+
 }
 
 ge::graphStatus TilingPrepareForScatterAddWithSorted(gert::TilingParseContext* context)
