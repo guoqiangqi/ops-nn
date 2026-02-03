@@ -25,7 +25,7 @@ using namespace Cmct;
 using namespace Cmct::Gemm;
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-    uint64_t FULL_LOAD_MODE = 0>
+    uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulFixpipeOptiActKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
@@ -52,7 +52,7 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 
     // 定义MMAD类型
-    using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
+    using DispatchPolicy = MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE, FUSED_OP_TYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
