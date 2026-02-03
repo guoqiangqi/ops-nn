@@ -26,7 +26,8 @@ namespace l0op {
 OP_TYPE_REGISTER(AscendAntiQuantV2);
 
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT4, op::DataType::DT_INT8};
+    op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, 
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT32};
 
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static inline bool IsAiCoreSupport(const aclTensor* self)
