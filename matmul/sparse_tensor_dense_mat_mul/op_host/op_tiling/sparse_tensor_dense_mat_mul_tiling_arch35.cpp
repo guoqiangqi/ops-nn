@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -81,7 +81,7 @@ protected:
     bool IsCapable() override
     {
         OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::IsCapable()");
-        return socVersion_ == platform_ascendc::SocVersion::ASCEND910_95;
+        return socVersion_ == platform_ascendc::SocVersion::ASCEND950;
     }
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override
@@ -93,10 +93,10 @@ protected:
     uint64_t GetTilingKey() const override;
 
 private:
-    bool isEmptyOutput() const;
-    bool isZeroingOutput() const;
-    bool isValuesTypeB16() const; // 输入的Values类型是否为B16（目前仅float16）
-    void logTilingInfo() const;   // 用LOGI打印tiling计算的各种值的日志
+    bool IsEmptyOutput() const;
+    bool IsZeroingOutput() const;
+    bool IsValuesTypeB16() const; // 输入的Values类型是否为B16（目前仅float16）
+    void LogTilingInfo() const;   // 用LOGI打印tiling计算的各种值的日志
 
     ge::graphStatus GetValueDependTensorInfo(); // 获取x_shape这个ValueDepend输入携带的x1的shape信息
     ge::graphStatus CheckInputShapes();         // 校验输入tensor的shape信息是否正确
@@ -105,11 +105,11 @@ private:
     ge::graphStatus CheckOutputShapes();      // 校验输出tensor的shape信息是否正确
     ge::graphStatus CheckOutputDTypes();
 
-    void tilingForInit();    // 计算init阶段需要的tilingData
-    void tilingForCompute(); // 计算compute阶段需要的tilingData
-    void tilingForOutput();  // 计算(B16 only)output阶段需要的tilingData
-    void setTilingData();    // 写入tilingData
-    void setGlobalBlockDim(); // 计算&&设置整个算子要用到的（最大）核数，即context_->SetBlockDim()里面要传的值
+    void TilingForInit();    // 计算init阶段需要的tilingData
+    void TilingForCompute(); // 计算compute阶段需要的tilingData
+    void TilingForOutput();  // 计算(B16 only)output阶段需要的tilingData
+    void SetTilingData();    // 写入tilingData
+    void SetGlobalBlockDim(); // 计算&&设置整个算子要用到的（最大）核数，即context_->SetBlockDim()里面要传的值
 
     // PlatformInfos
     platform_ascendc::SocVersion socVersion_{platform_ascendc::SocVersion::RESERVED_VERSION};
@@ -286,9 +286,9 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::DoOpTiling()
     }
 
     // 计算init阶段分核心，由于output阶段复用init阶段的计算，tilingForInit必须在tilingForOutput之前调用
-    tilingForInit();
-    tilingForCompute();
-    tilingForOutput();
+    TilingForInit();
+    TilingForCompute();
+    TilingForOutput();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -299,7 +299,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetWorkspaceSize()
 
     // 计算需要用的ws大小
     int64_t userWsSize = 0;
-    if (!(isEmptyOutput() || isZeroingOutput()) && isValuesTypeB16()) {
+    if (!(IsEmptyOutput() || IsZeroingOutput()) && IsValuesTypeB16()) {
         // 如果是空Tensor输出，或是全0输出，则不需要workspace中转，直接对output写0即可
         // 如果是B16模板，预留y.numel()*sizeof(B32)的workspace大小，作为yWorkspace，放临时结果
         userWsSize += m_ * p_ * SIZEOF_B32;
@@ -317,15 +317,15 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::PostTiling()
     OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::PostTiling()");
 
     // 写入tilingData
-    setTilingData();
+    SetTilingData();
     // 计算&&设置好整个算子用到的核数BlockDim
-    setGlobalBlockDim();
+    SetGlobalBlockDim();
     // 设置ub可用大小（这里是ub原始大小减去simt用掉的dcache大小）
     context_->SetLocalMemorySize(availUbSize_);
     // 涉及核间同步的算子必须设置schedule_mode为1
     context_->SetScheduleMode(1);
     // 打印TilingInfo
-    logTilingInfo();
+    LogTilingInfo();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -334,16 +334,16 @@ uint64_t SparseTensorDenseMatMulTilingArch35::GetTilingKey() const
 {
     OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::GetTilingKey()");
 
-    if (isEmptyOutput()) {
+    if (IsEmptyOutput()) {
         // (0,n)*(n,p)->(0,p), (m,n)*(n,0)->(m,0)
         return TILING_KEY_EMPTY_Y;
-    } else if (isZeroingOutput()) {
+    } else if (IsZeroingOutput()) {
         // (m,0)*(0,p)->(m,p), 里面的元素全为0
         return TILING_KEY_ZEROING_Y;
     }
 
     uint64_t tilingKey = 0ULL;
-    if (isValuesTypeB16()) {
+    if (IsValuesTypeB16()) {
         if (adjointA_ && adjointB_) {
             tilingKey = TILING_KEY_B16_ADJA_ADJB;
         } else if (adjointA_) {
@@ -368,17 +368,17 @@ uint64_t SparseTensorDenseMatMulTilingArch35::GetTilingKey() const
     return tilingKey;
 }
 
-inline bool SparseTensorDenseMatMulTilingArch35::isEmptyOutput() const
+inline bool SparseTensorDenseMatMulTilingArch35::IsEmptyOutput() const
 {
     return m_ == 0 || p_ == 0;
 }
 
-inline bool SparseTensorDenseMatMulTilingArch35::isZeroingOutput() const
+inline bool SparseTensorDenseMatMulTilingArch35::IsZeroingOutput() const
 {
     return n_ == 0;
 }
 
-inline bool SparseTensorDenseMatMulTilingArch35::isValuesTypeB16() const
+inline bool SparseTensorDenseMatMulTilingArch35::IsValuesTypeB16() const
 {
     static const std::unordered_set<ge::DataType> SUPPORTED_B16_VALUES_DTYPES = {ge::DataType::DT_FLOAT16};
     return SUPPORTED_B16_VALUES_DTYPES.count(x1ValuesDType_) != 0;
@@ -409,7 +409,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1IndicesRanks != RANKS_X1_INDICES,
         OP_LOGE(
-            context_->GetNodeName(), "Invalid ranks of input x1_indices: %lld, should be: %lld.", x1IndicesRanks,
+            context_->GetNodeName(), "Invalid ranks of input x1_indices: %ld, should be: %ld.", x1IndicesRanks,
             RANKS_X1_INDICES),
         return ge::GRAPH_FAILED);
     auto x1IndicesDim0 = static_cast<int64_t>(x1IndicesShape_.GetDim(0));
@@ -417,7 +417,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1IndicesDim1 != DIM1_X1_INDICES,
         OP_LOGE(
-            context_->GetNodeName(), "Invalid length of input x1_indices' dim1: %lld, should be: %lld.", x1IndicesDim1,
+            context_->GetNodeName(), "Invalid length of input x1_indices' dim1: %ld, should be: %ld.", x1IndicesDim1,
             DIM1_X1_INDICES),
         return ge::GRAPH_FAILED);
 
@@ -426,7 +426,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1ValuesRanks != RANKS_X1_VALUES,
         OP_LOGE(
-            context_->GetNodeName(), "Invalid ranks of input x1_values: %lld, should be: %lld.", x1ValuesRanks,
+            context_->GetNodeName(), "Invalid ranks of input x1_values: %ld, should be: %ld.", x1ValuesRanks,
             RANKS_X1_VALUES),
         return ge::GRAPH_FAILED);
     auto x1valuesDim0 = static_cast<int64_t>(x1ValuesShape_.GetDim(0));
@@ -434,7 +434,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
         x1valuesDim0 != x1IndicesDim0,
         OP_LOGE(
             context_->GetNodeName(),
-            "Mismatch length of input x1_values' dim0: %lld, should equals to x1_indices' dim0: %lld.", x1valuesDim0,
+            "Mismatch length of input x1_values' dim0: %ld, should equals to x1_indices' dim0: %ld.", x1valuesDim0,
             x1IndicesDim0),
         return ge::GRAPH_FAILED);
 
@@ -443,14 +443,14 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1ShapeRanks != RANKS_X1_SHAPE,
         OP_LOGE(
-            context_->GetNodeName(), "Invalid ranks of input x1_shape: %lld, should be: %lld.", x1ShapeRanks,
+            context_->GetNodeName(), "Invalid ranks of input x1_shape: %ld, should be: %ld.", x1ShapeRanks,
             RANKS_X1_SHAPE),
         return ge::GRAPH_FAILED);
     auto x1ShapeDim0 = static_cast<int64_t>(x1ShapeShape_.GetDim(0));
     OP_CHECK_IF(
         x1ShapeDim0 != DIM0_x1_SHAPE,
         OP_LOGE(
-            context_->GetNodeName(), "Invalid length of input x1_shape's dim0: %lld, should be: %lld.", x1ShapeDim0,
+            context_->GetNodeName(), "Invalid length of input x1_shape's dim0: %ld, should be: %ld.", x1ShapeDim0,
             DIM0_x1_SHAPE),
         return ge::GRAPH_FAILED);
 
@@ -458,7 +458,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     auto x2Ranks = static_cast<int64_t>(x2Shape_.GetDimNum());
     OP_CHECK_IF(
         x2Ranks != RANKS_X2,
-        OP_LOGE(context_->GetNodeName(), "Invalid ranks of input x2: %lld, should be: %lld.", x2Ranks, RANKS_X2),
+        OP_LOGE(context_->GetNodeName(), "Invalid ranks of input x2: %ld, should be: %ld.", x2Ranks, RANKS_X2),
         return ge::GRAPH_FAILED);
     // 对x2的dim0、dim1的check延后到GetAndCheckInputParams，因为要先取得m、n的值
 
@@ -525,14 +525,14 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         OP_CHECK_IF(
             x2Col != n_,
             OP_LOGE(
-                context_->GetNodeName(), "Invalid col(dim1) of input x2: %lld, should equals to n: %lld", x2Col, n_),
+                context_->GetNodeName(), "Invalid col(dim1) of input x2: %ld, should equals to n: %ld", x2Col, n_),
             return ge::GRAPH_FAILED);
         p_ = static_cast<int64_t>(x2Row);
     } else {
         OP_CHECK_IF(
             x2Row != n_,
             OP_LOGE(
-                context_->GetNodeName(), "Mismatch row(dim0) of input x2: %lld, should equals to n: %lld", x2Row, n_),
+                context_->GetNodeName(), "Mismatch row(dim0) of input x2: %ld, should equals to n: %ld", x2Row, n_),
             return ge::GRAPH_FAILED);
         p_ = static_cast<int64_t>(x2Col);
     }
@@ -540,13 +540,13 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
     OP_CHECK_IF(
         (m_ < 0 || n_ < 0 || p_ < 0 || nnz_ < 0),
         OP_LOGE(
-            context_->GetNodeName(), "Some of params (m: %lld, n: %lld, p:%lld, nnz:%lld) belows 0.", m_, n_, p_, nnz_),
+            context_->GetNodeName(), "Some of params (m: %ld, n: %ld, p:%ld, nnz:%ld) belows 0.", m_, n_, p_, nnz_),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (m_ >= INT32_MAX_INTEGER || n_ >= INT32_MAX_INTEGER || p_ >= INT32_MAX_INTEGER || nnz_ >= INT32_MAX_INTEGER),
         OP_LOGE(
-            context_->GetNodeName(), "Some of params (m: %lld, n: %lld, p:%lld, nnz:%lld) exceeds INT32_MAX.", m_, n_,
+            context_->GetNodeName(), "Some of params (m: %ld, n: %ld, p:%ld, nnz:%ld) exceeds INT32_MAX.", m_, n_,
             p_, nnz_),
         return ge::GRAPH_FAILED);
 
@@ -555,15 +555,15 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
             ((m_ >= INT32_MAX_FLOATING / p_) || (n_ >= INT32_MAX_FLOATING / p_) || (nnz_ >= INT32_MAX_INTEGER / p_)),
         OP_LOGE(
             context_->GetNodeName(),
-            "Some multiplications (m*p, n*p, nnz*p) of params (m: %lld, n: %lld, p:%lld, nnz:%lld) is calculated "
-            "exceeds INT32_MAX.",
+            "Some multiplications (m*p, n*p, nnz*p) of params (m: %ld, n: %ld, p:%ld, nnz:%ld) calculated to "
+            "exceed INT32_MAX.",
             m_, n_, p_, nnz_),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         ((m_ > 0 && static_cast<double>(nnz_) / m_ > n_) || (n_ > 0 && static_cast<double>(nnz_) / n_ > m_)),
         OP_LOGE(
-            context_->GetNodeName(), "Param nnz: %lld should not be greater than m * n (%lld * %lld).", nnz_, m_, n_),
+            context_->GetNodeName(), "Param nnz: %ld should not be greater than m * n (%ld * %ld).", nnz_, m_, n_),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -577,20 +577,20 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputShapes()
     auto yRanks = static_cast<int64_t>(yShape_.GetDimNum());
     OP_CHECK_IF(
         yRanks != RANKS_Y,
-        OP_LOGE(context_->GetNodeName(), "Invalid ranks of output y: %lld, should be: %lld.", yRanks, RANKS_Y),
+        OP_LOGE(context_->GetNodeName(), "Invalid ranks of output y: %ld, should be: %ld.", yRanks, RANKS_Y),
         return ge::GRAPH_FAILED);
 
     // y dims
     auto yDim0 = static_cast<int64_t>(yShape_.GetDim(0));
     OP_CHECK_IF(
         yDim0 != m_,
-        OP_LOGE(context_->GetNodeName(), "Mismatch row(dim0) of output y: %lld, should equals to m: %lld.", yDim0, m_),
+        OP_LOGE(context_->GetNodeName(), "Mismatch row(dim0) of output y: %ld, should equals to m: %ld.", yDim0, m_),
         return ge::GRAPH_FAILED);
 
     auto yDim1 = static_cast<int64_t>(yShape_.GetDim(1));
     OP_CHECK_IF(
         yDim1 != p_,
-        OP_LOGE(context_->GetNodeName(), "Mismatch col(dim1) of output y: %lld, should equals to p: %lld.", yDim1, p_),
+        OP_LOGE(context_->GetNodeName(), "Mismatch col(dim1) of output y: %ld, should equals to p: %ld.", yDim1, p_),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -610,9 +610,9 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputDTypes()
     return ge::GRAPH_SUCCESS;
 }
 
-void SparseTensorDenseMatMulTilingArch35::tilingForInit()
+void SparseTensorDenseMatMulTilingArch35::TilingForInit()
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::tilingForInit()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::TilingForInit()");
 
     // 计算init/output阶段要处理的元素个数，也就是y的元素个数
     initAndOutElemNum_ = m_ * p_;
@@ -633,9 +633,9 @@ void SparseTensorDenseMatMulTilingArch35::tilingForInit()
     initAndOutTailCoreElemNum_ = initAndOutElemNum_ - (initAndOutUsedCoreNum_ - 1) * initAndOutFormerCoreElemNum_;
 }
 
-void SparseTensorDenseMatMulTilingArch35::tilingForCompute()
+void SparseTensorDenseMatMulTilingArch35::TilingForCompute()
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::tilingForCompute()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::TilingForCompute()");
 
     // 用元素总数，每核线程数，计算需要启动多少核（SIMT计算用）
     computeTotalElemNum_ = nnz_ * p_;
@@ -644,9 +644,9 @@ void SparseTensorDenseMatMulTilingArch35::tilingForCompute()
         std::min<int64_t>(Ops::Base::CeilDiv(computeTotalElemNum_, computePerCoreThreadNum_), aivCoreNum_);
 }
 
-void SparseTensorDenseMatMulTilingArch35::tilingForOutput()
+void SparseTensorDenseMatMulTilingArch35::TilingForOutput()
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::tilingForOutput()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::TilingForOutput()");
 
     if (initAndOutElemNum_ == 0) {
         // 当init/output阶段的数据量为0，相关tilingData全部为0，无需再计算
@@ -680,9 +680,9 @@ void SparseTensorDenseMatMulTilingArch35::tilingForOutput()
     outTailCoreUbTailFactor_ = initAndOutTailCoreElemNum_ - (outTailCoreUbLoopTimes_ - 1) * outTailCoreUbFactor_;
 }
 
-void SparseTensorDenseMatMulTilingArch35::setTilingData()
+void SparseTensorDenseMatMulTilingArch35::SetTilingData()
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::setTilingData()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::SetTilingData()");
 
     tilingDataPtr_ = context_->GetTilingData<SparseTensorDenseMatMulTilingData>();
     tilingDataPtr_->initAndOutUsedCoreNum = initAndOutUsedCoreNum_;
@@ -703,9 +703,9 @@ void SparseTensorDenseMatMulTilingArch35::setTilingData()
     tilingDataPtr_->outTailCoreUbLoopTimes = outTailCoreUbLoopTimes_;
 }
 
-void SparseTensorDenseMatMulTilingArch35::setGlobalBlockDim()
+void SparseTensorDenseMatMulTilingArch35::SetGlobalBlockDim()
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::setGlobalBlockDim()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::SetGlobalBlockDim()");
 
     // 取init/compute/out阶段用到的核数的最大值（这些最大值已经设置为小于等于aivCoreNum_了）
     globalBlockDim_ = std::max<int64_t>(initAndOutUsedCoreNum_, computeUsedCoreNum_);
@@ -713,9 +713,9 @@ void SparseTensorDenseMatMulTilingArch35::setGlobalBlockDim()
     context_->SetBlockDim(globalBlockDim_);
 }
 
-void SparseTensorDenseMatMulTilingArch35::logTilingInfo() const
+void SparseTensorDenseMatMulTilingArch35::LogTilingInfo() const
 {
-    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::logTilingInfo()");
+    OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::LogTilingInfo()");
 
     std::stringstream ss;
     ss << "\n[PlatformInfo]\n";

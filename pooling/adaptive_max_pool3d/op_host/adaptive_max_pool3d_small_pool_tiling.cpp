@@ -34,7 +34,7 @@ bool AdaptiveMaxPool3dSmallPoolTiling::IsCapable()
     calInfo_.kernelHMax = CalKernelMax(input_.Hi, input_.Ho);
     calInfo_.kernelWMax = CalKernelMax(input_.Wi, input_.Wo);
     auto kernelWMaxAlign = (calInfo_.kernelWMax + 7) / 8 * 8;
-    bool limitSizeMax = (calInfo_.kernelDMax * calInfo_.kernelHMax * kernelWMaxAlign <= KERNEL_SIZE_LIMIT);
+    bool limitSizeMax = (calInfo_.kernelDMax * calInfo_.kernelHMax * kernelWMaxAlign < KERNEL_SIZE_LIMIT);
     bool limitWMax = (calInfo_.kernelWMax <= KERNEL_W_LIMIT);
     bool isCapable = limitSizeMax && limitWMax;
     OP_LOGD(
@@ -173,5 +173,5 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("AdaptiveMaxPool3d", AdaptiveMaxPool3dSmallPoolTiling, 2);
+REGISTER_TILING_TEMPLATE("AdaptiveMaxPool3d", AdaptiveMaxPool3dSmallPoolTiling, 3);
 } // namespace optiling

@@ -5,33 +5,46 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
 - 算子功能：
-  
+
   实现adamW优化器功能。
 
 - 计算公式：
+
   $$
   if(maximize) : g_{t} = - g_{t}
   $$
+
+
   $$
   m_{t}=\beta_{1} m_{t-1}+\left(1-\beta_{1}\right) g_{t}
   $$
+
+
   $$
   v_{t}=\beta_{2} v_{t-1}+\left(1-\beta_{2}\right) g_{t}^{2}
   $$
+
+
   $$
   \hat{m}_{t}=\frac{m_{t}}{1-\beta_{1}^{t}}
   $$
+
+
   $$
   \hat{v}_{t}=\frac{v_{t}}{1-\beta_{2}^{t}}
   $$
+
+
   $$
   if(amsgrad) : maxGradNorm = max(maxGradNorm,\hat{v}_{t})
   $$
+
+
   $$
   \theta_{t+1}=\theta_{t}-\frac{\eta}{\sqrt{\hat{v}_{t}}+\epsilon} \hat{m}_{t}-\eta \cdot \lambda \cdot \theta_{t-1}
   $$
@@ -57,7 +70,7 @@
     <tr>
       <td>varRef</td>
       <td>输入/输出</td>
-      <td>待计算的权重输入同时也是输出，公式中的输入/输出θ 
+      <td>待计算的权重输入同时也是输出，公式中的输入/输出θ
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -149,7 +162,7 @@
 
 ## 约束说明
 
-无  
+无
 
 ## 调用说明
 

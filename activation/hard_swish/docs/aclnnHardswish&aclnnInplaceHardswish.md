@@ -1,16 +1,21 @@
 # aclnnHardswish&aclnnInplaceHardswish
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_swish)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：激活函数，返回与输入tensor shape相同的输出tensor，输入的value小于-3时取0，大于3时取该value，其余时刻取value加3的和乘上value再除以6。
+- 接口功能：激活函数，返回与输入tensor shape相同的输出tensor，输入的value小于-3时取0，大于3时取该value，其余时刻取value加3的和乘上value再除以6。
 - 计算公式：
 
   $$
@@ -61,16 +66,15 @@ aclnnStatus aclnnInplaceHardswish(
   const aclrtStream stream)
 ```
 
-
 ## aclnnHardswishGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 131px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -131,12 +135,14 @@ aclnnStatus aclnnInplaceHardswish(
   </tbody>
   </table>
   
-
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -167,7 +173,6 @@ aclnnStatus aclnnInplaceHardswish(
       <td>self与out的数据类型不满足互转换规则。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnHardswish
 
@@ -208,17 +213,16 @@ aclnnStatus aclnnInplaceHardswish(
   </tbody>
   </table>
 
-
 - **返回值：**
 
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceHardswishGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -272,11 +276,12 @@ aclnnStatus aclnnInplaceHardswish(
   </tbody>
   </table>
   
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -301,7 +306,6 @@ aclnnStatus aclnnInplaceHardswish(
       <td>self的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceHardswish
 
@@ -342,15 +346,14 @@ aclnnStatus aclnnInplaceHardswish(
   </tbody>
   </table>
 
-
-
 - **返回值：**
 
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnHardswish&aclnnInplaceHardswish默认确定性实现。
 
 ## 调用示例
 

@@ -108,7 +108,7 @@ static void SplitByRepeat(uint64_t len, uint64_t& loopNum, uint64_t& tailNum)
 static bool IsRegbaseSocVersion4CELOSS(platform_ascendc::SocVersion version)
 {
     const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
+        platform_ascendc::SocVersion::ASCEND950
     };
 
     return regbaseSocVersions.find(version) != regbaseSocVersions.end();
@@ -273,6 +273,11 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     crossEntropyLossTiling.set_reduction(reduction);
+
+    // reduction为None时，不需要全核同步
+    if (reduction != REDUCTION_NONE) {
+        context->SetScheduleMode(1);
+    }
 
     int64_t ignoreIndex = DEFAULT_IGNORE_INDEX;
     const int64_t* ignoreIndexAttr = attrs->GetAttrPointer<int64_t>(ATTR_IGNORE_INDEX_IDX);

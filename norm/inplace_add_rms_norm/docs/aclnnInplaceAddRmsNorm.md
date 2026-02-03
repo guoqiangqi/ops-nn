@@ -1,15 +1,22 @@
 # aclnnInplaceAddRmsNorm
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/inplace_add_rms_norm)
+
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
+
 
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。
 - 计算公式：
 
   $$
@@ -34,6 +41,7 @@ aclnnStatus aclnnInplaceAddRmsNormGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnInplaceAddRmsNorm(
   void          *workspace,
@@ -46,14 +54,14 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -80,7 +88,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     </tr>
     <tr>
       <td>x2Ref</td>
-      <td>输入</td>
+      <td>输入/输出</td>
       <td>表示用于Add计算的第二个输入和Add计算的结果。分别对应公式中的`x2Ref`和`x`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape需要与`x1Ref`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
@@ -141,6 +149,9 @@ aclnnStatus aclnnInplaceAddRmsNorm(
   </tbody>
   </table>
 
+  - <term>Atlas 推理系列产品</term>：
+    - 参数`x1Ref`、`x2Ref`、`gamma`的数据类型不支持BFLOAT16。
+    - 参数`rstdOut`在当前产品使用场景下无效。
 
 - **返回值：**
 
@@ -148,8 +159,8 @@ aclnnStatus aclnnInplaceAddRmsNorm(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -169,7 +180,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>输入和输出的数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 
@@ -218,9 +229,11 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## 约束说明
 
-  - **边界值场景说明**
-    * 当输入是Inf时，输出为Inf。
-    * 当输入是NaN时，输出为NaN。
+- 边界值场景说明：
+  - 当输入是Inf时，输出为Inf。
+  - 当输入是NaN时，输出为NaN。
+- 确定性计算：
+  - aclnnInplaceAddRmsNorm默认确定性实现。
 
 ## 调用示例
 

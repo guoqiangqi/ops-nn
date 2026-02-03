@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -12,7 +12,9 @@ cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
 project(${PKG_NAME} VERSION 1.0.0)
 
-set(CCACHE_PROGRAM "")
+set(CMAKE_C_FLAGS_RELEASE "")
+set(CMAKE_CXX_FLAGS_RELEASE "")
+
 find_program(CCACHE_PROGRAM ccache)
 if(CCACHE_PROGRAM)
   set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
@@ -53,6 +55,8 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 
+set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
 else()
@@ -70,7 +74,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend910_95;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
@@ -92,6 +96,8 @@ set(CMAKE_CXX_STANDARD
     CACHE STRING "c++17 is needed for this project")
 include(cmake/dependencies.cmake)
 include(cmake/third_party/nlohmann_json.cmake)
+include(cmake/third_party/abseil-cpp.cmake)
+include(cmake/third_party/ascend_protobuf.cmake)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
@@ -121,11 +127,6 @@ if(ENABLE_TEST)
     set(OP_API_MODULE_NAME ${PKG_NAME}_op_api_ut)
   endif()
 
-  # op graph ut
-  if(UT_TEST_ALL OR OP_GRAPH_UT)
-    set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
-  endif()
-
   # op kernel ut
   if(UT_TEST_ALL OR OP_KERNEL_UT)
     set(UT_DONE OFF)
@@ -142,6 +143,12 @@ endif()
 add_category_subdirectory()
 
 if(ENABLE_TEST)
+  if(UT_TEST_ALL OR OP_GRAPH_UT)
+    include(cmake/opbuild.cmake)
+    include(cmake/gen_ops_info.cmake)
+ 	  include(cmake/symbol.cmake)
+    set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
+  endif()
   add_subdirectory(tests/ut)
 endif()
 
@@ -173,9 +180,6 @@ if(ENABLE_PACKAGE)
   endif()
 endif()
 
-install(DIRECTORY ${OPS_ADV_ACT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/act
-)
-install(DIRECTORY ${OPS_MATMUL_ACT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/matmul_act/
+install(DIRECTORY ${OPS_CMCT}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
 )

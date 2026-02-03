@@ -1,15 +1,21 @@
 # aclnnSeluBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/selu_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
+- 接口功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
 
 - 计算公式：
 
@@ -18,16 +24,20 @@
   $$
   \frac{\partial selu(x)}{\partial x}=\begin{cases} \alpha e^x,x<0 \\1,x\geq 0\end{cases}
   $$
+
   计算误差对输入的导数：
+
   $$
   \frac{\partial E}{\partial x}=\frac{\partial E}{\partial y}\frac{\partial selu(x)}{\partial x}
   $$
+
   其中$y$为输出，$E$为损失函数
   $alpha$=1.6732632423543772848170429916717
   
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSeluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSeluBackward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSeluBackwardGetWorkspaceSize(
   const aclTensor* gradOutput,
@@ -49,11 +59,11 @@ aclnnStatus aclnnSeluBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
-  <col style="width: 200px">
-  <col style="width: 300px">
+  <col style="width: 220px">
+  <col style="width: 330px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -124,12 +134,14 @@ aclnnStatus aclnnSeluBackward(
   </tbody>
   </table>
 
- 
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -160,7 +172,6 @@ aclnnStatus aclnnSeluBackward(
       <td>gradOutput、result、gradInput的数据类型不满足数据类型推导规则。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnSeluBackward
 
@@ -201,16 +212,19 @@ aclnnStatus aclnnSeluBackward(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-无。
+
+- 确定性计算：
+  - aclnnSeluBackward默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -290,8 +304,8 @@ int main() {
   aclTensor* gradOutput = nullptr;
   aclTensor* gradInput = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
-  std::vector<int> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
-  std::vector<int> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+  std::vector<float> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
+  std::vector<float> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

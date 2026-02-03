@@ -1,66 +1,77 @@
 # aclnnConvTbcBackward
 
-## 产品支持情况 
+## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 接口功能：用于计算时序卷积的反向传播
+- 接口功能：实现输入输出维度为**T**（时间或空间维度）、**B**（批次）、**C**（通道）的一维卷积的反向传播。
 
-- 计算公式：
-
-  假定输入Conv_tbc正向的输入$input$的shape是$(H_{\text{in}},N,C_{\text{in}})$，输出梯度$gradOutput$的shape是$(H_{\text{out}},N,C_{\text{out}})$，卷积核$weight$的shape是$(K,C_{\text{in}},C_{\text{out}})$，偏置$bias$的shape为$(C_{\text{out}})$。
-
-  $$
-  H_{out} = {H_{in} + 2*pad + 1 - K}
-  $$
-
-  输入张量input的梯度输出$gradInput_{(t,b,c)}$将被表示为：
+- 计算公式： 假定输入Conv_tbc正向的输入$input$的shape是$(H_{\text{in}},N,C_{\text{in}})$，输出梯度$gradOutput$
+  的shape是$(H_{\text{out}},N,C_{\text{out}})$，卷积核$weight$的shape是$(K,C_{\text{in}},C_{\text{out}})$，偏置$bias$
+  的shape为$(C_{\text{out}})$，反向传播过程中对于输入的填充为 $pad$，上述参数的关系是：
 
   $$
-  gradInput_{(t,b,c)} = \sum_{k=0}^{K-1} gradOutput_{(t+k,b,d)} \cdot   weight_{(k,c,d)}
+  H_{out} = {H_{in} + 2 \cdot pad - K} + 1
   $$
 
-  卷积核weight的梯度输出$gradWeight_{(t,b,c)}$将被表示为：
+  卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$
+  （对应函数原型中的weight）和偏置 $b$（对应函数原型中的bias）的梯度。
 
-  $$
-  gradWeight_{(t,b,c)} = \sum_{k=0}^{K-1} gradOutput_{(t+k,b,d)} \cdot input_{(k,c,d)}
-  $$
+    - 对于 $x$ 的梯度 $\frac{\partial L}{\partial x}$（对应函数原型中的gradInput参数）：
 
-  偏置bias的梯度输出$gradBias$将被表示为：
+      $$
+      \frac{\partial L}{\partial x_{t,b,c_{in}}} = \sum_{k=0}^{K-1} \sum_{c_{out}=0}^{C_{out}-1} \frac{\partial L}{\partial y_{t-k,b,c_{out}}} \cdot w_{k,c_{in},c_{out}}
+      $$
 
-  $$
-  gradBias_j = \sum_{i=1}^{N}\sum_{t=1}^{H_{\text{out}}} gradOutput_{i,t,j}
-  $$
+      其中，$N$ 表示批次大小（batch size），$C$ 表示通道数，$H$ 表示时间或空间维度，$L$
+      表示损失函数，$\frac{\partial L}{\partial y}$ 代表输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的self参数）。
+
+    - 对于 $w$ 的梯度 $\frac{\partial L}{\partial w}$（对应函数原型中的gradWeight参数）：
+
+      $$
+      \frac{\partial L}{\partial w_{k,c_{in},c_{out}}} = \sum_{b=0}^{N-1} \sum_{t=0}^{H_{out}-1} x_{t+k,b,c_{in}} \cdot \frac{\partial L}{\partial y_{t,b,c_{out}}}
+      $$
+
+    - 对于 $b$ 的梯度 $\frac{\partial L}{\partial b}$（对应函数原型中的gradBias参数）：
+
+      $$
+      \frac{\partial L}{\partial b_{c_{out}}} = \sum_{b=0}^{N-1}\sum_{t=0}^{H_{\text{out}}-1} \frac{\partial L}{\partial y_{t,b,c_{out}}}
+      $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnConvTbcBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvTbcBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)
+，必须先调用“aclnnConvTbcBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvTbcBackward”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(
-    const aclTensor*     self, 
-    const aclTensor*     input, 
-    const aclTensor*     weight, 
-    const aclTensor*     bias, 
-    int64_t              pad, 
-    int8_t               cubeMathType, 
-    aclTensor*           gradInput, 
-    aclTensor*           gradWeight, 
-    aclTensor*           gradBias, 
-    uint64_t*            workspaceSize, 
-    aclOpExecutor**      executor)
+    const aclTensor *self, 
+    const aclTensor *input, 
+    const aclTensor *weight, 
+    const aclTensor *bias, 
+    int64_t          pad, 
+    int8_t           cubeMathType, 
+    aclTensor       *gradInput, 
+    aclTensor       *gradWeight, 
+    aclTensor       *gradBias, 
+    uint64_t        *workspaceSize, 
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnConvTbcBackward(
-    void*                workspace, 
+    void                *workspace, 
     uint64_t             workspaceSize, 
-    aclOpExecutor*       executor, 
+    aclOpExecutor       *executor, 
     const aclrtStream    stream)
 ```
 
@@ -94,63 +105,69 @@ aclnnStatus aclnnConvTbcBackward(
     <tr>
      <td>self</td>
      <td>输入</td>
-     <td>计算公式中的gradOutput。</td>
+     <td>公式中的输出张量y对L的梯度，表示卷积反向的输入。</td>
      <td>
-       <ul><li>支持空Tensor。</li>
-       <li>shape可用公式一表示（见表格下方说明）。</li>
+       <ul><li>支持空Tensor。</li><li>shape为(N,C<sub>out</sub>,H<sub>out</sub>)。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
-     <td>参见<a href="#约束说明" target="_blank">约束说明</a></td>
+     <td>3</td>
      <td>√</td>
     </tr>
     <tr>
      <td>input</td>
      <td>输入</td>
-     <td>计算公式中的input。</td>
+     <td>公式中的x，表示卷积正向输入。</td>
      <td>
-       <ul><li>支持空Tensor。</li>
-       <li>shape可用公式二表示（见表格下方说明）。</li>
+       <ul>
+        <li>支持空Tensor。</li>
+        <li>shape为(N,C<sub>in</sub>,H<sub>in</sub>)。</li>
+        <li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
-     <td>参见<a href="#约束说明" target="_blank">约束说明</a></td>
+     <td>3</td>
      <td>√</td>
     </tr>
     <tr>
      <td>weight</td>
      <td>输入</td>
-     <td>计算公式中的weight。</td>
+     <td>公式中的w，表示卷积权重。</td>
      <td>
-       <ul><li>支持空Tensor。</li>
-       <li>shape可用公式三表示（见表格下方说明）。</li>
+       <ul>
+        <li>支持空Tensor。</li>
+        <li>shape为(C<sub>out</sub>,C<sub>in</sub>,K)。</li>
+        <li>数据类型与 input、self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>)。</li>
+      </ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
-     <td>参见<a href="#约束说明" target="_blank">约束说明</a></td>
+     <td>3</td>
      <td>√</td>
     </tr>
     <tr>
      <td>bias</td>
      <td>输入</td>
-     <td>计算公式中的bias。</td>
+     <td>公式中的b，表示卷积偏置。</td>
      <td>
-       <ul><li>支持空Tensor。</li>
-       <li>shape可用公式四表示（见表格下方说明）。</li>
+       <ul>
+        <li>shape为(C<sub>out</sub>)。</li>
+        <li>一维且与 weight 第一维相等，不允许传入空指针。</li>
+        <li>数据类型与self、weight一致。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
-     <td>-</td>
+     <td>1</td>
      <td>√</td>
     </tr>
     <tr>
      <td>pad</td>
      <td>输入</td>
-     <td>表示T维度上左右填充的个数。</td>
+     <td>反向传播过程中在输入的H维度上左右填充的个数。</td>
      <td>
-       <ul><li>其值应该在[0,255]的范围内。</li></ul>
+       <ul><li>大小应该在[0,255]的范围内。</li></ul>
      </td>
-     <td>-</td>
+     <td>INT64</td>
      <td>-</td>
      <td>-</td>
      <td>×</td>
@@ -160,11 +177,13 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
      <td>
-       <ul><li>INT8类型的枚举值，支持的枚举值如下：</li>
-       <ul><li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+       支持的枚举值如下：
+       <ul>
+       <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
        <li>2：USE_FP16，允许转换为数据类型FLOAT16进行计算。</li>
        <li>3：USE_HF32，允许转换为数据类型HFLOAT32计算。</li>
+       </ul>
      </td>
      <td>-</td>
      <td>-</td>
@@ -174,11 +193,12 @@ aclnnStatus aclnnConvTbcBackward(
     <tr>
      <td>gradInput</td>
      <td>输出</td>
-     <td>计算公式中的gradInput。</td>
+     <td>公式中的输入张量x对L的梯度。</td>
      <td>
-       <ul><li>支持空Tensor。</li>
-       <li>数据类型与input类型一致。</li>
-       <li>shape可用公式五表示（见表格下方说明）。</li>
+       <ul>
+        <li>支持空Tensor。</li>
+        <li>数据类型与input类型一致。</li>
+        <li>shape为(N,C<sub>in</sub>,H<sub>in</sub>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -188,11 +208,11 @@ aclnnStatus aclnnConvTbcBackward(
     <tr>
      <td>gradWeight</td>
      <td>输出</td>
-     <td>计算公式中的gradWeight。</td>
+     <td>卷积核权重张量w对L的梯度。</td>
      <td>
        <ul><li>支持空Tensor。</li>
        <li>数据类型与weight类型一致。</li>
-       <li>shape可用公式六表示（见表格下方说明）。</li>
+       <li>shape为(C<sub>out</sub>,C<sub>in</sub>,K)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
      <td>ND、NCL</td>
@@ -202,11 +222,11 @@ aclnnStatus aclnnConvTbcBackward(
     <tr>
      <td>gradBias</td>
      <td>输出</td>
-     <td>计算公式中的gradBias。</td>
+     <td>偏置b对L的梯度。</td>
      <td>
       <ul><li>支持空Tensor。</li>
       <li>数据类型与bias类型一致。</li>
-      <li>shape可用公式七表示（见表格下方说明）。</li>
+      <li>shape为(C<sub>out</sub>)。</li>
     </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -234,39 +254,18 @@ aclnnStatus aclnnConvTbcBackward(
      <td>×</td>
     </tr>
     </tbody>
-  </table> 
-
-      - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-      - 不支持HIFLOAT8、FLOAT8_E4M3FN。
-      - 不支持空Tensor。
-      - 只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
-  - 公式一：$(H_{\text{out}},N,C_{\text{out}})$
-  - 公式二：$(H_{\text{in}},N,C_{\text{in}})$
-  - 公式三：$(K,C_{\text{in}},C_{\text{out}})$
-  - 公式四：$(C_{\text{out}})$
-  - 公式五：$(H_{\text{in}},N,C_{\text{in}})$
-  - 公式六：$(K,C_{\text{in}},C_{\text{out}})$
-  - 公式七：$(C_{\text{out}})$
-  - cubeMathType说明：
-      - 枚举值为0
-      - 枚举值为1
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
-      - 枚举值为2
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是BFLOAT16时不支持该选项。
-      - 枚举值为3
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
-
+  </table>
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
-    第一段接口完成入参校验，出现以下场景时报错：
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
     <col style="width:130px">
-    <col style="width:650px">
+    <col style="width:1050px">
     </colgroup>
     <thead>
      <tr>
@@ -317,15 +316,15 @@ aclnnStatus aclnnConvTbcBackward(
       </tr>
       </tbody>
   </table>
-      
 
 ## aclnnConvTbcBackward
 
 - **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+
+  <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
        <col style="width:100px">
        <col style="width:100px">
-       <col style="width:550px">
+       <col style="width:950px">
        </colgroup>
     <thead>
      <tr>
@@ -365,43 +364,108 @@ aclnnStatus aclnnConvTbcBackward(
 
 ## 约束说明
 
-<table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
-    <col style="width:200px">
-    <col style="width:800px">
+- 确定性计算
+  - aclnnConvTbcBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <table style="undefined;table-layout: fixed; width: 1396px"><colgroup>
+  <col style="width: 168px">
+  <col style="width: 404px">
+  <col style="width: 429px">
+  <col style="width: 395px">
     </colgroup>
    <thead>
     <tr>
      <th>约束类型</th>
-     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas 训练系列产品</term></th>
    </tr>
    </thead>
    <tbody>
    <tr>
-     <th scope="row">gradOutput约束</th>   
+     <th scope="row">self约束</th>
      <td>
-        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
+      <ul>
+        <li>支持 N 维度大于等于 0，支持 C 维度大于等于 0（等于 0 的场景仅在 weight 的 N 维度等于 0 时支持）。</li>
+        <li>支持 L 维度大于等于 0（等于 0 的场景仅在 self 的 L 维度等于 0 时支持）。</li>
+      </ul>
+     </td>   
+     <td colspan="2">
+        <ul>支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。</ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">input约束</th>   
+     <th scope="row">input约束</th>
      <td>
-        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
+      <ul>input 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 out 推导的 L 维度也等于 0 时支持）。</ul>
+      </td>   
+     <td>
+        <ul>input 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
+     </td>
+     <td>
+        <ul>input 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。</ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">weight约束</th>   
+     <th scope="row">weight约束</th>
      <td>
-        <ul><li>L的大小应该在[1,255]的范围内，其他维度的大小应该在[1,2147483646]的范围内。</li></ul>
+        <ul>
+          <li>weight 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 out 推导的 L 维度也等于 0 时支持）。</li>
+          <li>weight 支持 N 维度大于等于 0（等于 0 的场景仅在 bias 的 N 维度和 out 的 C 维度也等于 0 时支持），C 维度大小的支持情况与 self 的 C 维度一致，L 维度的大小应该在 [1,255] 的范围内。</li>
+        </ul>
+     </td>   
+     <td>
+        <ul>
+          weight 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          weight 数据类型不支持 BFLOAT16、HIFLOAT8。支持 N、C、L 维度大于等于 0。
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">dtype约束</th>
+     <td>
+        <ul>只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
+     </td>   
+     <td>
+        <ul>不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
+     </td>
+     <td>
+        <ul>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">cubeMathType说明</th>
+     <td>
+        <ul>
+        <li>枚举值为1：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为2：当输入是BFLOAT16时不支持该选项。</li>
+        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li>
+        </ul>
+     </td>
+     <td>
+        <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
+        <li>枚举值为1：当输入是FLOAT，转换为HFLOAT32 计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为2：当输入是 BFLOAT16 不支持该选项。</li>
+        <li>枚举值为3：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li>
+        </ul>
+     </td>
+     <td>
+        <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
+        <li>枚举值为1：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为2：当输入是 BFLOAT16 不支持该选项。</li>
+        <li>枚举值为3：暂时不支持。</li>
+        </ul>
      </td>
    </tr>
    </tbody>
 </table>
 
-
-由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
-
-
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp

@@ -1,16 +1,21 @@
 # aclnnFatreluMul
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/fatrelu_mul)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
-
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 
   将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Threshold计算，将计算结果与x2相乘。
 
@@ -22,7 +27,7 @@
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
-     
+
   2. 对x1应用Threshold激活函数，定义如下：
      $$
      \text{Threshold}(x, \text{threshold}) = 
@@ -35,7 +40,7 @@
      $$
      x_1 = \text{Threshold}(x_1, \text{threshold})
      $$
-     
+
   3. 最终输出是x1和x2的逐元素乘积：
      $$
      \text{out} = x_1 \times x_2
@@ -44,6 +49,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFatreluMulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnFatreluMul”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnFatreluMulGetWorkspaceSize(
   const aclTensor *input,
@@ -60,16 +66,16 @@ aclnnStatus aclnnFatreluMul(
   aclOpExecutor  *executor,
   aclrtStream     stream)
 ```
-     
+
 ## aclnnFatreluMulGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -143,7 +149,9 @@ aclnnStatus aclnnFatreluMul(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -214,7 +222,10 @@ aclnnStatus aclnnFatreluMul(
 
 ## 约束说明
 
-典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
+- 确定性计算：
+  - aclnnFatreluMul默认确定性实现。
+
+- 典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例
 

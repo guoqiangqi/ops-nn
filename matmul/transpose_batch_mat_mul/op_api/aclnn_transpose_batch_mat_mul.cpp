@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,7 +21,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dot.h"
 #include "level0/fill.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -34,9 +34,6 @@
 using namespace std;
 using namespace op;
 using namespace Ops::NN;
-#ifdef __cplusplus
-extern "C" {
-#endif
 static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
@@ -47,11 +44,15 @@ static constexpr size_t EXPECTED_DIM = 3;
 static constexpr int BLOCK_SIZE = 128;
 static constexpr int SUPPORTED_INNER_AXIS = 65536;
 
-inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
+inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
+                                const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y)
 {
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(out, return false);
+    OP_CHECK_NULL(perm_x1, return false);
+    OP_CHECK_NULL(perm_x2, return false);
+    OP_CHECK_NULL(perm_y, return false);
     return true;
 }
 
@@ -95,15 +96,15 @@ static bool CheckDavidLimit(const aclTensor* scale, const aclIntArray* perm_x1, 
     auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2) ||
                              ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 2 && (*perm_x2)[2] == 1);
     if (!x1_need_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for ASCEND910_95 should be [0,1,2] or [1,0,2].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for ASCEND950 should be [0,1,2] or [1,0,2].");
         return false;
     }
     if (!x2_need_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for ASCEND910_95 should be [0,1,2] or [0,2,1].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for ASCEND950 should be [0,1,2] or [0,2,1].");
         return false;
     }
     if (scale != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND910_95 not support scale.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND950 not support scale.");
         return false;
     }
     return true;
@@ -115,15 +116,13 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
-    auto dimTensor1 = x1Shape.GetDimNum();
-    auto dimTensor2 = x2Shape.GetDimNum();
     int64_t x1KDim = x1->GetViewShape().GetDim((*perm_x1)[2]);
     int64_t x2KDim = x2->GetViewShape().GetDim((*perm_x2)[1]);
     int64_t batchNum = x2->GetViewShape().GetDim((*perm_x2)[0]);
     int64_t K = x2->GetViewShape().GetDim((*perm_x2)[1]);
     int64_t N = x2->GetViewShape().GetDim((*perm_x2)[2]);
 
-    if ((dimTensor1 != EXPECTED_DIM) || (dimTensor2 != EXPECTED_DIM)) {
+    if ((x1Shape.GetDimNum() != EXPECTED_DIM) || (x2Shape.GetDimNum() != EXPECTED_DIM)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
                 op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
@@ -134,14 +133,19 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                 op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     }
-    
+
     auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2);
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         if (!CheckDavidLimit(scale, perm_x1, perm_x2)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND910_95 Limit.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND950 Limit.");
             return false;
         }
     } else {
+        if (!x2_need_transpose) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "perm_x2 should be [0, 1, 2].");
+            return false;
+        }
         if (x1_need_transpose && x1->GetViewShape().GetDim(1) * x1KDim >= SUPPORTED_INNER_AXIS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul k should be less than 65536.");
             return false;
@@ -172,14 +176,18 @@ static inline bool CheckMathType(const aclTensor* x1, const aclTensor* x2, int8_
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2,
-                                      const aclTensor* scale, aclTensor* out, const aclIntArray* perm_x1,
-                                      const aclIntArray* perm_x2, int8_t cubeMathType,
-                                      int32_t batch_split_factor)
+inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale, aclTensor* out,
+                                      const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y,
+                                      int8_t cubeMathType, int32_t batch_split_factor)
 {
-    CHECK_RET(CheckNotNull(x1, x2, out), ACLNN_ERR_PARAM_NULLPTR);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && cubeMathType == -1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType[%d] can not be -1 for ASCEND910_95",
+    CHECK_RET(CheckNotNull(x1, x2, out, perm_x1, perm_x2, perm_y), ACLNN_ERR_PARAM_NULLPTR);
+    // perm必须为3维
+    if (perm_x1->Size() != EXPECTED_DIM || perm_x2->Size() != EXPECTED_DIM || perm_y->Size() != EXPECTED_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The perm parameter must be three-dimensional!");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && cubeMathType == -1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType[%d] can not be -1 for ASCEND950.",
             cubeMathType);
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -253,15 +261,15 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
 {
     L2_DFX_PHASE_1(aclnnTransposeBatchMatMul,
         DFX_IN(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor), DFX_OUT(out));
-    
+
     // 固定写法, 创建OpExecutor
     auto unique_executor = CREATE_EXECUTOR();
     CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
-    auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, cubeMathType, batchSplitFactor);
+    auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    
+
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMul do not support empty tensor!");
@@ -302,7 +310,3 @@ aclnnStatus aclnnTransposeBatchMatMul(void* workspace, uint64_t workspaceSize, a
 
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

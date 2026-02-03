@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include <gtest/gtest.h>
 #include <cstdlib>
 #include <iostream>
@@ -30,7 +29,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -71,7 +70,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16},     {"FLOAT", ge::DT_FLOAT},
                                           {"BF16", ge::DT_BF16},           {"INT8", ge::DT_INT8},
                                           {"INT4", ge::DT_INT4},           {"UINT64", ge::DT_UINT64},
-                                          {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3", ge::DT_FLOAT8_E4M3FN},
+                                          {"FP8E4M3", ge::DT_FLOAT8_E4M3FN},
                                           {"HIF8", ge::DT_HIFLOAT8}};
 
     size_t idx = 0;
@@ -235,7 +234,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
             .Build();
 
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "MC62CM12AA"));
+    soc_version_infos.insert(make_pair("Short_SoC_version", "RESERVED_VERSION"));
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -253,7 +252,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)
@@ -267,7 +266,7 @@ TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)
 // Note: group value
 //       -1: per channel, 0: per tensor, > 0: per group
 // Note: socversion
-//        0: MC62CM12AA
+//        0: RESERVED
 static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"Case_64_64_64_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 285229571UL},
     {"Case_64_64_64_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 302006787UL},

@@ -11,7 +11,7 @@
 #include <array>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_embedding_dense_backward.h"
+#include "../../../op_api/aclnn_embedding_dense_backward.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -638,7 +638,7 @@ TEST_F(l2_embedding_dense_backward_test, case_33) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // nhwc ndhwc
@@ -661,7 +661,7 @@ TEST_F(l2_embedding_dense_backward_test, case_34) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // hwcn ndhwc
@@ -684,7 +684,7 @@ TEST_F(l2_embedding_dense_backward_test, case_35) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  
+
 }
 
 // 空tensor
@@ -849,25 +849,6 @@ TEST_F(l2_embedding_dense_backward_test, case_43) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_embedding_dense_backward_test, ascend910B2_case_43) {
-  int64_t numWeights = 10;
-  int64_t paddingIdx = -1;
-  bool scaleGradByFreq = false;
-  auto tensorGradDesc = TensorDesc({10, 1024}, ACL_FLOAT, ACL_FORMAT_NDHWC)
-                            .ValueRange(0, 2);
-  auto tensorIndicesDesc = TensorDesc({10}, ACL_INT32, ACL_FORMAT_HWCN)
-                               .ValueRange(0, 9);
-  auto tensorOutDesc = TensorDesc({10, 1024}, ACL_FLOAT, ACL_FORMAT_ND);
-
-  auto ut = OP_API_UT(aclnnEmbeddingDenseBackward,
-                      INPUT(tensorGradDesc, tensorIndicesDesc, numWeights, paddingIdx, scaleGradByFreq),
-                      OUTPUT(tensorOutDesc));
-
-  uint64_t workspaceSize1 = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize1);
-  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
-}
-
 // grad为空tensor
 TEST_F(l2_embedding_dense_backward_test, case_44) {
   int64_t numWeights = 155136;
@@ -888,7 +869,7 @@ TEST_F(l2_embedding_dense_backward_test, case_44) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_embedding_dense_backward_test, ascend910_9589_case) {
+TEST_F(l2_embedding_dense_backward_test, ascend950PR_9589_case) {
   int64_t numWeights = 20;
   int64_t paddingIdx = -1;
   bool scaleGradByFreq = false;

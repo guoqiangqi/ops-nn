@@ -4,8 +4,9 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -51,23 +52,23 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>input</td>
+      <td>x</td>
       <td>输入</td>
-      <td>表示输入，公式中的`input`。</td>
+      <td>公式中的x。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>target</td>
+      <td>y</td>
       <td>输入</td>
-      <td>表示标签，公式中的`y`。</td>
+      <td>表示标签，公式中的y。</td>
       <td>INT64，INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>weightOptional</td>
+      <td>weight</td>
       <td>可选输入</td>
-      <td><li>表示为每个类别指定的缩放权重，公式中的`weight`。<li>默认为全1。</td>
+      <td><li>表示为每个类别指定的缩放权重，公式中的weight。<li>默认为全1。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -95,42 +96,42 @@
     <tr>
       <td>lseSquareScaleForZloss</td>
       <td>可选属性</td>
-      <td><li>表示zloss计算所需的scale。<li>当前仅支持传入0。</td>
+      <td><li>表示zloss计算所需的scale。<li>当前暂不支持。</td>
       <td>DOUBLE</td>
       <td>-</td>
     </tr>
     <tr>
       <td>returnZloss</td>
       <td>可选属性</td>
-      <td><li>控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。<li>当前仅支持传入False。</td>
+      <td><li>控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。<li>当前暂不支持。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>lossOut</td>
       <td>输出</td>
-      <td>表示输出损失，对应公式中的`loss`。</td>
+      <td>表示输出损失，对应公式中的loss。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>logProbOut</td>
       <td>输出</td>
-      <td>输出给反向计算的输出，对应公式中的`logProb`。</td>
+      <td>输出给反向计算的输出，对应公式中的logProb。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zlossOut</td>
       <td>输出</td>
-      <td><li>表示辅助损失，对应公式中的`zlossOut`。<li>当前暂不支持。</td>
+      <td><li>表示辅助损失，对应公式中的zlossOut。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>lseForZlossOut</td>
       <td>输出</td>
-      <td><li>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None，对应公式中的`lse`。<li>当前暂不支持。</td>
+      <td><li>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None，对应公式中的lse。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -139,8 +140,7 @@
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。lseSquareScaleForZloss、returnZloss仅支持传入nullptr。
-  - input第零维N需满足N<200000。
+  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
 ## 调用说明
 

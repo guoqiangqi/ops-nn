@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -34,7 +34,7 @@ using namespace std;
 struct QuantBatchMatmulV4TilingTestParam {
     string caseName;
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     ge::graphStatus tilingResult;
     uint64_t tilingKey;
 };
@@ -75,6 +75,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
         {"INT8", ge::DT_INT8},
         {"INT4", ge::DT_INT4},
         {"INT2", ge::DT_INT2},
+        {"UINT1", ge::DT_UINT1},
         {"UINT64", ge::DT_UINT64},
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
@@ -169,7 +170,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": aicNum,
                            "cube_core_cnt": aicNum, "vector_core_cnt": aivNum, "core_type_list": "CubeCore,VectorCore"}
                             })";
-    if (socVersion.find("MC62CM12AA") != string::npos) {
+    if (socVersion.find("RESERVED") != string::npos) {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
                            "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -241,10 +242,9 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
         x2ScaleShape.MutableStorageShape() = gert::Shape({1});
     }
     yScaleShape.MutableStorageShape() = gert::Shape({1, n});
-    if (hasX2Table && groupK > 0 && groupN > 0 && x2Dtype == ge::DT_INT2) {
-        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK -1) / groupK, (n + groupN -1) / groupN * 16});
-    } else if (hasX2Table && groupK > 0 && groupN > 0 && x2Dtype == ge::DT_INT4) {
-        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK -1) / groupK, (n + groupN -1) / groupN * 16});
+    if (hasX2Table && groupK > 0 && groupN > 0 &&
+        (x2Dtype == ge::DT_INT2 || x2Dtype == ge::DT_INT4 || x2Dtype == ge::DT_UINT1)) {
+        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK - 1) / groupK, (n + groupN - 1) / groupN * 16});
     }
 
     x2ScaleShape.MutableOriginShape() = x2ScaleShape.MutableStorageShape();
@@ -330,7 +330,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
     }
 }
 
@@ -459,10 +459,12 @@ static QuantBatchMatmulV4TilingTestParam casesParams[] = {
     // GroupNum 不为偶数倍
     {"UT-A8W4-MX-NZ-Testcase-error-14_Ascend910D_16_80_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP32_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
 
-    // MC62CM12AA
-    {"A8W2-LUT-Testcase-0_MC62CM12AA_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
-    {"A8W2-LUT-Testcase-1_MC62CM12AA_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
-    {"A8W4-LUT-Testcase-2_MC62CM12AA_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
-    {"A8W4-LUT-Testcase-3_MC62CM12AA_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
+    // RESERVED
+    {"A8W2-LUT-Testcase-0_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
+    {"A8W2-LUT-Testcase-1_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
+    {"A8W4-LUT-Testcase-2_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
+    {"A8W4-LUT-Testcase-3_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
+    {"A8W1-LUT-Testcase-4_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_UINT1_NULL_NULL_UINT64_NULL_INT4_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
+    {"A8W1-LUT-Testcase-5_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_UINT1_NULL_NULL_UINT64_NULL_INT4_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
  };
 INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4Tiling, testing::ValuesIn(casesParams));

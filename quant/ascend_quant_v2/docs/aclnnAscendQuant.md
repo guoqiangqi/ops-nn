@@ -1,24 +1,30 @@
 # aclnnAscendQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/ascend_quant_v2)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 算子功能：对输入x进行量化操作，且scale和offset的size需要是x的最后一维或1。
+- 接口功能：根据输入的sacle和offset对输入x进行量化，且scale和offset的size需要是x的最后一维或1。
 - 计算公式：
   - sqrtMode为false时，计算公式为:
-    
+
     $$
     y = round((x * scale) + offset)
     $$
 
   - sqrtMode为true时，计算公式为:
-    
+
     $$
     y = round((x * scale * scale) + offset)
     $$
@@ -39,6 +45,7 @@ aclnnStatus aclnnAscendQuantGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAscendQuant(
   void          *workspace,
@@ -46,18 +53,19 @@ aclnnStatus aclnnAscendQuant(
   aclOpExecutor *executor,
   aclrtStream    stream)
 ```
+
 ## aclnnAscendQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -75,7 +83,7 @@ aclnnStatus aclnnAscendQuant(
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>需要做量化的输入。对应公式中的`x`。</td>
+      <td>需要执行量化的输入。对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>如果`dstType`为3，shape的最后一维需要能被8整除；如果`dstType`为29，shape的最后一维需要能被2整除。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -106,7 +114,7 @@ aclnnStatus aclnnAscendQuant(
       <td>sqrtMode</td>
       <td>输入</td>
       <td>指定scale参与计算的逻辑。对应公式中的`sqrtMode`。</td>
-      <td>当取值为true时，公式为y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。</td>
+      <td>当取值为true时，公式为 y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -115,8 +123,8 @@ aclnnStatus aclnnAscendQuant(
     <tr>
       <td>roundMode</td>
       <td>输入</td>
-      <td>指定cast到int8输出的转换方式。</td>
-      <td>支持取值round/ceil/trunc/floor。</td>
+      <td>指定cast到INT8输出的转换方式。</td>
+      <td>支持取值round/ceil/trunc/floor/hybrid。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -126,7 +134,7 @@ aclnnStatus aclnnAscendQuant(
       <td>dstType</td>
       <td>输入</td>
       <td>指定输出的数据类型。</td>
-      <td>支持取值2、3、29，分别表示INT8、INT32、INT4。</td>
+      <td>支持取值2、3、29、34、35、36，分别表示INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。</td>
       <td>INT32</td>
       <td>-</td>
       <td>-</td>
@@ -137,7 +145,7 @@ aclnnStatus aclnnAscendQuant(
       <td>输出</td>
       <td>量化的计算输出。对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></ul></td>
-      <td>INT8、INT32、INT4</td>
+      <td>INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -165,7 +173,18 @@ aclnnStatus aclnnAscendQuant(
   </tbody>
   </table>
   
- 
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
+    - 出参`y`的数据类型仅支持INT8，INT32，INT4。
+    - 入参`roundMode`：支持取值round，ceil，trunc，floor。
+    - 入参`dstType`支持取值2、3、29，分别表示INT8、INT32、INT4。
+
+  - <term>Atlas 推理系列产品</term>：
+    - 入参`x`、`scale`、`offset`的数据类型不支持BFLOAT16。
+    - 出参`y`数据类型仅支持INT8。
+    - 入参`roundMode`：支持取值round，ceil，trunc，floor。
+    - 入参`dstType`仅支持取值2，表示INT8。
+  
 
 - **返回值：**
 
@@ -173,8 +192,8 @@ aclnnStatus aclnnAscendQuant(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -208,7 +227,7 @@ aclnnStatus aclnnAscendQuant(
       <td>y的数据类型为INT4时，x的shape尾轴大小不是偶数。</td>
     </tr>
     <tr>
-      <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。</td>
+      <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的1/8，或者x与y的shape的非尾轴的大小不一致。</td>
     </tr>
   </tbody></table>
 
@@ -257,7 +276,8 @@ aclnnStatus aclnnAscendQuant(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnAscendQuant默认确定性实现。
 
 ## 调用示例
 

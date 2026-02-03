@@ -74,7 +74,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     inTensorsPtr = x;
     outTensorsPtr = y;
 
-#if __CCE_AICORE__ >= 220
+#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (std::is_same_v<T, bfloat16_t>) {
         Base::pipe.InitBuffer(dataQueue, bufferNum, Base::totalTensorUbSize);
         if (needCopyOut) {
@@ -102,7 +102,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
 {
     /* 将中间量预留出来 */
     LocalTensor<float> float32Tensor;
-#if __CCE_AICORE__ >= 220
+#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (std::is_same_v<T, bfloat16_t>) {
         float32Tensor = float32Queue.DeQue<float>();
     }
@@ -131,7 +131,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
 
     AfterProcess();
 
-#if __CCE_AICORE__ >= 220
+#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (std::is_same_v<T, bfloat16_t>) {
         float32Queue.FreeTensor(float32Tensor);
     }
@@ -174,9 +174,9 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     if (isRemainder) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyPad(dataLocal, inTensorsGM[index * Base::maxDataCount], copyParams, padParams);
+        DataCopyPad(dataLocal, inTensorsGM[1ULL * index * Base::maxDataCount], copyParams, padParams);
     } else {
-        DataCopy(dataLocal, inTensorsGM[index * Base::maxDataCount], dataCount);
+        DataCopy(dataLocal, inTensorsGM[1ULL * index * Base::maxDataCount], dataCount);
     }
     dataQueue.EnQue(dataLocal);
 }
@@ -190,9 +190,9 @@ __aicore__ inline bool KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
         LocalTensor<T> outLocal = outQueue.template DeQue<T>();
         if (isRemainder) {
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-            DataCopyPad(outTensorsGM[index * Base::maxDataCount], outLocal, copyParams);
+            DataCopyPad(outTensorsGM[1ULL * index * Base::maxDataCount], outLocal, copyParams);
         } else {
-            DataCopy(outTensorsGM[index * Base::maxDataCount], outLocal, dataCount);
+            DataCopy(outTensorsGM[1ULL * index * Base::maxDataCount], outLocal, dataCount);
         }
 
         outQueue.FreeTensor(outLocal);
