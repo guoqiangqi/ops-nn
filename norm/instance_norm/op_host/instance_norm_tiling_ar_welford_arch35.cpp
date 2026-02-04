@@ -55,7 +55,7 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
 {
     td_.set_r(r);
     td_.set_a1(a1);
-    td_.set_a1(a0);
+    td_.set_a0(a0);
     td_.set_epsilon(epsilon);
 
     GammaBetaTypeSize = WELFORD_B32_SIZE;
