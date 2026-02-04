@@ -119,9 +119,9 @@ TILING_DATA_FIELD_DEF(uint8_t, fixpParamsFullLoadFlag);
 TILING_DATA_FIELD_DEF(uint8_t, hf32Enable);
 TILING_DATA_FIELD_DEF(uint8_t, hf32TransMode);
 TILING_DATA_FIELD_DEF(uint8_t, quantType);
+TILING_DATA_FIELD_DEF(uint8_t, outputOrder);
 TILING_DATA_FIELD_DEF(uint8_t, resvered1);
 TILING_DATA_FIELD_DEF(uint8_t, resvered2);
-TILING_DATA_FIELD_DEF(uint8_t, resvered3);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(TConv3DTilingOp, TConv3DTiling);
