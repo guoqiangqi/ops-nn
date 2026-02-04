@@ -33,6 +33,7 @@ constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
 {
+    OP_LOGI("AdaptiveAvgPool3dGradTilingBaseV35", "wyh-debug entering AdaptiveAvgPool3dGradTilingBaseV35");
     const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
     
@@ -68,6 +69,7 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
     uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetStorageShape().GetDim(0);
     uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
+    OP_LOGI("AdaptiveAvgPool3dGradTilingBaseV35", "NC: grad(%lu,%lu), x(%lu,%lu)", gradNDim, gradCDim, xNDim, xCDim);
     OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
                 OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
                         gradNDim, gradCDim, xNDim, xCDim),
