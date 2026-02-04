@@ -30,6 +30,7 @@ namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext* context)
 {
     // input 1, y_grad shape
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: enter infershape");
     const gert::Shape* y_grad_shape = context->GetInputShape(Y_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_grad_shape);
     // input 2, x shape
@@ -39,7 +40,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     // output shape
     gert::Shape* x_grad_shape = context->GetOutputShape(X_GRAD_INDEX);  // 1
     OP_CHECK_NULL_WITH_CONTEXT(context, x_grad_shape);
-
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: about to IsUnknownRank");
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*x_grad_shape);
         return ge::GRAPH_SUCCESS;
@@ -54,6 +55,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     for (size_t i = 0; i < input_dim_num; ++i) {
         x_grad_shape->SetDim(i, x_shape->GetDim(i));
     }
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: about to success");
     return GRAPH_SUCCESS;
 }
 
@@ -61,7 +63,7 @@ static graphStatus InferDtype4AdaptiveAvgPool3dGrad(gert::InferDataTypeContext* 
 {
     auto x_dtype = context->GetInputDataType(X_INDEX);
     context->SetOutputDataType(X_GRAD_INDEX, x_dtype);
-
+    OP_LOGI("InferDtype4AdaptiveAvgPool3dGrad", "wyh-debug: about to success");
     return GRAPH_SUCCESS;
 }
 

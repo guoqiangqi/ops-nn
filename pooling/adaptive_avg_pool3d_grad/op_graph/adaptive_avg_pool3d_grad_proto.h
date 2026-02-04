@@ -40,7 +40,9 @@ namespace ge {
 * output data. With the default format "NDHWC" . \n
 
 * @par Third-party framework compatibility
-* Compatible with the Pytorch operator AdaptiveAvgPool3d.
+
+* Compatible with the Pytorch operator AdaptiveAvgPool3dGrad.
+
 */
 REG_OP(AdaptiveAvgPool3dGrad)
     .INPUT(y_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
