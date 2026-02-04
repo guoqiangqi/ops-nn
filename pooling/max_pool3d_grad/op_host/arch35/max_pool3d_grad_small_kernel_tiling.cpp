@@ -18,14 +18,6 @@
 #include "max_pool3d_grad_tiling.h"
 
 namespace optiling {
-static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 5120;
-static constexpr int64_t T3_INT64 = 10;
-static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t THRESHOLD= 2;
 static constexpr int64_t KSIZE_THRESHOLD= 4096;
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
@@ -35,18 +27,14 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     {
         return false;
     }
-    if (base->GetBaseData().hProBatchSize >= inputData.hGrad &&
-        base->GetBaseData().wProBatchSize >= inputData.wGrad && 
-        base->GetBaseData().dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
     }
+    bool ksizeCheck = true;
     if (base->GetBaseData().dProBatchSize == 1 &&
         base->GetBaseData().hProBatchSize == 1 &&
         base->GetBaseData().wProBatchSize == 1) {
-        return inputData.dKernel * inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
+        ksizeCheck = inputData.dKernel * inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
     }
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
@@ -54,7 +42,7 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
+    return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
