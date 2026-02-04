@@ -334,7 +334,7 @@ uint64_t SegmentSumSimdTiling::GetTilingKey() const
 
 ge::graphStatus SegmentSumSimdTiling::GetWorkspaceSize()
 {
-    size_t useWorkspace = 0; // 可以不用初值
+    size_t useWorkspace = WS_SYS_SIZE; // 可以不用初值
     if (isDeterministic_ || !isAtomicSupport_) {
         useWorkspace += blockNumInRow_ * NUM_TWO * (innerDim_ * valueTypeBytes_ + idTypeBytes_) + idTypeBytes_; // 对齐idTypeBytes_  头尾id最好需要间隔 cache line
     }
