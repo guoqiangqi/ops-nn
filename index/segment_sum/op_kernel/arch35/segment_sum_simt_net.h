@@ -34,19 +34,10 @@ using namespace AscendC;
 
 
 template <typename SEGMENTIDS_T>
-__aicore__ inline SEGMENTIDS_T Clip(SEGMENTIDS_T id, uint32_t segmentNum)
-{
-    return min(
-        static_cast<SEGMENTIDS_T>(max(SEGMENTIDS_T(-1), id)),
-        static_cast<SEGMENTIDS_T>(segmentNum)
-    );
-}
-
-template <typename SEGMENTIDS_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtGetSegmentOffset(uint32_t blockId, int64_t outterSize, uint32_t blockNums, uint32_t segmentNum,
+__simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtGetSegmentOffset(uint32_t blockId, uint32_t outterSize, uint32_t blockNums, uint32_t segmentNum,
                                                                                               __gm__ uint32_t* segment_offset, __gm__ SEGMENTIDS_T* segment_ids)
 {
-    for (int64_t i = blockId * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outterSize + 1;
+    for (uint32_t i = blockId * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outterSize + 1;
             i = i + blockNums * Simt::GetThreadNum()) {
         
         const SEGMENTIDS_T curId = (i < outterSize) ? segment_ids[i] : segmentNum;
@@ -59,21 +50,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtGetSegmentOf
 }
 
 template <typename X_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtNetComputer(int64_t segOffsetBase, int64_t curCoreSegments,
+__simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtNetComputer(uint32_t segOffsetBase, uint32_t curCoreSegments,
                                                                                                 uint32_t innerSize, __gm__ X_T* x, __gm__ volatile X_T* y,
                                                                                                 __gm__ uint32_t* segment_offset)
 {
-    for (int64_t seg = Simt::GetThreadIdx<1>(); seg < curCoreSegments; seg += Simt::GetThreadNum<1>())
+    for (uint32_t seg = Simt::GetThreadIdx<1>(); seg < curCoreSegments; seg += Simt::GetThreadNum<1>())
     {
-        int64_t globalSeg = segOffsetBase + seg;
+        uint32_t globalSeg = segOffsetBase + seg;
         uint32_t begin = segment_offset[globalSeg];
         uint32_t end = segment_offset[globalSeg + 1];
         X_T res = 0;
         for (uint32_t idxOffset = begin; idxOffset < end; idxOffset += 1) {
-            int64_t inputIdx = idxOffset * innerSize + Simt::GetThreadIdx<0>();
+            uint32_t inputIdx = idxOffset * innerSize + Simt::GetThreadIdx<0>();
             res += x[inputIdx];
         }
-        int64_t outputIdx = globalSeg * innerSize + Simt::GetThreadIdx<0>();
+        uint32_t outputIdx = globalSeg * innerSize + Simt::GetThreadIdx<0>();
         y[outputIdx] = res;
     }
 }
@@ -133,7 +124,7 @@ __aicore__ inline void SegmentSumSimtNetwork<X_T, SEGMENTIDS_T>::Process()
         return;
     }
 
-    int64_t outterSize = tilingData_->outerDim;
+    uint32_t outterSize = tilingData_->outerDim;
     uint32_t threadNumX = static_cast<uint32_t>(tilingData_->threadNumX);
     uint32_t threadNumY = static_cast<uint32_t>(tilingData_->threadNumY);
     uint32_t innerSize = static_cast<uint32_t>(tilingData_->innerDim);
