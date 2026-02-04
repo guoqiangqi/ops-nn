@@ -214,7 +214,9 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
         dtypeSize <= 0,
         OP_LOGE(context_, "dtypeSize must be greater than 0, dtypeSize: %ld", dtypeSize),
         return false);
-    maxCount_ = maxCount_ / dtypeSize;
+    if (dtypeSize != 0) {
+        maxCount_ = maxCount_ / dtypeSize;
+    }
     if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 && maxCount_ > MIN_COUNT &&
         inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.kernelSize[W_DIM] * dtypeSize >= KW_THRESHOLD) {
         return true;
