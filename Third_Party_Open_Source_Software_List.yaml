@@ -12,6 +12,6 @@ eigen:
 makeself:
   version: 2.5.0-patch1.0
   type: build
-nlohmann_json:
+nlohmann/json:
   version: v3.11.3
   type: run
