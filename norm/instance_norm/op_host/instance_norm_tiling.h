@@ -169,7 +169,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus CheckInputValid();
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
-    ge::graphStatus GetA1A0Tiling(uint64_t a0InnerLength);
+    ge::graphStatus GetA1A0Tiling();
 protected:
     int64_t a1;
     int64_t a0;
@@ -178,6 +178,14 @@ protected:
     int64_t vectorLength;
     int64_t blockSize;  // 用于在UB上进行32B的字节对齐
     float epsilon;
+
+    int64_t blockNum_{1};
+    int64_t a0InnerLength_{0};
+    int64_t totalTiles_{0};
+    int64_t tilesPerCore_{0};
+    int64_t a0OuterNum_{0};
+    int64_t a0TailLength_{0};
+
     ge::DataType dataType;
     ge::DataType gammaDataType;
     ge::Format format;
@@ -204,7 +212,6 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARFullReduceTilingData td_;
 };
@@ -224,7 +231,6 @@ protected:
     ge::graphStatus PostTiling() override;
     bool IsValidTileLength(int64_t tileLength);
 private:
-    int64_t blockNum_;
     InstanceNormARWelfordTilingData td_;
 };
 
@@ -241,7 +247,6 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARAFullReduceTilingData td_;
 };
@@ -259,7 +264,7 @@ protected:
     void SetInputInfo();
     ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t theLeastAPerCore);
 private:
-    int64_t blockNum;
+    int64_t blockNum;   // 这个变量要合并到基类里面去
     InstanceNormARAWelfordTilingData td_;
 };
 
