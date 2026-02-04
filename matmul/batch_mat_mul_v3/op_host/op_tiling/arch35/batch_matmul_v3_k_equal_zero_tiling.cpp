@@ -27,6 +27,13 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3KEqZeroTiling, DAV_3510,
 
 bool BatchMatMulV3KEqZeroTiling::IsCapable()
 {
+    bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                         (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
+                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+    if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args_.opName, "NZ format is not supported when the data type is FP32");
+        return false;
+    }
     if (args_.hasBias) {
         return false;
     }
@@ -51,6 +58,15 @@ uint64_t BatchMatMulV3KEqZeroTiling::GetNumBlocks() const
 
 uint64_t BatchMatMulV3KEqZeroTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey().SetTrans(false, false)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetModel(MatMulV3Model::BASIC)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey().SetTrans(false, false)
         .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
