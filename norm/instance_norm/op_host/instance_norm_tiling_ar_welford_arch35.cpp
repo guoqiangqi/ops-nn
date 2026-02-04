@@ -62,7 +62,8 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
         GammaBetaTypeSize = WELFORD_B16_SIZE;
     }
-    int64_t a0Inner = blockSize / GammaBetaTypeSize;
+    int64_t a0Inner = vectorLength / GammaBetaTypeSize;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: class member vectorLength is %lu !", vectorLength);
     int64_t a0Outer = Ops::Base::CeilDiv(a0, a0Inner);
     int64_t a0Tail = a0 - a0Inner * (a0Outer - 1);
 
