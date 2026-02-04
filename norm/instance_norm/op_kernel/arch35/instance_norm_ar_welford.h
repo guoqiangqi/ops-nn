@@ -122,8 +122,8 @@ public:
 
         aOffsetStart_ = blockIdx_ * tilesPerCore_;
 
-        uint64_t a1Offest = aOffsetStart_ / a0Outer_;
-        uint64_t a0Offest = (aOffsetStart_ % a0Outer_) * a0Inner_;
+        uint64_t a1Offest = aOffsetStart_ % a1_;
+        uint64_t a0Offest = (aOffsetStart_ / a1_) * a0Inner_;
         meanGmOffset = a1Offest * a0_ + a0Offest;
 
         xGm_.SetGlobalBuffer((__gm__ T*)x);
@@ -156,19 +156,28 @@ public:
         paramAddr_ = 0;
         mean_ = welfordTempBuffer_.Get<float>();
         variance_ = mean_[welfordTileLength_];
-        rstdTensor = variance_[td_->tileLength];
+        rstdTensor = variance_[welfordTileLength_];
         shared_ = apiTempBuffer_.Get<uint8_t>();
+        bool has_GammaBetta = false;
 
         for (int64_t i = 0; i < processTileNum_; ++i) {
             uint64_t aOffsetNow = aOffsetStart_ + i; 
-            uint64_t a1Offest = aOffsetNow / a0Outer_;
-            uint64_t a0Offest = (aOffsetNow % a0Outer_) * a0Inner_;
+            uint64_t a1Offest = aOffsetNow % a1_;
+            uint64_t a0Offest = (aOffsetNow / a1_) * a0Inner_;
 
             xyGmOffset = a1Offest * a0_ * r_ + a0Offest * r_;
             gammaGmOffset = a0Offest;
 
             uint64_t a0ProcessNum = ((aOffsetNow % a0Outer_) == a0Outer_ - 1) ? a0Tail_ : a0Inner_;
-            CopyInGammaBetta(gammaGmOffset, a0ProcessNum);
+
+            if (i == 0 || a1Offest == 0 || !has_GammaBetta) {
+                if (has_GammaBetta) {
+                    inQueueGamma_.FreeTensor(gammaTensor);
+                    inQueueBeta_.FreeTensor(betaTensor);
+                }
+                CopyInGammaBetta(gammaGmOffset, a0ProcessNum);
+                has_GammaBetta = true;
+            }
 
             for (int64_t j = 0; j < a0ProcessNum; j++) {
                 xyGmOffset += r_;
@@ -352,7 +361,7 @@ private:
         inQueueX_.FreeTensor(xTensor);
     }
 
-    __aicore__ inline void CalculateBatchRstd(LocalTensor<float>& batchRstdTensor, LocalTensor<float>& batchVarTensor, const int64_t elemCnt)
+    __aicore__ inline void CalculateBatchRstd(const LocalTensor<float>& batchRstdTensor, const LocalTensor<float>& batchVarTensor, const int64_t elemCnt)
     {
         __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
         __local_mem__ float* batchVarTensorTensorAddr = (__local_mem__ float*)batchVarTensor.GetPhyAddr();
@@ -387,7 +396,7 @@ private:
                 Duplicate(scalarZero, float(0.0), pregLoop);
                 Duplicate(t1, float(1.5), pregLoop);
                 Duplicate(s, float(1.0), pregLoop);
-                Adds(var, var, tilingData->epsilon, pregLoop);
+                Adds(var, var, epsilon_, pregLoop);
                 Div(r, one, var, pregLoop);
                 Sqrt(y, r, pregLoop);
                 Muls(t, var, float(-0.5), pregLoop);
@@ -412,16 +421,33 @@ private:
 
     __aicore__ inline void CopyInGammaBetta(const int64_t paramOffset, const int64_t elemCnt) 
     {
-        gammaTensor = inQueueGamma.template AllocTensor<T_BETA>();
-        CopyIn<T_BETA>(gammaTensor, gammaGm[paramOffset], elemCnt);
-        inQueueGamma.EnQue(gammaTensor);
-        gammaTensor = inQueueGamma.template DeQue<T_BETA>();
+        gammaTensor = inQueueGamma_.template AllocTensor<T_BETA>();
+        CopyIn<T_BETA>(gammaTensor, gammaGm_[paramOffset], elemCnt);
+        inQueueGamma_.EnQue(gammaTensor);
+        gammaTensor = inQueueGamma_.template DeQue<T_BETA>();
 
-        betaTensor = inQueueBeta.template AllocTensor<T_BETA>();
-        CopyIn<T_BETA>(betaTensor, betaGm[paramOffset], elemCnt);
-        inQueueBeta.EnQue(betaTensor);
-        betaTensor = inQueueBeta.template DeQue<T_BETA>();
+        betaTensor = inQueueBeta_.template AllocTensor<T_BETA>();
+        CopyIn<T_BETA>(betaTensor, betaGm_[paramOffset], elemCnt);
+        inQueueBeta_.EnQue(betaTensor);
+        betaTensor = inQueueBeta_.template DeQue<T_BETA>();
 
+    }
+
+    template <typename T_SRC>
+    __aicore__ inline void LoadTensorForDtypeT(
+        RegTensor<float>& dst, __local_mem__ T_SRC* input, MaskReg& preg, uint32_t offset)
+    {
+        if constexpr (IsSameType<T_SRC, half>::value) {
+            RegTensor<half> xFp16;
+            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ half*)(input) + (offset)));
+            Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+        } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+            RegTensor<bfloat16_t> xBf16;
+            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
+            Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+        } else {
+            DataCopy(dst, ((__local_mem__ float*)(input) + (offset)));
+        }
     }
 
     template <typename T_SRC_GAMMA>
@@ -506,8 +532,6 @@ private:
         CalY(elemCnt, gammaUbOffset);
     
         inQueueX_.FreeTensor(xTensor);
-        inQueueGamma.FreeTensor(gammaTensor);
-        inQueueBeta.FreeTensor(betaTensor);
 
         outQueueY_.EnQue(yTensor);
         yTensor = outQueueY_.template DeQue<T>();
