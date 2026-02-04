@@ -91,15 +91,7 @@ void IndexFillSimtTiling::SetTilingData()
 void IndexFillSimtTiling::DumpTilingInfo()
 {
     IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
-    std::ostringstream info;
-    info << "tilingKey: " << tilingData->tilingKey;
-    info << ", p: " << tilingData->p;
-    info << ", n: " << tilingData->n;
-    info << ", q: " << tilingData->q;
-    info << ", indicesNum: " << tilingData->indicesNum;
-    info << ", coreNum: " << tilingData->coreNum;
-    info << ", usedCoreNum: " << tilingData->usedCoreNum;
-    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
+    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
 }
 
 REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtTiling, 2);
