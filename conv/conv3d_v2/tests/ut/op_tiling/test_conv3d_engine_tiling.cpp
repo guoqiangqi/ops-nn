@@ -1421,7 +1421,7 @@ TEST(TestConv3dTilingEngine, CheckInputFormat_ScaleFormat_Valid)
     // Regular mode with valid formats
     std::vector<int64_t> weightShape = {16, 1, 3, 3, 3};
     engine.SetOrgWeightShape(weightShape);
-    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NCDHW);
 
     EXPECT_TRUE(engine.CheckInputFormat());
 }
@@ -1443,7 +1443,7 @@ TEST(TestConv3dTilingEngine, CheckInputFormat_ScaleFormat_Invalid)
     // Regular mode with valid main formats
     std::vector<int64_t> weightShape = {16, 1, 3, 3, 3};
     engine.SetOrgWeightShape(weightShape);
-    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NDC1HWC0);
+    engine.SetFormat(ConvFormat::NDC1HWC0, ConvFormat::FRACTAL_Z_3D, ConvFormat::NCDHW);
 
     EXPECT_FALSE(engine.CheckInputFormat());
 }
