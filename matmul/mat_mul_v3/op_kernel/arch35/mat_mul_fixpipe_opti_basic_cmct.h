@@ -61,7 +61,7 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
     using FusionOp = Block::DefaultFusion<OutType, OutType>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueFixpipe<L0TileShape, OutType, OutType>;
+    using BlockEpilogue = Block::BlockEpilogueFixpipe<L0TileShape, OutType, OutType, DispatchPolicy>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
