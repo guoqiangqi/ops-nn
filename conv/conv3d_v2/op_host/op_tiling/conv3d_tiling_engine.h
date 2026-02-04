@@ -167,6 +167,7 @@ public:
     bool CheckWeightShape();
     bool CheckParamsDtype();
     bool CheckInputFormat();
+    bool CheckValidFormatCombo();
     bool CheckPointWiseParams();
     bool CheckLoad3DLimits();
     bool CheckInputShapeWithPad();
