@@ -452,20 +452,20 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     uint16_t hProBatchSize = curHProBatchSize_;
     uint16_t wProBatchSize = curWProBatchSize_;
 
-    uint16_t hFullBatchCount = hArgmaxActual / hProBatchSize;
+    uint16_t hFullBatchCount = hArgmaxActual / hProBatchSize; //几块
     uint32_t wFullBatchCount = wArgmaxActual / wProBatchSize;
     uint16_t wRemainTail = wArgmaxActual % wProBatchSize;
-    uint32_t hwFullBatchCount = wFullBatchCount * hFullBatchCount;
+    uint32_t hwFullBatchCount = wFullBatchCount * hFullBatchCount;//几块
 
-    uint16_t hwConcurrentCount = V_REG_SIZE / (hwFullBatchCount * sizeof(T2));
+    uint16_t hwConcurrentCount = 256 / (hwFullBatchCount * sizeof(T2)); //VF能放多少个HW面
 
-    uint16_t dFullBatchCount = dArgmaxActual / dProBatchSize;
-    uint16_t dBlockConcurrentCount = dFullBatchCount / hwConcurrentCount;
+    uint16_t dFullBatchCount = dArgmaxActual / dProBatchSize; //总共多少HW面
+    uint16_t dBlockConcurrentCount = dFullBatchCount / hwConcurrentCount;  //循环多少次VF
 
     uint16_t dRemain = dArgmaxActual - dBlockConcurrentCount * hwConcurrentCount * dProBatchSize;
 
-    uint16_t dRemainBatchCount = dRemain / dProBatchSize;
-    uint16_t dRemainTail = dRemain - dRemainBatchCount * dProBatchSize;
+    uint16_t dRemainBatchCount = dRemain / dProBatchSize; //3/2=1
+    uint16_t dRemainTail = dRemain - dRemainBatchCount * dProBatchSize; //3-2=1
 
     uint16_t hRemainTail = hArgmaxActual - hFullBatchCount * hProBatchSize;
 
@@ -515,7 +515,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
         uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
         uint32_t highOutputOffset = highIdx * dOutputActual * hOutputActual * wOutputAligned;
-        for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; dIdx++) {
+        for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; dIdx++) { //循环VF的次数
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
                 __VEC_SCOPE__
                 {
@@ -540,8 +540,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) { //h整
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) { //w整
+                            //offset=NCidx*DHW的元素总数+dIx*HW元素总数+hIdx*W方向的对齐长度+wIdx
                             T2 offset = (wBatchIdx
                                         + hProBatchIdx * wArgmaxAligned
                                         + dProBatchIdx * hArgmaxActual * wArgmaxAligned
@@ -554,7 +555,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                     curWIndex, hOutputActual, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
                         }
 
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) { //w尾块
                             T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
                                         + hProBatchIdx * wArgmaxAligned
                                         + dProBatchIdx * hArgmaxActual * wArgmaxAligned
@@ -592,8 +593,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::DataCopy(initial3DRegIndexDw, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
                     AscendC::MicroAPI::DataCopy(initial3DRegIndexOneDw, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) { //h尾块
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {//w整
                             T2 offset = (wBatchIdx
                                         + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
                                         + dProBatchIdx * hArgmaxActual * wArgmaxAligned
@@ -605,7 +606,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                     yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, hwOutputConstReg, wOutputConstReg, curDIndex, curHIndex,
                                     curWIndex, hOutputActual, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
                         }
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) { //w尾巴
                             T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
                                         + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
                                         + dProBatchIdx * hArgmaxActual * wArgmaxAligned

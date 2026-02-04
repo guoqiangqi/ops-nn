@@ -377,7 +377,7 @@ __aicore__ inline void DoSingleNCNcdhw(__local_mem__ computeType* yAddr, __local
     uint32_t maskT2 = argmaxMaskCount;
     AscendC::MicroAPI::MaskReg pregT1 = AscendC::MicroAPI::UpdateMask<T1>(maskT1);
     AscendC::MicroAPI::MaskReg pregT2 = GenT2Mask<T2, T3>(maskT2);
-    GetConCurrentInput<T1, T2, T3>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
+    GetConCurrentInput<T1, T2, T3>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2); //gather
     IndexConvNcdhw<T3>(argmaxReg, dIndexReg, hIndexReg, wIndexReg, hwOutputConstReg, wOutputConstReg, curDIndex, curHIndex, curWIndex, hOutputActual, wOutputAligned,
                       highOutputOffset, 0, 0);
     uint32_t argmaxMask = argmaxMaskCount;
@@ -490,7 +490,7 @@ template <typename T>
 __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate, int64_t colGenRate,
                                            int64_t fullBatchRowNum, int64_t rowNumCount, int64_t fullBatchColNum, int64_t colNumAligned)
 {
-    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::Arange(indexReg, 0); 
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
     AscendC::MicroAPI::RegTensor<T> segmentIncReg;
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
@@ -514,7 +514,7 @@ __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rowGenRate * colNumAligned), preg);
 
     AscendC::MicroAPI::Add(indexReg, segmentIncReg2, segmentScalarReg2, preg);
-    AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg); //
 }
 
 template <typename T>
