@@ -32,6 +32,19 @@ public:
     int64_t indicesNum;
     int64_t coreNum;
     int64_t usedCoreNum;
+
+public:
+    std::string ToString() const {
+        std::string result;
+        result += "tilingKey: " + std::to_string(tilingKey);
+        result += ", p: " + std::to_string(p);
+        result += ", n: " + std::to_string(n);
+        result += ", q: " + std::to_string(q);
+        result += ", indicesNum: " + std::to_string(indicesNum);
+        result += ", coreNum: " + std::to_string(coreNum);
+        result += ", usedCoreNum: " + std::to_string(usedCoreNum);
+        return result;
+    }
 };
 
 class IndexFillSimdTilingData {
