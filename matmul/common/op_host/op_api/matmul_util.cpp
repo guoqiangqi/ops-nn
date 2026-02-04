@@ -32,7 +32,7 @@
 #include "op_api/op_api_def.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 
 using namespace std;
 using namespace op;
@@ -2146,10 +2146,10 @@ aclnnStatus MatmulGraphImpl::CommonPostProcessWithReshape(){
 // ==========================================================================================================
 // SocMatMulRuleBase
 
-bool SocMatMulRuleBase::CheckInputTensorDtypeValid(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out) {
+bool SocMatMulRuleBase::CheckInputTensorDtypeValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out) {
         auto dtypeList = GetSupportedDTypes();
-        OP_CHECK_DTYPE_NOT_SUPPORT(matA, dtypeList, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(matB, dtypeList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false);
 
         OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
 

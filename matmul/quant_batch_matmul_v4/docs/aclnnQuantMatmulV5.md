@@ -197,7 +197,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>公式中的输入x1。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。特殊情况：<term>Ascend 950PR/Ascend 950DT</term>：仅对m=0的空Tensor输入，返回空Tensor作为输出。其他情况的空Tensor不支持。</li>
+            <li>不支持空Tensor。</li>
             <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
           </ul>
         </td>
@@ -212,7 +212,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>公式中的输入x2。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。特殊情况：<term>Ascend 950PR/Ascend 950DT</term>：仅在ND格式下，对n=0的空Tensor输入，返回空Tensor作为输出。其他情况的空Tensor不支持。</li>
+            <li>不支持空Tensor。</li>
             <li>NZ格式下，不支持空Tensor。</li>
             <li>NZ格式下，shape支持4-8维。</li>
             <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
@@ -393,6 +393,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - 输入参数x1、x2均不支持INT4、INT32类型。
+    - x2为ND格式时，当输入参数x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor；x2为FRACTAL_NZ格式时，当输入参数x1中m=0的空tensor时，输出为空tensor。
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -430,7 +431,7 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="5">161002</td>
-        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。特殊情况：<term>Ascend 950PR/Ascend 950DT</term>：若x2为ND格式，对于m或n=0的空tensor，返回空tensor作为输出，不会报错；若x2为FRACTAL_NZ格式，对于m=0的空tensor，返回空tensor作为输出，不会报错。</td>
+        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
@@ -644,6 +645,7 @@ aclnnStatus aclnnQuantMatmulV5(
       | ------------------------- | ------------------------- | ----------- | ----------- |   -------- | -------| ------- | -------------------------------------- |
       | FLOAT8_E4M3FN/ FLOAT8_E5M2 | FLOAT8_E4M3FN/ FLOAT8_E5M2 | FLOAT32     |   FLOAT32           | null     | null     | null | FLOAT16/BFLOAT16/  FLOAT32               |
       | HIFLOAT8                  | HIFLOAT8                  | FLOAT32     |   FLOAT32           | null     | null     | null | FLOAT16/BFLOAT16/  FLOAT32               |
+      | INT8                      |INT8                       | FLOAT32     |   FLOAT32           | null     | FLOAT32     | null |BFLOAT16       |
     - x1、x2、x1Scale、x2Scale和groupSize的取值关系：
       |量化类型|x1 shape|x2 shape|x1Scale shape|x2Scale shape|yScale shape|[gsM，gsN，gsK]|groupSize|
       |-------|--------|--------|-------------|-------------|------------|---|---|
@@ -651,7 +653,8 @@ aclnnStatus aclnnQuantMatmulV5(
       |G-B量化|<li>非转置：(batch, m, k)</li><li>转置：(batch, k, m)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(batch, m, ceil(k / 128))</li><li>转置：(batch, ceil(k / 128), m)</li>|<li>非转置：(batch, ceil(k / 128), ceil(n / 128))</li><li>转置：(batch, ceil(n / 128), ceil(k / 128))</li>|null|[1, 128, 128]|4303356032|
     - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。
     - G-B量化和B-B量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
-    - G-B量化和B-B量化场景下，不支持bias。
+    - G-B量化下，INT8 量化场景支持可选bias，其余场景不支持。
+    - B-B量化场景下，不支持bias。
   - **mx量化场景约束：**
   <a id="mx量化"></a>
     - 输入和输出支持以下数据类型组合：
