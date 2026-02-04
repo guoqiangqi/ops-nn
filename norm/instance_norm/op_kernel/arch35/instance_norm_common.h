@@ -63,5 +63,19 @@ __aicore__ inline void LoadTensorForDtypeTIn(
     }
 }
 
+template <typename T_IN>
+__aicore__ inline void LoadScalarForDtypeTIn(
+    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_IN, float>::value) {
+        DataCopy<float, LoadDist::DIST_BRC_B32>(dst, src + offset);
+    } else {
+        RegTensor<T_IN> xIn;
+        DataCopy<T_IN, LoadDist::DIST_BRC_B16>(xIn, src + offset);
+        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
+    }
+}
+
+
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_COMMON_H_
