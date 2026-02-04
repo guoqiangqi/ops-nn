@@ -312,6 +312,16 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
+    const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
+{
+    auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
+    CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
@@ -322,6 +332,9 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     int64_t wValue = gradOutputShape.GetDim(gradOutputDimNum - W_DIM_INDEX_FROM_LAST);
     if (dValue == 1 && hValue == 1 && wValue == 1) {
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
+    }
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
     }
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
