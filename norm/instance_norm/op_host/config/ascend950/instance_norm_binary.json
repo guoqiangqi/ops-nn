@@ -77,7 +77,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -162,7 +162,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -247,7 +247,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -332,7 +332,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -417,7 +417,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -502,7 +502,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -587,7 +587,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -672,7 +672,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -757,7 +757,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -842,7 +842,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -927,7 +927,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCDHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1012,7 +1012,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCDHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1097,7 +1097,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCDHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1182,7 +1182,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCDHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1267,7 +1267,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NCDHW"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1352,7 +1352,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NDHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1437,7 +1437,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NDHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1522,7 +1522,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NDHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1607,7 +1607,7 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NDHWC"
+            "value": null
           },
           {
             "name": "epsilon",
@@ -1692,7 +1692,432 @@
           {
             "name": "data_format",
             "dtype": "string",
-            "value": "NDHWC"
+            "value": null
+          },
+          {
+            "name": "epsilon",
+            "dtype": "float",
+            "value": 1e-6
+          }
+        ]
+      },
+      {
+        "bin_filename": "InstanceNorm_float32_float32_float32_ND",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "gamma",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "beta",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "mean",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "variance",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "epsilon",
+            "dtype": "float",
+            "value": 1e-6
+          }
+        ]
+      },
+      {
+        "bin_filename": "InstanceNorm_float16_float32_float32_ND",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "gamma",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "beta",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "mean",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "variance",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "epsilon",
+            "dtype": "float",
+            "value": 1e-6
+          }
+        ]
+      },
+      {
+        "bin_filename": "InstanceNorm_float16_float16_float16_ND",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "gamma",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "beta",
+            "index": 2,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "mean",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "variance",
+            "index": 2,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "epsilon",
+            "dtype": "float",
+            "value": 1e-6
+          }
+        ]
+      },
+      {
+        "bin_filename": "InstanceNorm_bfloat16_float32_float32_ND",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "gamma",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "beta",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "mean",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "variance",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "epsilon",
+            "dtype": "float",
+            "value": 1e-6
+          }
+        ]
+      },
+      {
+        "bin_filename": "InstanceNorm_bfloat16_bfloat16_bfloat16_ND",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "gamma",
+            "index": 1,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "beta",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "mean",
+            "index": 1,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          },
+          {
+            "name": "variance",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatFixed"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
           },
           {
             "name": "epsilon",
