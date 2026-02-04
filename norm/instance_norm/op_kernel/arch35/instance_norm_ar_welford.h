@@ -13,7 +13,6 @@
  * \brief
  */
 
-/*
 #ifndef INSTANCE_NORM_AR_WELFORD_H_
 #define INSTANCE_NORM_AR_WELFORD_H_
 
@@ -91,15 +90,15 @@ public:
         varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + gmOffset, gmLen);
 
         // init local memory
-        pipe_->InitBuffer(inQueueX_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(outQueueY_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
-        pipe_->InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
-        pipe_->InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
-        pipe_->InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
+        pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
+        pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
+        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
+        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
+        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
+        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
 
-        pipe_->InitBuffer(welfordTempBuffer_, welfordTempSize_);
-        pipe_->InitBuffer(apiTempBuffer_, apiTempBufferSize_);
+        pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
+        pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
     }
 
     __aicore__ inline void Process()
@@ -333,7 +332,7 @@ private:
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
     constexpr static int64_t BLOCK_SIZE = 32;
 
-    TPipe* pipe_ = nullptr;
+    TPipe pipe_;
     // GM Buffer
     // global memory address 
     GlobalTensor<T> xGm_;
@@ -393,4 +392,4 @@ private:
 };
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_WELFORD_H_
-*/
+
