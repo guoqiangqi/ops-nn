@@ -31,8 +31,11 @@ constexpr uint32_t THREAD_NUM = 512;
 template <typename T, typename V>
 __aicore__ inline T Cast2Type(V value);
 
+template <typename INDICES_TYPE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InitIndicesBitMap(__gm__ INDICES_TYPE* indices, uint64_t indicesLength, __gm__ int8_t* indicesBitMap, uint64_t indicesBitMapLength);
+
 template <typename T, typename INDICES_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* x, __gm__ T* y, __ubuf__ INDICES_TYPE* indicesBitMap, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData);
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* x, __gm__ T* y, __gm__ int8_t* indicesBitMap, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData);
 
 template <typename T, typename INDICES_TYPE, typename V>
 class IndexFillSimtImpl {
@@ -75,36 +78,44 @@ __aicore__ inline void IndexFillSimtImpl<T, INDICES_TYPE, V>::Init(GM_ADDR x, GM
     indices_.SetGlobalBuffer((__gm__ INDICES_TYPE*)(indices));
     indicesBitMap_.SetGlobalBuffer((__gm__ int8_t*)workspace, tilingData_->n);
     fillValue = Cast2Type<V, T>(value_.GetValue(0));
-
-    // workspace上申请一片内存，用于存储索引位图。所有核共享同一份索引位图结构，统一由第一个核来生成索引位图结构.
-    if (blockIdx_ == 0) {
-        for (uint64_t i = 0; i < indicesBitMap_.GetSize(); i++) {
-            bool inIndices = false;
-            for (uint64_t j = 0; j < indices_.GetSize(); j++) {
-                // 处理索引为负数和索引越界值，对于越界值需直接跳过，不处理
-                uint64_t index = static_cast<uint64_t>(indices_(j) < 0 ? (indices_(j) + tilingData_->n) : indices_(j));
-                if (i == index) {
-                    inIndices = true;
-                    break;
-                }
-            }
-
-            if (inIndices) {
-                indicesBitMap_.SetValue(i, 1);
-            } else {
-                indicesBitMap_.SetValue(i, 0);
-            }
-        }
-    }
-    SyncAll();
 }
 
 template <typename T, typename INDICES_TYPE, typename V>
 __aicore__ inline void IndexFillSimtImpl<T, INDICES_TYPE, V>::Process()
 {
+    // 初始化索引位图
+    AscendC::Simt::VF_CALL<InitIndicesBitMap<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ INDICES_TYPE*)indices_.GetPhyAddr(), indices_.GetSize(), 
+        (__gm__ int8_t*)indicesBitMap_.GetPhyAddr(), indicesBitMap_.GetSize());
+
+    // 同步等待
+    SyncAll();
+
+    // 执行index_fill核心逻辑
     AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)x_.GetPhyAddr(),
         (__gm__ T*)y_.GetPhyAddr(), (__gm__ int8_t*)indicesBitMap_.GetPhyAddr(), fillValue,
         (__ubuf__ IndexFill::IndexFillSimtTilingData*)(tilingData_.GetPhyAddr()));
+}
+
+template <typename INDICES_TYPE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InitIndicesBitMap(__gm__ INDICES_TYPE* indices, uint64_t indicesLength, __gm__ int8_t* indicesBitMap, uint64_t indicesBitMapLength)
+{
+    int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
+    int32_t nSize = indicesBitMapLength; // 得到n轴维度大小
+    for (int32_t i = threadIdx; i < nSize; i += threadNum) {
+        int32_t nIdx = (i / threadNum) * threadNum + (i % threadNum);
+        bool isInIndices = false;
+        for (uint64_t j = 0; j < indices.length; j++) {
+            // 处理索引为负数和索引越界值，对于越界值需直接跳过，不处理
+            uint64_t index = static_cast<uint64_t>(indices[j] < 0 ? (indices[j] + nSize) : indices[j]);
+            if (nIdx == index) {
+                isInIndices = true;
+                break;
+            }
+        }
+
+        indicesBitMap[nIdx] = isInIndices ? 1 : 0;
+    }
 }
 
 template <typename T, typename INDICES_TYPE>
