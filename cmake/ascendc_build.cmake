@@ -52,7 +52,7 @@ function(build_with_asc)
         SRC ${op_def_list}
         PACKAGE ${ASC_OP_PKG_NAME}
         COMPILE_OPTIONS -g
-        OUT_DIR ${ASCEND_AUTOGEN_PATH}
+        OUT_DIR ${ASCENDC_AUTOGEN_PATH}
         OPTIONS OPS_PRODUCT_NAME "aclnnExc"
                 OPS_PROJECT_NAME ${compute_unit}
                 OPS_ACLNN_GEN 0
@@ -74,7 +74,7 @@ function(build_with_asc)
       npu_op_kernel_options(ascendc_kernels_lib ALL
         OPTIONS
           -I\${ASCEND_HOME_PATH}/pkg_inc/op_common
-          -I${BUILD_PATH}/tbe/ascendc/common  # TODO: 规避asc的编译临时目录结构和安装结构不一样的问题，上库时删除
+          -I${BUILD_PATH}/tbe/ascendc/common  # 规避asc的编译临时目录结构和安装结构不一样的问题
           ${option_build_type} ${option_oom} ${option_dump_cce}
       )
     endif()
