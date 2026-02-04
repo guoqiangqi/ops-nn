@@ -60,7 +60,8 @@ REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
 
 
 BEGIN_TILING_DATA_DEF(InstanceNormARWelfordTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
+TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的N轴
+TILING_DATA_FIELD_DEF(uint64_t, a0);            // 在AR Pattern下输入tensor的C轴
 TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
 
 TILING_DATA_FIELD_DEF(uint64_t, blockNum);      // 实际使用的core数量
@@ -219,6 +220,7 @@ protected:
     ge::graphStatus DoLibApiTiling();
     ge::graphStatus PostTiling() override;
     bool IsValidTileLength(int64_t tileLength);
+    ge::DataType meanDataType;
 private:
     int64_t blockNum_;
     InstanceNormARWelfordTilingData td_;

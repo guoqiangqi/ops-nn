@@ -96,16 +96,16 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCHW_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 4 with NCHW format."), return ge::GRAPH_FAILED);
-        a1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1);
+        a1 = xStorageShape.GetDim(DIM_0);
+        a0 = xStorageShape.GetDim(DIM_1);
         r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
-        a0 = 0;
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCDHW_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 5 with NCDHW format."), return ge::GRAPH_FAILED);
-        a1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1);
+        a1 = xStorageShape.GetDim(DIM_0);
+        a0 = xStorageShape.GetDim(DIM_1);
         r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
-        a0 = 0;
     } else if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,

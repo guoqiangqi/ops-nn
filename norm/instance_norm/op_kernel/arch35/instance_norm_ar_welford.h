@@ -18,6 +18,7 @@
 #define INSTANCE_NORM_AR_WELFORD_H_
 
 #include "instance_norm_common.h"
+#include "op_kernel/platform_util.h"
 
 namespace InstanceNormOps {
 using namespace AscendC;
@@ -58,8 +59,19 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
 template <typename T, typename T_BETA, typename T_MEAN>
 class InstanceNormARWelford {
 public:
+    __aicore__ inline uint64_t CEIL_DIV(uint64_t x, uint64_t y)
+    {
+        return (y != 0) ? (x + y - 1) / y : 0;
+    }
+    
+    __aicore__ inline uint64_t CEIL_ALIGN(uint64_t x, uint64_t y)
+    {
+        return CEIL_DIV(x, y) * y;
+    }
+
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
+        td_ = tilingData;
         printf("tilingData->a1:%d \n", tilingData->a1);
         printf("tilingData->r:%d \n", tilingData->r);
 
@@ -93,23 +105,27 @@ public:
             return;
         }
 
-        int64_t gmOffset = GetBlockIdx() * aBlockFactor_ * r_;
+        int64_t gmOffset = GetBlockIdx() * td_->aBlockFactor * r_;
         uint64_t gmLen = aBlockFactor_ * r_;
 
+        int64_t paramOffset = GetBlockIdx() * td_->aBlockFactor;
+
         xGm_.SetGlobalBuffer((__gm__ T*)x + gmOffset, gmLen);
-        gammaGm_.SetGlobalBuffer((__gm__ T_BETA*)gamma, r_);
-        betaGm_.SetGlobalBuffer((__gm__ T_BETA*)beta, r_);
+        gammaGm_.SetGlobalBuffer((__gm__ T_BETA*)gamma + GetBlockIdx() * tilingData->aBlockFactor, aBlockFactor_);
+        betaGm_.SetGlobalBuffer((__gm__ T_BETA*)beta + GetBlockIdx() * tilingData->aBlockFactor, aBlockFactor_);
         yGm_.SetGlobalBuffer((__gm__ T*)y + gmOffset, gmLen);
-        meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean + gmOffset, gmLen);
-        varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + gmOffset, gmLen);
+        meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean + paramOffset, aBlockFactor_);
+        varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + paramOffset, aBlockFactor_);
 
         // init local memory
+        int64_t aBlockFactorTBetaAlign = CEIL_ALIGN(aBlockFactor_, BLOCK_SIZE / sizeof(T_BETA));
+
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
-        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, r_ * sizeof(T_BETA));
-        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
-        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(T_MEAN));
+        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, aBlockFactorTBetaAlign * sizeof(T_BETA));
+        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, aBlockFactorTBetaAlign * sizeof(T_BETA));
+        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(float));
+        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(float));
 
         pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
         pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
@@ -126,7 +142,6 @@ public:
         paramAddr_ = 0;
         mean_ = welfordTempBuffer_.Get<float>();
         variance_ = mean_[tileLength_];
-        varianceTensor = variance_[tileLength_];
         shared_ = apiTempBuffer_.Get<uint8_t>();
 
         for (int64_t i = 0; i < aBlockFactor_; ++i) {
@@ -192,9 +207,9 @@ private:
     __aicore__ inline void CastBatchMeanVariance(uint64_t currentANum)
     {
       __local_mem__ float* batchMeanInAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-      __local_mem__ float* batchVarianceInAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+      __local_mem__ float* batchVarianceInAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
       __local_mem__ T_MEAN* batchMeanOutAddr = (__local_mem__ T_MEAN*)meanTensor.GetPhyAddr();
-      __local_mem__ T_MEAN* batchVarianceOutAddr = (__local_mem__ T_MEAN*)rstdTensor.GetPhyAddr();
+      __local_mem__ T_MEAN* batchVarianceOutAddr = (__local_mem__ T_MEAN*)varianceTensor.GetPhyAddr();
 
       uint32_t castCount = static_cast<uint32_t>(currentANum);
       uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
@@ -344,9 +359,11 @@ private:
     constexpr static int64_t AGGREGATION_COUNT = 256;
     constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
-    constexpr static int64_t BLOCK_SIZE = 32;
+    constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
     TPipe pipe_;
+    const InstanceNormARWelfordTilingData* __restrict td_;
+
     // GM Buffer
     // global memory address 
     GlobalTensor<T> xGm_;
@@ -364,7 +381,6 @@ private:
     LocalTensor<T_BETA> betaTensor;
     LocalTensor<float> meanTensor;
     LocalTensor<float> varianceTensor;
-    LocalTensor<float> rstdTensor;
     LocalTensor<float> mean_;
     LocalTensor<float> variance_;
     LocalTensor<uint8_t> shared_;
