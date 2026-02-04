@@ -31,11 +31,11 @@ namespace optiling
 ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
     // 校验x和y的shape是否一致；并且dtype是否相同
-    auto inputDesc = context->GetInputDesc(0);
+    auto inputDesc = context->GetInputDesc(INDEX_INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType xDtype = inputDesc->GetDataType();
 
-    auto outputDesc = context->GetOutputDesc(0);
+    auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     ge::DataType yDtype = outputDesc->GetDataType();
     OP_TILING_CHECK(xDtype != yDtype,
@@ -54,6 +54,14 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
                     return ge::GRAPH_FAILED);
     inputData.dtype = xDtype;
     inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
+
+    // 校验x和value是否是相同的类型，aclnn侧已经将value转为了x的同类型，这里需要进一步添加校验。
+    auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
+    ge::DataType valueDtype = valueDesc->GetDataType();
+    OP_TILING_CHECK(xDtype != valueDtype,
+                    OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
+                    return ge::GRAPH_FAILED);
 
     int64_t xDims = xShape.GetDimNum();
     auto attrs = context->GetAttrs();
