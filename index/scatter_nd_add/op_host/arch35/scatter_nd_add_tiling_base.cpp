@@ -257,9 +257,9 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
     int64_t afterAxisSize = afterAxis_ * varTypeSize_;
     /* split afterAxis */
     if (afterAxisSize < CUT_THRESHOLD) {
-        eachCoreAfterAxisCount_ = afterAxisSize;
+        eachCoreAfterAxisCount_ = afterAxis_;
         usedCoreNumBefore_ = ONE;
-        tailCoreAfterAxisCount_ = afterAxisSize;
+        tailCoreAfterAxisCount_ = afterAxis_;
     } else {
         eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
         usedCoreNumBefore_ = Ops::Base::CeilDiv(afterAxis_, eachCoreAfterAxisCount_);
