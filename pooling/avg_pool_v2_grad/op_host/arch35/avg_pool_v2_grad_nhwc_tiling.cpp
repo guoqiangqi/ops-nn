@@ -492,18 +492,17 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
 {
-    AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
 //////////////////////////////// AvgPoolV2GradNHWCTiling /////////////////////////////////
-ge::graphStatus AvgPoolV2GradNCHWTiling::GetPlatformInfo()
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetPlatformInfo()
 {
     return GetAvgPoolV2GradPlatformInfo(context_, ubSize, coreNum);
 }
 
-ge::graphStatus AvgPoolV2GradNCHWTiling::GetShapeAttrsInfo()
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetShapeAttrsInfo()
 {
     ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
     if (ret != ge::GRAPH_SUCCESS) {
