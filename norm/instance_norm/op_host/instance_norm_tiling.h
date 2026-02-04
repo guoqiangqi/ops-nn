@@ -89,10 +89,6 @@ REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
 
 
 BEGIN_TILING_DATA_DEF(InstanceNormARAFullReduceTilingData)
-TILING_DATA_FIELD_DEF(int64_t, a1);
-TILING_DATA_FIELD_DEF(int64_t, r);
-TILING_DATA_FIELD_DEF(int64_t, a0);
-
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
@@ -245,7 +241,7 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum;
+    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARAFullReduceTilingData td_;
 };
