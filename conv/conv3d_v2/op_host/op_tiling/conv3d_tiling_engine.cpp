@@ -807,10 +807,10 @@ bool Conv3dTilingEngine::CheckParamsDtype()
     return CheckParamsDtypeWithoutBias(logTag, descInfo_);
 }
 
-bool Conv3dTilingEngine::CheckConv3dFormat(Conv3dApiTiling::ConvFormat expectFmap,
-                                           Conv3dApiTiling::ConvFormat expectWeight,
-                                           Conv3dApiTiling::ConvFormat expectOut,
-                                           const std::string &errMsg)
+bool CheckConv3dFormat(Conv3dApiTiling::ConvFormat expectFmap,
+                       Conv3dApiTiling::ConvFormat expectWeight,
+                       Conv3dApiTiling::ConvFormat expectOut,
+                       const std::string &errMsg)
 {
     if (descInfo_.fMapFormat != expectFmap ||
         descInfo_.weightFormat != expectWeight ||
