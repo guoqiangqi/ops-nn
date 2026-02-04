@@ -36,7 +36,7 @@ extern "C" __global__ __aicore__ void instance_norm(
         InstanceNormARFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
         op.Init(x, gamma, beta, y, mean_out, variance_out);
         op.Process();
-    } /*else if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
+    } else if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
         InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
         op.Init(x, gamma, beta, y, mean_out, variance_out);
@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void instance_norm(
         InstanceNormARAFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
         op.Init(x, gamma, beta, y, mean_out, variance_out);
         op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_ARA_WELFORD)) {
+    } /*else if (TILING_KEY_IS(TILINGKEY_ARA_WELFORD)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormARAWelfordTilingData, tiling_data_in, tiling);
         const InstanceNormARAWelfordTilingData* __restrict tilingData = &tiling_data_in;
         InstanceNormARAWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(tilingData);
