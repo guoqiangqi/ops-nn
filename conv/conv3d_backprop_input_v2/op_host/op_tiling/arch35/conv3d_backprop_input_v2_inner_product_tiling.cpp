@@ -276,6 +276,8 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     // 当前UB vecin、vecout上需要完整加载Cin0*Dk*Hk*Wk, Cin0即n0固定是16, 8bit时则为32
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByteL0b_ * TWO;
+    printf("vecUseSize=%lld, tilingRunInfo_.n0=%lld, dtypeByteL0b_=%lld, platformInfo_.ub_size:%lld", vecUseSize, tilingRunInfo_.n0, dtypeByteL0b_, platformInfo_.ub_size);
+
     if (static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
         return vecUseSize * TWO <= platformInfo_.ub_size; // 8bit时cin0会变成32，因此n需要再乘2
     }
@@ -302,7 +304,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     if (isMultiLoadToB1 && isMmadCoverMte2) {
         return false;
     }
-
+    printf("======================= END ============================");
     return true;
 }
 
