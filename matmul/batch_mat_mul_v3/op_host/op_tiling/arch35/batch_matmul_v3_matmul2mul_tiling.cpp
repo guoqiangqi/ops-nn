@@ -65,6 +65,13 @@ ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 
 bool BatchMatMulV3ToMulTiling::IsCapable()
 {
+    bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                         (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
+                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+    if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args_.opName, "NZ format is not supported when the data type is FP32");
+        return false;
+    }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch) {
@@ -104,6 +111,13 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
 
 uint64_t BatchMatMulV3ToMulTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey()
+        .SetTrans(false, false)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey()
         .SetTrans(false, false)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MATMUL_TO_MUL)
