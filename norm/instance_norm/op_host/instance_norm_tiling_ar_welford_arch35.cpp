@@ -91,7 +91,7 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool InstanceNormARWelfordTiling::IsValidTileLength(int64_t welfordTileLength)
+bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLength)
 {
     int64_t xSize = 0;
     int64_t ySize = 0;
