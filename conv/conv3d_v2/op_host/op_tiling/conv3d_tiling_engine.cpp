@@ -826,6 +826,18 @@ bool Conv3dTilingEngine::CheckInputFormat()
                     Conv3dApiTiling::g_formatToStr.at(descInfo_.outFormat).c_str());
             return false;
         }
+    } else if (flagInfo_.hasScale) {
+        if (descInfo_.fMapFormat != Conv3dApiTiling::ConvFormat::NDC1HWC0 ||
+            descInfo_.weightFormat != Conv3dApiTiling::ConvFormat::FRACTAL_Z_3D ||
+            descInfo_.outFormat != Conv3dApiTiling::ConvFormat::NCDHW) {
+            OP_LOGE(logTag_.c_str(),
+                    "Regular convolution requires [NDC1HWC0, FRACTAL_Z_3D, NCDHW] formats. "
+                    "Current formats: [fmap=%s, weight=%s, output=%s]",
+                    Conv3dApiTiling::g_formatToStr.at(descInfo_.fMapFormat).c_str(),
+                    Conv3dApiTiling::g_formatToStr.at(descInfo_.weightFormat).c_str(),
+                    Conv3dApiTiling::g_formatToStr.at(descInfo_.outFormat).c_str());
+            return false;
+        }
     } else {
         // Regular mode: NDC1HWC0 for fmap/output, FRACTAL_Z_3D for weight
         if (descInfo_.fMapFormat != Conv3dApiTiling::ConvFormat::NDC1HWC0 ||
