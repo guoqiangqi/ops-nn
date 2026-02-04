@@ -67,7 +67,7 @@ static const std::initializer_list<op::DataType> dtypeSupportList = {
 static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
