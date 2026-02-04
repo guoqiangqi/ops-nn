@@ -16,6 +16,7 @@
 
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
+#include "platform/platform_info.h"
 using namespace gert;
 namespace {
 #define CHECK(cond, log_func, return_expr) \
@@ -53,17 +54,6 @@ static bool CheckIsUnknownDimNum(const gert::Shape& shape)
     return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_DIM_NUM;
 }
 
-static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext *context, const Shape *shape_x2) {
-  const Shape *shape_scale = context->GetOptionalInputShape(kTransposeBatchMatMulScaleIdx);
-  if (shape_scale != nullptr && shape_scale->GetDimNum() == 1) {
-    int64_t scale_dim = shape_scale->GetDimNum();
-    CHECK(shape_scale->GetDim(scale_dim - 1) != shape_x2->GetDim(0) * shape_x2->GetDim(2),  // scale = batch * n
-          OP_LOGE(context->GetNodeName(), "The dimension of n * b [%ld] and scale [%ld] tensors must be the same",
-                  shape_x2->GetDim(0) * shape_x2->GetDim(2), shape_scale->GetDim(scale_dim - 1)),
-          return ge::GRAPH_FAILED);
-  }
-  return ge::GRAPH_SUCCESS;
-}
 
 static ge::graphStatus SetShapeY(Shape &shape_y, const Shape &shape_x1_transposed, const Shape &shape_x2_transposed,
                                  const TypedContinuousVector<int64_t> &perm_y, const int32_t batch_split_factor,
@@ -184,10 +174,14 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *cont
             name_op, "The dimension of n mul b [%ld] and scale [%ld] tensors must be the same",
             shape_x1_transposed.GetDim(0) * shape_x2_transposed.GetDim(2), shape_scale->GetDim(0)),
         return ge::GRAPH_FAILED);
-
-    CHECK(
-        shape_scale->GetDim(0) >= kSupportedInnerAxis,
-        CUBE_INNER_ERR_REPORT(name_op, "batch mul n should be less than 65536."), return ge::GRAPH_FAILED);
+    fe::PlatformInfo platform_info;
+    fe::OptionalInfo optional_info;
+    CHECK((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+           ge::GRAPH_SUCCESS),
+          CUBE_INNER_ERR_REPORT(name_op, "Get platform info failed."), return ge::GRAPH_FAILED);
+    const string current_plat = platform_info.str_info.short_soc_version;
+    CHECK(current_plat != "Ascend910_95" && shape_scale->GetDim(0) >= kSupportedInnerAxis,
+          CUBE_INNER_ERR_REPORT(name_op, "batch mul n should be less than 65536."), return ge::GRAPH_FAILED);
 
     auto tensor_x1 = context->GetInputDesc(0);
     auto tensor_x2 = context->GetInputDesc(1);
@@ -204,8 +198,6 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *cont
   CHECK(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(name_op, "[InferShape] set shape_y failed"),
         return ge::GRAPH_FAILED);
 
-  CHECK(CheckScaleForTransposeBatchMatMul(context, shape_x2) != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(name_op,
-        "[InferShape] scale shape check failed"), return ge::GRAPH_FAILED);
   // no need to SetDataType in runtime
   return ge::GRAPH_SUCCESS;
 }
