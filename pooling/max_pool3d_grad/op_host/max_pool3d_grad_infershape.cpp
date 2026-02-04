@@ -54,29 +54,29 @@ static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 //     return q;
 // }
 
-static void UpdateMaxShape(
-    const int64_t (&param)[PARAM_NUM], bool ceil_mode, const int64_t& dim_size, int64_t& out_max_shape)
-{
-    int64_t ksize = param[KSIZE_ATTR_INDEX];
-    int64_t strides = param[STRIDES_ATTR_INDEX];
-    int64_t pad = param[ATTR_INDEX_PADS];
-    int64_t dilation = 1;
-    int64_t exact_size = dim_size + 2 * pad - dilation * (ksize - 1) - 1 + (ceil_mode ? (strides - 1) : 0);
-    out_max_shape = DivRtn(exact_size, strides) + 1;
-    if (ceil_mode) {
-        if ((out_max_shape - 1) * strides >= dim_size + pad) {
-            out_max_shape = out_max_shape - 1;
-        }
-    }
-}
+// static void UpdateMaxShape(
+//     const int64_t (&param)[PARAM_NUM], bool ceil_mode, const int64_t& dim_size, int64_t& out_max_shape)
+// {
+//     int64_t ksize = param[KSIZE_ATTR_INDEX];
+//     int64_t strides = param[STRIDES_ATTR_INDEX];
+//     int64_t pad = param[PADS_ATTR_INDEX];
+//     int64_t dilation = 1;
+//     int64_t exact_size = dim_size + 2 * pad - dilation * (ksize - 1) - 1 + (ceil_mode ? (strides - 1) : 0);
+//     out_max_shape = DivRtn(exact_size, strides) + 1;
+//     if (ceil_mode) {
+//         if ((out_max_shape - 1) * strides >= dim_size + pad) {
+//             out_max_shape = out_max_shape - 1;
+//         }
+//     }
+// }
 
-static int64_t CalcOutDim(int64_t input_dim, int64_t k, int64_t s, int64_t p, int64_t d, bool ceil_mode)
-{
-    int64_t param[PARAM_NUM] = {k, s, p, d};
-    int64_t out_dim = 0;
-    UpdateMaxShape(param, ceil_mode, input_dim, out_dim);
-    return out_dim;
-}
+// static int64_t CalcOutDim(int64_t input_dim, int64_t k, int64_t s, int64_t p, int64_t d, bool ceil_mode)
+// {
+//     int64_t param[PARAM_NUM] = {k, s, p, d};
+//     int64_t out_dim = 0;
+//     UpdateMaxShape(param, ceil_mode, input_dim, out_dim);
+//     return out_dim;
+// }
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
@@ -104,10 +104,6 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     OP_CHECK_IF(
         inputXFormat != FORMAT_NCDHW, 
         OP_LOGE(context->GetNodeName(), "format only supports NCDHW"), return GRAPH_FAILED);
-
-    size_t input_d_dim = SHAPE_D_DIM;
-    size_t input_h_dim = SHAPE_H_DIM;
-    size_t input_w_dim = SHAPE_W_DIM;
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
