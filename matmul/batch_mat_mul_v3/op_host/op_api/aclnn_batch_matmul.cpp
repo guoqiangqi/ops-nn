@@ -95,6 +95,10 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     const op::Shape other = otherTensor->GetViewShape();
     const op::Shape out = outTensor->GetViewShape();
     // selfDimNum - 1 means self's last dim, and otherDimNum - 2 means mat2's penultimate dim
+    if (other[0] == 1 || other[1] == 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        return false;
+    }
     if (selfDimNum < 2 || otherDimNum < 2 || outDimNum < 2) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
@@ -176,7 +180,10 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
+    bool isSupportSocVersion =
+        (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910B ||
+         socVersion == SocVersion::ASCEND950);
+    if (!isSupportSocVersion) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this SOC version [%s]",
