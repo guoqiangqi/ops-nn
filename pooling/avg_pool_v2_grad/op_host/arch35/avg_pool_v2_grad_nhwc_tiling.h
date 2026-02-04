@@ -16,8 +16,14 @@
 #ifndef AVG_POOL_V2_GRAD_NHWC_TILING_H_
 #define AVG_POOL_V2_GRAD_NHWC_TILING_H_
 
+#include "register/tilingdata_base.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "tiling_base/tiling_base.h"
+#include "avg_pool_v2_grad_tiling_common.h"
 #include "avg_pool_v2_grad_tiling_base.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
+#include "../op_kernel/arch35/avg_pool_v2_grad_tiling_key.h"
 
 namespace optiling
 {
@@ -26,7 +32,6 @@ struct AvgPoolV2GradNHWCBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
     int64_t gradBytes{0};
-    int64_t shapeBytes{0};
     int64_t availableUb{0};
     int64_t maxDataNumInOneBlock{0};
     int64_t proDataNumInOneBeat{0};
