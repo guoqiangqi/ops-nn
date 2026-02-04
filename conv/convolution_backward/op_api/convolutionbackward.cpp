@@ -2062,6 +2062,18 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
           return ACLNN_ERR_INNER_NULLPTR;
       }
   }
+
+  // change weight format
+  auto weightShape = weight->GetStorageShape();
+  auto permWeight = executor->AllocIntArray(WEIGHT_N2H_SHAPE_DIMS.data(), WEIGHT_N2H_SHAPE_DIMS.size());
+  CHECK_RET(permWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  weight = l0op::Transpose(weight, permWeight, executor);
+  // change outBackprop format
+  CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+  const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+  const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
+
   if (useV2Flag) {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropInputV2, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
