@@ -24,9 +24,9 @@ using Ops::NN::Optiling::TilingBaseClass;
 using namespace Pool3DGradNameSpace;
 REGISTER_TILING_DATA_CLASS(MaxPool3DGrad, MaxPool3DGradTilingData);
 
-class MaxPool3DGradTilingBase : public Pool3DGradTilingBase {
+class MaxPool3DGradTilingBase : public TilingBaseClass {
 public:
-    explicit MaxPool3DGradTilingBase(gert::TilingContext* context) : Pool3DGradTilingBase(context)
+    explicit MaxPool3DGradTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
     {}
     ~MaxPool3DGradTilingBase() override
     {}

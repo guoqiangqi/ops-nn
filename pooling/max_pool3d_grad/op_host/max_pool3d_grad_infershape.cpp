@@ -146,15 +146,6 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
             return ge::GRAPH_FAILED);
     }
 
-    int64_t sD = kD;
-    int64_t sH = kH;
-    int64_t sW = kW;
-    if (strides->GetSize() > 0) {
-        sD = strides_data[INDEX_ZERO];
-        sH = (strides->GetSize() > 1) ? strides_data[INDEX_ONE] : sD;
-        sW = (strides->GetSize() > 1) ? strides_data[INDEX_TWO] : sD;
-    }
-
     auto padsPtr = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     std::string padding(padsPtr);
