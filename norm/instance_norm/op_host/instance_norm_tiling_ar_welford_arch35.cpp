@@ -77,7 +77,7 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     td_.set_blockNum(blockNum_);
     td_.set_a0Outer(a0Outer);
     td_.set_a0Inner(a0Inner);
-    td_.set_a0Inner(a0Tail);
+    td_.set_a0Tail(a0Tail);
 
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu !", r);
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a1 is %lu !", a1);
