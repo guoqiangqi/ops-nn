@@ -380,7 +380,7 @@ bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const {
 }
 
 ge::graphStatus TransposeBatchMatMulBaseTiling::PostTiling()
-{   
+{
     size_t tilingDataSize = sizeof(TBMMTilingData);
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
                     OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
@@ -607,8 +607,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     uint64_t input_batch = batchInfo_.batchC;
     uint64_t input_k = args_.kValue;
     uint64_t input_n = args_.nValue;
-    uint64_t alignLen = 256UL / dtypeSize;
-    bool support_k_n = (input_k % alignLen == 0UL) && (input_n % alignLen == 0UL);
+    bool support_k_n = (input_k % BLOCK_CUBE == 0UL) && (input_n % BLOCK_CUBE == 0UL);
     bool support_batch_m = true;
 
     if (transA_ == 213UL) { //213 指的是 {1,0,2} 转置
