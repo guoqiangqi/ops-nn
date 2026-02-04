@@ -1675,7 +1675,7 @@ bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context
   return true;
 }
 
-bool CheckAttrs(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherParams& otherParams) {
+bool CheckAttrs(const gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherParams& otherParams) {
   // kernel大于1时，才能有dilation属性, 前面代码已经做了兼容性属性重设，这里做二次check
   bool dilationDFlag = (runInfoV2.dilation_d != 1 && otherParams.b_shape.d == 1);
   bool dilationHFlag = (runInfoV2.dilation_h != 1 && otherParams.b_shape.h == 1);
@@ -1870,7 +1870,7 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     }
 
     if (!CheckCalPads(context, runInfoV2, opType, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
-        !CheckAttrs(runInfoV2, context->GetNodeName(), otherParams) || !CheckPadRange(runInfoV2, context->GetNodeName(), otherParams)) {
+        !CheckAttrs(context, runInfoV2, context->GetNodeName(), otherParams) || !CheckPadRange(runInfoV2, context->GetNodeName(), otherParams)) {
         OP_LOGE(context, "params is invalid");
         return false;
     }
