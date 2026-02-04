@@ -59,13 +59,13 @@ static string to_string(void* buf, size_t size)
 TEST_F(InstanceNormTilingTest, instance_norm_200000)
 {
     // dlog_setlevel(0, 0, 0);
-    gert::StorageShape x_shape = {{1, 3, 2, 2}, {1, 3, 2, 2}};
+    gert::StorageShape x_shape = {{4, 3, 2, 2}, {4, 3, 2, 2}};
     gert::StorageShape gamma_shape = {{3}, {3}};
     gert::StorageShape beta_shape = {{3}, {3}};
 
-    gert::StorageShape out_y_shape = {{1, 3, 2, 2}, {1, 3, 2, 2}};
-    gert::StorageShape out_mean_shape = {{1, 3, 1, 1}, {1, 3, 1, 1}};
-    gert::StorageShape out_variance_shape = {{1, 3, 1, 1}, {1, 3, 1, 1}};
+    gert::StorageShape out_y_shape = {{4, 3, 2, 2}, {4, 3, 2, 2}};
+    gert::StorageShape out_mean_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
+    gert::StorageShape out_variance_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -150,4 +150,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_200000)
     ASSERT_EQ(tiling_key, 200000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
+        "12 0 4 0 2 0 8 0 1440 0 1 0 0 0 0 0 0 0 4 0 897988541 0 ");
 }
