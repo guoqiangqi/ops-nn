@@ -23,22 +23,22 @@ def gen_golden_data(x_shape, x_dtype, x_format, beta_shape, epsilon, mean_dtype)
         x = np.random.uniform(2, 2, x_shape).astype(bfloat16)
         if mean_dtype == "bfloat16":
             mean = np.random.uniform(1, 1, beta_shape).astype(bfloat16)
-            var = np.random.uniform(1, 1, beta_shape).astype(bfloat16);
+            var = np.random.uniform(1, 1, beta_shape).astype(bfloat16)
         else:
             mean = np.random.uniform(1, 1, beta_shape).astype(mean_dtype)
-            var = np.random.uniform(1, 1, beta_shape).astype(mean_dtype);
-        beta = np.random.uniform(2, 2, beta_shape).astype(bfloat16);
-        gamma = np.random.uniform(2, 2, beta_shape).astype(bfloat16);
+            var = np.random.uniform(1, 1, beta_shape).astype(mean_dtype)
+        beta = np.random.uniform(2, 2, beta_shape).astype(bfloat16)
+        gamma = np.random.uniform(2, 2, beta_shape).astype(bfloat16)
     else:
         x = np.random.uniform(2, 2, x_shape).astype(x_dtype)
         if mean_dtype == "bfloat16":
             mean = np.random.uniform(1, 1, beta_shape).astype(bfloat16)
-            var = np.random.uniform(1, 1, beta_shape).astype(bfloat16);
+            var = np.random.uniform(1, 1, beta_shape).astype(bfloat16)
         else:
             mean = np.random.uniform(1, 1, beta_shape).astype(mean_dtype)
-            var = np.random.uniform(1, 1, beta_shape).astype(mean_dtype);
-        beta = np.random.uniform(2, 2, beta_shape).astype(x_dtype);
-        gamma = np.random.uniform(2, 2, beta_shape).astype(x_dtype);
+            var = np.random.uniform(1, 1, beta_shape).astype(mean_dtype)
+        beta = np.random.uniform(2, 2, beta_shape).astype(x_dtype)
+        gamma = np.random.uniform(2, 2, beta_shape).astype(x_dtype)
 
     x.tofile("./x.bin")
     mean.tofile("./mean.bin")
