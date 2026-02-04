@@ -68,6 +68,9 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
     // TODO dim如果不在[0, xDims)这个范围内，是否需要校验报错
+    OP_TILING_CHECK(dim < 0 || dim >= xDims,
+                    OP_LOGE(context->GetNodeName(), "Dim value error, abs(input dim) is greater than the dim of x, please check."),
+                    return ge::GRAPH_FAILED);
 
     inputData.dim = dim;
     inputData.xDims = xDims;
