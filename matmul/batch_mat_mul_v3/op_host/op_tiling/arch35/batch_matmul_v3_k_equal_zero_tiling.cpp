@@ -51,6 +51,15 @@ uint64_t BatchMatMulV3KEqZeroTiling::GetNumBlocks() const
 
 uint64_t BatchMatMulV3KEqZeroTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey().SetTrans(false, false)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetModel(MatMulV3Model::BASIC)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey().SetTrans(false, false)
         .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)

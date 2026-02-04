@@ -104,6 +104,13 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
 
 uint64_t BatchMatMulV3ToMulTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey()
+        .SetTrans(false, false)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey()
         .SetTrans(false, false)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MATMUL_TO_MUL)
