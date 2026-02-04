@@ -49,7 +49,6 @@ static constexpr int16_t CONST_THREE = 3;
 static constexpr int16_t CONST_FOUR = 4;
 static constexpr int16_t CONST_SIXTY_THREE = 63;
 static constexpr int16_t CONST_SIXTY_FOUR = 64;
-static constexpr int16_t BLOCK_SIZE = 32;
 
 enum class GNGDtypeKey : int
 {
@@ -425,10 +424,14 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
 {
     constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
     constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
-
     const uint32_t dTypeSize = FLOAT_DTYPE_BYTES;
+    int16_t blockLenFp32 = this->blockSize_ / dTypeSize;
     int64_t cBlockFactorBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
     int64_t cBlockFactorAlignBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
+    if (C_ <= blockLenFp32) {
+        cBlockFactorBase = blockLenFp32;
+        cBlockFactorAlignBase = blockLenFp32;
+    }
     int64_t cBlockFactor = Ops::Base::CeilDiv(C_, static_cast<int64_t>(coreNum_));
     cBlockFactor = Ops::Base::CeilDiv(cBlockFactor, cBlockFactorAlignBase) * cBlockFactorAlignBase;
     cBlockFactor = std::max(cBlockFactorBase, cBlockFactor);
@@ -440,7 +443,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
         cTileNumBase = cBlockFactor;
     }
 
-    std::vector<int64_t> nTileNumList = {64, 128, 256, 512};
+    std::vector<int64_t> nTileNumList = {128, 256, 512, 1024, 2048, 4096};
     for (const int64_t& nTileNumPossible : nTileNumList) {
         int64_t nTileNum = nTileNumPossible;
         int64_t nLoop = reduceNCnt_ / nTileNum;
@@ -459,7 +462,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
         cTileNum = (ubSize_ - FLOAT16_DTYPE_BYTES * UB_COPIES_4) / (CONST_TWO * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
-        if ((cTileNum <= cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <=0) {
+        if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <=0) {
             break;
         }
 
