@@ -29,24 +29,26 @@ static constexpr int64_t THRESHOLD= 2;
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
-    InitializationVars();
-    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
+    base->InitializationVars(context_);
+    if(base->GetBaseData()->inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.wProBatchSize >= inputData.wGrad) {
+    if (base->GetBaseData()->hProBatchSize >= inputData.hGrad &&
+        base->GetBaseData()->wProBatchSize >= inputData.wGrad && 
+        base->GetBaseData()->dProBatchSize >= inputData.dGrad) {
         return false;
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
     }
     // ub is not enough
-    splitData.highAxisInner = 1;
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    base->GetSplitData()->highAxisInner = 1;
+    base->GetSplitData()->dOutputInner = 1;
+    base->GetSplitData()->hOutputInner = 1;
+    base->GetSplitData()->wOutputInner = std::min(inputData.wX, base->GetBaseData()->proDataNumInOneBeatT2);
+    base->DoBufferCalculate();
+    return base->GetSplitData()->totalBufferSize <= base->GetSplitData()->availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const

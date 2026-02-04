@@ -19,7 +19,7 @@
 
 namespace optiling {
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData)
+void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_)
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -475,6 +475,15 @@ ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::Tili
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
+}
+
+MaxPoolGradWithArgmaxNHWCSplitInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetSplitData()
+{
+    return &splitData;
+}
+
+MaxPoolGradWithArgmaxNHWCBaseInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetBaseData() {
+    return &baseData;
 }
 
 REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWSmallKernelCommonTiling, 0);

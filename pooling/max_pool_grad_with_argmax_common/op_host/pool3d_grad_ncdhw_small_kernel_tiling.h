@@ -115,13 +115,13 @@ public:
     {
         inputData = input;
     }
-    Pool3DGradNCDHWTilingData* tilingData_ = context_->GetTilingData<Pool3DGradNCDHWTilingData>();
+    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData_ = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
 
-    void InitializationVars(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo* hardwareData);
+    void InitializationVars(gert::TilingContext* context_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
-    Pool3DGradNCDHWSplitInfo GetSplitData();
-    Pool3DGradNCDHWBaseInfo GetBaseData();
+    Pool3DGradNCDHWSplitInfo& GetSplitData();
+    Pool3DGradNCDHWBaseInfo& GetBaseData();
 
 private:
     void DoUBTiling();
