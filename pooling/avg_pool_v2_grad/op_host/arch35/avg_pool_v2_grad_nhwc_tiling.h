@@ -25,8 +25,8 @@
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_key.h"
 
-namespace optiling
-{
+namespace optiling {
+using Ops::NN::Optiling::TilingBaseClass;
 
 struct AvgPoolV2GradNHWCBaseInfo {
     int64_t vRegSize{0};
@@ -77,11 +77,11 @@ struct AvgPoolV2GradNHWCSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class AvgPoolV2GradNHWCTiling : public AvgPoolV2GradBaseTiling
+class AvgPoolV2GradNHWCTiling : public TilingBaseClass
 {
 public:
     explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context)
-        : AvgPoolV2GradBaseTiling(context)
+        : TilingBaseClass(context)
     {
     }
 
@@ -111,8 +111,11 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
+    AvgPoolV2GradInputInfo inputData;
     AvgPoolV2GradNHWCBaseInfo baseData;
     AvgPoolV2GradNHWCSplitInfo splitData;
+    uint64_t coreNum = 1;
+    uint64_t ubSize = 0;
 };
 
 }  // namespace optiling

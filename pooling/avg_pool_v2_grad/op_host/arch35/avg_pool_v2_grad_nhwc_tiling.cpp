@@ -44,11 +44,10 @@ void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.shapeBytes = INT32_SIZE;
     baseData.gradBytes = inputData.dtypeSize;
 
-    baseData.availableUb = hardwareData.ubSize - UB_RESVERVED_SIZE;
-    baseData.totalCoreNum = hardwareData.coreNum;
+    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_RESVERVED_SIZE;
+    baseData.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
     int64_t oneBlockNum = baseData.ubBlockSize / baseData.gradBytes;
@@ -391,7 +390,6 @@ void AvgPoolV2GradNHWCTiling::PrintBaseData() const
     info << "baseData.ubBlockSize: " << baseData.ubBlockSize << std::endl;
 
     info << "baseData.gradBytes: " << baseData.gradBytes << std::endl;
-    info << "baseData.shapeBytes: " << baseData.shapeBytes << std::endl;
     info << "baseData.availableUb: " << baseData.availableUb << std::endl;
     info << "baseData.maxDataNumInOneBlock: " << baseData.maxDataNumInOneBlock << std::endl;
     info << "baseData.proDataNumInOneBeat: " << baseData.proDataNumInOneBeat << std::endl;
@@ -497,6 +495,21 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
     AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
+}
+
+//////////////////////////////// AvgPoolV2GradNHWCTiling /////////////////////////////////
+ge::graphStatus AvgPoolV2GradNCHWTiling::GetPlatformInfo()
+{
+    return GetAvgPoolV2GradPlatformInfo(context_, ubSize, coreNum);
+}
+
+ge::graphStatus AvgPoolV2GradNCHWTiling::GetShapeAttrsInfo()
+{
+    ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    return ret;
 }
 
 REGISTER_TILING_TEMPLATE("AvgPoolV2Grad", AvgPoolV2GradNHWCTiling, 3);
