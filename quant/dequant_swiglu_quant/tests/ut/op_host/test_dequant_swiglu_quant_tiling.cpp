@@ -2997,7 +2997,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_111)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend950" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -3098,7 +3098,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_011)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend950" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info

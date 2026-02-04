@@ -11,6 +11,7 @@
 #include "aclnn_max_pool.h"
 #include "max_pool_v3.h"
 #include "pooling/max_pool3d_with_argmax_v2/op_api/max_pool3d_with_argmax_v2.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
@@ -65,16 +66,15 @@ static bool CheckNotNullPtr(const aclTensor* self, const aclIntArray* kernelShap
 }
 
 static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion() {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910_93:
-    case SocVersion::ASCEND910B: {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  switch (curArch) {
+    case NpuArch::DAV_2201: {
       return SELF_OUT_DTYPE_SUPPORT_910B_LIST;
     }
-    case SocVersion::ASCEND950: {
+    case NpuArch::DAV_3510: {
       return SELF_OUT_DTYPE_SUPPORT_910D_LIST;
     }
-    case SocVersion::ASCEND910: {
+    case NpuArch::DAV_1001: {
       return SELF_OUT_DTYPE_SUPPORT_910_LIST;
     }
     default: { return SELF_OUT_DTYPE_SUPPORT_910_LIST; }
@@ -436,7 +436,7 @@ static const aclTensor* ExecMaxPoolV3(const aclTensor* self, const aclTensor* se
   CHECK_RET(selfUnsqueezed != nullptr, nullptr);
 
   const aclTensor* selfProcsResult = selfUnsqueezed;
-  bool isDavid = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+  bool isDavid = Ops::NN::AclnnUtil::IsRegbase();
   if (!isDavid) {
     // ND格式-> 5HD格式 NHWC/ NCHW
     selfProcsResult = Selfto5HDProcess(selfUnsqueezed, executor);
