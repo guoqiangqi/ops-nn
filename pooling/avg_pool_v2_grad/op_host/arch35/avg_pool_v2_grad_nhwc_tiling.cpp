@@ -492,7 +492,7 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
 {
-    context_->SetBlockDim(tilingData->usedCoreNum);
+    context_->SetBlockDim(splitData.usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
