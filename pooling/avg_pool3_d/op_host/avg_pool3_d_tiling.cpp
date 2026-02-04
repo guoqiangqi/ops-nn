@@ -203,6 +203,8 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
 
 ge::graphStatus Tiling4AvgPool3DNNRegBase(gert::TilingContext* context)
 {
+    std::cout<<"=============nn RegBase============="<<std::endl;
+    std::cout<<"=============3============="<<std::endl;
     return PoolTilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
@@ -554,6 +556,8 @@ static ge::graphStatus KernelTiling(gert::TilingContext* context, TilingParams& 
 
 static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
 {
+    std::cout<<"=============nn Ascend============="<<std::endl;
+    std::cout<<"==============3============"<<std::endl;
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "Tiling4AvgPool3D start.");
 
