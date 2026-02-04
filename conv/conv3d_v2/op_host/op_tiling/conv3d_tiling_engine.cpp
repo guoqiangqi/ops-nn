@@ -843,13 +843,13 @@ bool Conv3dTilingEngine::CheckInputFormat()
             Conv3dApiTiling::ConvFormat::FRACTAL_Z_3D,
             Conv3dApiTiling::ConvFormat::NCDHW,
             "Quant convolution requires [NDC1HWC0, FRACTAL_Z_3D, NCDHW] formats.")) {
-        // Quant mode: NDC1HWC0 for fmap, FRACTAL_Z_3D for weight, NDC1HWC0 for output
+        // Quant mode: NDC1HWC0 for fmap, FRACTAL_Z_3D for weight, NCDHW for output
         return false;
     } else if (!CheckValidFormatCombo(
             Conv3dApiTiling::ConvFormat::NDC1HWC0,
             Conv3dApiTiling::ConvFormat::FRACTAL_Z_3D,
             Conv3dApiTiling::ConvFormat::NDC1HWC0,
-            "Regular convolution requires [NDC1HWC0, FRACTAL_Z_3D, NDC1HWC0] formats."))
+            "Regular convolution requires [NDC1HWC0, FRACTAL_Z_3D, NDC1HWC0] formats.")) {
         // Regular mode: NDC1HWC0 for fmap/output, FRACTAL_Z_3D for weight
         return false;
     }
