@@ -109,7 +109,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantScale</td>
         <td>输入</td>
-        <td>实现输入反量化计算的反量化scale参数，反量化公式中的输入<code>antiquantScale</code>。</td>
+        <td>实现输入反量化计算的scale参数，公式中的输入<code>antiquantScale</code>。</td>
         <td>连续性要求与weight一致。</td>
         <td>FLOAT16、BFLOAT16、FLOAT8_E8M0</td>
         <td>ND</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>antiquantOffsetOptional</td>
         <td>可选输入</td>
-        <td>实现输入反量化计算的反量化offset参数，反量化公式中的<code>antiquantOffset</code>，device侧的aclTensor。</td>
+        <td>实现输入反量化计算的offset参数，公式中的<code>antiquantOffset</code>，device侧的aclTensor。</td>
         <td>连续性要求与weight一致。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
