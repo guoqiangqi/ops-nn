@@ -39,6 +39,20 @@ const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::Data
 } // namespace
 
 namespace optiling {
+inline static int64_t CeilDiv(int64_t value, int64_t factor)
+{
+    int64_t valueNum = 0;
+    if (factor == 0) {
+        return value;
+    }
+    if (value % factor == 0) {
+        valueNum = value / factor;
+    } else {
+        valueNum = value / factor + 1;
+    }
+    return valueNum;
+}
+
 ge::graphStatus InstanceNormRegbaseTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -185,7 +199,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetA1A0Tiling(uint64_t a0InnerLen
     int64_t a0TailLength = a0 - a0InnerLength * (a0OuterNum - 1);
 
     // 分核
-    int64_t totalTiles = a1 * a0Outer;        // 总的单位个数
+    int64_t totalTiles = a1 * a0OuterNum;        // 总的单位个数
     int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));       // 每个核上的单位个数
     int64_t blockNum = CeilDiv(totalTiles, tilesPerCore);   // 实际使用的核数
 

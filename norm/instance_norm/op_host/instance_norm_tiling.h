@@ -163,6 +163,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus CheckInputValid();
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
+    ge::graphStatus GetA1A0Tiling(uint64_t a0InnerLength);
 protected:
     int64_t a1;
     int64_t a0;
