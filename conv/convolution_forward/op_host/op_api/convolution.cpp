@@ -17,6 +17,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
+#include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
@@ -61,12 +62,14 @@ const int64_t C0_DIM_NDC1HWC0_INDEX = 5;
 const int64_t C0_BF16 = 16;
 const size_t CONV3D_TRANSPOSE_V2_WHITE_LIST_CASE_SIZE = 29;
 const size_t CONV3D_V2_WHITE_LIST_CASE_SIZE = 22;
+const int64_t N_DIM_NCDHW_INDEX = 0;
 const int64_t C_DIM_NCDHW_INDEX = 1;
 const int64_t D_DIM_NCDHW_INDEX = 2;
 const int64_t H_DIM_NCDHW_INDEX = 3;
 const int64_t W_DIM_NCDHW_INDEX = 4;
 const FVector<int64_t> INPUT_N2H_SHAPE_DIMS = {3, 2, 0, 4, 1};
 const FVector<int64_t> WEIGHT_TRANSPOSE_SHAPE_DIMS = {0, 2, 3, 4, 1};
+<<<<<<< HEAD
 constexpr int64_t C_TRANSPOSE_N2H_RULE_MAX = 128;
 constexpr int64_t STRIDE_TRANSPOSE_N2H_RULE_MAX = 63;
 constexpr int64_t N_TRANSPOSE_N2H_RULE_MIN = 1500;
@@ -79,6 +82,8 @@ constexpr float MAX_CIN_MULTIPLIER = 1.5f;
 constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
 constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f;
 
+=======
+>>>>>>> ec79e4b9 (init)
 
 struct Conv3DTransPoseV2Prarams {
   const aclTensor *input;
@@ -216,8 +221,7 @@ static bool IsConv2DTransposeV2WhiteListCase(const vector<int64_t> &caseInfo, co
 
 static bool IsSupportConv2DToConv2DV2()
 {
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    return socVersion == SocVersion::ASCEND910_95;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
 }
 
 static bool IsA5EnableHF32(bool useHf32, const aclTensor *input) 
@@ -347,8 +351,7 @@ static bool CheckV2DoutCoreDim(int64_t dout)
 
 static bool IsConv3DTransposeUseV2(const Conv3DTransPoseV2Prarams &params)
 {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
     return true;
   }
 
@@ -371,7 +374,7 @@ static bool IsConv3DTransposeUseV2(const Conv3DTransPoseV2Prarams &params)
   if (!CheckV2Functionality(params)) {
     return false;
   }
-
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   // 参考CUBE算子规格梳理
   if (socVersion == SocVersion::ASCEND910B) {
     auto inputShape = params.input->GetViewShape();
@@ -406,14 +409,14 @@ static bool IsConv3DTransposeUseV2(const Conv3DTransPoseV2Prarams &params)
 bool IsSupportConv3DToConv3DV2()
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
     return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-           socVersion == SocVersion::ASCEND910_95;
+           isDAV3510;
 }
 
 bool IsSupportConv1DTransposeTo3D()
 {
-    SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
-    if (soc == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
       return true;
     }
 
@@ -425,11 +428,10 @@ bool IsSupportConv2DTransposeTo3D(const aclTensor *input, const aclTensor *weigh
                                   const aclIntArray *dilation, const aclIntArray *outputPadding,
                                   const int64_t groups, aclTensor *output)
 {
-    SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
-    if (soc == SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
       return true;
     }
-
+    SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
     if (soc == SocVersion::ASCEND910B || soc == SocVersion::ASCEND910_93) {
         vector<int64_t> caseInfo2d;
         Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
@@ -663,8 +665,7 @@ static aclnnStatus Conv3dWithFlag(const aclTensor *input, const aclTensor *weigh
 static aclIntArray* ConstructConv3DNewPad(const aclIntArray *padding, aclOpExecutor *executor)
 {
   FVector<int64_t> newPad;
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion != SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
     if (padding->Size() < DIM_3) {
       newPad = {0};
     } else {
@@ -690,8 +691,7 @@ static aclIntArray* ConstructConv3DNewPad(const aclIntArray *padding, aclOpExecu
 
 static aclnnStatus ResetStorageShape(const aclTensor *input, aclTensor *&output)
 {
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
+  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
     return ACLNN_SUCCESS;
   }
   if (input->GetDataType() == output->GetDataType()) {
@@ -715,8 +715,8 @@ static aclnnStatus Conv3dv2WithFlag(const aclTensor *input, const aclTensor *wei
 {
     L0_DFX(Conv3dv2WithFlag, input, weight, bias, scale, offset, stride, padding, dilation, groups, useHf32);
 
-   if (!IsSupportConv3DToConv3DV2()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3dv2 only support Ascend910B/910_93/910_95");
+    if (!IsSupportConv3DToConv3DV2()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3dv2 not support current soc version");
         output = nullptr;
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -1020,35 +1020,57 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor *input, const aclTens
     return ACLNN_SUCCESS;
 }
 
+<<<<<<< HEAD
 static bool CheckN2HTransposeAttrAvailable(aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad5) {
+=======
+static bool CheckN2HAttrAvailable(aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad5) {
+>>>>>>> ec79e4b9 (init)
     if (stride5->Size() == conv3dDimNum) {
         auto strideData = stride5->GetData();
         auto strideD = strideData[D_DIM_NCDHW_INDEX];
         auto strideH = strideData[H_DIM_NCDHW_INDEX];
         auto strideW = strideData[W_DIM_NCDHW_INDEX];
+<<<<<<< HEAD
         if (strideD != 1 || strideH != 1 || strideW < 1 || strideW > STRIDE_TRANSPOSE_N2H_RULE_MAX) {
             OP_LOGD("[N2H] strideD and strideH must be 1, and the valid range for strideW is [1, 63], but strideD=%lld, strideH=%lld, strideW=%lld.",
                     strideD, strideH, strideW);
+=======
+        if (strideD != 1 || strideH != 1 || strideW < 1 || strideW > 63) {
+            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "stride error, strideD:%d, strideH:%d, strideW:%d.", strideD, strideH, strideW);
+>>>>>>> ec79e4b9 (init)
             return false;
         }
     }
     auto padData = pad5->GetData();
+<<<<<<< HEAD
     for (uint64_t i = 0; i < pad5->Size(); i++) {
         if (padData[i] != 0) {
             OP_LOGD("[N2H] padding must be 0, but pad[%lld]=%lld.", i, padData[i]);
+=======
+    for (int64_t i = 0; i < pad5->Size(); i++) {
+        if (padData[i] != 0) {
+            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "pad error, pad[%d]:%d.", i, padData[i]);
+>>>>>>> ec79e4b9 (init)
             return false;
         }
     }
     auto dilationData = dilation5->GetData();
+<<<<<<< HEAD
     for (uint64_t i = 0; i < dilation5->Size(); i++) {
         if (dilationData[i] != 1) {
             OP_LOGD("[N2H] dilation must be 1, but dilation[%lld]=%lld.", i, dilationData[i]);
+=======
+    for (int64_t i = 0; i < dilation5->Size(); i++) {
+        if (dilationData[i] != 1) {
+            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "dilation error, dilation[%d]:%d.", i, dilationData[i]);
+>>>>>>> ec79e4b9 (init)
             return false;
         }
     }
     return true;
 }
 
+<<<<<<< HEAD
 static bool CheckN2HTransposeAttrCriteria(int64_t wi, int64_t cin) {
     if (wi >= N2H_W_IN_SIXTY && ((wi > cin && wi < MAX_WI_MULTIPLIER_FOR_LOW * cin) || (wi < cin && cin < MAX_CIN_MULTIPLIER * wi))) {
         return false;
@@ -1062,6 +1084,23 @@ static bool CheckN2HTransposeAttrCriteria(int64_t wi, int64_t cin) {
 static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor *input, const aclTensor *weight) {
     auto inputShape = input->GetStorageShape();
     auto batch = inputShape[N_DIM_NCDHW_INDEX];
+=======
+static bool CheckN2HEnable(const aclTensor *input, const aclTensor *weight,
+                           aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad5, int groups) {
+    OP_LOGD("Check N2H attribute.");
+    if (groups != 1) {
+        return false;
+    }
+    if (!CheckN2HAttrAvailable(stride5, dilation5, pad5)) {
+        return false;
+    }
+    auto inputShape = input->GetStorageShape();
+    auto batch = inputShape[N_DIM_NCDHW_INDEX];
+    // batch足够大才有效
+    if (batch < 1500 || batch > 4096) {
+        return false;
+    }
+>>>>>>> ec79e4b9 (init)
     auto hi = inputShape[H_DIM_NCDHW_INDEX];
     auto wi = inputShape[W_DIM_NCDHW_INDEX];
     auto di = inputShape[D_DIM_NCDHW_INDEX];
@@ -1069,6 +1108,7 @@ static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor *input, const a
     auto hk = weightShape[H_DIM_NCDHW_INDEX];
     auto wk = weightShape[W_DIM_NCDHW_INDEX];
     auto dk = weightShape[D_DIM_NCDHW_INDEX];
+<<<<<<< HEAD
     auto cout = weightShape[N_DIM_NCDHW_INDEX];
     auto cin = weightShape[C_DIM_NCDHW_INDEX];
     // batch足够大才有效
@@ -1101,13 +1141,29 @@ static bool CheckN2HEnable(const aclTensor *input, const aclTensor *weight,
     }
     // check N, D, H, W, C and access criteria
     return CheckN2HTransposeNativeAttrAvailable(input, weight);
+=======
+    // 实际转换需要为一维卷积形式
+    if (di != 1 || dk != 1 || hi != 1 || hk != 1 || wi < 1 || wi > 64 || wk < 1 || wk > 10) {
+        return false;
+    }
+    auto cout = weightShape[N_DIM_NCDHW_INDEX];
+    auto cin = weightShape[C_DIM_NCDHW_INDEX];
+    if (cout < 1 || cout > 128 || cin < 1 || cin > 128) {
+        return false;
+    }
+    if (wi >= 60 && ((wi > cin && wi < 2 * cin) || (wi < cin && cin < 1.5f * wi))) {
+        return false;
+    }
+    if (wi >= 40 && wi < 60 && wi > cin && (wi < 2 * cin || wi >= 3.5f * cin)) {
+        return false;
+    }
+    return true;
+>>>>>>> ec79e4b9 (init)
 }
 
 static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     OP_LOGD("enter CheckPreTransposeEnable.");
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    // 当前仅支持ASCEND910_95
-    if (socVersion != SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
     if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
@@ -1152,8 +1208,17 @@ static aclnnStatus N2HOptimize(const aclTensor *&input, aclTensor *&output,
     const_cast<aclTensor*>(input)->SetViewFormat(Format::FORMAT_NDHWC);
     // change output shape and format
     auto oriShape = output->GetStorageShape();
+<<<<<<< HEAD
     Shape outShape({oriShape[H_DIM_NCDHW_INDEX], oriShape[D_DIM_NCDHW_INDEX], oriShape[N_DIM_NCDHW_INDEX],
                     oriShape[W_DIM_NCDHW_INDEX], oriShape[C_DIM_NCDHW_INDEX]});
+=======
+    auto outShape = output->GetStorageShape();
+    outShape[N_DIM_NCDHW_INDEX] = oriShape[H_DIM_NCDHW_INDEX];
+    outShape[C_DIM_NCDHW_INDEX] = oriShape[D_DIM_NCDHW_INDEX];
+    outShape[D_DIM_NCDHW_INDEX] = oriShape[N_DIM_NCDHW_INDEX];
+    outShape[H_DIM_NCDHW_INDEX] = oriShape[W_DIM_NCDHW_INDEX];
+    outShape[W_DIM_NCDHW_INDEX] = oriShape[C_DIM_NCDHW_INDEX];
+>>>>>>> ec79e4b9 (init)
     output->SetStorageShape(outShape);
     output->SetOriginalShape(outShape);
     output->SetViewShape(outShape);
@@ -1230,15 +1295,24 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
 
+    if (CheckN2HEnable(input, weight, stride5, dilation5, pad5, groups)) {
+        ret = N2HOptimize(input, output, stride5, outputPad5, executor);
+        if (ret != ACLNN_SUCCESS) {
+            OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "N2H failed.");
+            output = nullptr;
+            return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
+        }
+    }
+
     if (CheckPreTransposeEnable(weight, groups)) {
-        OP_LOGD("Conv3d transpose v2 support preTranspose.");
+        OP_LOGD("Conv3d transpose v2 support weight pre transpose.");
         // transpose weight NCDHW -> NDHWC
-        FVector<int64_t> newShapeDims = {0, 2, 3, 4, 1};
-        auto permAfter = executor->AllocIntArray(newShapeDims.data(), newShapeDims.size());
+        auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
         CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
         weight = l0op::Transpose(weight, permAfter, executor);
 
         // change weight format
+        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
         const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NDHWC);
         const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
