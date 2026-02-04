@@ -29,20 +29,20 @@ protected:
     }
 };
 
-TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_nchw)
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_nchw_001)
 {
     using namespace ge;
     // input x info
-    auto input_x_shape = vector<int64_t>({1, 64, 128, 128});
-    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{1, 1}, {64, 64}, {128, 128}, {128, 128}};
+    auto input_x_shape = vector<int64_t>({4, 3, 2, 2});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
     auto input_x_dtype = DT_FLOAT;
     // input gamma info
-    auto input_gamma_shape = vector<int64_t>({64});
-    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{64, 64}};
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
     auto input_gamma_dtype = DT_FLOAT;
 
     std::vector<int64_t> expected_output_y_shape = input_x_shape;
-    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({1, 64, 1, 1});
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 3, 1, 1});
 
     auto test_op = op::InstanceNorm("InstanceNorm");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
@@ -54,6 +54,209 @@ TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_nchw)
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
     auto output_mean_desc = test_op.GetOutputDesc(1);
     EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
-    auto output_var_desc = test_op.GetOutputDesc(1);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_ncdhw_002)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 3, 2, 2, 2});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{64, 64}};
+    auto input_gamma_dtype = DT_FLOAT;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 3, 1, 1, 1});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCDHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_nhwc_003)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 2, 2, 3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+    auto input_gamma_dtype = DT_FLOAT;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 1, 1, 3});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float_ndhwc_004)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 2, 2, 2, 3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+    auto input_gamma_dtype = DT_FLOAT;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 1, 1, 1, 3});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NDHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float16_nchw_005)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 3, 1024, 1024});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT16;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+    auto input_gamma_dtype = DT_FLOAT16;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 3, 1, 1});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float16_ncdhw_006)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 3, 1024, 1024, 1024});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT16;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{64, 64}};
+    auto input_gamma_dtype = DT_FLOAT16;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 3, 1, 1, 1});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCDHW, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float16_nhwc_007)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 1024, 1024, 3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT16;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+    auto input_gamma_dtype = DT_FLOAT16;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 1, 1, 3});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
+    EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
+}
+
+TEST_F(InstanceNormInfershapeTest, instance_norm_infer_shape_float16_ndhwc_008)
+{
+    using namespace ge;
+    // input x info
+    auto input_x_shape = vector<int64_t>({4, 1024, 1024, 1024, 3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
+    auto input_x_dtype = DT_FLOAT16;
+    // input gamma info
+    auto input_gamma_shape = vector<int64_t>({3});
+    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
+    auto input_gamma_dtype = DT_FLOAT16;
+
+    std::vector<int64_t> expected_output_y_shape = input_x_shape;
+    std::vector<int64_t> expected_output_mean_shape = vector<int64_t>({4, 1, 1, 1, 3});
+
+    auto test_op = op::InstanceNorm("InstanceNorm");
+    TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NDHWC, shape_range_x);
+    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+
+    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    auto output_y_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
+    auto output_mean_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_mean_desc.GetShape().GetDims(), expected_output_mean_shape);
+    auto output_var_desc = test_op.GetOutputDesc(2);
     EXPECT_EQ(output_var_desc.GetShape().GetDims(), expected_output_mean_shape);
 }
