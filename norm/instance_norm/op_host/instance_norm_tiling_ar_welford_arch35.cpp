@@ -155,7 +155,7 @@ ge::graphStatus InstanceNormARWelfordTiling::DoLibApiTiling()
     meanDataType = meanDesc->GetDataType();
 
     int64_t welfordTileLength = 0;
-    while (IsValidTileLength(welfordTileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
+    while (IsValidwelfordTileLength(welfordTileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
         welfordTileLength += WELFORD_TILELENGTH_STEP_SIZE;
     }
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordTileLength is %lu !", welfordTileLength);
