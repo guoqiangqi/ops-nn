@@ -50,8 +50,8 @@ static constexpr int64_t SPLIT_DIM_A = 1;
 static constexpr int64_t SPLIT_DIM_S = 2;
 static constexpr int64_t SPLIT_DIM_B = 3;
 
-static constexpr int64_t UB_RESVERVED_SIZE = 512;
-static constexpr int64_t BLOCK_SPLIT_THREHOLD = 4096;
+static constexpr int64_t UB_RESERVED_SIZE = 512;
+static constexpr int64_t BLOCK_SPLIT_THRESHOLD = 8192;
 static constexpr int64_t B16 = 2;
 static constexpr int64_t B64 = 8;
 static constexpr int64_t B32 = 4;
@@ -79,7 +79,7 @@ bool ReverseSequenceBSATiling::IsCapable()
 void ReverseSequenceBSATiling::InitializationVars()
 {
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / inputData_.xDtypeSize;
-    availableUb_ = static_cast<int64_t>(ubSize_  - UB_RESVERVED_SIZE) / inputData_.xDtypeSize;
+    availableUb_ = static_cast<int64_t>(ubSize_  - UB_RESERVED_SIZE) / inputData_.xDtypeSize;
 }
 
 void ReverseSequenceBSATiling::DoBlockTiling()
@@ -185,7 +185,7 @@ void ReverseSequenceBSATiling::CalcSplitDimA()
 void ReverseSequenceBSATiling::CalcSplitDimB()
 {    
     int64_t inDimBLower = 1;
-    int64_t inDimBUpper = inputData_.inputDim[DIM_S];
+    int64_t inDimBUpper = inputData_.inputDim[DIM_B];
     while (inDimBLower < inDimBUpper) {
         int64_t inDimBMid = (inDimBLower + inDimBUpper + 1) / DIGIT_TWO;
         // split_b 时单次gather一个Batch
@@ -211,7 +211,7 @@ void ReverseSequenceBSATiling::CalcSplitDimB()
 
 void ReverseSequenceBSATiling::CalcGatherMode()    
 {
-    if (inputData_.inputDim[DIM_A] * inputData_.xDtypeSize <= GATHER_THRESHOLD &&  //TODO: need x dtypeSize
+    if (inputData_.inputDim[DIM_A] * inputData_.xDtypeSize <= GATHER_THRESHOLD &&
         splitMode_ == SPLIT_DIM_B) {
         gatherMode_ = GATHER_DIM_B;
     }  else if (inputData_.inputDim[DIM_A] * inputData_.xDtypeSize <= GATHER_THRESHOLD && (splitMode_ == SPLIT_DIM_S)) {
@@ -224,9 +224,9 @@ void ReverseSequenceBSATiling::CalcGatherMode()
 
 void ReverseSequenceBSATiling::DoUBTilingSingle()
 {
-    int64_t oneBacthBuffer = CalcBufferSize(1, inputData_.inputDim[DIM_S], inputData_.inputDim[DIM_A]);
+    int64_t oneBatchBuffer = CalcBufferSize(1, inputData_.inputDim[DIM_S], inputData_.inputDim[DIM_A]);
     int64_t oneSeqBuffer = CalcBufferSize(1, 1, inputData_.inputDim[DIM_A]);
-    if (oneBacthBuffer <= 0 || oneSeqBuffer <= 0) {
+    if (oneBatchBuffer <= 0 || oneSeqBuffer <= 0) {
         bLoop_ = 0;
         sLoop_ = 0;
         aLoop_ = 0;
@@ -234,7 +234,7 @@ void ReverseSequenceBSATiling::DoUBTilingSingle()
         return;
     }
     // SA 全载
-    if (oneBacthBuffer <= availableUb_ && oneBacthBuffer <= MAX_INPUT_ELEMENTS ) {
+    if (oneBatchBuffer <= availableUb_ && oneBatchBuffer <= MAX_INPUT_ELEMENTS ) {
         CalcSplitDimB();
         return;
     }
@@ -249,14 +249,14 @@ void ReverseSequenceBSATiling::DoUBTilingSingle()
 
 void ReverseSequenceBSATiling::DoUBTiling()
 {
-    int64_t ubStep = BLOCK_SPLIT_THREHOLD / inputData_.xDtypeSize;
+    int64_t ubStep = BLOCK_SPLIT_THRESHOLD / inputData_.xDtypeSize;
     do {
         DoUBTilingSingle();
         if (bLoop_ * sLoop_ * aLoop_ >= static_cast<int64_t>(coreNum_) || isZero_) {
             break;
         }
         availableUb_ -= ubStep;
-    } while (availableUb_ > ubStep); //TODO: ubStep大小调整
+    } while (availableUb_ > ubStep);
 }
 
 ge::graphStatus ReverseSequenceBSATiling::DoOpTiling()

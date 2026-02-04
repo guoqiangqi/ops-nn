@@ -290,7 +290,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(
             //直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
-            int64_t reverseDims = seqLen_ - sStart; //TODO: 这里是否需要-1
+            int64_t reverseDims = seqLen_ - sStart;
             ComputeSplitSGatherSmallA<U>(srcOffset, bStart, sStart,  reverseDims);
             int64_t copyDims = dimSNum - reverseDims;
             int64_t offset = srcOffset + reverseDims * tilingData_->aDim;
@@ -304,7 +304,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(
             //直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
-            int64_t reverseDims = seqLen_ - sStart; //TODO: 这里是否需要-1
+            int64_t reverseDims = seqLen_ - sStart;
             ComputeSplitSReverseBigA(srcOffset, bStart, sStart,  reverseDims);
             int64_t copyDims = dimSNum - reverseDims;
             int64_t offset = srcOffset + reverseDims * tilingData_->aDim;
@@ -466,7 +466,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSReverseBigA(
     }
     inputQue_.FreeTensor(xLocal);
     outQue_.EnQue(yLocal);
-    int64_t outOffset = bStart * tilingData_->sDim * tilingData_->aDim + (seqLen_ - dimSNum - sStart) * tilingData_->aDim; //TODO: 是否需要减一
+    int64_t outOffset = bStart * tilingData_->sDim * tilingData_->aDim + (seqLen_ - dimSNum - sStart) * tilingData_->aDim;
     CopyOutMultiDim(outOffset, dimSNum, tilingData_->aDim);
 }
 
