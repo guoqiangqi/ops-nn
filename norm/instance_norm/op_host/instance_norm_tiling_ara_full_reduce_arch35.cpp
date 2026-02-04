@@ -135,26 +135,19 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
     std::cout << "a0Inner: " << a0Inner << std::endl;
-    int64_t tileA0Len = a0Inner * a0TileBase;
-    int64_t a0Outer = CeilDiv(a0, tileA0Len);
-    int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
+    a0InnerLength_ = a0Inner * a0TileBase;
 
-    int64_t a1Inner = 1;
+    this->GetA1A0Tiling();
 
-    // 分核
-    int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
-
-    td_.set_totalTiles(totalTiles);
-    td_.set_tilesPerCore(tilesPerCore);
+    td_.set_totalTiles(totalTiles_);
+    td_.set_tilesPerCore(tilesPerCore_);
     td_.set_usedCoreNum(blockNum_);
     td_.set_totalA1Len(a1);
     td_.set_totalRLen(r);
     td_.set_totalA0Len(a0);
-    td_.set_a0Outer(a0Outer);
-    td_.set_tileA0Len(tileA0Len);
-    td_.set_tileA0Tail(tileA0Tail);
+    td_.set_a0Outer(a0OuterNum_);
+    td_.set_tileA0Len(a0InnerLength_);
+    td_.set_tileA0Tail(a0TailLength_);
     // attr
     td_.set_epsilon(epsilon);
 
