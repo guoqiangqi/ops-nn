@@ -57,9 +57,9 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetFullLoad(MatMulV3AswTiling::fullLoad_)
+        .SetFullLoad(MatMulV3BasicAswtTiling::fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
-        .SetL0C2Out(MatMulV3AswTiling::l0C2Out_)
+        .SetL0C2Out(MatMulV3BasicAswtTiling::l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
