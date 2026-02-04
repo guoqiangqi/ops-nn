@@ -366,6 +366,56 @@ void Conv3dBaseTiling::PrintTilingInfo()
             g_formatToStrTab[descInfo_.outFormat].c_str(), g_dtypeToStrTab[descInfo_.outDtype].c_str());
 }
 
+ge::graphStatus Conv3dBaseTiling::CheckOutputNCDHWShape()
+{
+    auto outputShapePtr = context_->GetOutputShape(OUTPUT_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShapePtr);
+    auto outputShape = outputShapePtr->GetStorageShape();
+    if (outputShape.GetDimNum() != FORMAT_NCDHW_DIM) {
+        OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: output shape dim num: %zu, should be NCDHW dim num %u.",
+                outputShape.GetDimNum(), FORMAT_NCDHW_DIM);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!CheckDims(outputShape)) {
+        OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: illegal output shape: \
+                %ld, %ld, %ld, %ld, %ld, which must > 0",
+                outputShape.GetDim(FORMAT_NCDHW_N_INDEX), outputShape.GetDim(FORMAT_NCDHW_C_INDEX),
+                outputShape.GetDim(FORMAT_NCDHW_D_INDEX), outputShape.GetDim(FORMAT_NCDHW_H_INDEX),
+                outputShape.GetDim(FORMAT_NCDHW_W_INDEX));
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3dBaseTiling::CheckOutputShape()
+{
+    if (isPointWise) {
+        return CheckOutputNCDHWShape();
+    }
+
+    auto outputShapePtr = context_->GetOutputShape(OUTPUT_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShapePtr);
+    auto outputShape = outputShapePtr->GetStorageShape();
+    if (outputShape.GetDimNum() != FORMAT_NDC1HWC0_DIM) {
+        OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: output shape dim num: %zu != %u.",
+                outputShape.GetDimNum(), FORMAT_NDC1HWC0_DIM);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!CheckDims(outputShape)) {
+        OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: illegal output shape: \
+                %ld, %ld, %ld, %ld, %ld, %ld, which must > 0",
+                outputShape.GetDim(FORMAT_NDC1HWC0_N_INDEX), outputShape.GetDim(FORMAT_NDC1HWC0_D_INDEX),
+                outputShape.GetDim(FORMAT_NDC1HWC0_C1_INDEX), outputShape.GetDim(FORMAT_NDC1HWC0_H_INDEX),
+                outputShape.GetDim(FORMAT_NDC1HWC0_W_INDEX), outputShape.GetDim(FORMAT_NDC1HWC0_C0_INDEX));
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
 void Conv3dBaseTiling::GetShapeInfo()
 {
     auto fMapShapePtr = context_->GetInputShape(INPUT_FMAP_INDEX);
