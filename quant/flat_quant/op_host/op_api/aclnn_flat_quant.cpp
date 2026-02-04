@@ -228,6 +228,26 @@ static bool CheckShape(const aclTensor *x, const aclTensor *kroneckerP1, const a
     return true;
 }
 
+static bool CheckFormat(
+    const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2, const aclTensor* out,
+    const aclTensor* quantScale)
+{
+    auto xFormat = x->GetStorageFormat();
+    auto kroneckerP1Format = kroneckerP1->GetStorageFormat();
+    auto kroneckerP2Format = kroneckerP2->GetStorageFormat();
+    auto outFormat = out->GetStorageFormat();
+    auto quantScaleFormat = quantScale->GetStorageFormat();
+    bool isSupportFormat =
+        ((xFormat == Format::FORMAT_ND) && (kroneckerP1Format == Format::FORMAT_ND) &&
+         (kroneckerP2Format == Format::FORMAT_ND) && (outFormat == Format::FORMAT_ND) &&
+         (quantScaleFormat == Format::FORMAT_ND));
+    if (!(isSupportFormat)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " op [flat_quant] currently only supports ND format.");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckNotNull(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2,
     const aclTensor *out, const aclTensor *quantScale)
 {
@@ -277,6 +297,7 @@ static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1,
     CHECK_RET(CheckNotNull(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 }; // namespace
