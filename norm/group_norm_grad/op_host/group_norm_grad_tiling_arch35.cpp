@@ -49,7 +49,9 @@ static constexpr int16_t CONST_THREE = 3;
 static constexpr int16_t CONST_FOUR = 4;
 static constexpr int16_t CONST_SIXTY_THREE = 63;
 static constexpr int16_t CONST_SIXTY_FOUR = 64;
-static constexpr int16_t BLOCK_SIZE = 32;
+static constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
+static constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
+
 
 enum class GNGDtypeKey : int
 {
@@ -423,24 +425,28 @@ int64_t GroupNormGradRegBaseTiling::GetCacheID(const int64_t idx)
 
 ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
 {
-    constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
-    constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
-
     const uint32_t dTypeSize = FLOAT_DTYPE_BYTES;
-    int64_t cBlockFactorBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
-    int64_t cBlockFactorAlignBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
+    int16_t blockLenFp32 = this->blockSize_ / dTypeSize;
+    int16_t alignFactorBaseByteLen = ALIGN_FACTOR_BASE_BYTE_LEN;
+    int16_t tileNumBaseLenB32 = TILE_NUM_BASE_LEN_B32;
+    if (C_ <= blockLenFp32) {
+        alignFactorBaseByteLen = blockLenFp32;
+        tileNumBaseLenB32 = blockLenFp32;
+    }
+    int64_t cBlockFactorBase = alignFactorBaseByteLen / dTypeSize;
+    int64_t cBlockFactorAlignBase = alignFactorBaseByteLen / dTypeSize;
     int64_t cBlockFactor = Ops::Base::CeilDiv(C_, static_cast<int64_t>(coreNum_));
     cBlockFactor = Ops::Base::CeilDiv(cBlockFactor, cBlockFactorAlignBase) * cBlockFactorAlignBase;
     cBlockFactor = std::max(cBlockFactorBase, cBlockFactor);
     stage2CoreUsed_ = Ops::Base::CeilDiv(C_, cBlockFactor);
     int64_t cTileBlockFactor = C_ - (stage2CoreUsed_ - 1) * cBlockFactor;
     int64_t cTileNumBase;
-    cTileNumBase = TILE_NUM_BASE_LEN_B32 / dTypeSize;
+    cTileNumBase = tileNumBaseLenB32 / dTypeSize;
     if (cTileNumBase > cBlockFactor) {
         cTileNumBase = cBlockFactor;
     }
 
-    std::vector<int64_t> nTileNumList = {64, 128, 256, 512};
+    std::vector<int64_t> nTileNumList = {128, 256, 512, 1024, 2048, 4096};
     for (const int64_t& nTileNumPossible : nTileNumList) {
         int64_t nTileNum = nTileNumPossible;
         int64_t nLoop = reduceNCnt_ / nTileNum;
@@ -459,7 +465,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
         cTileNum = (ubSize_ - FLOAT16_DTYPE_BYTES * UB_COPIES_4) / (CONST_TWO * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
-        if ((cTileNum <= cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <=0) {
+        if ((cTileNum < cBlockFactor && nTileNum != nTileNumList[0]) || cTileNum <=0) {
             break;
         }
 
