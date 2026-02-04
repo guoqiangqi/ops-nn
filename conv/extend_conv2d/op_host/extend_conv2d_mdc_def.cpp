@@ -1,7 +1,7 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -13,10 +13,59 @@
  * \brief
  */
 
+/**
+ *\n
+    FP16*FP16:  8 basic combinations, input fp16*fp16, ouput y0 fp16/int8, y1 fp16/int8, scale0/scale1 int64/uint64
+                4 format combinations 
+                    NCHW + FZ = NCHW + NCHW
+                    NCHW + FZ_C04 = NCHW + NCHW
+                    NHWC + FZ = NHWC + NHWC
+                    NHWC + FZ_C04 = NHWC + NHWC
+                TOTAL 8*4 = 32
+
+                2 basic combinations, input fp16*fp16, ouput y0 fp16, y1 fp16, scale0/scale1 int64/uint64
+                2 basic combinations, input fp16*fp16, ouput y0 int8, y1 int8, scale0/scale1 int64/uint64
+                4 format combinations 
+                    NCHW + FZ = NHWC + NHWC
+                    NCHW + FZ_C04 = NHWC + NHWC
+                    NHWC + FZ = NCHW + NCHW
+                    NHWC + FZ_C04 = NCHW + NCHW
+                TOTAL 2*2*4 = 16
+
+    INT8*INT8:  8 basic combinations, input int8*int8, ouput y0 fp16/int8, y1 fp16/int8, scale0/scale1 int64/uint64
+                2 format combinations
+                    NCHW + FZ = NCHW + NCHW
+                    NHWC + FZ = NHWC + NHWC
+                TOTAL 8*2 = 16
+
+                2 basic combinations, input int8*int8, ouput y0 fp16, y1 fp16, scale0/scale1 int64/uint64
+                2 format combinations
+                    NCHW + FZ = NHWC + NHWC
+                    NHWC + FZ = NCHW + NCHW
+                TOTAL 2*2 = 4
+
+    FP16*INT8:  8 basic combinations, input fp16*int8, ouput y0 fp16/int8, y1 fp16/int8, scale0/scale1 int64/uint64
+                2 format combinations
+                    NCHW + FZ = NCHW + NCHW
+                    NHWC + FZ = NHWC + NHWC
+                TOTAL 8*2 = 16
+
+                2 basic combinations, input fp16*int8, ouput y0 fp16, y1 fp16, scale0/scale1 int64/uint64
+                2 basic combinations, input fp16*int8, ouput y0 int8, y1 int8, scale0/scale1 int64/uint64
+                2 format combinations
+                    NCHW + FZ = NHWC + NHWC
+                    NHWC + FZ = NCHW + NCHW
+                TOTAL 2*2*2 = 8
+    TOTAL 92
+ *\n
+ */
+
 #include <cstdint>
 #include "register/op_config_registry.h"
 
 namespace ops {
+constexpr size_t NUM_OF_DTYPE = 92;
+
 std::vector<ge::DataType> extendConv2dFmpDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
@@ -31,8 +80,18 @@ std::vector<ge::DataType> extendConv2dFmpDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16
 };
+
 std::vector<ge::DataType> extendConv2dWeightDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
@@ -47,8 +106,18 @@ std::vector<ge::DataType> extendConv2dWeightDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
     ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8
 };
+
 std::vector<ge::DataType> extendConv2dBiasDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32,
@@ -63,24 +132,20 @@ std::vector<ge::DataType> extendConv2dBiasDataTypeList = {
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32
 };
-std::vector<ge::DataType> extendConv2dOffsetWDataTypeList = {
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8
-};
+
+std::vector<ge::DataType> extendConv2dOffsetWDataTypeList(NUM_OF_DTYPE, ge::DT_INT8);
+
 static const std::vector<ge::DataType> extendConv2dScaleAttrDataTypeList = {
     ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
     ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64,
@@ -95,58 +160,19 @@ static const std::vector<ge::DataType> extendConv2dScaleAttrDataTypeList = {
     ge::DT_INT64, ge::DT_INT64, ge::DT_UINT64, ge::DT_UINT64,
     ge::DT_INT64, ge::DT_INT64, ge::DT_UINT64, ge::DT_UINT64,
     ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
+    ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64,
     ge::DT_INT64, ge::DT_UINT64, ge::DT_INT64, ge::DT_UINT64
 };
 
-static const std::vector<ge::DataType> extendConv2dReluWeightAttrDataTypeList = {
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
-};
-
-std::vector<ge::DataType> extendConv2dClipValue0DataTypeList = {
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8
-};
-std::vector<ge::DataType> extendConv2dClipValue1DataTypeList = {
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16
-};
+static const std::vector<ge::DataType> extendConv2dReluWeightAttrDataTypeList(NUM_OF_DTYPE, ge::DT_FLOAT);
 
 std::vector<ge::DataType> extendConv2dOutput0DataTypeList = {
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
@@ -162,8 +188,18 @@ std::vector<ge::DataType> extendConv2dOutput0DataTypeList = {
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
     ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8
 };
+
 std::vector<ge::DataType> extendConv2dOutput1DataTypeList = {
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
@@ -178,9 +214,19 @@ std::vector<ge::DataType> extendConv2dOutput1DataTypeList = {
     ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8,
     ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16
+    ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8
 };
-std::vector<ge::Format> extendConv2dFmapAndOutputFormatList = {
+
+std::vector<ge::Format> extendConv2dFmapFormatList = {
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
@@ -194,8 +240,18 @@ std::vector<ge::Format> extendConv2dFmapAndOutputFormatList = {
     ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
     ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
     ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
 };
+
 std::vector<ge::Format> extendConv2dWeightFormatList = {
     ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
     ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
@@ -210,23 +266,44 @@ std::vector<ge::Format> extendConv2dWeightFormatList = {
     ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
     ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
     ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z_C04, ge::FORMAT_FRACTAL_Z_C04,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
+    ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z,
     ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z
 };
-std::vector<ge::Format> extendConv2dNDFormatList = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+
+std::vector<ge::Format> extendConv2dNDFormatList(NUM_OF_DTYPE, ge::FORMAT_ND);
+
+std::vector<ge::Format> extendConv2dOutputFormatList = {
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+    ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
 };
 
 REGISTER_OP_AICORE_CONFIG(ExtendConv2D, mc62cm12a, []() {
@@ -234,8 +311,8 @@ REGISTER_OP_AICORE_CONFIG(ExtendConv2D, mc62cm12a, []() {
     aicoreConfig.Input("x")
         .ParamType(REQUIRED)
         .DataType(extendConv2dFmpDataTypeList)
-        .Format(extendConv2dFmapAndOutputFormatList)
-        .UnknownShapeFormat(extendConv2dFmapAndOutputFormatList);
+        .Format(extendConv2dFmapFormatList)
+        .UnknownShapeFormat(extendConv2dFmapFormatList);
     aicoreConfig.Input("filter")
         .ParamType(REQUIRED)
         .DataType(extendConv2dWeightDataTypeList)
@@ -263,7 +340,7 @@ REGISTER_OP_AICORE_CONFIG(ExtendConv2D, mc62cm12a, []() {
         .UnknownShapeFormat(extendConv2dNDFormatList);
     aicoreConfig.Input("clip_value0")
         .ParamType(OPTIONAL)
-        .DataType(extendConv2dClipValue0DataTypeList)
+        .DataType(extendConv2dOutput0DataTypeList)
         .Format(extendConv2dNDFormatList)
         .UnknownShapeFormat(extendConv2dNDFormatList);
     aicoreConfig.Input("scale1")
@@ -278,19 +355,19 @@ REGISTER_OP_AICORE_CONFIG(ExtendConv2D, mc62cm12a, []() {
         .UnknownShapeFormat(extendConv2dNDFormatList);
     aicoreConfig.Input("clip_value1")
         .ParamType(OPTIONAL)
-        .DataType(extendConv2dClipValue1DataTypeList)
+        .DataType(extendConv2dOutput1DataTypeList)
         .Format(extendConv2dNDFormatList)
         .UnknownShapeFormat(extendConv2dNDFormatList);
     aicoreConfig.Output("y0")
         .ParamType(REQUIRED)
         .DataType(extendConv2dOutput0DataTypeList)
-        .Format(extendConv2dFmapAndOutputFormatList)
-        .UnknownShapeFormat(extendConv2dFmapAndOutputFormatList);
+        .Format(extendConv2dOutputFormatList)
+        .UnknownShapeFormat(extendConv2dOutputFormatList);
     aicoreConfig.Output("y1")
         .ParamType(REQUIRED)
         .DataType(extendConv2dOutput1DataTypeList)
-        .Format(extendConv2dFmapAndOutputFormatList)
-        .UnknownShapeFormat(extendConv2dFmapAndOutputFormatList);
+        .Format(extendConv2dOutputFormatList)
+        .UnknownShapeFormat(extendConv2dOutputFormatList);
     aicoreConfig.DynamicCompileStaticFlag(true)
                 .DynamicFormatFlag(true)
                 .DynamicRankSupportFlag(true)
