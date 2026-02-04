@@ -37,7 +37,7 @@ constexpr size_t OUTPUT_BP_INDEX = 0;
 namespace Ops {
 namespace NN {
 namespace Conv {
-bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095()
+bool Conv3DDWV2BasicBlockTilingArch35::IsNpuArch3510()
 {
     return platformInfo_.npuArch == NpuArch::DAV_3510;
 }
@@ -108,7 +108,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    if (!IsSocVersion91095()) { return ge::GRAPH_SUCCESS; }
+    if (!IsNpuArch3510()) { return ge::GRAPH_SUCCESS; }
 
     if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
         OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
@@ -229,7 +229,7 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * static_cast<uint64_t>(BLOCK_CUBE);
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g * static_cast<uint64_t>(
                          BLOCK_CUBE);
-    if (!IsSocVersion91095()) {
+    if (!IsNpuArch3510()) {
         mmInfo_.nValue *= runInfo_.kd;
     }
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
@@ -262,7 +262,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
     uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * runInfo_.real_g * mCnt * kCnt *
                             nCnt;
-    if (IsSocVersion91095()) {
+    if (IsNpuArch3510()) {
         blockTiling_.totalCnt *= runInfo_.kd;
     }
 }
@@ -332,7 +332,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
 
 void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK()
 {
-    if (IsSocVersion91095()) {
+    if (IsNpuArch3510()) {
         InitBaseBlock910D();
     }
 }

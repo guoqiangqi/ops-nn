@@ -63,7 +63,7 @@ namespace NN {
 namespace Conv {
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (IsSocVersion91095()) {
+    if (IsNpuArch3510()) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -106,7 +106,7 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
 
 bool Conv3DDWV2BasicBlockTiling::IsCapable() {
     // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
-    if (IsSocVersion91095()) {
+    if (IsNpuArch3510()) {
         return false;
     }
     // 当前仅支持1*1和在一个基本块以上大小的2*2 3*3 4*4卷积
