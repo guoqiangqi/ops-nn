@@ -49,6 +49,7 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
 
 bool InstanceNormARAFullReduceTiling::IsCapable()
 {
+    std::cout << "start IsCapable ..." << std::endl;
     int64_t a0TileBase = VECTOR_LENGTH / sizeof(float);
 
     int64_t elemSize = FP32_BYTE;
@@ -68,8 +69,8 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
                          FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
                          FP32_BYTE * 2 +                 // gamma + beta
                          FP32_BYTE) /                    // rstdbuf
-                        a0TileBase;
-
+                        a0TileBase; 
+    std::cout << "factorMax: " << factorMax << std::endl;
     if (factorMax >= 1) {
         return true;
     }
@@ -106,6 +107,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
+    std::cout << "start DoOpTiling ..." << std::endl;
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
@@ -132,7 +134,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     int64_t a0InnerMax = CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
-
+    std::cout << "a0Inner: " << a0Inner << std::endl;
     int64_t tileA0Len = a0Inner * a0TileBase;
     int64_t a0Outer = CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
@@ -142,11 +144,11 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     // 分核
     int64_t totalTiles = a1 * a0Outer;
     int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    int64_t blockNum = CeilDiv(totalTiles, tilesPerCore);
+    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
 
     td_.set_totalTiles(totalTiles);
     td_.set_tilesPerCore(tilesPerCore);
-    td_.set_usedCoreNum(blockNum);
+    td_.set_usedCoreNum(blockNum_);
     td_.set_totalA1Len(a1);
     td_.set_totalRLen(r);
     td_.set_totalA0Len(a0);
@@ -170,7 +172,7 @@ uint64_t InstanceNormARAFullReduceTiling::GetTilingKey() const
 
 ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
 {
-    context_->SetBlockDim(blockNum);
+    context_->SetBlockDim(blockNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
