@@ -84,14 +84,11 @@ public:
         } else if constexpr (IsSameType<yType, int8_t>::value) {
             quantPre = QuantMode_t::REQ8;
         }
-#if (__NPU_ARCH__ != 5102)
         else if constexpr (IsSameType<yType, float>::value) {
             quantPre = QuantMode_t::QF322F32_PRE;
         }  else if constexpr (IsSameType<yType, fp8_e4m3fn_t>::value) {
             quantPre = QuantMode_t::QF322FP8_PRE;
         }
-#endif
-
         // fixPipeParams前四个参数为nsize msize srcstride dststride，由于nsize为16，srcstride dststride可以不配置
         AscendC::FixpipeParamsC310<CO2Layout::NZ> fixPipeParamsDma(BLOCK_CUBE, localSize / BLOCK_CUBE, 1, 1);
         fixPipeParamsDma.deqScalar = 0;
