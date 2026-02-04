@@ -29,6 +29,7 @@ namespace optiling
 {
 constexpr int64_t INDEX_INPUT_X = 0;
 constexpr int64_t INDEX_INPUT_INDICES = 1;
+constexpr int64_t INDEX_INPUT_VALUE = 2;
 constexpr int64_t INDEX_OUTPUT_Y = 0;
 constexpr int64_t ROW_ELE_NUM_THRESHOLD = 128;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
