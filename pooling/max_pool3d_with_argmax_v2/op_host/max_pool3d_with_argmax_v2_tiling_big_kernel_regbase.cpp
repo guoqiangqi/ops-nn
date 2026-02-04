@@ -205,6 +205,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetPlatformInfo()
 
 bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
 {
+    return false;
     int64_t ubAvailable = ubSize - (BYTES_FOUR + BYTES_EIGHT) * OUT_BUFFER_LEN;
     maxCount_ = ubAvailable / BUFFER_NUM;
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);

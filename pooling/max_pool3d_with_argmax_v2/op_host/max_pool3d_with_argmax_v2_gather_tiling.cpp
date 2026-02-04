@@ -301,6 +301,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
 {
+    return false;
     if (inputData.dilation[D_DIM] > DILATION_THRESHOLD || inputData.dilation[H_DIM] > DILATION_THRESHOLD 
         || inputData.dilation[W_DIM] > DILATION_THRESHOLD ||inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;    
