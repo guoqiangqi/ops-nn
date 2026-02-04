@@ -47,6 +47,7 @@ public:
     bool CheckInputShape();
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckAttrShape();
+    ge::graphStatus CheckAttrVal();
     ge::graphStatus CheckInputValid();
     ge::graphStatus SetInputParams();
     ge::graphStatus SetAttrParams();
