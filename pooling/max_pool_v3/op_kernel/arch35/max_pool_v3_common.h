@@ -15,7 +15,9 @@
 #ifndef MAX_POOL_V3_COMMON_H_
 #define MAX_POOL_V3_COMMON_H_
 
-#include "kernel_operator.h"
+// #include "kernel_operator.h"
+#include "basic_api/kernel_vec_intf.h"
+#include "micro_api/kernel_vmicro_intf.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 
