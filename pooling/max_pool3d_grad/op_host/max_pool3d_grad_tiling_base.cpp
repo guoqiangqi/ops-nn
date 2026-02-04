@@ -15,12 +15,11 @@
 
 #include "error_util.h"
 #include "max_pool3d_grad_tiling.h"
-#include "../../max_pool_grad_with_argmax_common/op_host/max_pool_grad_with_argmax_tiling_common.h"
+#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
 
 constexpr size_t CDHW_DIM_NUM = 4U;
-constexpr size_t DATA_FORMAT_ATTR_INDEX = 5U;
 constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
@@ -28,8 +27,6 @@ constexpr size_t W_DIM_OFFSET = 1;
 constexpr size_t D_ATTR_INDEX = 0;
 constexpr size_t H_ATTR_INDEX = 1;
 constexpr size_t W_ATTR_INDEX = 2;
-constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
-static const gert::Shape g_vec_1_shape = {1};
 
 constexpr uint32_t ORIG_X_INDEX = 0;
 constexpr uint32_t ORIG_Y_INDEX = 1;
@@ -40,6 +37,11 @@ constexpr size_t PADDING_ATTR_INDEX = 2U;
 constexpr size_t PADS_ATTR_INDEX = 3U;
 constexpr size_t DATA_FORMAT_ATTR_INDEX = 4U;
 
+constexpr uint32_t Y_INDEX = 0;
+constexpr uint64_t NUM_TWO = 2;
+constexpr size_t DHW_DIM_NUM = 3;
+constexpr uint32_t MAX_BLOCK_COUNT = 4095;
+
 // static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
 //   if (inShape.IsScalar()) {
 //     return g_vec_1_shape;
@@ -47,7 +49,7 @@ constexpr size_t DATA_FORMAT_ATTR_INDEX = 4U;
 //   return inShape;
 // }
 
-static inline bool IsGreaterThanInt32Max(const Pool3DGradInputInfo& inputData)
+static inline bool IsGreaterThanInt32Max(const Pool3DGradNCDHWInputInfo& inputData)
 {
     if (inputData.indexDtype == ge::DataType::DT_INT32) {
         return false;
@@ -100,7 +102,7 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
 
     // Input NCDim should be equal
     uint32_t cPosIdx = (data_formatStr == "NDHWC") ? origXDimNum - 1 : origXDimNum - 4;
-    uint64_t xNDim = (origXDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetStorageShape().GetDim(0);
+    uint64_t xNDim = (origXDimNum == CDHW_DIM_NUM) ? 1 : origXShape->GetStorageShape().GetDim(0);
     uint64_t gradNDim = (origYDimNum == CDHW_DIM_NUM) ? 1 : origYShape->GetStorageShape().GetDim(0);
     uint64_t xCDim = origXShape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = origYShape->GetStorageShape().GetDim(cPosIdx);
@@ -238,8 +240,6 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
     auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
     auto dilationsVector = attrs->GetListInt(DILATION_ATTR_INDEX)->GetData();
-    bool ceilMode = *attrs->GetBool(CEIL_MODE_ATTR_INDEX);
-    inputData.ceilMode = ceilMode;
     inputData.dKernel = kSizeVector[D_ATTR_INDEX];
     inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[H_ATTR_INDEX];
     inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[W_ATTR_INDEX];
@@ -327,8 +327,7 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
 
 void MaxPool3DGradTilingBase::SetOtherInputParams()
 {
-    inputData.inputDtype = context_->GetInputDesc(X_INDEX)->GetDataType();
-    inputData.indexDtype = context_->GetInputDesc(ARGMAX_INDEX)->GetDataType();
+    inputData.inputDtype = context_->GetInputDesc(ORIG_X_INDEX)->GetDataType();
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 

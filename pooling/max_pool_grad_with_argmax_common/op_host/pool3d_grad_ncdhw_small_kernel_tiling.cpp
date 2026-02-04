@@ -18,6 +18,14 @@
 #include "pool3d_grad_ncdhw_small_kernel_tiling.h"
 
 namespace optiling {
+static constexpr int64_t FLOAT16_SIZE = 2;
+static constexpr int64_t FLOAT32_SIZE = 4;
+static constexpr int64_t INT32_SIZE = 4;
+static constexpr int64_t INT64_SIZE = 8;
+static constexpr int64_t UB_RESVERVED_SIZE = 2048;
+static constexpr int64_t T3_INT64 = 10;
+static constexpr int64_t DOUBLE_BUFFER = 2;
+static constexpr int64_t THRESHOLD= 2;
 
 void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_)
 {

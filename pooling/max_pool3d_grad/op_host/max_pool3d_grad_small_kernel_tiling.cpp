@@ -30,25 +30,25 @@ static constexpr int64_t THRESHOLD= 2;
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
     base->InitializationVars(context_);
-    if(base->GetBaseData()->inputFormat != ge::Format::FORMAT_NCDHW)
+    if(base->GetBaseData().inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;
     }
-    if (base->GetBaseData()->hProBatchSize >= inputData.hGrad &&
-        base->GetBaseData()->wProBatchSize >= inputData.wGrad && 
-        base->GetBaseData()->dProBatchSize >= inputData.dGrad) {
+    if (base->GetBaseData().hProBatchSize >= inputData.hGrad &&
+        base->GetBaseData().wProBatchSize >= inputData.wGrad && 
+        base->GetBaseData().dProBatchSize >= inputData.dGrad) {
         return false;
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
     }
     // ub is not enough
-    base->GetSplitData()->highAxisInner = 1;
-    base->GetSplitData()->dOutputInner = 1;
-    base->GetSplitData()->hOutputInner = 1;
-    base->GetSplitData()->wOutputInner = std::min(inputData.wX, base->GetBaseData()->proDataNumInOneBeatT2);
+    base->GetSplitData().highAxisInner = 1;
+    base->GetSplitData().dOutputInner = 1;
+    base->GetSplitData().hOutputInner = 1;
+    base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    return base->GetSplitData()->totalBufferSize <= base->GetSplitData()->availableUb;
+    return base->GetSplitData().totalBufferSize <= base->GetSplitData().availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
@@ -57,17 +57,17 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange);
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
 {
-    return NHWCBase->DoOpTiling(context_, GetTilingKey());
+    return base->DoOpTiling(context_, GetTilingKey());
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::PostTiling()
 {
-    return NHWCBase->PostTiling(context_);
+    return base->PostTiling(context_);
 }
 
 REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWSmallKernelTiling, 0);

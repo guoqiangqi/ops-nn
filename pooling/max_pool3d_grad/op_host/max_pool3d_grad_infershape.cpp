@@ -125,10 +125,6 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
             return ge::GRAPH_FAILED);
     }
 
-    int64_t kD = ksize_data[INDEX_ZERO];
-    int64_t kH = ksize->GetSize() == 1 ? kD : ksize_data[INDEX_ONE];
-    int64_t kW = ksize->GetSize() == 1 ? kD : ksize_data[INDEX_TWO];
-
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     OP_CHECK_IF(

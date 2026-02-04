@@ -21,14 +21,6 @@
 #include "../op_kernel/pool3d_grad_struct_common.h"
 
 namespace optiling {
-static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 2048;
-static constexpr int64_t T3_INT64 = 10;
-static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t THRESHOLD= 2;
 
 struct Pool3DGradNCDHWInputInfo {
     int64_t dPad{0};
@@ -56,7 +48,6 @@ struct Pool3DGradNCDHWInputInfo {
     bool ceilMode{false};
     int64_t gradShapeSize{0};
     ge::DataType inputDtype{ge::DataType::DT_FLOAT};
-    ge::DataType indexDtype{ge::DataType::DT_INT32};
     ge::Format inputFormat{ge::Format::FORMAT_NCDHW};
     int64_t isInt32Meet{1};
 };
@@ -110,6 +101,12 @@ struct Pool3DGradNCDHWSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
+};
+
+struct Tiling4Pool3DGradCompileInfo {
+    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
+    uint64_t totalCoreNum = 0;
+    uint64_t maxUbSize = 0;
 };
 
 class Pool3DGradNCDHWSmallKernelCommonTiling {
