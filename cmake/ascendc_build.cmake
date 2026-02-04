@@ -32,18 +32,18 @@ function(build_with_asc)
       endif()
 
       check_switch_to_asc_build(${OP_DIR})
-      if(NOT support_asc_build)
-        list(FIND self_build_op_list ${OP_DIR} INDEX)
-        if(INDEX EQUAL -1)
-            list(APPEND self_build_op_list "${OP_DIR}")  # 考虑可能的重复
+      if(support_asc_build)
+        file(GLOB op_defs "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
+        check_support_soc(${OP_DIR} ${op_name} ${compute_unit} ${op_defs})
+        if(support_soc)
+          list(APPEND op_def_list "${op_defs}")
+          continue()
         endif()
-        continue()
       endif()
 
-      file(GLOB op_defs "${OP_DIR}/op_host/${op_name}_mdc_def.cpp" "${OP_DIR}/op_host/${op_name}_def.cpp")
-      check_support_soc(${OP_DIR} ${op_name} ${compute_unit} ${op_defs})
-      if(support_soc)
-        list(APPEND op_def_list "${op_defs}")
+      list(FIND self_build_op_list ${OP_DIR} INDEX)
+      if(INDEX EQUAL -1)
+          list(APPEND self_build_op_list "${OP_DIR}")  # 考虑可能的重复
       endif()
     endforeach()
 
