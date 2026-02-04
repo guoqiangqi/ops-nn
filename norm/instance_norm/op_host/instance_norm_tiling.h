@@ -37,6 +37,17 @@ static constexpr uint64_t IN_AR_WRLFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
 static constexpr uint64_t IN_ARA_WRLFORD_PRIORITY = 15000;
 
+constexpr float DEFAULT_EPSILON = 1e-5;
+constexpr int64_t INPUT_NUM = 3;
+constexpr uint32_t INPUT_X_INDEX = 0;
+constexpr uint32_t INPUT_GAMMA_INDEX = 1;
+constexpr uint32_t INPUT_BETA_INDEX = 2;
+constexpr uint32_t OUTPUT_Y_INDEX = 0;
+constexpr uint32_t OUTPUT_MEAN_INDEX = 1;
+constexpr uint32_t OUTPUT_VARIANCE_INDEX = 2;
+constexpr uint32_t ATTR_DATA_FORMAT_IDX = 0;
+constexpr uint32_t ATTR_EPSILON_IDX = 1;
+
 
 BEGIN_TILING_DATA_DEF(InstanceNormARFullReduceTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
@@ -56,7 +67,6 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
 // REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
-
 
 
 BEGIN_TILING_DATA_DEF(InstanceNormARWelfordTilingData)
