@@ -26,9 +26,20 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
 {
+    if ((args_.kValue == 1 || args_.nValue == 1) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args_.opName, "The NZ format does not support a k-axis or n-axis size of 1.");
+        return false;
+    }
     bool isEqualBatch = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
-                           batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
+                        batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
     if (!isEqualBatch) {
+        return false;
+    }
+    bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                         (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
+                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+    if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args_.opName, "NZ format is not supported when the data type is FP32");
         return false;
     }
     return true;
