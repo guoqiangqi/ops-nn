@@ -27,8 +27,6 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR y, GM_ADDR workspace, TPipe& pipeIn, const SegmentSumSimdTilingData* tilingData);
     __aicore__ inline void Process();
 
-
-
 private:
     GlobalTensor<T1> yGm_;
     GlobalTensor<T1> sumWorkspace_;
@@ -51,7 +49,6 @@ private:
     int64_t tailLoopInners_ = 0; // 当前核ub尾循环一次处理的列数
 
     constexpr static int32_t blockNumT1_ = platform::GetUbBlockSize() / sizeof(T1);
-
 };
 
 template <typename T1, typename T2>
@@ -79,7 +76,6 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Init(GM_ADDR y, GM_ADDR w
     pipeIn.InitBuffer(xQue_, BUFFER_NUM, tilingData_->multAddXBufferSize);
     pipeIn.InitBuffer(segmentIdsBuf_, tilingData_->multAddIdsBufferSize);
     pipeIn.InitBuffer(yBuf_, tilingData_->multAddYBufferSize);
-
 }
 
 
@@ -99,6 +95,7 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::CopyInIds(LocalTensor<T2>
     dataCoptExtParams.dstStride = 0;
     DataCopyPad(segmentIdsLocal, segIdWorkspace_, dataCoptExtParams, dataCopyPadExtParams);
 }
+
 
 template <typename T1, typename T2>
 __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::CopyInSum(int32_t burstLen, int64_t colOffset)
@@ -120,12 +117,61 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::CopyInSum(int32_t burstLe
     xQue_.EnQue(xLocal);
 }
 
-template <typename T1, typename T2>
-__aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTensor<T1>& yLocal, int32_t curLoopOutters, int32_t curLoopInners, int32_t curLoopInnersAlign, int64_t colOffset, T2& curId)
-{
-    
 
+template <typename T1, typename T2>
+__aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::CopyOutY(LocalTensor<T1>& yLocal, int32_t burstLen, T2 id, int64_t colOffset)
+{
+    DataCopyExtParams dataCoptExtParams;
+    dataCoptExtParams.blockCount = 1;
+    dataCoptExtParams.blockLen = burstLen * sizeof(T1);
+    dataCoptExtParams.srcStride = 0;
+    dataCoptExtParams.dstStride = 0;
+    DataCopyPad(yGm_[id * tilingData_->innerDim + colOffset], yLocal, dataCoptExtParams);
 }
+
+
+template <typename T1, typename T2>
+__aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTensor<T2> segmentIdsLocal, LocalTensor<T1>& yLocal, int32_t curLoopInners, int32_t curLoopInnersAlign, int64_t colOffset)
+{
+    LocalTensor<T1> xLocal = xQue_.DeQue<T1>();
+    // MTE2_V ?
+    Copy(yLocal, xLocal[curLoopInners], curLoopInners * sizeof(T1)); // xLocal[curLoopInnersAlign] ?
+    
+    // GetValue获取id前需要插同步
+    event_t eventId1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(eventId1);
+    WaitFlag<HardEvent::MTE2_S>(eventId1);
+
+    T2 preId = segmentIdsLocal.GetValue(1);
+
+    for (int32_t i = 2; i < tilingData_->blockNumInRow * DOUBLE; i++) {
+        T2 curId = segmentIdsLocal.GetValue(i);
+        if (curId == preId) {
+            Add(yLocal, yLocal, xLocal[i * curLoopInners], curLoopInners);
+        } else if (curId == -1) {
+            continue;
+        } else { // curId != preId
+            event_t eventId2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventId2);
+            WaitFlag<HardEvent::V_MTE3>(eventId2);
+
+            CopyOutY(yLocal, curLoopInners, preId, colOffset);
+            preId = curId;
+
+            event_t eventId3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventId3);
+            WaitFlag<HardEvent::MTE3_V>(eventId3);
+
+            Copy(yLocal, xLocal[i * curLoopInners], curLoopInners * sizeof(T1));
+        }
+    }
+    event_t eventId4 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventId4);
+    WaitFlag<HardEvent::V_MTE3>(eventId4);
+    
+    CopyOutY(yLocal, curLoopInners, preId, colOffset);
+}
+
 
 template <typename T1, typename T2>
 __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Process()
@@ -136,21 +182,16 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Process()
 
     LocalTensor<T2> segmentIdsLocal = segmentIdsBuf_.Get<T2>();
     LocalTensor<T1> yLocal = yBuf_.Get<T1>();
-
     CopyInIds(segmentIdsLocal);
-    
+
     for (int64_t col = 0; col < colUbLoop_; col++) {
         int64_t curLoopInners = col == colUbLoop_ - 1 ? tailLoopInners_ : normalLoopInners_;
         int64_t curLoopInnersAlign = (curLoopInners + blockNumT1_ - 1) / blockNumT1_ * blockNumT1_;
         int64_t colOffset = col * normalLoopInners_;
 
         CopyInSum(curLoopInners, colOffset);
-        ComputeAndCopyOut(yLocal, curLoopOutters, curLoopInners, curLoopInnersAlign, colOffset, curId);
-
+        ComputeAndCopyOut(segmentIdsLocal, yLocal, curLoopInners, curLoopInnersAlign, colOffset);
     }
-    
 }
-
-
 
 }

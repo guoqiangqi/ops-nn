@@ -34,7 +34,7 @@ public:
     __aicore__ inline void CopyOutY(LocalTensor<T1>& yLocal, int32_t burstLen, T2 id, int64_t colOffset);
     __aicore__ inline void ComputeSumAndCopyOut(LocalTensor<T1>& yLocal, int32_t curLoopOutters, int32_t curLoopInners, int32_t curLoopInnersAlign, int64_t colOffset, T2& curId);
     __aicore__ inline void CopyOutSegIdWorkspace(LocalTensor<T2>& tmpLocal);
-    __aicore__ inline void CopyOutSumWorkspace(LocalTensor<T1>& yLocal, int32_t burstLen, int64_t colOffset);
+    __aicore__ inline void CopyOutSumWorkspace(LocalTensor<T1>& yLocal, int32_t burstLen, int64_t colOffset, int32_t writePostion);
 
 
 private:
@@ -180,14 +180,14 @@ __aicore__ inline void SegmentSumSimdDeterm<T1, T2>::CopyOutSegIdWorkspace(Local
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void SegmentSumSimdDeterm<T1, T2>::CopyOutSumWorkspace(LocalTensor<T1>& yLocal, int32_t burstLen, int64_t colOffset)
+__aicore__ inline void SegmentSumSimdDeterm<T1, T2>::CopyOutSumWorkspace(LocalTensor<T1>& yLocal, int32_t burstLen, int64_t colOffset, int32_t writePostion)
 {
     DataCopyExtParams dataCoptExtParams;
     dataCoptExtParams.blockCount = 1;
     dataCoptExtParams.blockLen = burstLen * sizeof(T1);
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
-    DataCopyPad(sumWorkspace_[colOffset], yLocal, dataCoptExtParams);
+    DataCopyPad(sumWorkspace_[writePostion * tilingData_->innerDim + colOffset], yLocal, dataCoptExtParams);
 }
 
 template <typename T1, typename T2>
@@ -214,7 +214,7 @@ __aicore__ inline void SegmentSumSimdDeterm<T1, T2>::ComputeSumAndCopyOut(LocalT
             SetFlag<HardEvent::V_MTE3>(eventId);
             WaitFlag<HardEvent::V_MTE3>(eventId);
             if (isFirstId_ && !isStartRowCore_) {
-                CopyOutSumWorkspace(yLocal, curLoopInners, colOffset);
+                CopyOutSumWorkspace(yLocal, curLoopInners, colOffset, 0);
                 position0_ = preId_;
                 isFirstId_ = false;
             } else {
@@ -269,7 +269,7 @@ __aicore__ inline void SegmentSumSimdDeterm<T1, T2>::Process()
         if (isEndRowCore_ && !isFirstId_) {
             CopyOutY(yLocal, curLoopInners, curId, colOffset);
         } else {
-            CopyOutSumWorkspace(yLocal, curLoopInners, colOffset);
+            CopyOutSumWorkspace(yLocal, curLoopInners, colOffset, 1);
             position1_ = curId;
         }
     }
