@@ -17,8 +17,24 @@
 #include "adaptive_avg_pool3d_grad_cast.h"
 #include "adaptive_avg_pool3d_grad_nc_large_cast.h"
 #include "adaptive_avg_pool3d_grad_nc_large_float.h"
+#include "arch35/adaptive_avg_pool3d_grad_tiling_data.h"
+#include "arch35/adaptive_avg_pool3d_grad_tiling_key.h"
 using namespace AscendC;
-
+using namespace AdaptiveAvgPool3dGrad;
+template <uint32_t schMode>
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
+    GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
+{
+    AscendC::TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingData);
+    if constexpr (schMode == TPL_NCDHW_KERNEL) {
+        REGISTER_TILING_FOR_TILINGKEY("schMode == TPL_SIMT_KERNEL", AdaptiveAvgPool3dGradBigKernelTilingData);
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradBigKernelTilingData, tilingData, tiling);
+    }
+}
+#else
 extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
     GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -79,3 +95,4 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     }
 }
+#endif
