@@ -106,8 +106,9 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
     OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
 
     // 打印 TConv3DTiling 结构体的成员
-    ss << "TConv3DTiling:\n";
-    ss << "  orgDo: " << tilingData.conv3dApiTiling.orgDo << ", orgHo: " << tilingData.conv3dApiTiling.orgHo
+    stringstream ssTest;
+    ssTest << "TConv3DTiling: ";
+    ssTest << "  orgDo: " << tilingData.conv3dApiTiling.orgDo << ", orgHo: " << tilingData.conv3dApiTiling.orgHo
        << ", orgWo: " << tilingData.conv3dApiTiling.orgWo << ", orgDi: " << tilingData.conv3dApiTiling.orgDi
        << ", orgHi: " << tilingData.conv3dApiTiling.orgHi << ", orgWi: " << tilingData.conv3dApiTiling.orgWi
        << ", singleCoreBatch: " << tilingData.conv3dApiTiling.singleCoreBatch
@@ -115,6 +116,13 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
        << ", singleCoreM: " << tilingData.conv3dApiTiling.singleCoreM
        << ", singleCoreWo: " << tilingData.conv3dApiTiling.singleCoreWo
        << ", singleCoreHo: " << tilingData.conv3dApiTiling.singleCoreHo
+       << ", kL0xorgCoAlignN0 " << tilingData.conv3dApiTiling.kL0xorgCoAlignN0 
+       << ", kernelHxkernelW" << tilingData.conv3dApiTiling.kernelHxkernelW
+       << ", cin1xOriHixOriWixk0" << tilingData.conv3dApiTiling.cin1xOriHixOriWixk0
+       << ", oriHixOriWixk0" << tilingData.conv3dApiTiling.oriHixOriWixk0
+       << ", oriWixk0" << tilingData.conv3dApiTiling.oriWixk0
+       << ", orgHixWi" << tilingData.conv3dApiTiling.orgHixWi
+       << ", orgHoxWo" << tilingData.conv3dApiTiling.orgHoxWo
        << ", orgCi: " << tilingData.conv3dApiTiling.orgCi << ", kernelD: " << tilingData.conv3dApiTiling.kernelD
        << ", kernelH: " << tilingData.conv3dApiTiling.kernelH << ", kernelW: " << tilingData.conv3dApiTiling.kernelW
        << ", singleCoreCo: " << tilingData.conv3dApiTiling.singleCoreCo << ", orgCo: " << tilingData.conv3dApiTiling.orgCo
@@ -154,10 +162,10 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
        << ", bl1BypassFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.bl1BypassFlag) << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.iterateMNOrder)
        << ", biasFullLoadFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.biasFullLoadFlag) << ", fixpParamsFullLoadFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.fixpParamsFullLoadFlag)
        << ", hf32Enable: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hf32Enable) << ", hf32TransMode: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hf32TransMode)
-       << ", quantType: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.quantType) << ", outputOrder: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.outputOrder) << "\n";
+       << ", quantType: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.quantType) << ", outputOrder: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.outputOrder);
     // 打印 Conv3DRunInfo 结构体的成员
-    ss << "Conv3DRunInfo:\n";
-    ss << "  batch: " << tilingData.conv3dRunInfo.batch << ", cin: " << tilingData.conv3dRunInfo.cin
+    ssTest << "Conv3DRunInfo: ";
+    ssTest << "  batch: " << tilingData.conv3dRunInfo.batch << ", cin: " << tilingData.conv3dRunInfo.cin
        << ", din: " << tilingData.conv3dRunInfo.din << ", hin: " << tilingData.conv3dRunInfo.hin
        << ", win: " << tilingData.conv3dRunInfo.win << ", cout: " << tilingData.conv3dRunInfo.cout
        << ", kd: " << tilingData.conv3dRunInfo.kd << ", kh: " << tilingData.conv3dRunInfo.kh
@@ -175,8 +183,8 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
        << ", padRight: " << tilingData.conv3dRunInfo.padRight << ", groups: " << tilingData.conv3dRunInfo.groups
        << ", enlarge: " << tilingData.conv3dRunInfo.enlarge << ", cinOpt: " << tilingData.conv3dRunInfo.cinOpt
        << ", coutOpt: " << tilingData.conv3dRunInfo.coutOpt << ", groupOpt: " << tilingData.conv3dRunInfo.groupOpt
-       << ", hasBias: " << static_cast<uint32_t>(tilingData.conv3dRunInfo.hasBias) << "\n";
-    OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
+       << ", hasBias: " << static_cast<uint32_t>(tilingData.conv3dRunInfo.hasBias);
+    OP_LOGD(context_->GetNodeName(), "%s", ssTest.str().c_str());
 
     PrintLibApiScalarTilingData();
     PrintLibApiSpaceSize();
