@@ -19,7 +19,7 @@ namespace optiling {
 
 const static uint64_t SIMD_ATOMIC_SUPPORT_KEY = 2000;
 const static uint64_t SIMD_DETERM_KEY = 2002;
-static constexpr int64_t SIMD_INNER_THRES = 32;
+static constexpr int64_t SIMD_INNER_THRES = 256;
 static constexpr int64_t BLOCK_TILING_THRES = 512;
 static constexpr int64_t INNER_ADD_NUM = 128;
 static constexpr int64_t BASE_BLOCK_ALIGN = 512;
@@ -44,8 +44,11 @@ bool SegmentSumSimdTiling::IsCapable()
     bool isFloat = (dataType_ == ge::DT_FLOAT || dataType_ == ge::DT_FLOAT16 || dataType_ == ge::DT_BF16);
     isAtomicSupport_ = IsAtomicSupport();
     isDeterministic_ = context_->GetDeterministic() == 1 && isFloat;
-    bool isInnerSimd = innerDim_ * valueTypeBytes_ > 512;
-    return isInnerSimd && isAtomicSupport_;
+    bool isInnerSimd = innerDim_ * valueTypeBytes_ > SIMD_INNER_THRES;
+    // if (isDeterministic_) {
+    //     return isInnerSimd;
+    // }
+    return isInnerSimd;
 }
 
 
@@ -152,7 +155,7 @@ void SegmentSumSimdTiling::DoSplitColUBTiling(int64_t availableUbsize)
     int64_t tmpColSize = BLOCK_TILING_THRES + idTypeBytes_;
     int64_t tmpRowNum = availableUbsize / tmpColSize;
     while (tmpRowNum - 1 > normalCoreOutterNum_) {
-        if (tmpColSize >= innerSizeAlign + idTypeBytes_) {
+        if (tmpColSize >= static_cast<int64_t>(innerSizeAlign + idTypeBytes_)) {
             break;
         }
         tmpColSize += INNER_ADD_NUM;
@@ -186,6 +189,11 @@ void SegmentSumSimdTiling::DoSplitColUBTiling(int64_t availableUbsize)
 void SegmentSumSimdTiling::DoUBTiling()
 {
     int64_t availableUbsize =  ubSize_;
+
+    // 确定性或者atomicAdd不支持的类型，需要一块32B buffer放头尾id
+    if (!isAtomicSupport_ || isDeterministic_) {
+        availableUbsize -= ubBlockSize_;
+    }
 
     availableUbsize -= ubBlockSize_ - idTypeBytes_; // 预留给segmentId对齐
     // 如果inner小于512B，分核及切UB均不使用inner
@@ -231,6 +239,8 @@ void SegmentSumSimdTiling::DoMultCoreAddTiling()
         tailCoreMultAddInners_ = innerDim_ - (usedCoreNumForMultAdd_ - 1) * normalCoreMultAddInners_;
     }
     int64_t mulAddUbsize =  ubSize_;
+    multAddIdsBufferSize_ = Ops::Base::CeilAlign(NUM_TWO * blockNumInRow_ * idTypeBytes_, ubBlockSize_);
+    mulAddUbsize -= multAddIdsBufferSize_;
     mulAddUbsize /= blockNumInRow_ * NUM_TWO + 1;
     int64_t availableInnerUb = Ops::Base::FloorAlign(mulAddUbsize, static_cast<int64_t>(ubBlockSize_));
 
@@ -311,18 +321,22 @@ void SegmentSumSimdTiling::SetTilingData()
     tilingData_->tailCoreMultAddTailLoopInners = tailCoreMultAddTailLoopInners_;
 
     tilingData_->multAddXBufferSize = multAddXBufferSize_;
+    tilingData_->multAddIdsBufferSize = multAddIdsBufferSize_;
     tilingData_->multAddYBufferSize = multAddYBufferSize_;
     return;
 }
 
 uint64_t SegmentSumSimdTiling::GetTilingKey() const
 {
+    if (isDeterministic_ || !isAtomicSupport_) {
+        return SIMD_DETERM_KEY;
+    }
     return SIMD_ATOMIC_SUPPORT_KEY;
 }
 
 ge::graphStatus SegmentSumSimdTiling::GetWorkspaceSize()
 {
-    auto useWorkspace = WS_SYS_SIZE; // 可以不用初值
+    size_t useWorkspace = WS_SYS_SIZE; // 可以不用初值
     if (isDeterministic_ || !isAtomicSupport_) {
         useWorkspace += blockNumInRow_ * NUM_TWO * (innerDim_ * valueTypeBytes_ + idTypeBytes_) + idTypeBytes_; // 对齐idTypeBytes_  头尾id最好需要间隔 cache line
     }
@@ -391,6 +405,7 @@ void SegmentSumSimdTiling::DumpTilingInfo()
     info << ", tailCoreMultAddTailLoopInners: " << tilingData_->tailCoreMultAddTailLoopInners;
 
     info << ", multAddXBufferSize: " << tilingData_->multAddXBufferSize;
+    info << ", multAddIdsBufferSize: " << tilingData_->multAddIdsBufferSize;
     info << ", multAddYBufferSize: " << tilingData_->multAddYBufferSize;
     
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());

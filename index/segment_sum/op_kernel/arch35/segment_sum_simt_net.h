@@ -73,8 +73,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(MAX_THREAD_NUM) inline void SimtNetComputer(
             int64_t inputIdx = idxOffset * innerSize + Simt::GetThreadIdx<0>();
             res += x[inputIdx];
         }
-        bool empty = (begin >= end);
-        res = empty ? 0 : res;
         int64_t outputIdx = globalSeg * innerSize + Simt::GetThreadIdx<0>();
         y[outputIdx] = res;
     }

@@ -90,6 +90,7 @@ private:
     int64_t tailCoreMultAddTailLoopInners_ = 0;
 
     int64_t multAddXBufferSize_ = 0;
+    int64_t multAddIdsBufferSize_ = 0;
     int64_t multAddYBufferSize_ = 0;
 
     bool isDeterministic_ = false;
