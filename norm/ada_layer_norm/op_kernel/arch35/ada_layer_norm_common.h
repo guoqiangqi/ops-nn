@@ -22,6 +22,7 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
+constexpr int32_t WELFORD_COUNT = 5120;
 constexpr uint16_t V_LENGTH = VECTOR_REG_WIDTH / sizeof(float);
 constexpr uint16_t TWO_V_LENGTH = V_LENGTH << 1;
 constexpr float FACTOR_FP8_E5M2 = 1.0f / 57344.0f;
@@ -54,7 +55,7 @@ constexpr NormalizeConfig noGammaHasBetaNormalizeConfig = {ReducePattern::AR, -1
 constexpr NormalizeConfig noGammaNoBetaNormalizeConfig = {ReducePattern::AR, -1, true, true, false};
 
 template <typename T>
-__aicore__ inline void LoadTensor(RegTensor<float>& dst, __local_mem__ T* srcAddr, MaskReg& pregLoop)
+__simd_callee__ inline void LoadTensor(RegTensor<float>& dst, __ubuf__ T* srcAddr, MaskReg& pregLoop)
 {
     if constexpr (std::is_same_v<T, float>) {
         DataCopy(dst, srcAddr);
@@ -66,7 +67,7 @@ __aicore__ inline void LoadTensor(RegTensor<float>& dst, __local_mem__ T* srcAdd
 }
 
 template <typename T>
-__aicore__ inline void CopyToTensor(__local_mem__ T* dstAddr, RegTensor<float>& src, MaskReg& pregLoop)
+__simd_callee__ inline void CopyToTensor(__ubuf__ T* dstAddr, RegTensor<float>& src, MaskReg& pregLoop)
 {
     if constexpr (std::is_same_v<T, float>) {
         DataCopy(dstAddr, src, pregLoop);
@@ -88,6 +89,198 @@ __aicore__ inline float GetQuantFactor()
         return FACTOR_FP8_E5M2;
     } else {
         return FACTOR_INT8;
+    }
+}
+
+template <typename T, typename OUT_DTYPE, uint8_t OP_CODE, bool hasSmooth>
+__aicore__ inline void WelfordAdaptionVF(uint32_t dataCount, __ubuf__ float* normAddr, __ubuf__ T* scaleAddr,
+    __ubuf__ T* shiftAddr, __ubuf__ T* smoothAddr, __ubuf__ float* maxTmpAddr, __ubuf__ OUT_DTYPE* outAddr)
+{
+    uint16_t tailLength = static_cast<uint16_t>(dataCount % TWO_V_LENGTH);
+    uint16_t colLoopTimes = static_cast<uint16_t>(dataCount / TWO_V_LENGTH) + (tailLength > V_LENGTH ? 1 : 0);
+    uint16_t tailLoopTimes = (tailLength > 0 && tailLength <= V_LENGTH) ? 1 : 0;
+    uint32_t rightLength = dataCount - colLoopTimes * V_LENGTH;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> x1;
+        RegTensor<float> x2;
+        RegTensor<float> scale1;
+        RegTensor<float> scale2;
+        RegTensor<float> shift1;
+        RegTensor<float> shift2;
+        RegTensor<float> tmpMax;
+
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        MaskReg pregLoop;
+        if constexpr (OP_CODE == QUANT_OP_CODE) {
+            DataCopy<float, LoadDist::DIST_BRC_B32>(tmpMax, maxTmpAddr);
+        }
+        for (uint16_t j = 0; j < colLoopTimes;j ++) {
+            pregLoop = UpdateMask<float>(rightLength);
+            DataCopy(x1, normAddr + j * TWO_V_LENGTH);
+            DataCopy(x2, normAddr + j * TWO_V_LENGTH + V_LENGTH);
+            LoadTensor(scale1, scaleAddr + j * TWO_V_LENGTH, pregFull);
+            LoadTensor(scale2, scaleAddr + j * TWO_V_LENGTH + V_LENGTH, pregLoop);
+            LoadTensor(shift1, shiftAddr + j * TWO_V_LENGTH, pregFull);
+            LoadTensor(shift2, shiftAddr + j * TWO_V_LENGTH + V_LENGTH, pregLoop);
+            Adds(scale1, scale1, 1.0f, pregFull);
+            Adds(scale2, scale2, 1.0f, pregLoop);
+            FusedMulDstAdd(x1, scale1, shift1, pregFull);
+            FusedMulDstAdd(x2, scale2, shift2, pregLoop);
+            if constexpr (hasSmooth) {
+                RegTensor<float> smooth1;
+                RegTensor<float> smooth2;
+                LoadTensor(smooth1, smoothAddr + j * TWO_V_LENGTH, pregFull);
+                LoadTensor(smooth2, smoothAddr + j * TWO_V_LENGTH + V_LENGTH, pregLoop);
+                Mul(x1, x1, smooth1, pregFull);
+                Mul(x2, x2, smooth2, pregLoop);
+            }
+            CopyToTensor(outAddr + j * TWO_V_LENGTH, x1, pregFull);
+            CopyToTensor(outAddr + j * TWO_V_LENGTH + V_LENGTH, x2, pregLoop);
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                Abs(x1, x1, pregFull);
+                Abs(x2, x2, pregLoop);
+                Max(x1, x1, x2, pregFull);
+                Max(tmpMax, tmpMax, x1, pregFull);
+            }
+        }
+        for (uint16_t j = 0; j < tailLoopTimes; j ++) {
+            pregLoop = UpdateMask<float>(rightLength);
+            DataCopy(x1, normAddr + colLoopTimes * TWO_V_LENGTH);
+            LoadTensor(scale1, scaleAddr + colLoopTimes * TWO_V_LENGTH, pregLoop);
+            LoadTensor(shift1, shiftAddr + colLoopTimes * TWO_V_LENGTH, pregLoop);
+            Adds(scale1, scale1, 1.0f, pregLoop);
+            FusedMulDstAdd(x1, scale1, shift1, pregLoop);
+            if constexpr (hasSmooth) {
+                RegTensor<float> smooth1;
+                LoadTensor(smooth1, smoothAddr + colLoopTimes * TWO_V_LENGTH, pregLoop);
+                Mul(x1, x1, smooth1, pregLoop);
+            }
+            CopyToTensor(outAddr + colLoopTimes * TWO_V_LENGTH, x1, pregLoop);
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                Abs(x1, x1, pregLoop);
+                Max(tmpMax, tmpMax, x1, pregFull);
+            }
+        }
+        if constexpr (OP_CODE == QUANT_OP_CODE) {
+            ReduceMax(tmpMax, tmpMax, pregFull);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(maxTmpAddr, tmpMax, pregMerge);
+        }
+    }
+}
+
+template <typename T, typename OUT_DTYPE, uint8_t OP_CODE, bool hasSmooth>
+__aicore__ inline void AdaptionVF(uint16_t rowNum, uint32_t hiddenDim, uint32_t hiddenDimCeil, float quantFactor,
+    __ubuf__ float* normAddr, __ubuf__ T* scaleAddr, __ubuf__ T* shiftAddr, __ubuf__ T* smoothAddr,
+    __ubuf__ OUT_DTYPE* outAddr, __ubuf__ float* quantScaleAddr)
+{
+    uint16_t rowLoopTimes = rowNum >> 1;
+    uint16_t tailLoopTimes = rowNum & 1;
+    uint16_t colLoopTimes = static_cast<uint16_t>(CeilA2B(hiddenDim, V_LENGTH));
+
+    __ubuf__ float* normAddr2 = normAddr + rowLoopTimes * hiddenDimCeil;
+    __ubuf__ OUT_DTYPE* outAddr2 = outAddr + rowLoopTimes * hiddenDimCeil;
+    __ubuf__ T* scaleAddr2 = scaleAddr + rowLoopTimes * hiddenDimCeil;
+    __ubuf__ T* shiftAddr2 = shiftAddr + rowLoopTimes * hiddenDimCeil;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> x1;
+        RegTensor<float> x2;
+        RegTensor<float> scale1;
+        RegTensor<float> scale2;
+        RegTensor<float> shift1;
+        RegTensor<float> shift2;
+        RegTensor<float> tmpMax1;
+        RegTensor<float> tmpMax2;
+        RegTensor<float> quantScale1;
+        RegTensor<float> quantScale2;
+
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        MaskReg pregLoop;
+        for (uint16_t i = 0; i < rowLoopTimes; i++) {
+            uint32_t sreg = hiddenDim;
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                Duplicate(tmpMax1, 0.0f, pregFull);
+                Duplicate(tmpMax2, 0.0f, pregFull);
+            }
+            for (uint16_t j = 0; j < colLoopTimes;j ++) {
+                pregLoop = UpdateMask<float>(sreg);
+                DataCopy(x1, normAddr + j * V_LENGTH);
+                DataCopy(x2, normAddr2 + j * V_LENGTH);
+                LoadTensor(scale1, scaleAddr + j * V_LENGTH, pregLoop);
+                LoadTensor(scale2, scaleAddr2 + j * V_LENGTH, pregLoop);
+                LoadTensor(shift1, shiftAddr + j * V_LENGTH, pregLoop);
+                LoadTensor(shift2, shiftAddr2 + j * V_LENGTH, pregLoop);
+                Adds(scale1, scale1, 1.0f, pregLoop);
+                Adds(scale2, scale2, 1.0f, pregLoop);
+                FusedMulDstAdd(x1, scale1, shift1, pregLoop);
+                FusedMulDstAdd(x2, scale2, shift2, pregLoop);
+                if constexpr (hasSmooth) {
+                    RegTensor<float> smooth;
+                    LoadTensor(smooth, smoothAddr + j * V_LENGTH, pregLoop);
+                    Mul(x1, x1, smooth, pregLoop);
+                    Mul(x2, x2, smooth, pregLoop);
+                }
+                CopyToTensor(outAddr + j * V_LENGTH, x1, pregLoop);
+                CopyToTensor(outAddr2 + j * V_LENGTH, x2, pregLoop);
+                if constexpr (OP_CODE == QUANT_OP_CODE) {
+                    Abs(x1, x1, pregLoop);
+                    Abs(x2, x2, pregLoop);
+                    Max(tmpMax1, tmpMax1, x1, pregFull);
+                    Max(tmpMax2, tmpMax2, x2, pregFull);
+                }
+            }
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                ReduceMax(quantScale1, tmpMax1, pregFull);
+                ReduceMax(quantScale2, tmpMax2, pregFull);
+                Muls(quantScale1, quantScale1, quantFactor, pregMerge);
+                Muls(quantScale2, quantScale2, quantFactor, pregMerge);
+                // 拷出量化系数
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(quantScaleAddr + i, quantScale1, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(quantScaleAddr + i + rowLoopTimes, quantScale2, pregMerge);
+            }
+            normAddr += hiddenDimCeil;
+            normAddr2 += hiddenDimCeil;
+            scaleAddr += hiddenDimCeil;
+            scaleAddr2 += hiddenDimCeil;
+            shiftAddr += hiddenDimCeil;
+            shiftAddr2 += hiddenDimCeil;
+            outAddr += hiddenDimCeil;
+            outAddr2 += hiddenDimCeil;
+        }
+
+        for (uint16_t i = 0; i < tailLoopTimes; i++) {
+            uint32_t sreg = hiddenDim;
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                Duplicate(tmpMax1, 0.0f, pregFull);
+            }
+            for (uint16_t j = 0; j < colLoopTimes;j ++) {
+                pregLoop = UpdateMask<float>(sreg);
+                DataCopy(x1, normAddr2 + j * V_LENGTH);
+                LoadTensor(scale1, scaleAddr2 + j * V_LENGTH, pregLoop);
+                LoadTensor(shift1, shiftAddr2 + j * V_LENGTH, pregLoop);
+                Adds(scale1, scale1, 1.0f, pregLoop);
+                FusedMulDstAdd(x1, scale1, shift1, pregLoop);
+                if constexpr (hasSmooth) {
+                    RegTensor<float> smooth;
+                    LoadTensor(smooth, smoothAddr + j * V_LENGTH, pregLoop);
+                    Mul(x1, x1, smooth, pregLoop);
+                }
+                CopyToTensor(outAddr2 + j * V_LENGTH, x1, pregLoop);
+                if constexpr (OP_CODE == QUANT_OP_CODE) {
+                    Abs(x1, x1, pregLoop);
+                    Max(tmpMax1, tmpMax1, x1, pregFull);
+                }
+            }
+            if constexpr (OP_CODE == QUANT_OP_CODE) {
+                ReduceMax(quantScale1, tmpMax1, pregFull);
+                Muls(quantScale1, quantScale1, quantFactor, pregMerge);
+                // 拷出量化系数
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(quantScaleAddr + rowLoopTimes + rowLoopTimes, quantScale1, pregMerge);
+            }
+        }
     }
 }
 
