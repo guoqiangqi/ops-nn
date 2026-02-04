@@ -49,23 +49,19 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
     if (inputData.hPad != 0 || inputData.wPad != 0 || inputData.dPad != 0) {
         baseData.isPad = 1;
     }
-
-    int64_t effKD = (inputData.dKernel - 1) * inputData.dDilation + 1;
-    int64_t effKW = (inputData.wKernel - 1) * inputData.wDilation + 1;
-    int64_t effKH = (inputData.hKernel - 1) * inputData.hDilation + 1;
     baseData.dProBatchSize = 1;
-    if (effKD > inputData.dStride) {
-        baseData.dProBatchSize = Ops::Base::CeilDiv(effKD, inputData.dStride);
+    if (inputData.dKernel > inputData.dStride) {
+        baseData.dProBatchSize = Ops::Base::CeilDiv(inputData.dKernel, inputData.dStride);
     }
 
     baseData.hProBatchSize = 1;
-    if (effKW > inputData.hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(effKW, inputData.hStride);
+    if (inputData.hKernel > inputData.hStride) {
+        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData.hKernel, inputData.hStride);
     }
 
     baseData.wProBatchSize = 1;
-    if (effKH > inputData.wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(effKH, inputData.wStride);
+    if (inputData.wKernel > inputData.wStride) {
+        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData.wKernel, inputData.wStride);
     }
 
     baseData.isOverlap = 0;
@@ -76,21 +72,18 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
-     InitializationVars();
-    // if(inputData.dGrad * inputData.hGrad * inputData.wGrad < 256 && inputData.nGrad * inputData.cGrad < 256) {
-    //     return false;
-    // }
-    // if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
-    // {
-    //     return false;
-    // }
-    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
-    //     return false;
-    // }
-    // if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-    //     return false;
-    // }
-    // // ub is not enough
+    InitializationVars();
+    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
+    {
+        return false;
+    }
+    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
+        return false;
+    }
+    if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+        return false;
+    }
+    // ub is not enough
     splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
@@ -112,12 +105,9 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
 void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
-    int64_t effKD = (inputData.dKernel - 1) * inputData.dDilation + 1;
-    int64_t effKW = (inputData.wKernel - 1) * inputData.wDilation + 1;
-    int64_t effKH = (inputData.hKernel - 1) * inputData.hDilation + 1;
-    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + effKD - 1, inputData.dStride); 
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + effKW - 1, inputData.hStride); 
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + effKH - 1, inputData.wStride); 
+    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData.dKernel - 1, inputData.dStride); 
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride); 
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride); 
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
@@ -323,12 +313,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DynamicAdjustmentDWH()
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
 {
-    if (inputData.dDilation > 1 || inputData.wDilation > 1 || inputData.hDilation > 1) {
-        splitData.isCheckRange = 1; 
-    } else {
-        splitData.isCheckRange = 0; 
-    }
-    
+    splitData.isCheckRange = 0; 
     if (TrySplitNC()) {
         return;
     }
