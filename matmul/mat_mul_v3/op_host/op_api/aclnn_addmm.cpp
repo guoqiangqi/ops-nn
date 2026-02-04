@@ -412,6 +412,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (addmmTensor.self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 3");
+    }
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
@@ -422,6 +425,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(addmmTensor.mat1->GetStorageFormat()).GetString(),
             op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (addmmTensor.self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 4");
     }
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
