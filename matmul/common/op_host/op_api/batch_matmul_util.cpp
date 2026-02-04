@@ -560,10 +560,11 @@ int32_t CheckNonContiguousTranspose(
         OP_LOGI("When isATranspose&isBTranspose, only basic template is supported.");
         return 0;
     }
+    OP_LOGI("Hit isATranspose&isBTranspose transpose scenario.");
     if (isATranspose) {
         return 2;
     }
-    OP_LOGI("Hit transpose scenario.");
+    OP_LOGI("Hit isBTranspose transpose scenario.");
     return 1;
 }
 
