@@ -177,4 +177,19 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetWorkspaceSize()
     workspaceSize_ = MINIMAL_WORKSPACE;
     return ge::GRAPH_SUCCESS;
 }
+
+ge::graphStatus InstanceNormRegbaseTilingBase::GetA1A0Tiling(uint64_t a0InnerLength)
+{
+    // 计算A0轴上的单位个数
+    int64_t a0OuterNum = CeilDiv(a0, a0InnerLength);
+    int64_t a0TailLength = a0 - a0InnerLength * (a0OuterNum - 1);
+
+    // 分核
+    int64_t totalTiles = a1 * a0Outer;        // 总的单位个数
+    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));       // 每个核上的单位个数
+    int64_t blockNum = CeilDiv(totalTiles, tilesPerCore);   // 实际使用的核数
+
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace optiling
