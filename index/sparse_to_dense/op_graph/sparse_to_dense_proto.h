@@ -38,7 +38,7 @@ namespace ge {
 * @par Attributes:
 * @li validate_indices: An optional bool. 
 * If true, indices are checked to make sure they are sorted by ascending, no repeats, and cannot exceed the size of each dimension.
-* This param is currently not effective in 950. \n
+* This param is currently not effective in Ascend950PR/Ascend950DT. \n
 
 * @par Outputs:
 * y: A Tensor. Has the same type and format as input "values" . \n
