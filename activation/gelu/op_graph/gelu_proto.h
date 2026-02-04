@@ -12,6 +12,7 @@
  * \file gelu_proto.h
  * \brief
  */
+
 #ifndef GELU_PROTO_H_
 #define GELU_PROTO_H_
 
