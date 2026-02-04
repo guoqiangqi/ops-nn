@@ -916,33 +916,111 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     curDProBatchSize_ = dProBatchSize_ > dArgmaxActual_ ? dArgmaxActual_ : dProBatchSize_;
     curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
     curWProBatchSize_ = wProBatchSize_ > wArgmaxActual_ ? wArgmaxActual_ : wProBatchSize_;
-    highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * argmaxPlaneSize_;
-    dAxisArgmaxOffset_ = dArgmaxActualStart * hArgmax_ * wArgmax_;
-    hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
-    wAxisArgmaxOffset_ = wArgmaxActualStart;
+    highAxisArgmaxOffset_ = highAxisIndex_ * highAxisInner_ * dArgmax_ * hArgmax_ * wOutput_;
+    dAxisArgmaxOffset_ = dArgmaxActualStart * hArgmax_ * wOutput_;
+    hAxisArgmaxOffset_ = hArgmaxActualStart * wOutput_;
+    wAxisArgmaxOffset_ = wAxisIndex_ * wOutputInner_;
 }
+
+// template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+// __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyIn()
+// {
+//     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
+//     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
+//     int64_t planeHW = hArgmax_ * wArgmax_;
+//     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_; 
+//     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
+//     LoopModeParams loopModeParamsT1;
+//     loopModeParamsT1.loop1Size = dArgmaxActual_;
+//     loopModeParamsT1.loop2Size = highAxisActual_;
+//     loopModeParamsT1.loop1SrcStride = planeHW * sizeof(T1); 
+//     loopModeParamsT1.loop2SrcStride = argmaxPlaneSize_ * sizeof(T1);     
+//     loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+//     loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+
+//     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
+//     DataCopyExtParams copyOutParamT1 = {
+//         static_cast<uint16_t>(hArgmaxActual_), 
+//         static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)), 
+//         static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), 
+//         static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+
+//     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
+    
+//     DataCopyPadExtParams<T2> paramsT2 = {false, 0, 0, 0};                 
+//     LoopModeParams loopModeParamsT2;
+//     loopModeParamsT2.loop1Size = dArgmaxActual_;
+//     loopModeParamsT2.loop2Size = highAxisActual_;
+//     loopModeParamsT2.loop1SrcStride = planeHW * sizeof(T2);
+//     loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * sizeof(T2);
+//     loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
+//     loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
+
+//     uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
+//     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
+//     DataCopyExtParams copyOutParamT2 = {
+//         static_cast<uint16_t>(hArgmaxActual_),
+//         static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
+//         static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
+//         static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
+
+//     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
+//     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+//     gradQue_.EnQue(gradLocal);
+//     argmaxQue_.EnQue(argmaxLocal);
+// }
+
+// template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+// __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyOut()
+// {
+//     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
+//     int64_t outputPlaneSize = hOutput_ * wOutput_;
+//     int64_t outputPlaneDHW = dOutput_ * outputPlaneSize; 
+//     int64_t ncBase = highAxisIndex_ * highAxisInner_ * outputPlaneDHW; 
+//     int64_t dBase = dAxisIndex_ * dOutputInner_ * outputPlaneSize;
+//     int64_t hBase = hAxisIndex_ * hOutputInner_ * wOutput_;
+//     int64_t wBase = wAxisIndex_ * wOutputInner_;
+//     int64_t outputGmOffset = ncBase + dBase + hBase + wBase;
+
+//     LoopModeParams loopModeParamsT1;
+//     loopModeParamsT1.loop1Size = dOutputActual_;
+//     loopModeParamsT1.loop2Size = highAxisActual_;
+//     loopModeParamsT1.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T1);
+//     loopModeParamsT1.loop2SrcStride = dOutputActual_ * hOutputActual_ * wOutputAligned_ * sizeof(T1);
+//     loopModeParamsT1.loop1DstStride = outputPlaneSize * sizeof(T1);
+//     loopModeParamsT1.loop2DstStride = outputPlaneDHW * sizeof(T1); 
+
+//     SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
+//     DataCopyExtParams copyOutParamT1 = {static_cast<uint16_t>(hOutputActual_),
+//                                         static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), static_cast<uint32_t>(0),
+//                                         static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)),
+//                                         static_cast<uint32_t>(0)};
+    
+//     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
+//     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+//     outputQue_.FreeTensor(yLocal);
+// }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-    int64_t planeHW = hArgmax_ * wArgmax_;
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_; 
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     LoopModeParams loopModeParamsT1;
     loopModeParamsT1.loop1Size = dArgmaxActual_;
     loopModeParamsT1.loop2Size = highAxisActual_;
-    loopModeParamsT1.loop1SrcStride = planeHW * sizeof(T1); 
-    loopModeParamsT1.loop2SrcStride = argmaxPlaneSize_ * sizeof(T1);     
-    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
-    loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+    loopModeParamsT1.loop1SrcStride = hArgmax_ * wOutput_ * sizeof(T1); 
+    loopModeParamsT1.loop2SrcStride = dArgmax_ * hArgmax_ * wOutput_ * sizeof(T1);     
+    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wOutputAligned_ * sizeof(T1);
+    loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wOutputAligned_ * sizeof(T1);
 
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(hArgmaxActual_), 
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)), 
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)), 
+        static_cast<uint32_t>(wOutputActual_ * sizeof(T1)), 
+        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T1)), 
         static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
@@ -951,17 +1029,17 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     LoopModeParams loopModeParamsT2;
     loopModeParamsT2.loop1Size = dArgmaxActual_;
     loopModeParamsT2.loop2Size = highAxisActual_;
-    loopModeParamsT2.loop1SrcStride = planeHW * sizeof(T2);
-    loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * sizeof(T2);
-    loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
-    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
+    loopModeParamsT2.loop1SrcStride = hArgmax_ * wOutput_ * sizeof(T2);
+    loopModeParamsT2.loop2SrcStride = dArgmax_ * hArgmax_ * wOutput_ * sizeof(T2);
+    loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wOutputAligned_ * sizeof(T2);
+    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wOutputAligned_ * sizeof(T2);
 
-    uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
+    uint32_t dstStrideT2 = (wOutputAligned_ - wOutputActual_) * sizeof(T2) / BLOCK_SIZE;
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT2 = {
         static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
+        static_cast<uint32_t>(wOutputActual_ * sizeof(T2)),
+        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T2)),
         static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
 
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
