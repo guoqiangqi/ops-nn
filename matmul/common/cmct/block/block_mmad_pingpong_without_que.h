@@ -237,7 +237,7 @@ public:
                 nd2nzParams.nValue = nDim;
                 nd2nzParams.dValue = dDim;
                 nd2nzParams.srcNdMatrixStride = 1;
-                nd2nzParams.srcDValue = innerBatch_ * (AType::isTrans ? k_ : n_);
+                nd2nzParams.srcDValue = innerBatch_ * (BType::isTrans ? k_ : n_);
                 nd2nzParams.dstNzC0Stride = Cmct::Gemm::Align(nDim, AscendC::BLOCK_CUBE);
                 nd2nzParams.dstNzNStride = 1;
                 nd2nzParams.dstNzMatrixStride = 1;
