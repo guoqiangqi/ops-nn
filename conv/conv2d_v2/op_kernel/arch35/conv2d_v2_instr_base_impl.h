@@ -106,7 +106,7 @@ public:
     __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
     {
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
-            if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
+            if constexpr (Intf::formatFmap == ConvFormat::NCHW && Intf::c04Flag) {
                 Load3DSetFMatrixCal(self_->ctx.innerBatch, AlignB(C04_CIN_SIZE * self_->ctx.convTiling->orgHixWi, Intf::k0) / C04_CIN_SIZE, padList);
             } else {
                 Load3DSetFMatrixCal(self_->ctx.innerBatch * hiLoadL1, self_->ctx.convTiling->orgWi, padList);
@@ -127,7 +127,7 @@ public:
                 SetDn2NzIntriParams(intriParams, kAL1Iter);
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             }
-        } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
+        } else if constexpr (Intf::formatFmap == ConvFormat::NHWC) {
             uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
