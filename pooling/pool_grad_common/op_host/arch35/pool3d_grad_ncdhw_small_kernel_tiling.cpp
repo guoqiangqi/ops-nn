@@ -23,7 +23,7 @@ static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 2048;
+static constexpr int64_t UB_RESVERVED_SIZE = 5120;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD= 2;
@@ -80,19 +80,22 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride); 
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(splitData.wOutputInner + ((inputData->wKernel - 1) * inputData->wDilation + 1) * 2, baseData.maxDataNumInOneBlock); 
+    int64_t wInputAligned = Ops::Base::CeilAlign(splitData.wOutputInner + ((inputData->wKernel - 1) * inputData->wDilation) * 2, baseData.maxDataNumInOneBlock); 
 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;   
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
-    splitData.inputBufferSize = splitData.highAxisInner * (splitData.dOutputInner + ((inputData->dKernel - 1) * inputData->dDilation + 1) * 2) *
-                                ((splitData.hOutputInner + ((inputData->hKernel - 1) * inputData->hDilation + 1)) * 2)  * wInputAligned * baseData.inputBytes;
-    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes * 2; // orig_y and grads
-    splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
+    splitData.inputBufferSize = splitData.highAxisInner * (splitData.dOutputInner + ((inputData->dKernel - 1) * inputData->dDilation) * 2) *
+                                (splitData.hOutputInner + ((inputData->hKernel - 1) * inputData->hDilation) * 2)  * wInputAligned * baseData.inputBytes;
+    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
+    splitData.argmaxBufferSize = splitData.highAxisInner * dInputInner * hInputInner * wInputInner * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
 
     int64_t tmpTotalBufferSize =  splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
+    if (baseData.isPad == 1) {
+        splitData.totalBufferSize += splitData.inputBufferSize;
+    }
 }
 
 bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
