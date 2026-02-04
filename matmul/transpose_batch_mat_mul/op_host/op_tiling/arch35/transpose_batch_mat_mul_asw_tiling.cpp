@@ -111,7 +111,7 @@ void TransposeBatchMatMulAswTiling::CalL1Tiling(const MatmulV3CompileInfo &compi
 {
     uint64_t totalL1Size = compileInfo.l1Size;
     uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
-    bool hasQuant = context_->GetOptionalInputShape(3) != nullptr;  // scale 为第3入参
+    bool hasQuant = context_->GetOptionalInputShape(SCALE_IDX) != nullptr;  // scale 为第3入参
     if (hasQuant) {
         totalL1Size -= runInfo.baseN * sizeof(uint64_t);
         OP_LOGI("tbmm", "Quant function is activated.");
