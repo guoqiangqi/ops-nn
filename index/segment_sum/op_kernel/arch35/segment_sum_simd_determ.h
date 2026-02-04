@@ -206,7 +206,8 @@ __aicore__ inline void SegmentSumSimdDeterm<T1, T2>::ComputeSumAndCopyOut(LocalT
         if (curId == preId_) {
             Add(yLocal, yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         } else if (curId != preId_ && preId_ == -1) {
-            DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 偏移使用 xLocal[i * curLoopInners]也行，DataCopy搬运数量必须向上对齐
+            // DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 偏移使用 xLocal[i * curLoopInners]也行，DataCopy搬运数量必须向上对齐
+            Copy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
             preId_ = curId;
             // Add(yLocal, yLocal, xLocal[i * curLoopInnersAlign], curLoopInners); // 也可以yBuf初始清零然后Add
         } else { // curId != preId_
@@ -225,7 +226,8 @@ __aicore__ inline void SegmentSumSimdDeterm<T1, T2>::ComputeSumAndCopyOut(LocalT
             WaitFlag<HardEvent::MTE3_V>(eventId1);
 
             preId_ = curId;
-            DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 上对齐32B
+            // DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 上对齐32B
+            Copy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         }
     }
     xQue_.FreeTensor(xLocal);

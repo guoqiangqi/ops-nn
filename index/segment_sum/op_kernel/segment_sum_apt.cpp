@@ -45,7 +45,7 @@ __aicore__ inline void invokeTemplateSimdDeterm(
     GM_ADDR x, GM_ADDR segment_ids, GM_ADDR y, GM_ADDR workspace, const SegmentSumSimdTilingData* tilingData, AscendC::TPipe& pipeIn)
 {
     SegmentSumSimdDeterm<T1, T2> op;
-    op.Init(x, segment_ids, y, workspace, pipeIn, &tilingData);
+    op.Init(x, segment_ids, y, workspace, pipeIn, tilingData);
     op.Process();
     SyncAll();
     pipeIn.Reset();
@@ -56,9 +56,8 @@ __aicore__ inline void invokeTemplateMultiCoreAdd(
     GM_ADDR y, GM_ADDR workspace, const SegmentSumSimdTilingData* tilingData, AscendC::TPipe& pipeIn)
 {
     SegmentSumMultiCoreAdd<T1, T2> op;
-    op.Init(y, workspace, pipeIn, &tilingData);
+    op.Init(y, workspace, pipeIn, tilingData);
     op.Process();
-    pipeIn.Reset(); //
 }
 
 

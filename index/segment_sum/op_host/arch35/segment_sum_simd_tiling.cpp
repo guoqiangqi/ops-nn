@@ -41,13 +41,8 @@ bool SegmentSumSimdTiling::IsAtomicSupport()
 
 bool SegmentSumSimdTiling::IsCapable() 
 {
-    bool isFloat = (dataType_ == ge::DT_FLOAT || dataType_ == ge::DT_FLOAT16 || dataType_ == ge::DT_BF16);
     isAtomicSupport_ = IsAtomicSupport();
-    isDeterministic_ = context_->GetDeterministic() == 1 && isFloat;
     bool isInnerSimd = innerDim_ * valueTypeBytes_ > SIMD_INNER_THRES;
-    // if (isDeterministic_) {
-    //     return isInnerSimd;
-    // }
     return isInnerSimd;
 }
 
@@ -189,6 +184,9 @@ void SegmentSumSimdTiling::DoSplitColUBTiling(int64_t availableUbsize)
 void SegmentSumSimdTiling::DoUBTiling()
 {
     int64_t availableUbsize =  ubSize_;
+
+    bool isFloat = (dataType_ == ge::DT_FLOAT || dataType_ == ge::DT_FLOAT16 || dataType_ == ge::DT_BF16);
+    isDeterministic_ = context_->GetDeterministic() == 1 && isFloat && blockNumInRow_ != 1;
 
     // 确定性或者atomicAdd不支持的类型，需要一块32B buffer放头尾id
     if (!isAtomicSupport_ || isDeterministic_) {
@@ -336,7 +334,7 @@ uint64_t SegmentSumSimdTiling::GetTilingKey() const
 
 ge::graphStatus SegmentSumSimdTiling::GetWorkspaceSize()
 {
-    size_t useWorkspace = WS_SYS_SIZE; // 可以不用初值
+    size_t useWorkspace = 0; // 可以不用初值
     if (isDeterministic_ || !isAtomicSupport_) {
         useWorkspace += blockNumInRow_ * NUM_TWO * (innerDim_ * valueTypeBytes_ + idTypeBytes_) + idTypeBytes_; // 对齐idTypeBytes_  头尾id最好需要间隔 cache line
     }

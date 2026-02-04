@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef SEGMENT_SUM_SIMD_DETERM_H
-#define SEGMENT_SUM_SIMD_DETERM_H
+#ifndef SEGMENT_SUM_SIMD_MULT_CORE_ADD_H
+#define SEGMENT_SUM_SIMD_MULT_CORE_ADD_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -24,8 +24,12 @@ class SegmentSumMultiCoreAdd
 {
 public:
     __aicore__ inline SegmentSumMultiCoreAdd(void){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR y, GM_ADDR workspace, TPipe& pipeIn, const SegmentSumSimdTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR y, GM_ADDR workspace, TPipe& pipeIn, const SegmentSumSimdTilingData* tilingData);
     __aicore__ inline void Process();
+    __aicore__ inline void CopyInIds(LocalTensor<T2>& segmentIdsLocal);
+    __aicore__ inline void CopyInSum(int32_t burstLen, int64_t colOffset);
+    __aicore__ inline void CopyOutY(LocalTensor<T1>& yLocal, int32_t burstLen, T2 id, int64_t colOffset);
+    __aicore__ inline void ComputeAndCopyOut(LocalTensor<T2> segmentIdsLocal, LocalTensor<T1>& yLocal, int32_t curLoopInners, int32_t curLoopInnersAlign, int64_t colOffset);
 
 private:
     GlobalTensor<T1> yGm_;
@@ -65,8 +69,8 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Init(GM_ADDR y, GM_ADDR w
     rowUbLoop_ = DOUBLE * tilingData_->blockNumInRow; // no need
     colUbLoop_ = blockIdx_ == tilingData_->usedCoreNumForMultAdd - 1 ? tilingData_->tailCoreMultAddInnerLoop : tilingData_->normalCoreMultAddInnerLoop;
 
-    normalLoopInners_ = colCoreIdx_ == tilingData_->usedCoreNumForMultAdd - 1 ? tilingData_->tailCoreMultAddNormalLoopInners : tilingData_->normalCoreMultAddNormalLoopInners;
-    tailLoopInners_ = colCoreIdx_ == tilingData_->usedCoreNumForMultAdd - 1 ? tilingData_->tailCoreMultAddTailLoopInners : tilingData_->normalCoreMultAddTailLoopInners;
+    normalLoopInners_ = blockIdx_ == tilingData_->usedCoreNumForMultAdd - 1 ? tilingData_->tailCoreMultAddNormalLoopInners : tilingData_->normalCoreMultAddNormalLoopInners;
+    tailLoopInners_ = blockIdx_ == tilingData_->usedCoreNumForMultAdd - 1 ? tilingData_->tailCoreMultAddTailLoopInners : tilingData_->normalCoreMultAddTailLoopInners;
     uint32_t segIdAddrOffset = (tilingData_->blockNumInRow * DOUBLE * tilingData_->innerDim * sizeof(T1) + sizeof(T2) - 1) / sizeof(T2);
 
     yGm_.SetGlobalBuffer((__gm__ T1*)y + colGmOffset_);
@@ -135,7 +139,7 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTe
 {
     LocalTensor<T1> xLocal = xQue_.DeQue<T1>();
     // MTE2_V ?
-    Copy(yLocal, xLocal[curLoopInners], curLoopInners * sizeof(T1)); // xLocal[curLoopInnersAlign] ?
+    Copy(yLocal, xLocal[curLoopInnersAlign], curLoopInners);
     
     // GetValue获取id前需要插同步
     event_t eventId1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
@@ -147,7 +151,7 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTe
     for (int32_t i = 2; i < tilingData_->blockNumInRow * DOUBLE; i++) {
         T2 curId = segmentIdsLocal.GetValue(i);
         if (curId == preId) {
-            Add(yLocal, yLocal, xLocal[i * curLoopInners], curLoopInners);
+            Add(yLocal, yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         } else if (curId == -1) {
             continue;
         } else { // curId != preId
@@ -162,7 +166,7 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTe
             SetFlag<HardEvent::MTE3_V>(eventId3);
             WaitFlag<HardEvent::MTE3_V>(eventId3);
 
-            Copy(yLocal, xLocal[i * curLoopInners], curLoopInners * sizeof(T1));
+            Copy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         }
     }
     event_t eventId4 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -170,6 +174,7 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTe
     WaitFlag<HardEvent::V_MTE3>(eventId4);
     
     CopyOutY(yLocal, curLoopInners, preId, colOffset);
+    xQue_.FreeTensor(xLocal);
 }
 
 
@@ -195,3 +200,4 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Process()
 }
 
 }
+#endif
