@@ -1667,8 +1667,8 @@ static bool IsNHTransposeRuleValid(uint64_t inputN, uint64_t dedyC, uint64_t inp
     || inputW > W_TRANSPOSE_N2H_RULE_MAX || inputC > C_TRANSPOSE_N2H_RULE_MAX 
     || (inputW*inputC > CW_MULTIPLIER_TRANSPOSE_N2H_RULE_MAX) || (inputN/dedyW < NW_DIVIDER_TRANSPOSE_N2H_RULE_MIN)) {
     OP_LOGD(
-    "inputN=%d (max=4096,min=1500), dedyC=%d (max=128), inputW=%d (max=128), inputC=%d (max=128), inputW*inputC=%d (min=2000), "
-    "inputN/dedyW=%d (max=65), NH transpose disable.",
+    "inputN=%lu (max=4096,min=1500), dedyC=%lu (max=128), inputW=%lu (max=128), inputC=%lu (max=128), inputW*inputC=%lu (min=2000), "
+    "inputN/dedyW=%lu (max=65), NH transpose disable.",
     inputN, dedyC, inputW, inputC, inputW*inputC, inputN/dedyW);
     return false;
   }
@@ -1733,7 +1733,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
   auto padData = pad6->GetData();
   for (uint64_t i = 0; i < pad6->Size(); i++) {
     if (padData[i] != 0){
-      OP_LOGD("pad[%d]=[%d] (must equal to 0), NH transpose disable.", i, padData[i]);
+      OP_LOGD("pad[%lu]=[%lu] (must equal to 0), NH transpose disable.", i, padData[i]);
       return false;
     }
   }
