@@ -13,6 +13,9 @@
  * \file max_pool3d_grad_with_argmax_simd_tiling.cpp
  * \brief
  */
+#ifndef POOL3D_GRAD_NCDHW_TILING_H
+#define POOL3D_GRAD_NCDHW_TILING_H
+
 #include "platform/platform_info.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "../op_kernel/pool3d_grad_struct_common.h"
@@ -115,7 +118,6 @@ public:
     {
         inputData = input;
     }
-    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData_ = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
 
     void InitializationVars(gert::TilingContext* context_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
@@ -134,13 +136,12 @@ private:
     bool IsMeetUBSize();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
-    void SetTilingData();
+    void SetTilingData(gert::TilingContext* context);
     uint64_t GetTilingKey() const override;
     void PrintBaseData() const;
     void PrintSplitData() const;
     void DoBlockTiling();
     void DoBufferCalculate();
-    bool IsCapable() override;
 
     Pool3DGradNCDHWBaseInfo baseData;
     Pool3DGradNCDHWSplitInfo splitData;
@@ -148,3 +149,5 @@ private:
 };
 
 } // namespace optiling
+
+#endif

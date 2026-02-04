@@ -417,8 +417,9 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     OP_LOGI("MaxPool3DGradNCDHWSmallKernel", "%s", info.str().c_str());
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::SetTilingData()
+void MaxPool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* context)
 {
+    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
     tilingData->dArgmax=inputData.dGrad;
     tilingData->hArgmax=inputData.hGrad;
     tilingData->wArgmax=inputData.wGrad;
@@ -472,6 +473,7 @@ ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::Tili
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context)
 {
+    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;

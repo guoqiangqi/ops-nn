@@ -57,7 +57,7 @@ static inline bool IsGreaterThanInt32Max(const Pool3DGradInputInfo& inputData)
     return cubeSize > static_cast<int64_t>(INT32_MAX);
 }
 
-bool Pool3DGradTilingBase::CheckInputShape()
+bool MaxPool3DGradTilingBase::CheckInputShape()
 {
     const gert::StorageShape* origXShape = context_->GetInputShape(ORIG_X_INDEX);
     const gert::StorageShape* origYShape = context_->GetInputShape(ORIG_Y_INDEX);
@@ -112,7 +112,7 @@ bool Pool3DGradTilingBase::CheckInputShape()
     return true;
 }
 
-ge::graphStatus Pool3DGradTilingBase::CheckInputDtype()
+ge::graphStatus MaxPool3DGradTilingBase::CheckInputDtype()
 {
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(ORIG_X_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(ORIG_Y_INDEX));
@@ -133,7 +133,7 @@ ge::graphStatus Pool3DGradTilingBase::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::CheckAttrShape()
+ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
 {
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -146,7 +146,7 @@ ge::graphStatus Pool3DGradTilingBase::CheckAttrShape()
         std::string padModeStr = padMode;
         OP_TILING_CHECK(
             IsInvalidPaddingMode(padModeStr),
-            VECTOR_INNER_ERR_REPORT_TILIING(context_, "Pool3DGradTilingBase: not support padmode %s", padModeStr.c_str()),
+            VECTOR_INNER_ERR_REPORT_TILIING(context_, "MaxPool3DGradTilingBase: not support padmode %s", padModeStr.c_str()),
             return ge::GRAPH_FAILED);
 
     // Check attr dim num
@@ -187,7 +187,7 @@ ge::graphStatus Pool3DGradTilingBase::CheckAttrShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::SetInputParams()
+ge::graphStatus MaxPool3DGradTilingBase::SetInputParams()
 {
     const gert::Shape xShape = context_->GetInputShape(ORIG_X_INDEX)->GetStorageShape();
     const gert::Shape gradShape = context_->GetInputShape(GRADS_INDEX)->GetStorageShape();
@@ -226,7 +226,7 @@ ge::graphStatus Pool3DGradTilingBase::SetInputParams()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::SetAttrParams()
+ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
 {
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -275,7 +275,7 @@ ge::graphStatus Pool3DGradTilingBase::SetAttrParams()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::CheckInputValid()
+ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
 {
     const uint64_t kd = inputData.dKernel;
     const uint64_t kh = inputData.hKernel;
@@ -325,14 +325,14 @@ ge::graphStatus Pool3DGradTilingBase::CheckInputValid()
     return ge::GRAPH_SUCCESS;
 }
 
-void Pool3DGradTilingBase::SetOtherInputParams()
+void MaxPool3DGradTilingBase::SetOtherInputParams()
 {
     inputData.inputDtype = context_->GetInputDesc(X_INDEX)->GetDataType();
     inputData.indexDtype = context_->GetInputDesc(ARGMAX_INDEX)->GetDataType();
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
-ge::graphStatus Pool3DGradTilingBase::GetShapeAttrsInfo()
+ge::graphStatus MaxPool3DGradTilingBase::GetShapeAttrsInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -343,7 +343,7 @@ ge::graphStatus Pool3DGradTilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    OP_LOGD(context_->GetNodeName(), "Enter Pool3DGradTilingBase GetShapeAttrsInfo.");
+    OP_LOGD(context_->GetNodeName(), "Enter MaxPool3DGradTilingBase GetShapeAttrsInfo.");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
@@ -360,22 +360,22 @@ ge::graphStatus Pool3DGradTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool Pool3DGradTilingBase::IsCapable()
+bool MaxPool3DGradTilingBase::IsCapable()
 {
     return false;
 }
 
-ge::graphStatus Pool3DGradTilingBase::DoOpTiling()
+ge::graphStatus MaxPool3DGradTilingBase::DoOpTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::DoLibApiTiling()
+ge::graphStatus MaxPool3DGradTilingBase::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::GetPlatformInfo()
+ge::graphStatus MaxPool3DGradTilingBase::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -398,7 +398,7 @@ ge::graphStatus Pool3DGradTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::GetWorkspaceSize()
+ge::graphStatus MaxPool3DGradTilingBase::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -407,12 +407,12 @@ ge::graphStatus Pool3DGradTilingBase::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradTilingBase::PostTiling()
+ge::graphStatus MaxPool3DGradTilingBase::PostTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t Pool3DGradTilingBase::GetTilingKey() const
+uint64_t MaxPool3DGradTilingBase::GetTilingKey() const
 {
     return 0;
 }

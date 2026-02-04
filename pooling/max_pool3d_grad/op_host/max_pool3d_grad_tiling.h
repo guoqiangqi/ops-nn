@@ -21,7 +21,7 @@
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
-
+using namespace Pool3DGradNameSpace;
 REGISTER_TILING_DATA_CLASS(MaxPool3DGrad, MaxPool3DGradTilingData);
 
 class MaxPool3DGradTilingBase : public Pool3DGradTilingBase {
@@ -62,15 +62,15 @@ public:
     explicit MaxPool3DGradNCDHWSmallKernelTiling(gert::TilingContext* context)
         : MaxPool3DGradTilingBase(context)
     {
-        base = new MaxPool3DGradNCDHWSmallKernelCommonTiling(&inputData);
+        base = new Pool3DGradNCDHWSmallKernelCommonTiling(&inputData);
     }
 
-    ~MaxPool3DGradNCDHWSmallKernelTiling() override
+    ~MaxPool3DGradNCDHWSmallKernelTiling()
     {
         delete base;
     }
 private:
-    MaxPool3DGradNCDHWSmallKernelCommonTiling* base;
+    Pool3DGradNCDHWSmallKernelCommonTiling* base;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
