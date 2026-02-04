@@ -65,8 +65,13 @@ TILING_DATA_FIELD_DEF(uint64_t, a0);            // 在AR Pattern下输入tensor�
 TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
 
 TILING_DATA_FIELD_DEF(uint64_t, blockNum);      // 实际使用的core数量
-TILING_DATA_FIELD_DEF(uint64_t, aBlockFactor);  // 整核处理的row大小
-TILING_DATA_FIELD_DEF(uint64_t, tileLength);         // tile块的元素个数
+TILING_DATA_FIELD_DEF(uint64_t, totalTiles);
+TILING_DATA_FIELD_DEF(uint64_t, tilesPerCore);
+TILING_DATA_FIELD_DEF(uint64_t, a0Outer);
+TILING_DATA_FIELD_DEF(uint64_t, a0Inner);
+TILING_DATA_FIELD_DEF(uint64_t, a0Tail); 
+
+TILING_DATA_FIELD_DEF(uint64_t, welfordTileLength);         // tile块的元素个数
 
 TILING_DATA_FIELD_DEF(uint64_t, welfordTempSize);    // welford临时buffer的大小
 TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTimes); // welford update的次数
@@ -219,8 +224,9 @@ protected:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling();
     ge::graphStatus PostTiling() override;
-    bool IsValidTileLength(int64_t tileLength);
+    bool IsValidwelfordTileLength(int64_t welfordTileLength);
     ge::DataType meanDataType;
+    int64_t GammaBetaTypeSize = 1;
 private:
     int64_t blockNum_;
     InstanceNormARWelfordTilingData td_;
