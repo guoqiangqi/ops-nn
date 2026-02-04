@@ -77,15 +77,13 @@ struct AvgPoolV2GradNHWCSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class AvgPoolV2GradNHWCTiling : public AvgPoolV2GradBaseTiling
-{
+class AvgPoolV2GradCommonNHWCTiling : public TilingBaseClass {
 public:
-    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context)
-        : AvgPoolV2GradBaseTiling(context)
+    explicit AvgPoolV2GradCommonNHWCTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {
     }
 
-    ~AvgPoolV2GradNHWCTiling() override
+    ~AvgPoolV2GradCommonNHWCTiling() override
     {
     }
 
@@ -111,8 +109,27 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
+public:
+    AvgPoolV2GradInputInfo inputData;
     AvgPoolV2GradNHWCBaseInfo baseData;
     AvgPoolV2GradNHWCSplitInfo splitData;
+    uint64_t coreNum = 1;
+    uint64_t ubSize = 0;
+};
+
+class AvgPoolV2GradNHWCTiling : public AvgPoolV2GradCommonNHWCTiling {
+public:
+    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {
+    }
+
+    ~AvgPoolV2GradNHWCTiling() override
+    {
+    }
+
+private:
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
 };
 
 }  // namespace optiling

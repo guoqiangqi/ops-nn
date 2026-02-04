@@ -56,8 +56,8 @@ void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
     baseData.shapeBytes = INT32_SIZE;
     baseData.gradBytes = inputData.dtypeSize;
 
-    baseData.availableUb = hardwareData.ubSize - UB_RESVERVED_SIZE;
-    baseData.totalCoreNum = hardwareData.coreNum;
+    baseData.availableUb = ubSize - UB_RESVERVED_SIZE;
+    baseData.totalCoreNum = coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
     int64_t oneBlockNum = baseData.ubBlockSize / baseData.gradBytes;
@@ -506,6 +506,14 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
     AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AvgPoolV2GradTilingSIMT::GetPlatformInfo() {
+    return GetAvgPoolV2GradPlatformInfo(context_, ubSize, coreNum);
+}
+
+ge::graphStatus AvgPoolV2GradTilingSIMT::GetShapeAttrsInfo() {
+    return ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
 }
 
 REGISTER_TILING_TEMPLATE("AvgPoolV2Grad", AvgPoolV2GradNHWCTiling, 3);

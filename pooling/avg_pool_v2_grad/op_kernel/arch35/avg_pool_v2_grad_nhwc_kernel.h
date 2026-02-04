@@ -575,12 +575,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                 T3 hGradOffset = hIdx + hGradActualStart;
                 AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH_));
                 for (uint16_t wIdx = 0; wIdx < wGradActual; ++wIdx) {
+                    T3 wGradOffset = wIdx + wGradActualStart;
                     for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
                         uint32_t cOffset = cIdx * computeSize;
-                        uint32_t gradOffset = ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;
+                        uint32_t gradOffset = ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;  // 当前y的一维索引
                         AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
                         // grad绝对索引
-                        AscendC::MicroAPI::Adds(outWStart, initialRegIndex, wGradOffset, allMask);
+                        AscendC::MicroAPI::Adds(outWStart, initialRegIndex, gradOffset, allMask);
                         // 输出绝对索引
                         AscendC::MicroAPI::Muls(outWStart, outWStart, strideW, allMask);
                         uint32_t numT = count;
@@ -593,7 +594,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                             AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(-padW), maskI32);
                             AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(-padH), maskI32);
                         }
-                        DoSingleCNhwc<T1, T3, IS_CHECK_RANGE>(yAddr, gradAddr, gradOffset, computeSize,
+                        DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, computeSize,
                                                                     curHIndex, curWIndex, wOutputActual, cOutputAligned,
                                                                     cOffset, nOffset, cOutputActual, zeroConstReg,
                                                                     wMaxReg, hMaxReg, wOutputConstReg, wIndexReg, hIndexReg);
@@ -611,7 +612,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                         uint32_t cOffset = cRepeatimes * computeSize;
                         uint32_t gradOffset =
                             ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;
-                        DoSingleCNhwc<T1, T3, IS_CHECK_RANGE>(yAddr, gradAddr, gradOffset, cRemain,
+                        DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, cRemain,
                                                                 curHIndex, curWIndex, wOutputActual, cOutputAligned,
                                                                 cOffset, nOffset, cOutputActual, zeroConstReg,
                                                                 wMaxReg, hMaxReg, wOutputConstReg);
