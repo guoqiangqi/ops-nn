@@ -108,82 +108,82 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
     // 打印 TConv3DTiling 结构体的成员
     stringstream ssTest;
     ssTest << "TConv3DTiling: ";
-    ssTest << "  orgDo: " << tilingData.conv3dApiTiling.orgDo << ", orgHo: " << tilingData.conv3dApiTiling.orgHo
-       << ", orgWo: " << tilingData.conv3dApiTiling.orgWo << ", orgDi: " << tilingData.conv3dApiTiling.orgDi
-       << ", orgHi: " << tilingData.conv3dApiTiling.orgHi << ", orgWi: " << tilingData.conv3dApiTiling.orgWi
-       << ", singleCoreBatch: " << tilingData.conv3dApiTiling.singleCoreBatch
-       << ", singleCoreDo: " << tilingData.conv3dApiTiling.singleCoreDo
-       << ", singleCoreM: " << tilingData.conv3dApiTiling.singleCoreM
-       << ", singleCoreWo: " << tilingData.conv3dApiTiling.singleCoreWo
-       << ", singleCoreHo: " << tilingData.conv3dApiTiling.singleCoreHo
-       << ", kL0xorgCoAlignN0 " << tilingData.conv3dApiTiling.kL0xorgCoAlignN0 
-       << ", kernelHxkernelW" << tilingData.conv3dApiTiling.kernelHxkernelW
-       << ", cin1xOriHixOriWixk0" << tilingData.conv3dApiTiling.cin1xOriHixOriWixk0
-       << ", oriHixOriWixk0" << tilingData.conv3dApiTiling.oriHixOriWixk0
-       << ", oriWixk0" << tilingData.conv3dApiTiling.oriWixk0
-       << ", orgHixWi" << tilingData.conv3dApiTiling.orgHixWi
-       << ", orgHoxWo" << tilingData.conv3dApiTiling.orgHoxWo
-       << ", orgCi: " << tilingData.conv3dApiTiling.orgCi << ", kernelD: " << tilingData.conv3dApiTiling.kernelD
-       << ", kernelH: " << tilingData.conv3dApiTiling.kernelH << ", kernelW: " << tilingData.conv3dApiTiling.kernelW
-       << ", singleCoreCo: " << tilingData.conv3dApiTiling.singleCoreCo << ", orgCo: " << tilingData.conv3dApiTiling.orgCo
-       << ", singleCoreCi: " << tilingData.conv3dApiTiling.singleCoreCi << ", singleCoreGroups: " << tilingData.conv3dApiTiling.singleCoreGroups
-       << ", singleCoreGroupOpt: " << tilingData.conv3dApiTiling.singleCoreGroupOpt << ", groups: " << tilingData.conv3dApiTiling.groups
-       << ", enlarge: " << tilingData.conv3dApiTiling.enlarge << ", strideH: " << tilingData.conv3dApiTiling.strideH
-       << ", strideW: " << tilingData.conv3dApiTiling.strideW << ", strideD: " << tilingData.conv3dApiTiling.strideD
-       << ", dilationH: " << tilingData.conv3dApiTiling.dilationH << ", dilationW: " << tilingData.conv3dApiTiling.dilationW
-       << ", dilationD: " << tilingData.conv3dApiTiling.dilationD << ", padHead: " << tilingData.conv3dApiTiling.padHead
-       << ", padTail: " << tilingData.conv3dApiTiling.padTail << ", padTop: " << tilingData.conv3dApiTiling.padTop
-       << ", padBottom: " << tilingData.conv3dApiTiling.padBottom << ", padLeft: " << tilingData.conv3dApiTiling.padLeft
-       << ", padRight: " << tilingData.conv3dApiTiling.padRight << ", mL0: " << tilingData.conv3dApiTiling.mL0
-       << ", woL0: " << tilingData.conv3dApiTiling.woL0 << ", kL0: " << tilingData.conv3dApiTiling.kL0
-       << ", nL0: " << tilingData.conv3dApiTiling.nL0 << ", kAL1: " << tilingData.conv3dApiTiling.kAL1
-       << ", kAL1Tail: " << tilingData.conv3dApiTiling.kAL1Tail << ", kBL1: " << tilingData.conv3dApiTiling.kBL1
-       << ", kBL1Tail: " << tilingData.conv3dApiTiling.kBL1Tail << ", nBL1: " << tilingData.conv3dApiTiling.nBL1
-       << ", mAL1: " << tilingData.conv3dApiTiling.mAL1 << ", woL1: " << tilingData.conv3dApiTiling.woL1
-       << ", hoL0: " << tilingData.conv3dApiTiling.hoL0 << ", hoL1: " << tilingData.conv3dApiTiling.hoL1
-       << ", KBL1Divk0: " << tilingData.conv3dApiTiling.KBL1Divk0 << ", KBL1TailDivk0: " << tilingData.conv3dApiTiling.KBL1TailDivk0
-       << ", nBL1DivnL0: " << tilingData.conv3dApiTiling.nBL1DivnL0 << ", mAL1DivmL0: " << tilingData.conv3dApiTiling.mAL1DivmL0
-       << ", fmapKStride: " << tilingData.conv3dApiTiling.fmapKStride << ", weightKStride: " << tilingData.conv3dApiTiling.weightKStride
-       << ", cinOffsetBlockInGM: " << tilingData.conv3dApiTiling.cinOffsetBlockInGM << ", coutOffsetBlock: " << tilingData.conv3dApiTiling.coutOffsetBlock
-       << ", nL1DivBlockSize: " << tilingData.conv3dApiTiling.nL1DivBlockSize << ", cin1InAL1: " << tilingData.conv3dApiTiling.cin1InAL1
-       << ", cin1InAL1Tail: " << tilingData.conv3dApiTiling.cin1InAL1Tail << ", cinBInCore: " << tilingData.conv3dApiTiling.cinBInCore
-       << ", cinBTailInCore: " << tilingData.conv3dApiTiling.cinBTailInCore << ", cinAInCore: " << tilingData.conv3dApiTiling.cinAInCore
-       << ", cinATailInCore: " << tilingData.conv3dApiTiling.cinATailInCore << ", nL0xk0: " << tilingData.conv3dApiTiling.nL0xk0
-       << ", mStep: " << tilingData.conv3dApiTiling.mStep << ", kStep: " << tilingData.conv3dApiTiling.kStep
-       << ", nStep: " << tilingData.conv3dApiTiling.nStep << ", aL1SpaceSize: " << tilingData.conv3dApiTiling.aL1SpaceSize
-       << ", multiNBL1: " << tilingData.conv3dApiTiling.multiNBL1 << ", pBufferFlag: " << tilingData.conv3dApiTiling.pBufferFlag
-       << ", groupOpt: " << tilingData.conv3dApiTiling.groupOpt << ", cinOpt: " << tilingData.conv3dApiTiling.cinOpt
-       << ", coutOpt: " << tilingData.conv3dApiTiling.coutOpt << ", mUB: " << tilingData.conv3dApiTiling.mUB
-       << ", nUB: " << tilingData.conv3dApiTiling.nUB << ", scaleAndBiasLoadType: " << tilingData.conv3dApiTiling.scaleAndBiasLoadType
-       << ", workspaceSize: " << tilingData.conv3dApiTiling.workspaceSize << ", kernelHxkernelWxkernelD: " << tilingData.conv3dApiTiling.kernelHxkernelWxkernelD
-       << ", offsetx: " << static_cast<int32_t>(tilingData.conv3dApiTiling.offsetx) << ", roundMode: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.roundMode)
-       << ", hasBias: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hasBias) << ", hasScale: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hasScale)
-       << ", bl1FullLoad: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.bl1FullLoad) << ", al1FullLoad: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.al1FullLoad)
-       << ", bl1BypassFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.bl1BypassFlag) << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.iterateMNOrder)
-       << ", biasFullLoadFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.biasFullLoadFlag) << ", fixpParamsFullLoadFlag: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.fixpParamsFullLoadFlag)
-       << ", hf32Enable: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hf32Enable) << ", hf32TransMode: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.hf32TransMode)
-       << ", quantType: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.quantType) << ", outputOrder: " << static_cast<uint32_t>(tilingData.conv3dApiTiling.outputOrder);
+    ssTest << "  orgDo: " << tilingData_.conv3dApiTiling.orgDo << ", orgHo: " << tilingData_.conv3dApiTiling.orgHo
+       << ", orgWo: " << tilingData_.conv3dApiTiling.orgWo << ", orgDi: " << tilingData_.conv3dApiTiling.orgDi
+       << ", orgHi: " << tilingData_.conv3dApiTiling.orgHi << ", orgWi: " << tilingData_.conv3dApiTiling.orgWi
+       << ", singleCoreBatch: " << tilingData_.conv3dApiTiling.singleCoreBatch
+       << ", singleCoreDo: " << tilingData_.conv3dApiTiling.singleCoreDo
+       << ", singleCoreM: " << tilingData_.conv3dApiTiling.singleCoreM
+       << ", singleCoreWo: " << tilingData_.conv3dApiTiling.singleCoreWo
+       << ", singleCoreHo: " << tilingData_.conv3dApiTiling.singleCoreHo
+       << ", kL0xorgCoAlignN0 " << tilingData_.conv3dApiTiling.kL0xorgCoAlignN0 
+       << ", kernelHxkernelW" << tilingData_.conv3dApiTiling.kernelHxkernelW
+       << ", cin1xOriHixOriWixk0" << tilingData_.conv3dApiTiling.cin1xOriHixOriWixk0
+       << ", oriHixOriWixk0" << tilingData_.conv3dApiTiling.oriHixOriWixk0
+       << ", oriWixk0" << tilingData_.conv3dApiTiling.oriWixk0
+       << ", orgHixWi" << tilingData_.conv3dApiTiling.orgHixWi
+       << ", orgHoxWo" << tilingData_.conv3dApiTiling.orgHoxWo
+       << ", orgCi: " << tilingData_.conv3dApiTiling.orgCi << ", kernelD: " << tilingData_.conv3dApiTiling.kernelD
+       << ", kernelH: " << tilingData_.conv3dApiTiling.kernelH << ", kernelW: " << tilingData_.conv3dApiTiling.kernelW
+       << ", singleCoreCo: " << tilingData_.conv3dApiTiling.singleCoreCo << ", orgCo: " << tilingData_.conv3dApiTiling.orgCo
+       << ", singleCoreCi: " << tilingData_.conv3dApiTiling.singleCoreCi << ", singleCoreGroups: " << tilingData_.conv3dApiTiling.singleCoreGroups
+       << ", singleCoreGroupOpt: " << tilingData_.conv3dApiTiling.singleCoreGroupOpt << ", groups: " << tilingData_.conv3dApiTiling.groups
+       << ", enlarge: " << tilingData_.conv3dApiTiling.enlarge << ", strideH: " << tilingData_.conv3dApiTiling.strideH
+       << ", strideW: " << tilingData_.conv3dApiTiling.strideW << ", strideD: " << tilingData_.conv3dApiTiling.strideD
+       << ", dilationH: " << tilingData_.conv3dApiTiling.dilationH << ", dilationW: " << tilingData_.conv3dApiTiling.dilationW
+       << ", dilationD: " << tilingData_.conv3dApiTiling.dilationD << ", padHead: " << tilingData_.conv3dApiTiling.padHead
+       << ", padTail: " << tilingData_.conv3dApiTiling.padTail << ", padTop: " << tilingData_.conv3dApiTiling.padTop
+       << ", padBottom: " << tilingData_.conv3dApiTiling.padBottom << ", padLeft: " << tilingData_.conv3dApiTiling.padLeft
+       << ", padRight: " << tilingData_.conv3dApiTiling.padRight << ", mL0: " << tilingData_.conv3dApiTiling.mL0
+       << ", woL0: " << tilingData_.conv3dApiTiling.woL0 << ", kL0: " << tilingData_.conv3dApiTiling.kL0
+       << ", nL0: " << tilingData_.conv3dApiTiling.nL0 << ", kAL1: " << tilingData_.conv3dApiTiling.kAL1
+       << ", kAL1Tail: " << tilingData_.conv3dApiTiling.kAL1Tail << ", kBL1: " << tilingData_.conv3dApiTiling.kBL1
+       << ", kBL1Tail: " << tilingData_.conv3dApiTiling.kBL1Tail << ", nBL1: " << tilingData_.conv3dApiTiling.nBL1
+       << ", mAL1: " << tilingData_.conv3dApiTiling.mAL1 << ", woL1: " << tilingData_.conv3dApiTiling.woL1
+       << ", hoL0: " << tilingData_.conv3dApiTiling.hoL0 << ", hoL1: " << tilingData_.conv3dApiTiling.hoL1
+       << ", KBL1Divk0: " << tilingData_.conv3dApiTiling.KBL1Divk0 << ", KBL1TailDivk0: " << tilingData_.conv3dApiTiling.KBL1TailDivk0
+       << ", nBL1DivnL0: " << tilingData_.conv3dApiTiling.nBL1DivnL0 << ", mAL1DivmL0: " << tilingData_.conv3dApiTiling.mAL1DivmL0
+       << ", fmapKStride: " << tilingData_.conv3dApiTiling.fmapKStride << ", weightKStride: " << tilingData_.conv3dApiTiling.weightKStride
+       << ", cinOffsetBlockInGM: " << tilingData_.conv3dApiTiling.cinOffsetBlockInGM << ", coutOffsetBlock: " << tilingData_.conv3dApiTiling.coutOffsetBlock
+       << ", nL1DivBlockSize: " << tilingData_.conv3dApiTiling.nL1DivBlockSize << ", cin1InAL1: " << tilingData_.conv3dApiTiling.cin1InAL1
+       << ", cin1InAL1Tail: " << tilingData_.conv3dApiTiling.cin1InAL1Tail << ", cinBInCore: " << tilingData_.conv3dApiTiling.cinBInCore
+       << ", cinBTailInCore: " << tilingData_.conv3dApiTiling.cinBTailInCore << ", cinAInCore: " << tilingData_.conv3dApiTiling.cinAInCore
+       << ", cinATailInCore: " << tilingData_.conv3dApiTiling.cinATailInCore << ", nL0xk0: " << tilingData_.conv3dApiTiling.nL0xk0
+       << ", mStep: " << tilingData_.conv3dApiTiling.mStep << ", kStep: " << tilingData_.conv3dApiTiling.kStep
+       << ", nStep: " << tilingData_.conv3dApiTiling.nStep << ", aL1SpaceSize: " << tilingData_.conv3dApiTiling.aL1SpaceSize
+       << ", multiNBL1: " << tilingData_.conv3dApiTiling.multiNBL1 << ", pBufferFlag: " << tilingData_.conv3dApiTiling.pBufferFlag
+       << ", groupOpt: " << tilingData_.conv3dApiTiling.groupOpt << ", cinOpt: " << tilingData_.conv3dApiTiling.cinOpt
+       << ", coutOpt: " << tilingData_.conv3dApiTiling.coutOpt << ", mUB: " << tilingData_.conv3dApiTiling.mUB
+       << ", nUB: " << tilingData_.conv3dApiTiling.nUB << ", scaleAndBiasLoadType: " << tilingData_.conv3dApiTiling.scaleAndBiasLoadType
+       << ", workspaceSize: " << tilingData_.conv3dApiTiling.workspaceSize << ", kernelHxkernelWxkernelD: " << tilingData_.conv3dApiTiling.kernelHxkernelWxkernelD
+       << ", offsetx: " << static_cast<int32_t>(tilingData_.conv3dApiTiling.offsetx) << ", roundMode: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.roundMode)
+       << ", hasBias: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.hasBias) << ", hasScale: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.hasScale)
+       << ", bl1FullLoad: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.bl1FullLoad) << ", al1FullLoad: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.al1FullLoad)
+       << ", bl1BypassFlag: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.bl1BypassFlag) << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.iterateMNOrder)
+       << ", biasFullLoadFlag: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.biasFullLoadFlag) << ", fixpParamsFullLoadFlag: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.fixpParamsFullLoadFlag)
+       << ", hf32Enable: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.hf32Enable) << ", hf32TransMode: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.hf32TransMode)
+       << ", quantType: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.quantType) << ", outputOrder: " << static_cast<uint32_t>(tilingData_.conv3dApiTiling.outputOrder);
     // 打印 Conv3DRunInfo 结构体的成员
     ssTest << "Conv3DRunInfo: ";
-    ssTest << "  batch: " << tilingData.conv3dRunInfo.batch << ", cin: " << tilingData.conv3dRunInfo.cin
-       << ", din: " << tilingData.conv3dRunInfo.din << ", hin: " << tilingData.conv3dRunInfo.hin
-       << ", win: " << tilingData.conv3dRunInfo.win << ", cout: " << tilingData.conv3dRunInfo.cout
-       << ", kd: " << tilingData.conv3dRunInfo.kd << ", kh: " << tilingData.conv3dRunInfo.kh
-       << ", kw: " << tilingData.conv3dRunInfo.kw << ", dout: " << tilingData.conv3dRunInfo.dout
-       << ", hout: " << tilingData.conv3dRunInfo.hout << ", wout: " << tilingData.conv3dRunInfo.wout
-       << ", batchDim: " << tilingData.conv3dRunInfo.batchDim << ", doDim: " << tilingData.conv3dRunInfo.doDim
-       << ", mDim: " << tilingData.conv3dRunInfo.mDim << ", wDim: " << tilingData.conv3dRunInfo.wDim
-       << ", nDim: " << tilingData.conv3dRunInfo.nDim << ", groupDim: " << tilingData.conv3dRunInfo.groupDim
-       << ", hoDim: " << tilingData.conv3dRunInfo.hoDim << ", strideH: " << tilingData.conv3dRunInfo.strideH
-       << ", strideW: " << tilingData.conv3dRunInfo.strideW << ", strideD: " << tilingData.conv3dRunInfo.strideD
-       << ", dilationH: " << tilingData.conv3dRunInfo.dilationH << ", dilationW: " << tilingData.conv3dRunInfo.dilationW
-       << ", dilationD: " << tilingData.conv3dRunInfo.dilationD << ", padHead: " << tilingData.conv3dRunInfo.padHead
-       << ", padTail: " << tilingData.conv3dRunInfo.padTail << ", padTop: " << tilingData.conv3dRunInfo.padTop
-       << ", padBottom: " << tilingData.conv3dRunInfo.padBottom << ", padLeft: " << tilingData.conv3dRunInfo.padLeft
-       << ", padRight: " << tilingData.conv3dRunInfo.padRight << ", groups: " << tilingData.conv3dRunInfo.groups
-       << ", enlarge: " << tilingData.conv3dRunInfo.enlarge << ", cinOpt: " << tilingData.conv3dRunInfo.cinOpt
-       << ", coutOpt: " << tilingData.conv3dRunInfo.coutOpt << ", groupOpt: " << tilingData.conv3dRunInfo.groupOpt
-       << ", hasBias: " << static_cast<uint32_t>(tilingData.conv3dRunInfo.hasBias);
+    ssTest << "  batch: " << tilingData_.conv3dRunInfo.batch << ", cin: " << tilingData_.conv3dRunInfo.cin
+       << ", din: " << tilingData_.conv3dRunInfo.din << ", hin: " << tilingData_.conv3dRunInfo.hin
+       << ", win: " << tilingData_.conv3dRunInfo.win << ", cout: " << tilingData_.conv3dRunInfo.cout
+       << ", kd: " << tilingData_.conv3dRunInfo.kd << ", kh: " << tilingData_.conv3dRunInfo.kh
+       << ", kw: " << tilingData_.conv3dRunInfo.kw << ", dout: " << tilingData_.conv3dRunInfo.dout
+       << ", hout: " << tilingData_.conv3dRunInfo.hout << ", wout: " << tilingData_.conv3dRunInfo.wout
+       << ", batchDim: " << tilingData_.conv3dRunInfo.batchDim << ", doDim: " << tilingData_.conv3dRunInfo.doDim
+       << ", mDim: " << tilingData_.conv3dRunInfo.mDim << ", wDim: " << tilingData_.conv3dRunInfo.wDim
+       << ", nDim: " << tilingData_.conv3dRunInfo.nDim << ", groupDim: " << tilingData_.conv3dRunInfo.groupDim
+       << ", hoDim: " << tilingData_.conv3dRunInfo.hoDim << ", strideH: " << tilingData_.conv3dRunInfo.strideH
+       << ", strideW: " << tilingData_.conv3dRunInfo.strideW << ", strideD: " << tilingData_.conv3dRunInfo.strideD
+       << ", dilationH: " << tilingData_.conv3dRunInfo.dilationH << ", dilationW: " << tilingData_.conv3dRunInfo.dilationW
+       << ", dilationD: " << tilingData_.conv3dRunInfo.dilationD << ", padHead: " << tilingData_.conv3dRunInfo.padHead
+       << ", padTail: " << tilingData_.conv3dRunInfo.padTail << ", padTop: " << tilingData_.conv3dRunInfo.padTop
+       << ", padBottom: " << tilingData_.conv3dRunInfo.padBottom << ", padLeft: " << tilingData_.conv3dRunInfo.padLeft
+       << ", padRight: " << tilingData_.conv3dRunInfo.padRight << ", groups: " << tilingData_.conv3dRunInfo.groups
+       << ", enlarge: " << tilingData_.conv3dRunInfo.enlarge << ", cinOpt: " << tilingData_.conv3dRunInfo.cinOpt
+       << ", coutOpt: " << tilingData_.conv3dRunInfo.coutOpt << ", groupOpt: " << tilingData_.conv3dRunInfo.groupOpt
+       << ", hasBias: " << static_cast<uint32_t>(tilingData_.conv3dRunInfo.hasBias);
     OP_LOGD(context_->GetNodeName(), "%s", ssTest.str().c_str());
 
     PrintLibApiScalarTilingData();
