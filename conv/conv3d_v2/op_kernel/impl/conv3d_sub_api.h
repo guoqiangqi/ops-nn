@@ -319,7 +319,17 @@ public:
                                      0,
                                      (self_->ctx.orgDo * valueHoWo_ - mLen) * sizeof(typename Intf::OutputT),
                                      0);
-        DataCopyPad(output[offset], ubOut, copyParams);
+        if (UINT32_MAX >= copyParams.dstStride) {
+            DataCopyPad(output[offset], ubOut, copyParams);
+        } else {
+            copyParams.blockCount = 1;
+            copyParams.dstStride = 0;
+            uint32_t mLenAlign = AlignB(mLen, BLOCK_L0_M);
+            uint64_t orgDoHoWo = self_->ctx.orgDo * valueHoWo_;
+            for (int i = 0; i < nLen; i++) {
+                DataCopyPad(output[offset + i * orgDoHoWo], ubOut[i * mLenAlign], copyParams);
+            }
+        }
     }
 
     __aicore__ inline void GetL0CSize(uint64_t &mSize, uint64_t &nSize)
