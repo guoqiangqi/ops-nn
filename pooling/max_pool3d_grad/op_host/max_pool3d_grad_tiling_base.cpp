@@ -73,7 +73,7 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
 
-    // data_format should be NCDHW
+    // data_format should be NCDHW or NDHWC
     OP_CHECK_IF(!(data_formatStr == "NCDHW"),
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NCDHW].", data_format),
                 return false);
