@@ -606,21 +606,20 @@ function(add_kernel_sources)
     set(input_param_file "")
     set(binary_json "${op_dir}/op_host/config/${unit}/${op_name}_binary.json")
     if(EXISTS ${binary_json})
+      set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
+      execute_process(
+        COMMAND bash ${add_impl_script} ${binary_json} ${OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
+        RESULT_VARIABLE exec_result
+        OUTPUT_VARIABLE exec_output
+        ERROR_VARIABLE exec_error
+      )
+      string(STRIP "${exec_output}" binary_json_implMode)
       set(input_param_file "--input-param-file=${binary_json_implMode}")
     endif()
 
-    set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
-    execute_process(
-      COMMAND bash ${add_impl_script} ${binary_json} ${OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
-      RESULT_VARIABLE exec_result
-      OUTPUT_VARIABLE exec_output
-      ERROR_VARIABLE exec_error
-    )
-    string(STRIP "${exec_output}" binary_json_implMode)
-
-    if (input_param_file AND KERNEL_OPTIONS)
+    if (input_param_file OR KERNEL_OPTIONS)
       npu_op_kernel_options(ascendc_kernels_lib ${OP_TYPE}
-        OPTIONS  ${KERNEL_OPTIONS}
+        OPTIONS  ${KERNEL_OPTIONS} ${input_param_file}
         COMPUTE_UNIT ${compute_unit_long})
     endif()
 
