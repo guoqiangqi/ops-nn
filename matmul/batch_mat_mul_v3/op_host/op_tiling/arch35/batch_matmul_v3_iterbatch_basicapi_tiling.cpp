@@ -38,6 +38,14 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& 
 
 uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey()
+        .SetTrans(args_.isATrans, args_.isBTrans)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)

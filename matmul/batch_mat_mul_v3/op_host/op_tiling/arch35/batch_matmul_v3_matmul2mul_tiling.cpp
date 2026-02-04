@@ -65,6 +65,10 @@ ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 
 bool BatchMatMulV3ToMulTiling::IsCapable()
 {
+    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for this model.");
+        return false;
+    }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch) {
@@ -104,6 +108,13 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
 
 uint64_t BatchMatMulV3ToMulTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey()
+        .SetTrans(false, false)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey()
         .SetTrans(false, false)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MATMUL_TO_MUL)

@@ -27,6 +27,10 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3KEqZeroTiling, ASCEND950
 
 bool BatchMatMulV3KEqZeroTiling::IsCapable()
 {
+    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for this model.");
+        return false;
+    }
     if (args_.hasBias) {
         return false;
     }
@@ -51,6 +55,15 @@ uint64_t BatchMatMulV3KEqZeroTiling::GetNumBlocks() const
 
 uint64_t BatchMatMulV3KEqZeroTiling::GetTilingKey() const
 {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        return BatchMatMulV3TilingKey().SetTrans(false, false)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetModel(MatMulV3Model::BASIC)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .GetTilingKey();
+    }
     return BatchMatMulV3TilingKey().SetTrans(false, false)
         .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
