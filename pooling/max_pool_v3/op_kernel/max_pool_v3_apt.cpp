@@ -13,8 +13,6 @@
  */
 
 #include <cstdint>
-#include "basic_api/kernel_vec_intf.h"
-#include "micro_api/kernel_vmicro_intf.h"
 #include "arch35/max_pool_v3_big_kernel.h"
 #include "arch35/max_pool_v3_small_kernel.h"
 #include "arch35/max_pool_v3_small_kernel_pad.h"
