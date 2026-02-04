@@ -17,9 +17,9 @@
 #define AVG_POOL_V2_GRAD_NHWC_TILING_H_
 
 #include "register/tilingdata_base.h"
-#include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "avg_pool_v2_grad_tiling_common.h"
 #include "avg_pool_v2_grad_tiling_base.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
@@ -110,6 +110,9 @@ private:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
+
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
 
     AvgPoolV2GradInputInfo inputData;
     AvgPoolV2GradNHWCBaseInfo baseData;

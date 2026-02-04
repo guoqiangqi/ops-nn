@@ -443,7 +443,7 @@ void AvgPoolV2GradNHWCTiling::PrintSplitData() const
 
 void AvgPoolV2GradNHWCTiling::SetTilingData()
 {
-    AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
+    AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData>();
     tilingData->hGrad = inputData.gradShape[H_DIM];
     tilingData->wGrad = inputData.gradShape[W_DIM];
     tilingData->cOutput = inputData.channels;
