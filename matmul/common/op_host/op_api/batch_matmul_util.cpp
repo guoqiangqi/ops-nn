@@ -14,8 +14,8 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "op_api/op_api_def.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
-#include "matmul/batch_mat_mul_v3/op_host/op_api/batch_matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/batch_matmul.h"
 #include "level0/fill.h"
 #include "level0/mul.h"
 #include "matmul/common/op_host/op_api/matmul_v2tov3.h"
@@ -34,7 +34,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul/fused_mat_mul/op_host/op_api/fusedmatmul.h"
+#include "matmul/common/op_host/op_api/fusedmatmul.h"
 
 using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
