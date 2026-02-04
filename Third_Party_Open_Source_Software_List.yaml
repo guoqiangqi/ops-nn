@@ -10,8 +10,8 @@ eigen:
   version: 3.4.0
   type: run
 makeself:
-  version: release-2.5.0-patch1.0
+  version: v2.5.0
   type: build
-json:
+nlohmann_json:
   version: v3.11.3
   type: run
