@@ -92,6 +92,10 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsMat2TransposeNonContiguous(
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
+    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for this model.");
+        return false;
+    }
     if (batchInfo_->batchBias > 1UL) {
         return false;
     }

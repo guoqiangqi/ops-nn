@@ -27,6 +27,10 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3KEqZeroTiling, ASCEND950
 
 bool BatchMatMulV3KEqZeroTiling::IsCapable()
 {
+    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for this model.");
+        return false;
+    }
     if (args_.hasBias) {
         return false;
     }

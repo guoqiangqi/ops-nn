@@ -714,10 +714,10 @@ static aclnnStatus GetBatchMatmulOpInfo(
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
+    if (!(socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+          socVersion == SocVersion::ASCEND950)) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "batchmatmulweightnz is unsupported in this SOC version [%s]",
+            ACLNN_ERR_PARAM_INVALID, "batchmatmulweightnz is unsupported in this SOC version [%s]",
             op::ToString(socVersion).GetString());
         return false;
     }
