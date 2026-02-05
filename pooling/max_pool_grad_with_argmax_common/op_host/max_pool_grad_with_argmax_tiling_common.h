@@ -71,9 +71,6 @@ static constexpr int64_t INPUT_X = 0;
 static constexpr int64_t INPUT_GRAD = 1;
 static constexpr int64_t INPUT_ARGMAX = 2;
 
-static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
-
-
 struct MaxPoolGradWithArgmaxHardwareInfo {
     int64_t coreNum{0};
     int64_t ubSize{0};

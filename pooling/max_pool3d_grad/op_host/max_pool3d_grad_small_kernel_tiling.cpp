@@ -29,7 +29,7 @@ static constexpr int64_t THRESHOLD= 2;
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
-    base->InitializationVars(context_);
+    base->InitializationVars(context_, ubSize_, coreNum_);
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;

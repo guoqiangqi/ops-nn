@@ -27,12 +27,11 @@ static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD= 2;
 
-void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_)
+void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t coreNum_)
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
-    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE; 
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
@@ -427,7 +426,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* context)
 {
-    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
+    Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
     tilingData->dArgmax=inputData->dGrad;
     tilingData->hArgmax=inputData->hGrad;
     tilingData->wArgmax=inputData->wGrad;
@@ -473,13 +472,13 @@ ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingC
 {
     DoUBTiling();
     DoBlockTiling();
-    SetTilingData();
+    SetTilingData(context);
     PrintBaseData();
     PrintSplitData();
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context)
+ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context_)
 {
     Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
     context_->SetTilingKey(GetTilingKey());
@@ -487,12 +486,12 @@ ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingC
     return ge::GRAPH_SUCCESS;
 }
 
-MaxPoolGradWithArgmaxNHWCSplitInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetSplitData()
+Pool3DGradNCDHWSplitInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetSplitData()
 {
     return &splitData;
 }
 
-MaxPoolGradWithArgmaxNHWCBaseInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetBaseData() {
+Pool3DGradNCDHWBaseInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetBaseData() {
     return &baseData;
 }
 

@@ -16,6 +16,7 @@
 static const gert::Shape g_vec_1_shape = {1};
 constexpr int64_t MAX_INT32 = 2147483647;
 static constexpr int64_t DIGIT_TWO = 2;
+static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 
 static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
  if (inShape.IsScalar()) {

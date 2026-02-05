@@ -26,6 +26,8 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "util.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace optiling {
 
@@ -123,7 +125,7 @@ public:
         inputData = input;
     }
 
-    void InitializationVars(gert::TilingContext* context_);
+    void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t ubSize_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
