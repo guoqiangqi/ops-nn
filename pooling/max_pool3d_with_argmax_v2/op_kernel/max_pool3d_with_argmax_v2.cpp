@@ -140,7 +140,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, nullptr, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(100002)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2NoSplitTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2NoSplitTilingData* __restrict tilingData = &tilingDataIn;
         KernelMaxPool3DWithArgmaxV2NoSplit<float, bfloat16_t> op(tilingData);
@@ -160,7 +160,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, nullptr, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(110002)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2SplitDTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2SplitDTilingData* __restrict tilingData = &tilingDataIn;
         KernelMaxPool3DWithArgmaxV2SplitD<float, bfloat16_t> op(tilingData);
@@ -180,7 +180,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, nullptr, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(111002)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2SplitHTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2SplitHTilingData* __restrict tilingData = &tilingDataIn;
         KernelMaxPool3DWithArgmaxV2SplitH<float, bfloat16_t> op(tilingData);
@@ -200,7 +200,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, nullptr, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(111102)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2SplitWTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2SplitWTilingData* __restrict tilingData = &tilingDataIn;
         KernelMaxPool3DWithArgmaxV2SplitW<float, bfloat16_t> op(tilingData);
@@ -220,7 +220,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipe);
         op.Process();
     } else if (TILING_KEY_IS(111112)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2HugeKernelTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2HugeKernelTilingData* __restrict tilingData = &tilingDataIn;
         KernelMaxPool3DWithArgmaxV2HugeKernel<float, bfloat16_t> op(tilingData);
@@ -240,7 +240,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     } else if (TILING_KEY_IS(300002UL)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2NoExpandIndicesTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2NoExpandIndicesTilingData* __restrict tilingData = &tilingDataIn;
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113) && ORIG_DTYPE_X == DT_BF16
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)) && ORIG_DTYPE_X == DT_BF16
         MaxPool3DWithArgmaxV2NoExpandIndices<DTYPE_X, float, PAD_ENABLE> op;
 #else
         MaxPool3DWithArgmaxV2NoExpandIndices<DTYPE_X, DTYPE_X, PAD_ENABLE> op;
@@ -260,7 +260,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipe, tilingData, 1);
         op.Process();
     } else if (TILING_KEY_IS(311112)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2BigKernelTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2BigKernelTilingData* __restrict tilingData = &tilingDataIn;
         MaxPool3DWithArgmaxBigKernel<bfloat16_t, float, false, mask_type> op;
