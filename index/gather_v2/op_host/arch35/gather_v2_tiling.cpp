@@ -433,8 +433,10 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
     needCoreNum_ = aivNum_;
   } else {
     colCoreNum = aivNum_ / tailBlockFactor;
-    normalColCoreInners = Ops::Base::CeilDiv(innerSize_, colCoreNum);
-    colCoreNum = Ops::Base::CeilDiv(innerSize_, normalColCoreInners);
+    // normalColCoreInners = Ops::Base::CeilDiv(innerSize_, colCoreNum);
+    normalColCoreInners = (innerSize_ + colCoreNum - 1) / colCoreNum;
+    // colCoreNum = Ops::Base::CeilDiv(innerSize_, normalColCoreInners);
+    colCoreNum = (innerSize_ + normalColCoreInners - 1) / normalColCoreInners;
     tailColCoreInners = innerSize_ - (colCoreNum - 1) * normalColCoreInners;
     needCoreNum_ = tailBlockFactor * colCoreNum;
   }
