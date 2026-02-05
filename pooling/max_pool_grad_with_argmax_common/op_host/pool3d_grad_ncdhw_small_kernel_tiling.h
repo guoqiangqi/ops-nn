@@ -121,6 +121,7 @@ public:
     ge::graphStatus PostTiling(gert::TilingContext* context_);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
+    void DoBufferCalculate();
 
 private:
     void DoUBTiling();
@@ -138,7 +139,6 @@ private:
     void PrintBaseData() const;
     void PrintSplitData() const;
     void DoBlockTiling();
-    void DoBufferCalculate();
 
     Pool3DGradNCDHWBaseInfo baseData;
     Pool3DGradNCDHWSplitInfo splitData;

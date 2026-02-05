@@ -15,7 +15,7 @@
 
 #include "error_util.h"
 #include "max_pool3d_grad_tiling.h"
-#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
+// #include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
 
@@ -42,6 +42,10 @@ constexpr uint64_t NUM_TWO = 2;
 constexpr size_t DHW_DIM_NUM = 3;
 constexpr uint32_t MAX_BLOCK_COUNT = 4095;
 
+// 参数常量
+constexpr size_t NC_DIM_NUM = 2;
+constexpr size_t NCDHW_DIM_NUM = 5;
+
 // static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
 //   if (inShape.IsScalar()) {
 //     return g_vec_1_shape;
@@ -51,10 +55,6 @@ constexpr uint32_t MAX_BLOCK_COUNT = 4095;
 
 static inline bool IsGreaterThanInt32Max(const Pool3DGradNCDHWInputInfo& inputData)
 {
-    if (inputData.indexDtype == ge::DataType::DT_INT32) {
-        return false;
-    }
-
     int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
     return cubeSize > static_cast<int64_t>(INT32_MAX);
 }
