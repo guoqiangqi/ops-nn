@@ -35,6 +35,20 @@ public:
     int64_t dtypeSize;
 };
 
+class ReverseSequenceSimtTilingData4RegBase {
+public:
+    int64_t batchDim;
+    int64_t seqDim;
+    int64_t batchSize;
+    int64_t reverseSize;
+    int64_t perCoreHandleNums;
+    int64_t xUbFactor;
+    int64_t usedCoreNums;
+    int64_t xUbLoop;
+    int64_t xTailUbLoopSize;
+    int64_t xTailCoreLoop;
+    int64_t xTailCoreTailLoopSize;
+};
 
 class ReverseSequenceBSATilingData{
 public:

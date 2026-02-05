@@ -32,8 +32,10 @@ namespace optiling
 static constexpr int32_t allDims = 5;
 
 struct ReverseInputInfo {
-    int64_t batchDim;
-    int64_t seqDim;
+    int64_t batchAxis = 1;
+    int64_t seqAxis = 0;
+    int64_t batchDim = 0;
+    int64_t seqDim = 0;
     int64_t inputDim[allDims] = {0, 0, 0, 0, 0};
     int64_t comBineDims = 0;
     int64_t xDtypeSize = 0;
@@ -45,6 +47,7 @@ struct ReverseInputInfo {
 
 ge::graphStatus GetReverseSequencePlatformInfo(gert::TilingContext *context, uint64_t& ubSize, uint64_t& coreNum);
 ge::graphStatus GetReverseSequenceShapeAttrsInfo(gert::TilingContext *context, ReverseInputInfo& inputData);
+
 }  // namespace optiling
  
 #endif

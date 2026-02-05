@@ -25,6 +25,7 @@
 #include "platform/platform_info.h"
 #include "error_util.h"
 #include "../op_kernel/arch35/reverse_sequence_struct.h"
+#include "../../op_kernel/arch35/reverse_sequence_tiling_key.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -60,13 +61,13 @@ static constexpr int64_t DIM_B = 0;
 static constexpr int64_t DIM_S = 1;
 static constexpr int64_t DIM_A = 2;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
+static constexpr int64_t TEMPLATE_MODE = 1;
 
 bool ReverseSequenceBSATiling::IsCapable()
 {
-    //TODO: 公共函数写完放开
-    // if (GetComputeType(context_) != TYPE_BSA) {
-    //     return false;
-    // }
+    if (inputData_.comBineType != TYPE_BSA) {
+        return false;
+    }
 
     InitializationVars();
     if (inputData_.inputDim[DIM_S] * inputData_.inputDim[DIM_A] < GATHER_THRESHOLD) {
@@ -276,7 +277,9 @@ ge::graphStatus ReverseSequenceBSATiling::DoLibApiTiling()
 
 uint64_t ReverseSequenceBSATiling::GetTilingKey() const
 {
-    uint64_t tilingKey = REVERSE_SEQUENCE_BSA;
+    OP_LOGD("ReverseSequenceSimtTiling::GetTilingKey begin");
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, inputData.xDtypeSize, 1);
+    OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     return tilingKey;
 }
 
@@ -320,30 +323,36 @@ void ReverseSequenceBSATiling::SetTilingData()
     tilingData->dtypeSize = inputData_.xDtypeSize;
 }
 
-void ReverseSequenceBSATiling::DumpTilingInfo()
+
+std::string ReverseSequenceBSATiling::TilingDataToString()
 {
     ReverseSequence::ReverseSequenceBSATilingData* tilingData =
         context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
-    std::ostringstream str;
-    str << " bDim:" << tilingData->bDim;
-    str << " sDim:" << tilingData->sDim;
-    str << " aDim:" << tilingData->aDim;
-    str << " blockFactor:" << tilingData->blockFactor;
-    str << " blockTail:" << tilingData->blockTail;
-    str << " ubFactorB:" << tilingData->ubFactorB;
-    str << " ubFactorS:" << tilingData->ubFactorS;
-    str << " ubFactorA:" << tilingData->ubFactorA;
-    str << " bLoop:" << tilingData->bLoop;
-    str << " sLoop:" << tilingData->sLoop;
-    str << " aLoop:" << tilingData->aLoop;
-    str << " inUbSize:" << tilingData->inUbSize;
-    str << " usedCoreNum:" << tilingData->usedCoreNum;
-    str << " gatherMode:" << tilingData->gatherMode;
-    str << " splitMode:" << tilingData->splitMode;
-    str << " gatherUbSize:" << tilingData->gatherUbSize;
-    str << " dtypeSize:" << tilingData->dtypeSize;
-    OP_LOGI("BSATiling", "ReverseSequenceBSA tilingInfo is :%s", str.str().c_str());
-    printf("bsa tiling info is : %s\n", str.str().c_str());
+    std::string str = " bDim:" + std::to_string(tilingData->bDim);
+    str += " sDim:" + std::to_string(tilingData->sDim);
+    str += " aDim:" + std::to_string(tilingData->aDim);
+    str += " blockFactor:" + std::to_string(tilingData->blockFactor);
+    str += " blockTail:" + std::to_string(tilingData->blockTail);
+    str += " ubFactorB:" + std::to_string(tilingData->ubFactorB);
+    str += " ubFactorS:" + std::to_string(tilingData->ubFactorS);
+    str += " ubFactorA:" + std::to_string(tilingData->ubFactorA);
+    str += " bLoop:" + std::to_string(tilingData->bLoop);
+    str += " sLoop:" + std::to_string(tilingData->sLoop);
+    str += " aLoop:" + std::to_string(tilingData->aLoop);
+    str += " inUbSize:" + std::to_string(tilingData->inUbSize);
+    str += " usedCoreNum:" + std::to_string(tilingData->usedCoreNum);
+    str += " gatherMode:" + std::to_string(tilingData->gatherMode);
+    str += " splitMode:" + std::to_string(tilingData->splitMode);
+    str += " gatherUbSize:" + std::to_string(tilingData->gatherUbSize);
+    str += " dtypeSize:" + std::to_string(tilingData->dtypeSize);
+    printf("bsa tiling info is : %s\n", str.c_str());
+    return str;
+}
+
+
+void ReverseSequenceBSATiling::DumpTilingInfo()
+{
+    OP_LOGI(context_, "ReverseSequenceBSA tilingInfo is :%s", TilingDataToString().c_str());
 }
 
 ge::graphStatus ReverseSequenceBSATiling::GetPlatformInfo()
