@@ -80,7 +80,7 @@ inline static bool CheckScaleValid(const aclTensor* scale, int64_t batchN)
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimTensorScale[%zu] != 1 or Scale dim != batch mul N", dimTensorScale);
             return false;
         }
-        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950 && scaleDim >= SUPPORTED_INNER_AXIS) {
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 && scaleDim >= SUPPORTED_INNER_AXIS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul N should be less than 65536.");
             return false;
         }
