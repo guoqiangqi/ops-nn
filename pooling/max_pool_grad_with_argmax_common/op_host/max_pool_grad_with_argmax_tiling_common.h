@@ -29,6 +29,7 @@
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info_def.h"
+#include "util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -69,17 +70,9 @@ static constexpr int64_t DTYPE_INT64 = 9;
 static constexpr int64_t INPUT_X = 0;
 static constexpr int64_t INPUT_GRAD = 1;
 static constexpr int64_t INPUT_ARGMAX = 2;
-static constexpr int64_t DIGIT_TWO = 2;
-static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
-static const gert::Shape g_vec_1_shape = {1};
-constexpr int64_t MAX_INT32 = 2147483647;
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
- if (inShape.IsScalar()) {
-   return g_vec_1_shape;
- }
- return inShape;
-}
+static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+
 
 struct MaxPoolGradWithArgmaxHardwareInfo {
     int64_t coreNum{0};
@@ -135,13 +128,6 @@ public :
         return false;
     }
     return true;
- }
-
- static bool IsInvalidPaddingMode(std::string padMode)
- {
-     const std::set<std::string> supportedPadModeList = {"SAME", "VALID"};
-     bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
-     return padModeInValid;
  }
 
  static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
