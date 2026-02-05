@@ -166,7 +166,7 @@ public:
             xyGmOffset = a1Offest * a0_ * r_ + a0Offest * r_;
             gammaGmOffset = a0Offest;
 
-            uint64_t a0ProcessNum = ((aOffsetNow % a0Outer_) == a0Outer_ - 1) ? a0Tail_ : a0Inner_;
+            uint64_t a0ProcessNum = ((aOffsetNow / a1_) == a0Outer_ - 1) ? a0Tail_ : a0Inner_;
 
             if (i == 0 || a1Offest == 0 || !has_GammaBetta) {
                 if (has_GammaBetta) {
