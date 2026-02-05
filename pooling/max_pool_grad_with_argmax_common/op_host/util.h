@@ -13,6 +13,9 @@
  * \brief
  */
 
+#ifndef POOL_GRAD_COMMON_UTIL_H
+#define POOL_GRAD_COMMON_UTIL_H
+
 static const gert::Shape g_vec_1_shape = {1};
 constexpr int64_t MAX_INT32 = 2147483647;
 static constexpr int64_t DIGIT_TWO = 2;
@@ -31,3 +34,4 @@ static bool IsInvalidPaddingMode(std::string padMode)
     bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
     return padModeInValid;
 }
+#endif

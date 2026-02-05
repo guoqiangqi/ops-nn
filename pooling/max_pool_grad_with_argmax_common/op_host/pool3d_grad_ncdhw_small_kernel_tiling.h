@@ -125,7 +125,7 @@ public:
         inputData = input;
     }
 
-    void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t ubSize_);
+    void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t coreNum_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
     ge::graphStatus PostTiling(gert::TilingContext* context_);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
