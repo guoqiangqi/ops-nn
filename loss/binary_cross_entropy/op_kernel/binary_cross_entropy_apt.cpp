@@ -12,6 +12,7 @@
  * \file binary_cross_entropy_apt.cpp
  * \brief binary_cross_entropy source file
  */
+#include <cmath>	
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "atvoss/elewise/elewise_sch.h"
