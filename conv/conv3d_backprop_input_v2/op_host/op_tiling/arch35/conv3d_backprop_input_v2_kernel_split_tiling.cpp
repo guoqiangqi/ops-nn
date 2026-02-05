@@ -619,7 +619,7 @@ void Conv3DDXV2KernelSplitTiling::LegalProtection(L1TilingParams& l1Params, L0Ti
         if (ShrinkBaseMN(l1Params, l0Params)) {
             CalStepK(l1Params, l0Params); // 确定新的baseM baseN后，重新计算stepk
             if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
-                l0Params.cl0Pbuffer = DB_ON;
+                l0Params.cl0Pbuffer = DB_OFF;
             } else {
                 l0Params.cl0Pbuffer = DB_OFF;
             }

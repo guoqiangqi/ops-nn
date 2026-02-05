@@ -142,7 +142,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     l0Params.baseN = baseN;
 
     if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
-        l0Params.cl0Pbuffer = DB_ON;
+        l0Params.cl0Pbuffer = DB_OFF;
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
     }
