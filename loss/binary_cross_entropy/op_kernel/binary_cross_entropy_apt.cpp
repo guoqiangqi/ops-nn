@@ -16,12 +16,12 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "atvoss/elewise/elewise_sch.h"
 #include "atvoss/reduce/reduce_sch.h"
+#include "atvoss/util/dfx.h"
 #include "arch35/binary_cross_entropy_dag.h"
 #include "arch35/binary_cross_entropy_tiling_key.h"
 #include "arch35/binary_cross_entropy_struct.h"
 
-using namespace Ops::Base;
-using namespace Ops::Base::ReduceOpTmpl;
+using namespace ReduceOpTmpl;
 using namespace AscendC;
 using namespace BinaryCrossEntropy;
 

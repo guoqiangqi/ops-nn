@@ -14,7 +14,7 @@
  */
 #ifndef ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_
 #define ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_
-#include <cmath>
+
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
