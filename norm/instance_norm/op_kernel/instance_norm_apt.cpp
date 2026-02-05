@@ -28,7 +28,7 @@ extern "C" __global__ __aicore__ void instance_norm(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(TILINGKEY_AR_WELFORD)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormARWelfordTilingData, tilingData, tiling);
-        printf("Entering InstanceNormARWelford in apt.cpp \n");
+        // printf("Entering InstanceNormARWelford in apt.cpp \n");
         InstanceNormARWelford<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
         op.Init(x, gamma, beta, y, mean_out, variance_out);
         op.Process();
