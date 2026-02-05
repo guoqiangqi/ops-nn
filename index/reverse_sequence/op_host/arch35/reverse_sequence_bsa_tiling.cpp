@@ -62,6 +62,7 @@ static constexpr int64_t DIM_S = 1;
 static constexpr int64_t DIM_A = 2;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 static constexpr int64_t TEMPLATE_MODE = 1;
+static constexpr int64_t TYPE_BSA = 2;
 
 bool ReverseSequenceBSATiling::IsCapable()
 {
