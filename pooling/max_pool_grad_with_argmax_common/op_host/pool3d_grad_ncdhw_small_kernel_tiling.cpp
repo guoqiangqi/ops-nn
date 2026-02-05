@@ -27,12 +27,12 @@ static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD= 2;
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_)
+void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_)
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
-    baseData.indexBytes = inputData.indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE; 
+    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
+    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE; 
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
@@ -43,25 +43,25 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingC
     baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2); 
 
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;  
-    baseData.inputNCSize = inputData.nX * inputData.cX;
+    baseData.inputNCSize = inputData->nX * inputData->cX;
 
     baseData.isPad = 0;
-    if (inputData.hPad != 0 || inputData.wPad != 0 || inputData.dPad != 0) {
+    if (inputData->hPad != 0 || inputData->wPad != 0 || inputData->dPad != 0) {
         baseData.isPad = 1;
     }
     baseData.dProBatchSize = 1;
-    if (inputData.dKernel > inputData.dStride) {
-        baseData.dProBatchSize = Ops::Base::CeilDiv(inputData.dKernel, inputData.dStride);
+    if (inputData->dKernel > inputData->dStride) {
+        baseData.dProBatchSize = Ops::Base::CeilDiv(inputData->dKernel, inputData->dStride);
     }
 
     baseData.hProBatchSize = 1;
-    if (inputData.hKernel > inputData.hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData.hKernel, inputData.hStride);
+    if (inputData->hKernel > inputData->hStride) {
+        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
     }
 
     baseData.wProBatchSize = 1;
-    if (inputData.wKernel > inputData.wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData.wKernel, inputData.wStride);
+    if (inputData->wKernel > inputData->wStride) {
+        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
     }
 
     baseData.isOverlap = 0;
@@ -70,31 +70,31 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingC
     }
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::IsCapable()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::IsCapable()
 {
     InitializationVars();
-    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
+    if(inputData->inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.wProBatchSize >= inputData.wGrad) {
+    if (baseData.hProBatchSize >= inputData->hGrad && baseData.wProBatchSize >= inputData->wGrad && baseData.wProBatchSize >= inputData->wGrad) {
         return false;
     }
-    if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    if(inputData->dDilation != 1 || inputData->hDilation != 1 || inputData->wDilation != 1) {
         return false;
     }
     // ub is not enough
     splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
-    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
+    splitData.wOutputInner = std::min(inputData->wX, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-uint64_t MaxPool3DGradNCDHWSmallKernelCommonTiling::GetTilingKey() const
+uint64_t Pool3DGradNCDHWSmallKernelCommonTiling::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    int64_t outDataCount = inputData->nX * inputData->cX * inputData->dX * inputData->hX * inputData->wX;
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
@@ -102,12 +102,12 @@ uint64_t MaxPool3DGradNCDHWSmallKernelCommonTiling::GetTilingKey() const
 }
 
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
+void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
-    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData.dKernel - 1, inputData.dStride); 
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - 1, inputData.hStride); 
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - 1, inputData.wStride); 
+    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData->dKernel - 1, inputData->dStride); 
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride); 
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride); 
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
 
@@ -122,27 +122,27 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
+bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
 {
-    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
-    int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
-    int64_t tmpDOutputOuter = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputInner);
+    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner); 
+    int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
+    int64_t tmpDOutputOuter = Ops::Base::CeilDiv(inputData->dX, splitData.dOutputInner);
     int64_t tmpHighAxisOutputOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
 
     return tmpDOutputOuter * tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >= baseData.coreUsedForBestPerformance;
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::IsMeetUBSize()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitNC()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitNC()
 {
-    splitData.wOutputInner = inputData.wX;
-    splitData.hOutputInner = inputData.hX;
-    splitData.dOutputInner = inputData.dX;
+    splitData.wOutputInner = inputData->wX;
+    splitData.hOutputInner = inputData->hX;
+    splitData.dOutputInner = inputData->dX;
     splitData.highAxisInner = Ops::Base::CeilDiv(baseData.inputNCSize, baseData.coreUsedForBestPerformance);
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         return true;
@@ -172,21 +172,21 @@ bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitNC()
     }
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
 {
     splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData.hX;
-    splitData.wOutputInner = inputData.wX;
-    int64_t halfInput = inputData.dX / 2;
-    splitData.dOutputInner = inputData.dStride; 
+    splitData.hOutputInner = inputData->hX;
+    splitData.wOutputInner = inputData->wX;
+    int64_t halfInput = inputData->dX / 2;
+    splitData.dOutputInner = inputData->dStride; 
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.dStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->dStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.dOutputInner = mid * inputData.dStride;
+            splitData.dOutputInner = mid * inputData->dStride;
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -196,29 +196,29 @@ bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
             }
         }
 
-        splitData.dOutputInner = bestSplit * inputData.dStride; 
+        splitData.dOutputInner = bestSplit * inputData->dStride; 
         return true;
     } else {
         return false;
     }
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignH()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignH()
 {
     splitData.highAxisInner = 1;
-    splitData.dOutputInner = inputData.dX;
-    splitData.wOutputInner = inputData.wX;
+    splitData.dOutputInner = inputData->dX;
+    splitData.wOutputInner = inputData->wX;
 
-    splitData.hOutputInner = inputData.hStride;
-    int64_t halfInput = inputData.hX / 2;
+    splitData.hOutputInner = inputData->hStride;
+    int64_t halfInput = inputData->hX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.hStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->hStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.hOutputInner = mid * inputData.hStride;
+            splitData.hOutputInner = mid * inputData->hStride;
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -228,28 +228,28 @@ bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignH()
             }
         }
 
-        splitData.hOutputInner = bestSplit * inputData.hStride;
+        splitData.hOutputInner = bestSplit * inputData->hStride;
         return true;
     } else {
         return false;
     }
 }
 
-bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignW()
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignW()
 {
     splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData.hStride;
-    splitData.dOutputInner = inputData.dStride;
-    splitData.wOutputInner = inputData.wStride;
-    int64_t halfInput = inputData.wX / 2;
+    splitData.hOutputInner = inputData->hStride;
+    splitData.dOutputInner = inputData->dStride;
+    splitData.wOutputInner = inputData->wStride;
+    int64_t halfInput = inputData->wX / 2;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData.wStride);
+        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->wStride);
         int64_t bestSplit = 1;
 
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
-            splitData.wOutputInner = mid * inputData.wStride;
+            splitData.wOutputInner = mid * inputData->wStride;
 
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestSplit = mid;
@@ -259,29 +259,29 @@ bool MaxPool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignW()
             }
         }
 
-        splitData.wOutputInner = bestSplit * inputData.wStride;
+        splitData.wOutputInner = bestSplit * inputData->wStride;
         return true;
     } else {
         return false;
     }
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::SplitUnalignDHW()
+void Pool3DGradNCDHWSmallKernelCommonTiling::SplitUnalignDHW()
 {
     splitData.highAxisInner = 1;
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
-        splitData.hOutputInner = inputData.hStride;
-        splitData.wOutputInner = inputData.wStride;
-        splitData.dOutputInner = inputData.dStride;
+        splitData.hOutputInner = inputData->hStride;
+        splitData.wOutputInner = inputData->wStride;
+        splitData.dOutputInner = inputData->dStride;
     } else {
-        splitData.hOutputInner = inputData.hX;
-        splitData.wOutputInner = inputData.wX;
-        splitData.dOutputInner = inputData.dX;
+        splitData.hOutputInner = inputData->hX;
+        splitData.wOutputInner = inputData->wX;
+        splitData.dOutputInner = inputData->dX;
     }
 
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
-    splitData.dOutputOuter = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputInner);
+    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner); 
+    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
+    splitData.dOutputOuter = Ops::Base::CeilDiv(inputData->dX, splitData.dOutputInner);
 
     while (splitData.hOutputInner != 1 || splitData.dOutputInner != 1 || splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
@@ -291,27 +291,27 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::SplitUnalignDHW()
         }
     }
 
-    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
+    splitData.wOutputInner = std::min(inputData->wX, baseData.proDataNumInOneBeatT2);
     return;
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::DynamicAdjustmentDWH()
+void Pool3DGradNCDHWSmallKernelCommonTiling::DynamicAdjustmentDWH()
 {
     if (splitData.dOutputInner != 1) {
         splitData.dOutputOuter++;
-        splitData.dOutputInner = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputOuter);
+        splitData.dOutputInner = Ops::Base::CeilDiv(inputData->dX, splitData.dOutputOuter);
         return;
     } 
     if (splitData.hOutputInner != 1) {
         splitData.hOutputOuter++;
-        splitData.hOutputInner = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputOuter);
+        splitData.hOutputInner = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputOuter);
         return;
     }
     splitData.wOutputOuter++;
-    splitData.wOutputInner = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputOuter);
+    splitData.wOutputInner = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputOuter);
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
+void Pool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0; 
     if (TrySplitNC()) {
@@ -335,20 +335,20 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
     return;
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
+void Pool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
-    int64_t tempWOutputTail = inputData.wX % splitData.wOutputInner; 
+    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner); 
+    int64_t tempWOutputTail = inputData->wX % splitData.wOutputInner; 
     splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail; 
 
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);
-    int64_t tempHOutputTail = inputData.hX % splitData.hOutputInner;
+    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
+    int64_t tempHOutputTail = inputData->hX % splitData.hOutputInner;
     splitData.hOutputTail = tempHOutputTail == 0 ? splitData.hOutputInner : tempHOutputTail;
 
-    splitData.dOutputOuter = Ops::Base::CeilDiv(inputData.dX, splitData.dOutputInner);
-    int64_t tempDOutputTail = inputData.dX % splitData.dOutputInner;
+    splitData.dOutputOuter = Ops::Base::CeilDiv(inputData->dX, splitData.dOutputInner);
+    int64_t tempDOutputTail = inputData->dX % splitData.dOutputInner;
     splitData.dOutputTail = tempDOutputTail == 0 ? splitData.dOutputInner : tempDOutputTail;
 
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
@@ -356,7 +356,7 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
     splitData.highAxisTail = tempHighAxisTail == 0 ? splitData.highAxisInner : tempHighAxisTail;
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoBlockTiling()
+void Pool3DGradNCDHWSmallKernelCommonTiling::DoBlockTiling()
 {
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter * splitData.dOutputOuter; 
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum); 
@@ -365,7 +365,7 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); 
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::PrintBaseData() const
+void Pool3DGradNCDHWSmallKernelCommonTiling::PrintBaseData() const
 {
     OP_LOGD("MaxPool3DGradNCDHWSmallKernel", "[MaxPool3DGradNCDHWSmallKernel] PrintBaseData start running");
 
@@ -389,7 +389,7 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::PrintBaseData() const
     OP_LOGI("MaxPool3DGradNCDHWSmallKernel", "%s", info.str().c_str());
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
+void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
 {
     OP_LOGD("MaxPool3DGradNCDHWSmallKernel", "[MaxPool3DGradNCDHWSmallKernel] PrintSplitData start running");
 
@@ -425,27 +425,27 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     OP_LOGI("MaxPool3DGradNCDHWSmallKernel", "%s", info.str().c_str());
 }
 
-void MaxPool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* context)
+void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* context)
 {
     Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
-    tilingData->dArgmax=inputData.dGrad;
-    tilingData->hArgmax=inputData.hGrad;
-    tilingData->wArgmax=inputData.wGrad;
-    tilingData->dOutput=inputData.dX;
-    tilingData->hOutput=inputData.hX;
-    tilingData->wOutput=inputData.wX;
-    tilingData->dKernel=inputData.dKernel;
-    tilingData->hKernel=inputData.hKernel;
-    tilingData->wKernel=inputData.wKernel;
-    tilingData->dStride=inputData.dStride;
-    tilingData->hStride=inputData.hStride;
-    tilingData->wStride=inputData.wStride;
-    tilingData->padD=inputData.dPad;
-    tilingData->padH=inputData.hPad;
-    tilingData->padW=inputData.wPad;
-    tilingData->dilationD=inputData.dDilation;
-    tilingData->dilationH=inputData.hDilation;
-    tilingData->dilationW=inputData.wDilation;
+    tilingData->dArgmax=inputData->dGrad;
+    tilingData->hArgmax=inputData->hGrad;
+    tilingData->wArgmax=inputData->wGrad;
+    tilingData->dOutput=inputData->dX;
+    tilingData->hOutput=inputData->hX;
+    tilingData->wOutput=inputData->wX;
+    tilingData->dKernel=inputData->dKernel;
+    tilingData->hKernel=inputData->hKernel;
+    tilingData->wKernel=inputData->wKernel;
+    tilingData->dStride=inputData->dStride;
+    tilingData->hStride=inputData->hStride;
+    tilingData->wStride=inputData->wStride;
+    tilingData->padD=inputData->dPad;
+    tilingData->padH=inputData->hPad;
+    tilingData->padW=inputData->wPad;
+    tilingData->dilationD=inputData->dDilation;
+    tilingData->dilationH=inputData->hDilation;
+    tilingData->dilationW=inputData->wDilation;
     tilingData->highAxisInner=splitData.highAxisInner;
     tilingData->highAxisTail=splitData.highAxisTail;
     tilingData->highAxisOuter=splitData.highAxisOuter;
@@ -469,7 +469,7 @@ void MaxPool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContex
     tilingData->wProBatchSize=baseData.wProBatchSize;
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context, uint64_t key)
+ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context, uint64_t key)
 {
     DoUBTiling();
     DoBlockTiling();
@@ -479,7 +479,7 @@ ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::Tili
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context)
+ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context)
 {
     Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
     context_->SetTilingKey(GetTilingKey());
@@ -496,6 +496,6 @@ MaxPoolGradWithArgmaxNHWCBaseInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetBas
     return &baseData;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWSmallKernelCommonTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DGrad", Pool3DGradNCDHWSmallKernelCommonTiling, 0);
 
 } // namespace optiling

@@ -19,6 +19,13 @@
 #include "platform/platform_info.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "../op_kernel/pool3d_grad_struct_common.h"
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "tiling_base/tiling_base.h"
+#include "util/math_util.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 

@@ -19,6 +19,13 @@
 #include "../../max_pool_grad_with_argmax_common/op_host/pool3d_grad_ncdhw_small_kernel_tiling.h"
 #include "../../max_pool_grad_with_argmax_common/op_kernel/pool3d_grad_struct_common.h"
 #include "../../max_pool_grad_with_argmax_common/op_host/util.h"
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "tiling_base/tiling_base.h"
+#include "util/math_util.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
