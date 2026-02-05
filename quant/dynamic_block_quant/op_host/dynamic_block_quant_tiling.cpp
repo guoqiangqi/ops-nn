@@ -305,24 +305,10 @@ inline static int64_t CalcPerBlockUbSize(DataType inputType, DynamicBlockQuantTi
 
     // 每个block需要的ub大小
     int64_t perBlockUbSize = 0;
-    if (tilingParam.blockSizeRow == 1) {
-        // input and output size
-        perBlockTmpUbSize += tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE);
-        // scale size
-        perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE;
-    }
-    else if (inputType == DT_FLOAT16) {
-        // input and output size
-        perBlockTmpUbSize += tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE * DIGIT_TWO + BYTES_OF_OUTPUT_TYPE);
-        // scale size
-        perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE / BYTES_OF_INPUT_TYPE * BYTES_OF_FLOAT_TYPE + BLOCK_SIZE;
-    }
-    else {
-        // input and output size
-        perBlockTmpUbSize += tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE + BYTES_OF_FLOAT_TYPE);
-        // scale size
-        perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE * DIGIT_TWO;
-    }
+    // input and output size
+    perBlockTmpUbSize += tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE);
+    // scale size
+    perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE;
 
     return perBlockUbSize;
 }

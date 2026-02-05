@@ -52,9 +52,6 @@ private:
     TQue<QuePosition::VECOUT, DB_BUFFER> scaleQueue_;
     GlobalTensor<float> scaleGm_;
 
-    TBuf<QuePosition::VECCALC> xLocalBuffer_;
-    TBuf<QuePosition::VECCALC> scaleBuffer_;
-
     int64_t blockIdx_ = 0;
     uint16_t maxValue_ = 0x7fff;
     uint16_t infValue_ = 0;
@@ -127,7 +124,7 @@ private:
 };
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
+__aicore__w inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData& tilingData)
 {
     #if (__NPU_ARCH__ == 3101)
@@ -143,9 +140,6 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     Ppipe->InitBuffer(inQueue_, DB_BUFFER, rowUbFactor_ * colUbFactor_ * sizeof(T));
     Ppipe->InitBuffer(outQueue_, DB_BUFFER, rowUbFactor_ * colUbFactor_ * sizeof(U));
     Ppipe->InitBuffer(scaleQueue_, DB_BUFFER, colUbBlockLoopNum_ * rowUbBlockLoopNum_ * BLOCK_BYTE_32);
-
-    Ppipe->InitBuffer(xLocalBuffer_, rowUbFactor_ * colUbFactor_ * sizeof(T));
-    Ppipe->InitBuffer(scaleBuffer_, (rowUbBlockLoopNum_ * colUbBlockLoopNum_) * BLOCK_BYTE_32);
 
     rowCoreIdx_ = blockIdx_ / colTileNum_;
     colCoreIdx_ = blockIdx_ % colTileNum_;
