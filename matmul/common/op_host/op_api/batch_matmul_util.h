@@ -17,6 +17,13 @@
 
 namespace Ops {
 namespace NN {
+enum class NonContiguousMode : int32_t
+{
+    CONTINUOUS = 0,
+    B_NON_CONTINUOUS = 1,
+    AB_NON_CONTINUOUS = 2
+};
+
 const aclTensor *ExecBmmOpWithBiasV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
     const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor, bool isBaddbmm = false);
 
