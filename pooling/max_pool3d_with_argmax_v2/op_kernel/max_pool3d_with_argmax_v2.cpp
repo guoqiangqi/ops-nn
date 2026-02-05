@@ -15,7 +15,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
 #include "./arch35/max_pool3d_with_argmax_v2_simt.h"
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
@@ -61,7 +61,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     // 111110 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=float(0)
     // 111111 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=half(1)
     // 111112 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=bfloat(2)
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
+ #if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
     using mask_type = uint8_t;
 #else
     using mask_type = uint16_t;
