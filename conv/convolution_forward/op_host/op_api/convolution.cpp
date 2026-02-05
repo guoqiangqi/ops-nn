@@ -77,6 +77,8 @@ constexpr int64_t W_IN_TRANSPOSE_N2H_RULE_MAX = 64;
 constexpr int64_t W_K_TRANSPOSE_N2H_RULE_MAX = 10;
 constexpr int64_t N2H_W_IN_SIXTY = 60;
 constexpr int64_t N2H_W_IN_FORTY = 40;
+constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
+constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 32;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
 constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
 constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f;
@@ -1139,10 +1141,10 @@ static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
     if (dk * hk * wk <= 1) {
         return false;
     }
-    if ((cin != 16 && cin < 32) || cin <= hk * wk) {
+    // 经验值，超出范围计算获得的收益小于引入transpose算子的损耗
+    if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
     }
-    // 经验值，超出范围计算获得的收益小于引入transpose算子的损耗
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
 
