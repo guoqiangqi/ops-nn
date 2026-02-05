@@ -76,6 +76,30 @@ __aicore__ inline void LoadScalarForDtypeTIn(
     }
 }
 
+template <typename T_OUT>
+__aicore__ inline void StoreTensorForDtypeTOut(
+    __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_OUT, float>::value) {
+        DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
+    } else {
+        RegTensor<T_OUT> xOut;
+        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
+        DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
+    }
+}
 
+template <typename T_OUT>
+__aicore__ inline void StoreOneElementForDtypeTOut(
+    __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_OUT, float>::value) {
+        DataCopy<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);
+    } else {
+        RegTensor<T_OUT> xOut;
+        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
+        DataCopy<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B16>(dst + offset, xOut, preg);
+    }
+}
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_COMMON_H_
