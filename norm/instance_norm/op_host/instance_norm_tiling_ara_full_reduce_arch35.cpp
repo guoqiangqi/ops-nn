@@ -28,12 +28,12 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 8;
-
-const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
+constexpr int64_t VECTOR_LENGTH = 256;
+constexpr int64_t LOG_2 = 2;
 } // namespace
 
 namespace optiling {
-inline static int64_t CeilDiv(int64_t value, int64_t factor) 
+inline static int64_t CeilDiv(int64_t value, int64_t factor)
 {
     int64_t valueNum = 0;
     if (factor == 0) {
@@ -49,7 +49,8 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
 
 bool InstanceNormARAFullReduceTiling::IsCapable()
 {
-    int64_t a0TileBase = vectorLength / sizeof(float);
+    std::cout << "start IsCapable ..." << std::endl;
+    int64_t a0TileBase = VECTOR_LENGTH / sizeof(float);
 
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
@@ -60,12 +61,17 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
         gammaElemSize = FP16_BYTE;
     }
 
-    // 切a0, 尽量占多核
+    // 切a0, 尽量占多核 factorMax -> aInner
     int64_t factorMax = aicoreParams_.ubSize /
-        ((elemSize * DOUBLE_BUFFER + FP32_BYTE * DOUBLE_BUFFER + FP32_BYTE) * r + FP32_BYTE + FP32_BYTE) / a0TileBase;
-
+                        ((elemSize * DOUBLE_BUFFER * 2 + // x + y
+                          FP32_BYTE)                     // castbuf
+                             * (r + 1) +
+                         FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
+                         FP32_BYTE * 2 +                 // gamma + beta
+                         FP32_BYTE) /                    // rstdbuf
+                        a0TileBase;
+    std::cout << "factorMax: " << factorMax << std::endl;
     if (factorMax >= 1) {
-        // td_.set_aFactor(aFactorAlign);
         return true;
     }
     return false;
@@ -101,6 +107,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
+    std::cout << "start DoOpTiling ..." << std::endl;
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
@@ -114,19 +121,20 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 
     // 切a0, 尽量占多核
     int64_t factorMax = aicoreParams_.ubSize /
-        ((elemSize * DOUBLE_BUFFER + FP32_BYTE * DOUBLE_BUFFER + FP32_BYTE) * r + FP32_BYTE + FP32_BYTE) / a0TileBase;
-
-    OP_CHECK_IF(factorMax <= 0, OP_LOGI(context_->GetNodeName(),
-                        "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                        "tileBase: %ld, ub factor: %ld.", a1, r, a0, aicoreParams_.ubSize, a0TileBase, factorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+                        ((elemSize * DOUBLE_BUFFER * 2 + // x + y
+                          FP32_BYTE)                     // castbuf
+                             * (r + 1) +
+                         FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
+                         FP32_BYTE * 2 +                 // gamma + beta
+                         FP32_BYTE) /                    // rstdbuf
+                        a0TileBase;
 
     int64_t a0FactorMax = CeilDiv(a0, a0TileBase);
     int64_t totalTilesMax = a1 * a0FactorMax;
     int64_t a0InnerMax = CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
-
+    std::cout << "a0Inner: " << a0Inner << std::endl;
     int64_t tileA0Len = a0Inner * a0TileBase;
     int64_t a0Outer = CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
@@ -136,20 +144,23 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     // 分核
     int64_t totalTiles = a1 * a0Outer;
     int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    int64_t blockNum = CeilDiv(totalTiles, tilesPerCore);
+    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
 
     td_.set_totalTiles(totalTiles);
     td_.set_tilesPerCore(tilesPerCore);
-    td_.set_blockNum(blockNum);
+    td_.set_usedCoreNum(blockNum_);
     td_.set_totalA1Len(a1);
     td_.set_totalRLen(r);
     td_.set_totalA0Len(a0);
-    td_.set_a1Outer(a1);
     td_.set_a0Outer(a0Outer);
-    td_.set_tileA1Len(a1Inner);
-    td_.set_tileA1Tail(a1);
     td_.set_tileA0Len(tileA0Len);
     td_.set_tileA0Tail(tileA0Tail);
+    // attr
+    td_.set_epsilon(epsilon);
+
+    uint64_t powerOfTwoForR = std::floor(std::log(r - 1) / std::log(2));
+    powerOfTwoForR = std::pow(LOG_2, powerOfTwoForR);
+    td_.set_powerOfTwoForR(powerOfTwoForR);
 
     if (r <= ARA_BINARY_ADD_THRESHOLD) {
         return ge::GRAPH_SUCCESS;
@@ -165,15 +176,15 @@ uint64_t InstanceNormARAFullReduceTiling::GetTilingKey() const
 
 ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
 {
-    context_->SetBlockDim(blockNum);
+    context_->SetBlockDim(blockNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
         td_.GetDataSize() > rawTilingData->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            td_.GetDataSize(), rawTilingData->GetCapacity()),
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", td_.GetDataSize(),
+            rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
     td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(td_.GetDataSize());

@@ -32,11 +32,25 @@ constexpr int64_t DIM_4 = 4;
 
 constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
 
-
 const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
 } // namespace
 
 namespace optiling {
+inline static int64_t CeilDiv(int64_t value, int64_t factor)
+{
+    int64_t valueNum = 0;
+    if (factor == 0) {
+        return value;
+    }
+    if (value % factor == 0) {
+        valueNum = value / factor;
+    } else {
+        valueNum = value / factor + 1;
+    }
+    return valueNum;
+}
+
+
 ge::graphStatus InstanceNormRegbaseTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -70,7 +84,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     // 获取attr
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const float* epsilonPtr = attrs->GetFloat(INPUT_X_INDEX);
+    const float* epsilonPtr = attrs->GetFloat(ATTR_EPSILON_IDX);
     epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
 
     // 问：这里是否需要获取Attr0里的format，Attr里的format到底有没有用？因为下面有Desc
@@ -94,45 +108,30 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCHW_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 4 with NCHW format."), return ge::GRAPH_FAILED);
-        numN = xStorageShape.GetDim(DIM_0);
-        numC = xStorageShape.GetDim(DIM_1);
-        numR = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
-        a1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1);
-        r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
-        a0 = 1;
+            a1 = xStorageShape.GetDim(DIM_0);
+            a0 = xStorageShape.GetDim(DIM_1);
+            r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCDHW_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 5 with NCDHW format."), return ge::GRAPH_FAILED);
-        numN = xStorageShape.GetDim(DIM_0);
-        numC = xStorageShape.GetDim(DIM_1);
-        numR = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
-
-        a1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1);
-        r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
-        a0 = 1;
+            a1 = xStorageShape.GetDim(DIM_0);
+            a0 = xStorageShape.GetDim(DIM_1);
+            r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
     } else if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 4 with NHWC format."), return ge::GRAPH_FAILED);
-        numN = xStorageShape.GetDim(DIM_0);
-        numR = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
-        numC = xStorageShape.GetDim(DIM_3);
-
-        a1 = xStorageShape.GetDim(DIM_0);
-        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
-        a0 = xStorageShape.GetDim(DIM_3);
+            a1 = xStorageShape.GetDim(DIM_0);
+            r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
+            a0 = xStorageShape.GetDim(DIM_3);
     } else if (format == FORMAT_NDHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NDHWC_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 5 with NDHWC format."), return ge::GRAPH_FAILED);
-        numN = xStorageShape.GetDim(DIM_0);
-        numR = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
-        numC = xStorageShape.GetDim(DIM_4);
-
-        a1 = xStorageShape.GetDim(DIM_0);
-        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
-        a0 = xStorageShape.GetDim(DIM_4);
+            a1 = xStorageShape.GetDim(DIM_0);
+            r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
+            a0 = xStorageShape.GetDim(DIM_4);
     } else {
         OP_LOGE(context_->GetNodeName(), "Not supported format.");
         return ge::GRAPH_FAILED;
@@ -145,30 +144,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-// 问：为何check的时候判断维度数为1呢？
-ge::graphStatus InstanceNormRegbaseTilingBase::CheckOneInputShape(int64_t idx)
-{
-    auto input = context_->GetInputShape(idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, input);
-    auto inputStorageShape = input->GetStorageShape();
-    OP_CHECK_IF(
-        inputStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of input %ld should be 1.", idx),
-        return ge::GRAPH_FAILED);
-    int64_t inputC = inputStorageShape.GetDim(DIM_0);
-    OP_CHECK_IF(
-        numC != inputC,
-        OP_LOGE(context_->GetNodeName(), "Shape of input %ld expect %ld, but actual %ld.", idx, numC, inputC),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus InstanceNormRegbaseTilingBase::CheckInputValid()
 {
-    for (int64_t i = 1; i < INPUT_NUM; i++) {
-        if (CheckOneInputShape(i) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-    }
     OP_CHECK_IF(
         std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
         OP_LOGE(context_->GetNodeName(), "Unsupported dtype %d for input 0.", static_cast<int32_t>(dataType)),
@@ -186,7 +163,6 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckInputValid()
                 static_cast<int32_t>(otherInputDtype[i - 1]), static_cast<int32_t>(subDataType)),
             return ge::GRAPH_FAILED);
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -213,4 +189,19 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetWorkspaceSize()
     workspaceSize_ = MINIMAL_WORKSPACE;
     return ge::GRAPH_SUCCESS;
 }
+
+ge::graphStatus InstanceNormRegbaseTilingBase::GetA1A0Tiling()
+{
+    // 计算A0轴上的单位个数
+    a0OuterNum_ = CeilDiv(a0, a0InnerLength_);
+    a0TailLength_ = a0 - a0InnerLength_ * (a0OuterNum_ - 1);
+
+    // 分核
+    totalTiles_ = a1 * a0OuterNum_;        // 总的单位个数
+    tilesPerCore_ = CeilDiv(totalTiles_, static_cast<int64_t>(aicoreParams_.blockDim));       // 每个核上的单位个数
+    blockNum_ = CeilDiv(totalTiles_, tilesPerCore_);   // 实际使用的核数
+
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace optiling
