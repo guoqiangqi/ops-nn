@@ -56,7 +56,5 @@ private:
     
     AdaptiveAvgPool3dBigKernelInfo avgBigKernelInfo;
 };
-
-
 } // namespace optiling
 #endif
