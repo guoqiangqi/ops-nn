@@ -15,9 +15,10 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310))
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
+#include "./arch35/max_pool3d_with_argmax_v2_simt.h"
 #define SIMT_NCDHW_TILING_KEY_INT32 600001
 #define SIMT_NDHWC_TILING_KEY_INT32 600002
 #define SIMT_NCDHW_TILING_KEY_INT64 600011
@@ -67,7 +68,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
 #endif
     TPipe pipe;
 
-#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)))
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
     using namespace MaxPool3DWithArgmaxV2WithSimt;
