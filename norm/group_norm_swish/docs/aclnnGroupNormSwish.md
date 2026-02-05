@@ -199,7 +199,7 @@ aclnnStatus aclnnGroupNormSwish(
           <td>x</td>
       </tr>
       <tr>
-          <td>workspaceSize</td>
+          <td>workspaceSize（uint64_t*）</td>
           <td>输出</td>
           <td>返回需要在Device侧申请的workspace大小。</td>
           <td>-</td>
@@ -269,7 +269,7 @@ aclnnStatus aclnnGroupNormSwish(
           <td>在Device侧申请的workspace内存地址。</td>
       </tr>
       <tr>
-          <td>workspaceSize</td>
+          <td>workspaceSize（uint64_t*）</td>
           <td>输入</td>
           <td>在Device侧申请的workspace大小，由第一段接口aclnnGroupNormSwishGetWorkspaceSize获取。</td>
       </tr>

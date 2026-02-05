@@ -120,7 +120,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>-</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
