@@ -159,9 +159,6 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target,
 
 static const aclTensor *InputPreProcess(const aclTensor *input, int64_t reduction,
                                         op::DataType promoteType, aclOpExecutor *executor) {
-  auto inputContiguous = l0op::Contiguous(input, executor);
-  OP_CHECK(inputContiguous != nullptr,
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
 
   auto inputCast = l0op::Cast(inputContiguous, promoteType, executor);
   OP_CHECK(inputCast != nullptr,
@@ -260,7 +257,14 @@ aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor *self, const aclTe
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
-  ret = CheckShapeBroadcast(&self, &target, uniqueExecutor.get());
+  auto selfContiguous = l0op::Contiguous(self, executor);
+  OP_CHECK(selfContiguous != nullptr,
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
+
+  auto targetContiguous = l0op::Contiguous(target, executor);
+  OP_CHECK(targetContiguous != nullptr,
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
+  ret = CheckShapeBroadcast(&selfContiguous, &targetContiguous, uniqueExecutor.get());
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
   auto promoteType = op::PromoteType(self->GetDataType(), target->GetDataType());
   auto selfpost = InputPreProcess(self, reduction, promoteType, uniqueExecutor.get());
