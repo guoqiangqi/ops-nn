@@ -937,6 +937,16 @@ build_static_lib() {
   echo $dotted_line
   echo "Start to build static lib."
 
+  local jit_command=""
+  if [[ "$ENABLE_JIT" == "TRUE" ]]; then
+    jit_command="-j"
+  else
+    # 算子切换到asc编译工程后编译产物会在install阶段拷贝到build/asc_install目录下，因此这里需要执行install作为binary的后处理
+    # 当前JIT出包都不切asc编译工程，先加个判断
+    # TODO: 确认最终jit是否切过去
+    cmake --build . --target install -- ${VERBOSE} -j $THREAD_NUM
+  fi
+
   git submodule init && git submodule update
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
   local all_targets=$(cmake --build . --target help)
@@ -951,10 +961,6 @@ build_static_lib() {
     UNITS+=("ascend910b")
   fi
   cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
-  local jit_command=""
-  if [[ "$ENABLE_JIT" == "TRUE" ]]; then
-    jit_command="-j"
-  fi
   for unit in "${UNITS[@]}"; do
     rm -fr ${BUILD_PATH}/autogen/${unit}
     mkdir -p ${BUILD_PATH}/bin_tmp/${unit}
@@ -992,7 +998,7 @@ build_binary() {
   echo "--------------- build tiling start ---------------"
   local tilingLib="ophost_${REPOSITORY_NAME}"
   local tilingSo="${BUILD_PATH}/lib${tilingLib}.so"
-  rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
+  rm -f ${tilingSo}  # 待所有算子全部切到asc编译后删除这里的编译逻辑
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
   CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE"

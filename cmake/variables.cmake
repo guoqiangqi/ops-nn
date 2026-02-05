@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -65,6 +65,9 @@ if(NOT DEFINED ASCEND_PYTHON_EXECUTABLE)
   set(ASCEND_PYTHON_EXECUTABLE python3 CACHE STRING "")
 endif()
 
+# pack path
+set(CMAKE_INSTALL_PREFIX ${CMAKE_SOURCE_DIR}/build_out)
+
 # install path
 if(ENABLE_CUSTOM)
   # custom package install path
@@ -86,7 +89,8 @@ if(ENABLE_CUSTOM)
   set(ES_INC_INSTALL_DIR              packages/vendors/${VENDOR_PACKAGE_NAME}/op_proto/es/include)
  	set(ES_LIB_INSTALL_DIR              packages/vendors/${VENDOR_PACKAGE_NAME}/op_proto/es/lib/linux/${CMAKE_SYSTEM_PROCESSOR})
   set(VERSION_INFO_INSTALL_DIR        packages/vendors/${VENDOR_PACKAGE_NAME}/)
-  set(PACK_CUSTOM_NAME                "cann-ops-nn-${VENDOR_NAME}-linux.${ARCH}")
+  set(ASC_OP_PKG_NAME                 "cann-ops-nn-${VENDOR_NAME}-linux.${ARCH}")
+  set(ASC_INSTALL_PATH                ${CMAKE_INSTALL_PREFIX})
 else()
   # built-in package install path
   set(ACLNN_INC_INSTALL_DIR           opp/include/aclnnop)
@@ -105,6 +109,8 @@ else()
   set(OPGRAPH_LIB_INSTALL_DIR         opp/built-in/op_graph/lib/linux/${CMAKE_SYSTEM_PROCESSOR})
   set(ONNX_PLUGIN_LIB_INSTALL_DIR     opp/built-in/framework/onnx)
   set(VERSION_INFO_INSTALL_DIR        ops_nn)
+  set(ASC_OP_PKG_NAME                 ${PKG_NAME})
+  set(ASC_INSTALL_PATH                ${BUILD_PATH}/asc_install)
 endif()
 
 # util path
@@ -121,10 +127,12 @@ set(UT_PATH ${PROJECT_SOURCE_DIR}/tests/ut)
 
 # output path
 set(ASCEND_AUTOGEN_PATH     ${CMAKE_BINARY_DIR}/autogen)
+set(ASCENDC_AUTOGEN_PATH     ${CMAKE_BINARY_DIR}/asc_autogen)  # ascendc编译工程所用的autogen目录，需跟上面的分开避免冲突
 set(ASCEND_KERNEL_SRC_DST   ${CMAKE_BINARY_DIR}/tbe/ascendc)
 set(ASCEND_KERNEL_CONF_DST  ${CMAKE_BINARY_DIR}/tbe/config)
 set(ASCEND_GRAPH_CONF_DST   ${CMAKE_BINARY_DIR}/tbe/graph)
 file(MAKE_DIRECTORY ${ASCEND_AUTOGEN_PATH})
+file(MAKE_DIRECTORY ${ASCENDC_AUTOGEN_PATH})
 file(MAKE_DIRECTORY ${ASCEND_KERNEL_SRC_DST})
 file(MAKE_DIRECTORY ${ASCEND_KERNEL_CONF_DST})
 file(MAKE_DIRECTORY ${ASCEND_GRAPH_CONF_DST})
@@ -136,9 +144,6 @@ execute_process(
   COMMAND touch ${ASCEND_AUTOGEN_PATH}/${CUSTOM_COMPILE_OPTIONS}
   COMMAND touch ${ASCEND_AUTOGEN_PATH}/${CUSTOM_OPC_OPTIONS}
 )
-
-# pack path
-set(CMAKE_INSTALL_PREFIX ${CMAKE_SOURCE_DIR}/build_out)
 
 set(OPAPI_INCLUDE
   ${C_SEC_INCLUDE}

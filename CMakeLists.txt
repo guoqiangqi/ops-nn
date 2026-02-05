@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -106,9 +106,21 @@ include(cmake/third_party/eigen.cmake)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 
-if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
-  include(cmake/custom_kernel.cmake)
+if(ENABLE_CUSTOM)
+  set(enable_asc_pack ${ENABLE_PACKAGE})
+else()
+  set(enable_asc_pack False)
 endif()
+npu_op_package(${ASC_OP_PKG_NAME}
+  TYPE RUN
+  CONFIG
+    ENABLE_SOURCE_PACKAGE True
+    ENABLE_BINARY_PACKAGE ${ENABLE_BINARY}
+    ENABLE_CPACK ${enable_asc_pack}
+    INSTALL_PATH ${ASC_INSTALL_PATH}
+    VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
+    ENABLE_DEFAULT_PACKAGE_NAME_RULE False
+)
 
 if(ENABLE_TEST)
   # ut common dependencies
@@ -139,9 +151,12 @@ endif()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
+  include(cmake/ascendc_build.cmake)
+  add_category_subdirectory(DRY_RUN True)  # 先dry run，获取需要编译的算子目录清单
+  build_with_asc()
 endif()
 
-add_category_subdirectory()
+add_category_subdirectory(DRY_RUN False)
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
@@ -174,9 +189,7 @@ endif()
 if(ENABLE_PACKAGE)
   include(cmake/package.cmake)
 
-  if(ENABLE_CUSTOM)
-    pack_custom()
-  else()
+  if(NOT ENABLE_CUSTOM)
     pack_built_in()
   endif()
 endif()

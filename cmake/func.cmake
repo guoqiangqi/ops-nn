@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -89,6 +89,7 @@ function(add_tiling_modules)
               $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
               $<$<TARGET_EXISTS:ops_base_util_objs>:$<TARGET_OBJECTS:ops_base_util_objs>>
               $<$<TARGET_EXISTS:ops_base_tiling_objs>:$<TARGET_OBJECTS:ops_base_tiling_objs>>
+              $<$<TARGET_EXISTS:opsbase>:opsbase>
               tiling_api
       )
   endif()
@@ -191,7 +192,7 @@ function(add_graph_plugin_modules)
     else()
       add_library(${GRAPH_PLUGIN_NAME}_obj OBJECT)
     endif()
-    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
+    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE
       ${OP_PROTO_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
       ${ASCEND_DIR}/include
@@ -261,6 +262,8 @@ endmacro()
 # useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
 # ASCEND_OP_NAME 指定的算子 ASCEND_COMPILE_OPS  编译需要的算子
 macro(add_category_subdirectory)
+  set(oneValueArgs DRY_RUN)
+ 	cmake_parse_arguments(ARG "" "${oneValueArgs}" "" ${ARGN})
   foreach(op_category ${OP_CATEGORY_LIST})
     if(ENABLE_EXPERIMENTAL)
       set(op_category_dir ${CMAKE_CURRENT_SOURCE_DIR}/experimental/${op_category})
@@ -280,6 +283,22 @@ macro(add_category_subdirectory)
           # ASCEND_OP_NAME 为空表示全部编译
           continue()
         endif()
+
+        if(ARG_DRY_RUN AND IS_DIRECTORY ${OP_DIR})
+          # 记录全局的COMPILED_OPS和COMPILED_OP_DIRS，其中COMPILED_OP_DIRS只记录到算子名，例如math/abs，common不记录
+          if (NOT ${OP_NAME} STREQUAL "${op_category}.common")
+            set(COMPILED_OPS
+                ${COMPILED_OPS} ${OP_NAME}
+                CACHE STRING "Compiled Ops" FORCE
+              )
+            set(COMPILED_OP_DIRS
+                ${COMPILED_OP_DIRS} ${OP_DIR}
+                CACHE STRING "Compiled Ops Dirs" FORCE
+              )
+          endif()
+          continue()
+        endif()
+
         if(EXISTS "${OP_DIR}/CMakeLists.txt")
             add_op_subdirectory()
         else()
@@ -443,18 +462,6 @@ function(add_modules_sources)
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
   file(APPEND ${ASCEND_SUB_CONFIG_PATH} "OP_CATEGORY;${op_category};OP_NAME;${OP_NAME};${ARGN}\n")
-  # 记录全局的COMPILED_OPS和COMPILED_OP_DIRS，其中COMPILED_OP_DIRS只记录到算子名，例如math/abs，common不记录
-  if (NOT ${OP_NAME} STREQUAL "common")
-    set(COMPILED_OPS
-        ${COMPILED_OPS} ${OP_NAME}
-        CACHE STRING "Compiled Ops" FORCE
-      )
-    set(COMPILED_OP_DIRS
-        ${COMPILED_OP_DIRS} ${PARENT_DIR}
-        CACHE STRING "Compiled Ops Dirs" FORCE
-      )
-  endif()
-
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
     add_infer_modules()
@@ -518,7 +525,7 @@ macro(add_graph_plugin_sources)
   # 获取算子层级目录名称，判断是否编译该算子
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
-  
+
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
     file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
   else()
@@ -534,6 +541,97 @@ macro(add_graph_plugin_sources)
     target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${GRAPH_PLUGIN_PROTO_HEADERS})
   endif()
 endmacro()
+
+###################################################################################################
+# register kernel sources for ascendc build
+###################################################################################################
+function(add_kernel_sources)
+  set(oneValueArgs KERNEL_DIR KERNEL_FILE)
+  set(multiValueArgs COMPUTE_UNIT OPTIONS IMPL_MODE)
+  cmake_parse_arguments(KERNEL "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+  if(PREPROCESS_ONLY)
+    return()
+  endif()
+
+  # 考虑后续部分算子没有binary json，COMPUTE_UNIT做成必选的
+  if(NOT KERNEL_COMPUTE_UNIT)
+    message(FATAL_ERROR "add_kernel_sources requires COMPUTE_UNIT.")
+  endif()
+
+  if(NOT KERNEL_IMPL_MODE)
+    set(KERNEL_IMPL_MODE "high_performance")
+  endif()
+
+  string(REGEX MATCH "op_kernel$" ends_with_opkernel "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(ends_with_opkernel)
+    get_filename_component(op_dir "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+    get_filename_component(op_name "${op_dir}" NAME)
+  else()
+    # 预埋代码，后续${op_name}/op_kernel/CMakeLists.txt，需要做兼容处理
+    set(op_dir "${CMAKE_CURRENT_SOURCE_DIR}")
+    get_filename_component(op_name "${op_dir}" NAME)
+  endif()
+
+  if(NOT KERNEL_KERNEL_DIR)
+    set(KERNEL_KERNEL_DIR "${op_name}")
+  endif()
+
+  if(NOT KERNEL_KERNEL_FILE)
+    set(KERNEL_KERNEL_FILE "${op_name}.cpp")
+  endif()
+
+  get_op_type_from_def_cpp("${op_dir}/op_host/${op_name}_def.cpp")
+
+  # 性能优化：和ASCEND_COMPUTE_UNIT做关联，避免当前不编译的soc也做无谓的配置
+  set(filtered_units "")
+  if(DEFINED ASCEND_COMPUTE_UNIT AND NOT "${ASCEND_COMPUTE_UNIT}" STREQUAL "")
+    foreach(unit ${KERNEL_COMPUTE_UNIT})
+      list(FIND ASCEND_COMPUTE_UNIT ${unit} unit_index)
+      if(NOT unit_index EQUAL -1)
+        list(APPEND filtered_units ${unit})
+      endif()
+    endforeach()
+  else()
+    set(filtered_units ${KERNEL_COMPUTE_UNIT})
+  endif()
+
+  if(NOT filtered_units)
+    message(STATUS "skip add_kernel_sources(${OP_TYPE}): no compute unit matched")
+    return()
+  endif()
+
+  foreach(unit ${filtered_units})
+    map_compute_unit(${unit} compute_unit_long)
+    set(input_param_file "")
+    set(binary_json "${op_dir}/op_host/config/${unit}/${op_name}_binary.json")
+    if(EXISTS ${binary_json})
+      set(add_impl_script ${PROJECT_SOURCE_DIR}/scripts/kernel/binary_script/impl_mode_add.sh)
+      execute_process(
+        COMMAND bash ${add_impl_script} ${binary_json} ${OP_TYPE} ${unit} ${KERNEL_IMPL_MODE}
+        RESULT_VARIABLE exec_result
+        OUTPUT_VARIABLE exec_output
+        ERROR_VARIABLE exec_error
+      )
+      string(STRIP "${exec_output}" binary_json_implMode)
+      set(input_param_file "--input-param-file=${binary_json_implMode}")
+    endif()
+
+    if (input_param_file OR KERNEL_OPTIONS)
+      npu_op_kernel_options(ascendc_kernels_lib ${OP_TYPE}
+        OPTIONS  ${KERNEL_OPTIONS} ${input_param_file}
+        COMPUTE_UNIT ${compute_unit_long})
+    endif()
+
+    npu_op_kernel_sources(ascendc_kernels_lib
+      OP_TYPE ${OP_TYPE}
+      KERNEL_DIR ${KERNEL_KERNEL_DIR}
+      COMPUTE_UNIT ${compute_unit_long}
+      KERNEL_FILE ${KERNEL_KERNEL_FILE}
+    )
+  endforeach()
+endfunction()
+
 
 # ######################################################################################################################
 # get operating system info
@@ -590,11 +688,23 @@ function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
 endfunction()
 
 ###################################################################################################
+# get op_type from *_def.cpp
+###################################################################################################
+function(get_op_type_from_def_cpp DEF_CPP)
+  file(READ ${DEF_CPP} content)
+  if("${content}" MATCHES "[ \\t]*class[ \\t]+([a-zA-Z0-9]+)[ \\t]+:[ \\t]+public[ \\t]+OpDef")
+    set(OP_TYPE ${CMAKE_MATCH_1} PARENT_SCOPE)
+  else()
+    message(FATAL_ERROR "failed to get op type from ${DEF_CPP}!")
+  endif()
+endfunction()
+
+###################################################################################################
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "kirinx90" "kirin9030" "ascend310b" "ascend910")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "kirinx90" "kirin9030" "ascend310b1" "ascend910a")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
@@ -672,7 +782,7 @@ function(protobuf_generate_external comp c_var h_var)
 
     if (_add_target)
       add_custom_target(
-        ${comp} DEPENDS ${${c_var}} ${${h_var}}) 
+        ${comp} DEPENDS ${${c_var}} ${${h_var}})
     endif()
 
     set_source_files_properties(${${c_var}} ${${h_var}} PROPERTIES GENERATED TRUE)
@@ -685,7 +795,7 @@ function(add_onnx_plugin_modules)
   if (NOT TARGET ${ONNX_PLUGIN_NAME}_obj)
     set(ge_onnx_proto_srcs
       ${ASCEND_DIR}/include/proto/ge_onnx.proto)
-    
+
     protobuf_generate_external(onnx ge_onnx_proto_cc ge_onnx_proto_h ${ge_onnx_proto_srcs})
 
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
