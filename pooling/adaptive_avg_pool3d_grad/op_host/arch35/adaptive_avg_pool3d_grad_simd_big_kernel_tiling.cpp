@@ -18,15 +18,16 @@
 #include <iostream>
 
 namespace optiling {
+using namespace AdaptiveAvgPool3dGrad;
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetShapeAttrsInfo()
 {
     OP_LOGD(context_, "AdaptiveAvgPool3dGrad tiling starts running");
 
-    auto compileInfo = static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
-    sysWorkspaceSize = compileInfo->sysWorkspaceSize;
-    coreNum = compileInfo->coreNum;
+    // auto compileInfo = static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
+    // OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    // sysWorkspaceSize = compileInfo->sysWorkspaceSize;
+    // coreNum = compileInfo->coreNum;
 
     // 反向的输入 正向的输出 小的
     auto const gradInputShape = context_->GetInputShape(0)->GetStorageShape();
@@ -79,9 +80,9 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetPlatformInfo()
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
-        OP_TILING_CHECK(
-            compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-            return ge::GRAPH_FAILED);
+        // OP_TILING_CHECK(
+        //     compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
+        //     return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -93,8 +94,8 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetPlatformInfo()
         ubSize_ = static_cast<int64_t>(ubSizePlatform);
     }
 
-    OP_TILING_CHECK(
-        coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
+    // OP_TILING_CHECK(
+    //     coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -132,6 +133,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
     // 数据对32B对齐
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     // 计算大小
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
@@ -161,7 +163,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum() const
+bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
 {
     // 分了几个w h nc 乘起来计算核数量
     int64_t tmpWOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner); 
@@ -328,7 +330,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum;
     tilingData->usedCoreNum=splitData.usedCoreNum;
     tilingData->outputBufferSize=splitData.outputBufferSize;
-    tilingData->gradBufferSize=splitData.gradBufferSize;
+    tilingData->gradInputBufferSize=splitData.gradInputBufferSize;
+    context_->SetBlockDim(tilingData->usedCoreNum);
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
@@ -336,8 +339,8 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
     DoUBTiling();
     DoBlockTiling();
     SetTilingData();
-    PrintBaseData();
-    PrintSplitData();
+    // PrintBaseData();
+    // PrintSplitData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -349,7 +352,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey()
+uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
 {
     uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_NCDHW_KERNEL);
     return tilingKey;
@@ -358,7 +361,6 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey()
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
-    context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling

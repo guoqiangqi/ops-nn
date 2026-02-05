@@ -23,22 +23,29 @@ public:
 };
 class AdaptiveAvgPool3dGradBigKernelTilingData {
 public:
-    int64_t nDim = 0;
-    int64_t cDim = 0;
-    int64_t hInDim = 0;
-    int64_t wInDim = 0;
-    int64_t hPooledDim = 0;
-    int64_t wPooledDim = 0;
-    int64_t kSizeH = 0;
-    int64_t kSizeW = 0;
-    int64_t stridesH = 0;
-    int64_t stridesW = 0;
-    int64_t padHLeft = 0;
-    int64_t padHRight = 0;
-    int64_t padWLeft = 0;
-    int64_t padWRight = 0;
-    int64_t countIncludePad = 0;
-    int64_t divisorOverride = 0;
+    int64_t dInput = 0;
+    int64_t hInput = 0;
+    int64_t wInput = 0;
+    int64_t dOutput = 0;
+    int64_t hOutput = 0;
+    int64_t wOutput = 0;
+    int64_t highAxisInner = 0;
+    int64_t highAxisTail = 0;
+    int64_t highAxisOuter = 0;
+    int64_t dOutputInner = 0;
+    int64_t dOutputTail = 0;
+    int64_t dOutputOuter = 0;
+    int64_t hOutputInner = 0;
+    int64_t hOutputTail = 0;
+    int64_t hOutputOuter = 0;
+    int64_t wOutputInner = 0;
+    int64_t wOutputTail = 0;
+    int64_t wOutputOuter = 0;
+    int64_t normalCoreProcessNum = 0;
+    int64_t tailCoreProcessNum = 0;
+    int64_t usedCoreNum = 0;
+    int64_t outputBufferSize = 0;
+    int64_t gradInputBufferSize = 0;
 };
 } // namespace AdaptiveAvgPool3dGrad
 #endif // ADAPTIVE_AVG_POOL_3D_GRAD_TILING_DATA_H

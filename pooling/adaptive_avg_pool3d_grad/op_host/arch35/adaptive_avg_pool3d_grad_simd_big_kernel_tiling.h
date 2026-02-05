@@ -31,6 +31,14 @@
 
 namespace optiling {
 
+constexpr int64_t FLOAT16_SIZE = 2;
+constexpr int64_t FLOAT32_SIZE = 4;
+constexpr int64_t INT32_SIZE = 4;
+constexpr int64_t INT64_SIZE = 8;
+constexpr int64_t UB_RESVERVED_SIZE = 2048;
+constexpr int64_t T3_INT64 = 10;
+constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t THRESHOLD= 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 struct AdaptiveAvgPool3dGradCompileInfo {
@@ -96,6 +104,9 @@ public:
 
     ~AdaptiveAvgPool3dGradTilingBigKernel() override
     {}
+    
+    AdaptiveAvgPool3dGrad::AdaptiveAvgPool3dGradBigKernelTilingData* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGrad::AdaptiveAvgPool3dGradBigKernelTilingData>();
 
 protected:
     ge::graphStatus DoOpTiling() override;
@@ -118,6 +129,7 @@ protected:
     void DoUBTiling();
     void DynamicAdjustmentDWH();
     void DoBlockTiling();
+    void SetTilingData();
 
 public:
 
@@ -139,7 +151,7 @@ public:
     uint64_t ubSize_;
 
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;
-    AdaptiveAvgPool3dGradNCDHWSplitInfo spiltData;
+    AdaptiveAvgPool3dGradNCDHWSplitInfo splitData;
 };
 
 } // namespace optiling
