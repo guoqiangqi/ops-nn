@@ -906,7 +906,6 @@ static aclnnStatus LstmDataProcessParams(
 {
     // h0、c0。slice
     if (inputs.hx) {
-        // 假设l0op::Slice元素共享内存
         const int64_t offsetData[] = {
             layerIdx * info.D + directIdx,
             INDEX_0,
