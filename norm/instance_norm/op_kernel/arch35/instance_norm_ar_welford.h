@@ -73,6 +73,7 @@ public:
     {
         td_ = tilingData;
         printf("tilingData->a1:%d \n", tilingData->a1);
+        printf("tilingData->a0:%d \n", tilingData->a0);
         printf("tilingData->r:%d \n", tilingData->r);
 
         printf("tilingData->blockNum:%d \n", tilingData->blockNum);
@@ -180,7 +181,6 @@ public:
             }
 
             for (int64_t j = 0; j < a0ProcessNum; j++) {
-                xyGmOffset += r_;
                 // Welford Algorithm
                 WelfordInitialize(mean_, variance_, welfordTileLength_);
                 for (int64_t welfordUpdateCount = 0; welfordUpdateCount < welfordUpdateTimes_; welfordUpdateCount++) {
@@ -215,6 +215,7 @@ public:
                     ProcessNormalize(fmOffset, j, welfordUpdateTail_);
                 }
 
+                xyGmOffset += r_;
                 // check cache buffer
                 if (cacheCount_ >= AGGREGATION_COUNT) {
                     RefreshCache();
