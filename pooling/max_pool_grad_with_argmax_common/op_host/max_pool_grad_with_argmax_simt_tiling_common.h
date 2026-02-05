@@ -16,6 +16,8 @@
 
 #include <array>
 #include "../op_kernel/max_pool_grad_with_argmax_struct_common.h"
+#include "max_pool_grad_with_argmax_tiling_common.h"
+
 namespace optiling {
 
 class MaxPoolGradWithArgmaxSIMTTilingCommon{
