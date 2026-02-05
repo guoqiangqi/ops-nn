@@ -30,16 +30,7 @@ namespace optiling
 {
 bool IndexFillSimtTiling::IsCapable()
 {
-    // dim不是尾轴，并且x.shape[Q] * x.dtype() <= 128
-    if ((inputData.dim != inputData.xDims - 1) && inputData.Q * dtypeSize_ <= ROW_ELE_NUM_THRESHOLD) {
-        return true;
-    }
-
-    // dim是尾轴, 并且x.shape[N] * x.dtype() <= 128
-    if ((inputData.dim == inputData.xDims - 1) && inputData.N * dtypeSize_ <= ROW_ELE_NUM_THRESHOLD) {
-        return true;
-    }
-    return false;
+    return true;
 }
 
 void IndexFillSimtTiling::CalcUsedCoreNum()
