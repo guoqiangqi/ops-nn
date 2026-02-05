@@ -30,6 +30,8 @@ constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 4;
 constexpr int64_t MEAN_VAR_BUFFER_NUM = 2;
 constexpr int64_t BETA_GAMMA_BUFFER_NUM = 2;
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
+constexpr int64_t A0_UB_FACTOR_COEF = 2;
+
 } // namespace
 
 namespace optiling {
