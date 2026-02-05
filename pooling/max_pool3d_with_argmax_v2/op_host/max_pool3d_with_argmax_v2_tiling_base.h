@@ -356,6 +356,10 @@ struct InputInfo {
     array<uint64_t, DHW_DIMS> pad;
     array<uint64_t, DHW_DIMS> dilation;
     bool ceilMode;
+    ge::DataType indexDtype;
+    ge::Format inputFormat;
+    uint64_t nInput;
+    uint64_t cInput;
 };
 
 struct PadInputInfo {

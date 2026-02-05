@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "tiling_base/tiling_util.h"
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 
 namespace optiling {
@@ -122,6 +123,12 @@ void MaxPool3DWithArgmaxV2NoExpandIndicesTiling::DoOutputPadAdjustment()
 
 bool MaxPool3DWithArgmaxV2NoExpandIndicesTiling::IsCapable()
 {
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
+        return false;
+    } 
     if (inputData.dilation[D_DIM] != 1 || inputData.dilation[H_DIM] != 1 || inputData.dilation[W_DIM] != 1) {
         return false;
     }
@@ -371,6 +378,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2NoExpandIndicesTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2NoExpandIndicesTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2NoExpandIndicesTiling, 10);
 
 } // namespace optiling
