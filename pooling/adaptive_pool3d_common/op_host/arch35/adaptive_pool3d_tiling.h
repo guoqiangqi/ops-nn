@@ -31,6 +31,11 @@ using namespace std;
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
+constexpr int64_t MAX_INT32 = 2147483647;
+constexpr uint64_t MAX_UINT32 = 4294967295;
+constexpr int64_t MAX_THREAD_NUM = 1024;
+constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
+constexpr uint64_t OUTPUTSIZE_DIM_MAX = 3;
 
 struct BaseInput {
     uint64_t coreNum{0};
@@ -70,6 +75,8 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
+    ge::graphStatus CheckIndicesTypeAttrsInfo();
+    ge::graphStatus CheckDataFormatAttrsInfo();
 };
 
 }// namespace optiling
