@@ -226,6 +226,8 @@ aclnnStatus aclnnIndexSelect(
 
 ## 约束说明
 
+- 当self的shape为[]时，index的shape只能为[1]。
+
 - 确定性计算：
   - aclnnIndexSelect默认确定性实现。
 
