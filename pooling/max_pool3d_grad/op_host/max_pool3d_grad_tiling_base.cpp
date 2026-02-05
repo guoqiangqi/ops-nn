@@ -238,7 +238,6 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
     auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
-    auto dilationsVector = attrs->GetListInt(DILATION_ATTR_INDEX)->GetData();
     inputData.dKernel = kSizeVector[D_ATTR_INDEX];
     inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[H_ATTR_INDEX];
     inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[W_ATTR_INDEX];
@@ -268,9 +267,6 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
         inputData.wPad = wPadNeed / DIGIT_TWO;
     }
 
-    inputData.dDilation = dilationsVector[D_ATTR_INDEX];
-    inputData.hDilation = (dilationsDimNum == 1) ? inputData.dDilation : dilationsVector[H_ATTR_INDEX];
-    inputData.wDilation = (dilationsDimNum == 1) ? inputData.dDilation : dilationsVector[W_ATTR_INDEX];
     return ge::GRAPH_SUCCESS;
 }
 
