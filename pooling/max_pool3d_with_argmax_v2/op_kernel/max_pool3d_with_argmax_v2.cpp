@@ -68,7 +68,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
 #endif
     TPipe pipe;
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
     using namespace MaxPool3DWithArgmaxV2WithSimt;
