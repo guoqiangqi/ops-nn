@@ -13,9 +13,8 @@
  * \brief
  */
 
-/*
-#ifndef INSTANCE_NORM_RA_WELFORD_REGBASE_H
-#define INSTANCE_NORM_RA_WELFORD_REGBASE_H
+#ifndef INSTANCE_NORM_ARA_WELFORD_REGBASE_H
+#define INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
@@ -46,20 +45,21 @@ public:
     __aicore__ inline InstanceNormARAWelford(const InstanceNormARAWelfordTilingData* tilingData)
     {
         this->r = tilingData->r;
-        this->rFactor = tilingData->rFactor;
-        this->a = tilingData->a;
+        this->a = tilingData->a1 * tilingData->a0;
+        this->a0Outer = tilingData->a0Outer;
+        this->totalTiles = tilingData->totalTiles;
+        this->tileA0Len = tilingData->tileA0Len
 
-        this->blockNum = tilingData->blockNum;
-        this->aBlockFactor = tilingData->aBlockFactor;
-        this->aFactor = tilingData->aFactor;
+        this->usedCoreNum = tilingData->usedCoreNum;
+        this->rFactor = tilingData->welfordrFactor;
+        this->tilesPerCore = tilingData->tilesPerCore;
+        this->tileA0Len = tilingData->tileA0Len;
 
-        this->binaryAddQuotient = tilingData->binaryAddQuotient;
-        this->binaryAddK = tilingData->binaryAddK;
-        this->binaryAddLast = tilingData->binaryAddLast;
+        this->binaryAddQuotient = tilingData->binaryAddQuotient; // R轴做二分时，前半部分的大小，例如R=100，该值为64
+        this->binaryAddK = tilingData->binaryAddK; // R轴经过vcadd第一次缩放后，在ub上进行四折一的论述
+        this->binaryAddLast = tilingData->binaryAddLast; // R轴经过多次四折一后，是否需要一次二折一
 
         this->epsilon = tilingData->epsilon;
-
-        this->besselCorrectionFactor = (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
         this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);
@@ -69,44 +69,46 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
     {
-        auto blockIdx = GetBlockIdx();
+        auto blockIdx = GetBlockIdx(); // tilingData->a1 * CEIL_DIV(tilingData->a0, tileA0Len);
+        this->singleA = (blockIdx == this->usedCoreNum - 1) ? (this->totalTiles - this->tilesPerCore * (this->usedCoreNum - 1)) :
+                                                           this->tilesPerCore; // 此时tilesPerCore是每核处理几个tileA0Len，singleA表示自适应头尾的处理tileA0Len
+        xGm.SetGlobalBuffer((__gm__ T*)x);
+        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta);
+        gammaGm.SetGlobalBuffer((__gm__ T_BETA*)gamma);
+        yGm.SetGlobalBuffer((__gm__ T*)y);
 
-        this->singleA = (blockIdx == this->blockNum - 1) ? (this->a - this->aBlockFactor * (this->blockNum - 1)) :
-                                                           this->aBlockFactor;
-        int64_t aGmOffset = this->aBlockFactor * blockIdx;
-        xGm.SetGlobalBuffer((__gm__ T*)x + aGmOffset);
-        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta + aGmOffset);
-        gammaGm.SetGlobalBuffer((__gm__ T_BETA*)gamma + aGmOffset);
-        yGm.SetGlobalBuffer((__gm__ T*)y + aGmOffset);
+        pipe.InitBuffer(xQueue, DOUBLE_BUFFER, this->rFactor * this->tileA0Len * sizeof(T));
+        pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->rFactor * this->tileA0Len * sizeof(T));
 
-        pipe.InitBuffer(xQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
-        pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
+        // 可能T为fp16, T_BETA为float的场景，tileA0Len对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
+        pipe.InitBuffer(betaQueue, 1, this->tileA0Len * sizeof(T_BETA));
+        pipe.InitBuffer(gammaQueue, 1, this->tileA0Len * sizeof(T_BETA));
 
-        // 可能T为fp16, T_BETA为float的场景，aFactor对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
-        pipe.InitBuffer(betaQueue, 1, this->aFactor * sizeof(T_BETA));
-        pipe.InitBuffer(gammaQueue, 1, this->aFactor * sizeof(T_BETA));
+        pipe.InitBuffer(batchMeanQueue, 1, this->tileA0Len * sizeof(float));
+        pipe.InitBuffer(batchVarQueue, 1, this->tileA0Len * sizeof(float));
 
-        pipe.InitBuffer(batchMeanQueue, 1, this->aFactor * sizeof(float));
-        pipe.InitBuffer(batchRstdQueue, 1, this->aFactor * sizeof(float));
-
-        pipe.InitBuffer(tMeanBuff, this->rFactor * this->aFactor * sizeof(float));
-        pipe.InitBuffer(tVarBuff, this->rFactor * this->aFactor * sizeof(float));
+        pipe.InitBuffer(tMeanBuff, this->rFactor * this->tileA0Len * sizeof(float));
+        pipe.InitBuffer(tVarBuff, this->rFactor * this->tileA0Len * sizeof(float));
         int64_t rFactorAlign =
-            (((this->rFactor * sizeof(float) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(float);
+            (((this->rFactor * sizeof(float) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(float); // rFactor进行32B对齐
         pipe.InitBuffer(tCountBuff, rFactorAlign * sizeof(float));
     }
 
     __aicore__ inline void Process()
     {
-        CalculateCountBuf();
-        int64_t quotient = (this->singleA + this->aFactor - 1) / this->aFactor;
-        for (int64_t ubLoopIdx = 0; ubLoopIdx < quotient; ubLoopIdx++) {
-            int64_t aOffset = ubLoopIdx * this->aFactor;
-            int64_t currentA =
-                (ubLoopIdx == (quotient - 1)) ? (this->singleA - (quotient - 1) * this->aFactor) : this->aFactor;
+        CalculateCountBuf(); // R不切核
+        // 加入A1的ID和A0的ID,A0的ID用于标识gamma和beta的位置；A1的ID用于标识mean和var输出的位置
+        int64_t beginIdx = blockIdx * this->tilesPerCore;
+        int64_t endIdx = beginIdx + this->tilesPerCore;
+        endIdx = (endIdx > this->totalTiles) ? this->totalTiles : endIdx;
+
+        for(int64_t curIdx = beginIdx; curIdx < endIdx; ++curIdx) {
+            int64_t curA0Idx = curIdx % this->a0Outer;
+            int64_t curA1Idx = curIdx / this->a0Outer;
+            int64_t currentA = (curA0Idx == (this->a0Outer - 1)) ? this->tileA0Len : this->tileA0Len;
             currentANumAlign = (((currentA * sizeof(T) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(T);
             currentALoopCount = CEIL_DIV(currentA, VL_F32);
-            ProcessAInner(aOffset, currentA);
+            ProcessAInner(curA0Idx, curA1Idx, currentA);
         }
     }
 
@@ -115,14 +117,14 @@ private:
     {
         LocalTensor<float> tCountTensor = tCountBuff.Get<float>();
         __local_mem__ float* tmpCountLocal = (__local_mem__ float*)tCountTensor.GetPhyAddr();
-        int64_t parallelCount = this->r / this->rFactor;
-        int64_t parallelReminder = this->r % this->rFactor;
+        int64_t parallelCount = this->r / this->rFactor; // 整块次数
+        int64_t parallelReminder = this->r % this->rFactor; // 尾块长度
         float quotientAddCount = static_cast<float>(parallelCount);
         float remaninderAddCount = static_cast<float>(parallelCount + 1);
         uint16_t quotientLoopCount = CEIL_DIV(this->rFactor, VL_F32);
         uint16_t remainderLoopCount = CEIL_DIV(parallelReminder, VL_F32);
-        uint32_t quotientNum = this->rFactor;
-        uint32_t remainderNum = parallelReminder;
+        uint32_t quotientNum = this->rFactor; // 头块长度
+        uint32_t remainderNum = parallelReminder; // 尾块长度
 
         __VEC_SCOPE__
         {
@@ -146,7 +148,7 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessAInner(int64_t aOffset, int64_t currentANum)
+    __aicore__ inline void ProcessAInner(int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum)
     {
         LocalTensor<float> tMeanTensor = tMeanBuff.Get<float>();
         LocalTensor<float> tVarTensor = tVarBuff.Get<float>();
@@ -155,29 +157,29 @@ private:
         __local_mem__ float* tmpVarLocal = (__local_mem__ float*)tVarTensor.GetPhyAddr();
         __local_mem__ float* tmpCountLocal = (__local_mem__ float*)tCountTensor.GetPhyAddr();
 
-        ProcessWelfordUpdate(aOffset, currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal);
-        CopyInRunningMeanVar(aOffset, currentANum);
+        ProcessWelfordUpdate(curA0Idx, curA1Idx, currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal);
+        CopyInGammaBeta(curA0Idx, currentANum);
 
-        LocalTensor<float> batchMeanOutUb = batchMeanQueue.AllocTensor<float>();
-        LocalTensor<float> batchRstdOutUb = batchRstdQueue.AllocTensor<float>();
+        LocalTensor<float> batchMeanOutUb = batchMeanQueue.AllocTensor<float>(); // 最终规约长度 tileA0Len
+        LocalTensor<float> batchVarOutUb = batchVarQueue.AllocTensor<float>();
         __local_mem__ float* batchMeanInUbAddr = (__local_mem__ float*)batchMeanOutUb.GetPhyAddr();
-        __local_mem__ float* batchRstdInUbAddr = (__local_mem__ float*)batchRstdOutUb.GetPhyAddr();
+        __local_mem__ float* batchVarInUbAddr = (__local_mem__ float*)batchVarOutUb.GetPhyAddr();
         ProcessWelfordFinalize(
-            aOffset, currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr);
+            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr);
         batchMeanQueue.EnQue(batchMeanOutUb);
-        batchRstdQueue.EnQue(batchRstdOutUb);
-        CopyOutRunningMeanVar(aOffset, currentANum);
-        Normalize(aOffset, currentANum, batchMeanInUbAddr, batchRstdInUbAddr);
-        CopyOutSaveMeanVar(aOffset, currentANum);
+        batchVarQueue.EnQue(batchVarOutUb);
+        Normalize(curA0Idx, curA1Idx, currentANum, batchMeanInUbAddr, batchVarInUbAddr);
+        CopyOutSaveMeanVar(curA0Idx, curA1Idx, currentANum);
     }
 
     __aicore__ inline void ProcessWelfordUpdate(
-        int64_t aOffset, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+        int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
         __local_mem__ float* tmpCountLocal)
     {
-        int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor;
+        int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor; // R的循环
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
-            int64_t copyXOffset = rLoopIdx * this->rFactor * this->a + aOffset;
+            // int64_t copyXOffset = rLoopIdx * this->rFactor * this->a0 + aOffset;
+            int64_t copyXOffset = curA1Idx * this->r + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
@@ -203,39 +205,20 @@ private:
 
     __aicore__ inline void CopyInX(int64_t offset, int64_t currentRNum, int64_t currentANum)
     {
+        // 存疑：A0最后尾块向上对齐到tileA0Len，搬运时最后是什么情况？
         LocalTensor<T> xInUb = xQueue.AllocTensor<T>();
-        if (currentANum * sizeof(T) <= NDDMA_THRESHOLD) {
-            T constValue = 0;
-            static constexpr MultiCopyConfig config = {false};
-
-            MultiCopyLoopInfo<NDDMA_DIM_NUM> loopInfo;
-            loopInfo.loopSize[0] = currentANum;
-            loopInfo.loopSrcStride[0] = 1;
-            loopInfo.loopDstStride[0] = 1;
-            loopInfo.loopLpSize[0] = 0;
-            loopInfo.loopRpSize[0] = 0;
-
-            loopInfo.loopSize[1] = currentRNum;
-            loopInfo.loopSrcStride[1] = this->a;
-            loopInfo.loopDstStride[1] = currentANumAlign;
-            loopInfo.loopLpSize[1] = 0;
-            loopInfo.loopRpSize[1] = 0;
-            MultiCopyParams<T, NDDMA_DIM_NUM> paramsMain = {loopInfo, constValue};
-            DataCopy<T, NDDMA_DIM_NUM, config>(xInUb, xGm[offset], paramsMain);
-        } else {
-            DataCopyPadExtParams<T> dataCopyPadExtParams;
-            dataCopyPadExtParams.isPad = (currentANum != currentANumAlign);
-            dataCopyPadExtParams.leftPadding = 0;
-            // isPad配置True，rightPadding配置0，表示自动Pad到32B对齐
-            dataCopyPadExtParams.rightPadding = 0;
-            dataCopyPadExtParams.paddingValue = 0;
-            DataCopyExtParams copyInParams;
-            copyInParams.blockCount = currentRNum;
-            copyInParams.blockLen = currentANum * sizeof(T);
-            copyInParams.srcStride = (this->a - currentANum) * sizeof(T);
-            copyInParams.dstStride = 0;
-            DataCopyPad(xInUb, xGm[offset], copyInParams, dataCopyPadExtParams);
-        }
+        DataCopyPadExtParams<T> dataCopyPadExtParams;
+        dataCopyPadExtParams.isPad = (currentANum != currentANumAlign);
+        dataCopyPadExtParams.leftPadding = 0;
+        // isPad配置True，rightPadding配置0，表示自动Pad到32B对齐
+        dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.paddingValue = 0;
+        DataCopyExtParams copyInParams;
+        copyInParams.blockCount = currentRNum;
+        copyInParams.blockLen = currentANum * sizeof(T); // tileA0Len
+        copyInParams.srcStride = (this->a0 - currentANum) * sizeof(T);
+        copyInParams.dstStride = 0; // 存疑
+        DataCopyPad(xInUb, xGm[offset], copyInParams, dataCopyPadExtParams);
         xQueue.EnQue(xInUb);
     }
 
@@ -337,33 +320,54 @@ private:
         }
     }
 
+    __aicore__ inline void CopyInGammaBeta(int64_t curA0Idx, int64_t currentANum)
+    {
+        int64_t offset = curA0Idx * this->tileA0Len;
+        LocalTensor<T_BETA> betaInUb = betaQueue.AllocTensor<T_BETA>();
+        LocalTensor<T_BETA> gammaInUb = gammaQueue.AllocTensor<T_BETA>();
+        DataCopyPadExtParams<T_BETA> dataCopyPadExtParamsT;
+        dataCopyPadExtParamsT.isPad = false;
+        dataCopyPadExtParamsT.leftPadding = 0;
+        dataCopyPadExtParamsT.rightPadding = 0;
+        dataCopyPadExtParamsT.paddingValue = 0;
+        DataCopyExtParams copyInParamsT;
+        copyInParamsT.blockCount = 1;
+        copyInParamsT.blockLen = currentANum * sizeof(T_BETA);
+        copyInParamsT.srcStride = 0;
+        copyInParamsT.dstStride = 0;
+        DataCopyPad(betaInUb, betaGm[aOffset], copyInParamsT, dataCopyPadExtParamsT);
+        DataCopyPad(gammaInUb, gammaGm[aOffset], copyInParamsT, dataCopyPadExtParamsT);
+        betaQueue.EnQue(betaInUb);
+        gammaQueue.EnQue(gammaInUb);
+    }
+
     __aicore__ inline void ProcessWelfordFinalize(
-        int64_t aOffset, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+        int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
         __local_mem__ float* tmpCountLocal, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* batchRstdInUbAddr)
+        __local_mem__ float* batchVarInUbAddr)
     {
         LocalTensor<T> yInUb = yQueue.AllocTensor<T>();
         __local_mem__ float* yInUbAddr = (__local_mem__ float*)yInUb.GetPhyAddr();
         WelfordFinalizeMeanVF(
-            aOffset, currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr,
+            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr,
             yInUbAddr);
         WelfordFinalizeVarVF(
-            aOffset, currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr,
+            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr,
             yInUbAddr);
         yQueue.FreeTensor(yInUb);
     }
 
     __aicore__ inline void WelfordFinalizeMeanVF(
-        int64_t aOffset, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+        int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
         __local_mem__ float* tmpCountLocal, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* batchRstdInUbAddr, __local_mem__ float* binaryAddTmpAddr)
+        __local_mem__ float* batchVarInUbAddr, __local_mem__ float* binaryAddTmpAddr)
     {
         uint16_t rLoopCount = this->rFactor;
         uint16_t aLoopCount = this->currentALoopCount;
         uint32_t rLoopStride = currentANumAlign;
 
-        uint16_t remainderLoopCount = (this->rFactor - this->binaryAddQuotient) / SCALE_COEF_EIGHT;
-        uint16_t quotientLoopCount = (this->binaryAddQuotient / SCALE_COEF_EIGHT) - remainderLoopCount;
+        uint16_t remainderLoopCount = (this->rFactor - this->binaryAddQuotient) / SCALE_COEF_EIGHT; // (rubf - 2对齐点) / 4
+        uint16_t quotientLoopCount = (this->binaryAddQuotient / SCALE_COEF_EIGHT) - remainderLoopCount; // 没加对折块剩余四折一
         uint32_t baseLineOffset = SCALE_COEF_EIGHT * rLoopStride;
         uint32_t remainderOffset = this->binaryAddQuotient * currentANumAlign;
         uint32_t remainderCountOffset = this->binaryAddQuotient;
@@ -407,7 +411,7 @@ private:
             RegTensor<float> nextRemM2;
 
             MaskReg pregLoop;
-            uint32_t sreg0 = currentANum;
+            uint32_t sreg0 = currentANum; // 当前A长度，一般为tileA0Len 存在尾块场景
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -458,9 +462,9 @@ private:
     }
 
     __aicore__ inline void WelfordFinalizeVarVF(
-        int64_t aOffset, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+        int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
         __local_mem__ float* tmpCountLocal, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* batchRstdInUbAddr, __local_mem__ float* binaryAddTmpAddr)
+        __local_mem__ float* batchVarInUbAddr, __local_mem__ float* binaryAddTmpAddr)
     {
         uint16_t rLoopCount = this->rFactor;
         uint16_t aLoopCount = this->currentALoopCount;
@@ -559,7 +563,7 @@ private:
                     binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
                     aLoopOffset, x1, x2, x3, x4);
                 DataCopy(x1, ((__local_mem__ float*)binaryAddTmpAddr + aLoopOffset));
-                DataCopy(((__local_mem__ float*)batchRstdInUbAddr + aLoopOffset), x1, pregLoop);
+                DataCopy(((__local_mem__ float*)batchVarInUbAddr + aLoopOffset), x1, pregLoop);
             }
         }
     }
@@ -715,8 +719,8 @@ private:
     }
 
     __aicore__ inline void Normalize(
-        int64_t aOffset, int64_t currentANum, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* batchRstdInUbAddr)
+        int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum, __local_mem__ float* batchMeanInUbAddr,
+        __local_mem__ float* batchVarInUbAddr)
     {
         LocalTensor<T_BETA> betaInUb = betaQueue.template DeQue<T_BETA>();
         LocalTensor<T_BETA> gammaInUb = gammaQueue.template DeQue<T_BETA>();
@@ -724,12 +728,12 @@ private:
         __local_mem__ T_BETA* gammaInUbAddr = (__local_mem__ T_BETA*)gammaInUb.GetPhyAddr();
         int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor;
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
-            int64_t copyXOffset = rLoopIdx * this->rFactor * this->a + aOffset;
+            int64_t copyXOffset = curA1Idx * this->r + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
             CopyInX(copyXOffset, currentR, currentANum);
-            NormalizeVF(currentR, currentANum, batchMeanInUbAddr, batchRstdInUbAddr, betaInUbAddr, gammaInUbAddr);
+            NormalizeVF(currentR, currentANum, batchMeanInUbAddr, batchVarInUbAddr, betaInUbAddr, gammaInUbAddr);
             CopyOutY(copyXOffset, currentR, currentANum);
         }
         betaQueue.FreeTensor(betaInUb);
@@ -738,7 +742,7 @@ private:
 
     __aicore__ inline void NormalizeVF(
         int64_t currentR, int64_t currentANum, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* batchRstdInUbAddr, __local_mem__ T_BETA* betaInUbAddr, __local_mem__ T_BETA* gammaInUbAddr)
+        __local_mem__ float* batchVarInUbAddr, __local_mem__ T_BETA* betaInUbAddr, __local_mem__ T_BETA* gammaInUbAddr)
     {
         LocalTensor<T> xInUb = xQueue.DeQue<T>();
         LocalTensor<T> yInUb = yQueue.AllocTensor<T>();
@@ -768,7 +772,7 @@ private:
                 LoadOneTensorForDtypeT(betaInUbAddr, beta, pregLoop, aLoopOffset);
                 LoadOneTensorForDtypeT(gammaInUbAddr, gamma, pregLoop, aLoopOffset);
                 DataCopy(mean, (__local_mem__ float*)batchMeanInUbAddr + aLoopOffset);
-                DataCopy(rstd, (__local_mem__ float*)batchRstdInUbAddr + aLoopOffset);
+                DataCopy(rstd, (__local_mem__ float*)batchVarInUbAddr + aLoopOffset);
                 for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
                     LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, rIndex * rLoopStride + aLoopOffset);
                     Sub(x2, x2, mean, pregLoop);
@@ -796,19 +800,20 @@ private:
         xQueue.FreeTensor(xInUb);
     }
 
-    __aicore__ inline void CopyOutSaveMeanVar(int64_t aOffset, int64_t currentANum)
+    __aicore__ inline void CopyOutSaveMeanVar(int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum)
     {
+        int64_t offset = curA1Idx * this->a0 + curA0Idx * this->tileA0Len;
         LocalTensor<float> batchMeanInUb = batchMeanQueue.template DeQue<float>();
-        LocalTensor<float> batchRstdInUb = batchRstdQueue.template DeQue<float>();
+        LocalTensor<float> batchVarInUb = batchVarQueue.template DeQue<float>();
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
         copyInParams.blockLen = currentANum * sizeof(float);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
-        DataCopyPad(batchMeanGm[aOffset], batchMeanInUb, copyInParams);
-        DataCopyPad(batchRstdGm[aOffset], batchRstdInUb, copyInParams);
+        DataCopyPad(batchMeanGm[offset], batchMeanInUb, copyInParams);
+        DataCopyPad(batchVarGm[offset], batchVarInUb, copyInParams);
         batchMeanQueue.FreeTensor(batchMeanInUb);
-        batchRstdQueue.FreeTensor(batchRstdInUb);
+        batchVarQueue.FreeTensor(batchVarInUb);
     }
 
     __aicore__ inline void CopyOutY(int64_t offset, int64_t currentRNum, int64_t currentANum)
@@ -819,7 +824,7 @@ private:
         copyInParams.blockCount = currentRNum;
         copyInParams.blockLen = currentANum * sizeof(T);
         copyInParams.srcStride = 0;
-        copyInParams.dstStride = (this->a - currentANum) * sizeof(T);
+        copyInParams.dstStride = (this->a0 - currentANum) * sizeof(T);
         DataCopyPad(yGm[offset], yOutUb, copyInParams);
         yQueue.FreeTensor(yOutUb);
     }
@@ -836,12 +841,15 @@ private:
     // variable
     int64_t r;
     int64_t rFactor;
-    int64_t aFactor;
+    int64_t tileA0Len;
     int64_t a1;
     int64_t a0;
+    int64_t a0Outer;
+    int64_t totalTiles;
+    int64_t tileA0Len;
 
-    int64_t blockNum;
-    int64_t aBlockFactor;
+    int64_t usedCoreNum;
+    int64_t tilesPerCore;
     int64_t singleA;
     int64_t currentANumAlign;
     int64_t currentALoopCount;
@@ -881,7 +889,6 @@ private:
     };
 
     float epsilon = 1e-5;
-    float besselCorrectionFactor;
     float nFactor;
     float nCorrectionFactor;
 
@@ -896,5 +903,3 @@ private:
 };
 } // namespace InstanceNormOps
 #endif
-
-*/

@@ -37,7 +37,6 @@ static constexpr uint64_t IN_AR_WRLFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
 static constexpr uint64_t IN_ARA_WRLFORD_PRIORITY = 15000;
 
-
 constexpr float DEFAULT_EPSILON = 1e-5;
 constexpr int64_t INPUT_NUM = 3;
 constexpr uint32_t INPUT_X_INDEX = 0;
@@ -49,76 +48,95 @@ constexpr uint32_t OUTPUT_VARIANCE_INDEX = 2;
 constexpr uint32_t ATTR_DATA_FORMAT_IDX = 0;
 constexpr uint32_t ATTR_EPSILON_IDX = 1;
 
+
 BEGIN_TILING_DATA_DEF(InstanceNormARFullReduceTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
 TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
+
 TILING_DATA_FIELD_DEF(uint64_t, blockNum);      // 实际使用的core数量
 TILING_DATA_FIELD_DEF(uint64_t, aBlockFactor);  // 整核处理的row大小
 TILING_DATA_FIELD_DEF(uint64_t, aFactor);       // 每个UB内处理的A的行数（对齐值）
 TILING_DATA_FIELD_DEF(uint64_t, rAlign);        // r的维度与UB（32B）和元素类型长度的对齐值
+
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddK);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
 TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
+
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
+// REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
+
 
 BEGIN_TILING_DATA_DEF(InstanceNormARWelfordTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
 TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
+
 TILING_DATA_FIELD_DEF(uint64_t, blockNum);      // 实际使用的core数量
 TILING_DATA_FIELD_DEF(uint64_t, aBlockFactor);  // 整核处理的row大小
 TILING_DATA_FIELD_DEF(uint64_t, tileLength);         // tile块的元素个数
+
 TILING_DATA_FIELD_DEF(uint64_t, welfordTempSize);    // welford临时buffer的大小
 TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTimes); // welford update的次数
 TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTail);  // welford update的尾数
 TILING_DATA_FIELD_DEF(uint64_t, apiTempBufferSize);
+
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
+
+
 
 BEGIN_TILING_DATA_DEF(InstanceNormARAFullReduceTilingData)
-TILING_DATA_FIELD_DEF(int64_t, a1);
-TILING_DATA_FIELD_DEF(int64_t, r);
-TILING_DATA_FIELD_DEF(int64_t, a0);
-TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
 TILING_DATA_FIELD_DEF(int64_t, totalA1Len);
 TILING_DATA_FIELD_DEF(int64_t, totalRLen);
 TILING_DATA_FIELD_DEF(int64_t, totalA0Len);
-TILING_DATA_FIELD_DEF(int64_t, a1Outer);
 TILING_DATA_FIELD_DEF(int64_t, a0Outer);
-TILING_DATA_FIELD_DEF(uint64_t, tileA1Len);
-TILING_DATA_FIELD_DEF(uint64_t, tileA1Tail);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Len);
 TILING_DATA_FIELD_DEF(uint64_t, tileA0Tail); 
+
+TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddK);
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
-TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
+
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
-REGISTER_TILING_DATA_CLASS(InstanceNorm_300000, InstanceNormARWelfordTilingData)
 REGISTER_TILING_DATA_CLASS(InstanceNorm_400000, InstanceNormARAFullReduceTilingData);
 
-// BEGIN_TILING_DATA_DEF(InstanceNormARAWelfordTilingData)
-// TILING_DATA_FIELD_DEF(int64_t, a1);
-// TILING_DATA_FIELD_DEF(int64_t, r);
-// TILING_DATA_FIELD_DEF(int64_t, a0);
-// TILING_DATA_FIELD_DEF(int64_t, blockNum);
-// TILING_DATA_FIELD_DEF(int64_t, a1BlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, a1Factor);
-// TILING_DATA_FIELD_DEF(int64_t, a0BlockFactor);
-// TILING_DATA_FIELD_DEF(int64_t, a0Factor);
-// TILING_DATA_FIELD_DEF(uint64_t, tileLength);         // tile块的元素个数
-// TILING_DATA_FIELD_DEF(uint64_t, welfordTempSize);    // welford临时buffer的大小
-// TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTimes); // welford update的次数
-// TILING_DATA_FIELD_DEF(uint64_t, welfordUpdateTail);  // welford update的尾数
-// TILING_DATA_FIELD_DEF(uint64_t, apiTempBufferSize);
-// END_TILING_DATA_DEF;
-// REGISTER_TILING_DATA_CLASS(InstanceNorm_500000, InstanceNormARAWelfordTilingData);
+
+BEGIN_TILING_DATA_DEF(InstanceNormARAWelfordTilingData)
+TILING_DATA_FIELD_DEF(int64_t, a1);
+TILING_DATA_FIELD_DEF(int64_t, r);
+TILING_DATA_FIELD_DEF(int64_t, a0);
+
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
+// TILING_DATA_FIELD_DEF(int64_t, totalA1Len);
+// TILING_DATA_FIELD_DEF(int64_t, totalRLen);
+// TILING_DATA_FIELD_DEF(int64_t, totalA0Len);
+// TILING_DATA_FIELD_DEF(int64_t, a1Outer);
+TILING_DATA_FIELD_DEF(int64_t, a0Outer);
+TILING_DATA_FIELD_DEF(uint64_t, tileA0Len);
+TILING_DATA_FIELD_DEF(uint64_t, tileA0Tail); 
+
+TILING_DATA_FIELD_DEF(uint64_t, welfordrFactor);         // welford的迭代段的长度
+
+TILING_DATA_FIELD_DEF(int64_t, binaryAddQuotient);
+TILING_DATA_FIELD_DEF(int64_t, binaryAddK);
+TILING_DATA_FIELD_DEF(int64_t, binaryAddLast);
+TILING_DATA_FIELD_DEF(int64_t, powerOfTwoForR);
+
+TILING_DATA_FIELD_DEF(float, epsilon);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(InstanceNorm_500000, InstanceNormARAWelfordTilingData);
+
+
 
 struct InstanceNormCompileInfo{
     uint64_t coreNum;       // 系统核数
@@ -148,12 +166,9 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus CheckInputValid();
-    ge::graphStatus CheckOneInputShape(int64_t idx);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
+    ge::graphStatus GetA1A0Tiling();
 protected:
-    int64_t numN;
-    int64_t numC;
-    int64_t numR;
     int64_t a1;
     int64_t a0;
     int64_t r;
@@ -161,6 +176,14 @@ protected:
     int64_t vectorLength;
     int64_t blockSize;  // 用于在UB上进行32B的字节对齐
     float epsilon;
+
+    int64_t blockNum_{1};
+    int64_t a0InnerLength_{0};
+    int64_t totalTiles_{0};
+    int64_t tilesPerCore_{0};
+    int64_t a0OuterNum_{0};
+    int64_t a0TailLength_{0};
+
     ge::DataType dataType;
     ge::DataType gammaDataType;
     ge::Format format;
@@ -187,7 +210,6 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum_;
     int64_t binaryAddQuotient;
     InstanceNormARFullReduceTilingData td_;
 };
@@ -207,7 +229,6 @@ protected:
     ge::graphStatus PostTiling() override;
     bool IsValidTileLength(int64_t tileLength);
 private:
-    int64_t blockNum_;
     InstanceNormARWelfordTilingData td_;
 };
 
@@ -224,12 +245,10 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus BinaryAddTiling();
 private:
-    int64_t blockNum;
     int64_t binaryAddQuotient;
     InstanceNormARAFullReduceTilingData td_;
 };
 
-/*
 class InstanceNormARAWelfordTiling : public InstanceNormRegbaseTilingBase {
 public:
     explicit InstanceNormARAWelfordTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
@@ -243,9 +262,9 @@ protected:
     void SetInputInfo();
     ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t theLeastAPerCore);
 private:
-    int64_t blockNum;
-    InstanceNormARAWelfordTilingData instanceNormTilingData;
-};*/
+    int64_t blockNum;   // 这个变量要合并到基类里面去
+    InstanceNormARAWelfordTilingData td_;
+};
 
 } // namespace optiling
 #endif // INSTANCE_NORM_TILING_H
