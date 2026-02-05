@@ -149,7 +149,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inclueLastOfstPtr);
     inclueLastOfst_ = *inclueLastOfstPtr;
 
-    auto paddingIdxPtr = attrs->GetAttrPointer<bool>(ATTR_INCLUDE_LAST_OFFSET);
+    auto paddingIdxPtr = attrs->GetAttrPointer<int64_t>(ATTR_PADD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, paddingIdxPtr);
     paddingIdx_ = *paddingIdxPtr;
 
