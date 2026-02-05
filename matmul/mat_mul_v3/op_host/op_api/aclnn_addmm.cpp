@@ -78,6 +78,7 @@ static inline bool CheckDtypeValid(
     bool bf16flag = CheckSocVersionIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
+
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false); 
