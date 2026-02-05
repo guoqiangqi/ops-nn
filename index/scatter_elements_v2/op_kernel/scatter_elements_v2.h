@@ -198,11 +198,18 @@ public:
                 Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
             PipeBarrier<PIPE_ALL>();
+            auto attrIndex = reinterpret_cast<__ubuf__ int32_t *>(this->indices32Local.GetPhyAddr(0));
+            auto attrValue = reinterpret_cast<__ubuf__ T *>(this->updatesLocal.GetPhyAddr(0));
+            auto attrInput = reinterpret_cast<__ubuf__ T *>(this->inputLocal.GetPhyAddr(0));
+
             for (uint64_t j = 0; j < currentIndices; ++j) {
                 for (uint64_t k = 0; k < indicesOneTime; ++k) {
                     auto upIndex = j * updatesOneTime + k;
-                    auto inIndex = j * inputOneTime + indices32Local.GetValue(j * indicesOneTime + k);
-                    ScatterSetValue(upIndex, inIndex);
+                    // auto inIndex = j * inputOneTime + indices32Local.GetValue(j * indicesOneTime + k);
+                    // ScatterSetValue(upIndex, inIndex);
+                    auto inIndex = j * inputOneTime + *(attrIndex + j *indicesOneTime + k);
+                    T value = *(attrValue + upIndex);
+                    *(attrInput + inIndex) = value;
                 }
             }
             PipeBarrier<PIPE_ALL>();
