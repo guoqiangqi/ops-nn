@@ -106,10 +106,8 @@ static const std::string& GetReduceStr(int64_t reduce)
     } else if (reduce == REDUCE_MUL) {
         return REDUCTION_MUL;
     } else if (reduce == REDUCE_MAX) {
-        OP_LOGW("Maximum mode is experimental!");
         return REDUCTION_MAX;
     } else if (reduce == REDUCE_MIN) {
-        OP_LOGW("Minimum mode is experimental!");
         return REDUCTION_MIN;
     }
     OP_LOGW("reduce not in [0, 4], will use reduce=0.");
@@ -434,7 +432,6 @@ static const aclTensor* DoScatterElements(
     const std::string& reduction, aclOpExecutor* executor)
 {
     const aclTensor* scatterRes = nullptr;
-    std::string newReduction = (reduction == REDUCTION_MIN || reduction == REDUCTION_MAX) ? REDUCTION_NONE : reduction;
 
     if (CheckUseAicpu(self, index, src, dimInput, reduction)) {
         // 转换BF16数据类型为FP32，因aicpu算子未升精度计算
@@ -454,19 +451,11 @@ static const aclTensor* DoScatterElements(
         CHECK_RET(selfCopy != nullptr, nullptr);
         auto copyResult = l0op::TensorMove(self, selfCopy, executor);
         CHECK_RET(copyResult != nullptr, nullptr);
-        scatterRes = l0op::ScatterElements(selfCopy, index, src, dimInput, newReduction, executor);
+        scatterRes = l0op::ScatterElements(selfCopy, index, src, dimInput, reduction, executor);
     } else {
-        scatterRes = l0op::ScatterElements(self, index, src, dimInput, newReduction, executor);
+        scatterRes = l0op::ScatterElements(self, index, src, dimInput, reduction, executor);
     }
     CHECK_RET(scatterRes != nullptr, nullptr);
-
-    if (reduction == REDUCTION_MAX) {
-        scatterRes = l0op::Maximum(self, scatterRes, executor);
-        CHECK_RET(scatterRes != nullptr, nullptr);
-    } else if (reduction == REDUCTION_MIN) {
-        scatterRes = l0op::Minimum(self, scatterRes, executor);
-        CHECK_RET(scatterRes != nullptr, nullptr);
-    }
 
     return scatterRes;
 }
@@ -578,7 +567,7 @@ static aclnnStatus ExecScatterBase(
         aicoreSupport = CheckType(selfContiguous->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     }
 
-    aicoreSupport = aicoreSupport && (reduction != REDUCTION_MUL) && (curArch != NpuArch::DAV_2002);
+    aicoreSupport = aicoreSupport && (curArch != NpuArch::DAV_2002);
     scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());

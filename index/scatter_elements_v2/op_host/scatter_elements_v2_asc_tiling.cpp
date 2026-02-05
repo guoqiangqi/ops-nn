@@ -33,6 +33,8 @@ constexpr int64_t ATTR_REDUCTION_IDX = 1;
 constexpr uint64_t REDUCTION_NONE = 0;
 constexpr uint64_t REDUCTION_ADD = 1;
 constexpr uint64_t REDUCTION_MUL = 2;
+constexpr uint64_t REDUCTION_MAX = 3;
+constexpr uint64_t REDUCTION_MIN = 4;
 
 constexpr int64_t DB_BUFFER = 1;
 constexpr int64_t ACTIVE_NODES_NUM = 2;
@@ -58,8 +60,12 @@ static const std::set<ge::DataType> SCAT_ELE_ADD_DTYPE = {ge::DT_FLOAT, ge::DT_F
 static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 static const std::set<ge::DataType> SCAT_ELE_MUL_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
+static const std::set<ge::DataType> SCAT_ELE_MAX_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
+                                                          ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
+static const std::set<ge::DataType> SCAT_ELE_MIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
+                                                          ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
 
-static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {{"none", 0}, {"add", 1}, {"mul", 2}};
+static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {{"none", 0}, {"add", 1}, {"mul", 2}, {"max", 3}, {"min", 4}};
 
 template <typename T>
 static std::string ToString(const T* value, size_t size) {
@@ -119,7 +125,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     bool reductionInValid = it == SCAT_ELE_REDUCTION.end();
     OP_TILING_CHECK(reductionInValid,
                     VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(), "attr reduction only support none, add, mul currently, please check."),
+                        context_->GetNodeName(), "attr reduction only support none, add, mul, max, min currently, please check."),
                     return ge::GRAPH_FAILED);
     reduction_ = it->second;
 
@@ -161,6 +167,20 @@ int16, bool, int64, bfloat16 currently, please check."),
                         VECTOR_INNER_ERR_REPORT_TILIING(
                             context_->GetNodeName(),
                             "for reduction = mul, data dtype only support float32, float16, uint8, int8, int32, \
+int16, int64, bfloat16 currently, please check."),
+                        return ge::GRAPH_FAILED);
+    } else if (reduction_ == REDUCTION_MAX) {
+        OP_TILING_CHECK((SCAT_ELE_MAX_DTYPE.find(dtype) == SCAT_ELE_MAX_DTYPE.end()),
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            context_->GetNodeName(),
+                            "for reduction = max, data dtype only support float32, float16, uint8, int8, int32, \
+int16, int64, bfloat16 currently, please check."),
+                        return ge::GRAPH_FAILED);
+    } else if (reduction_ == REDUCTION_MIN) {
+        OP_TILING_CHECK((SCAT_ELE_MIN_DTYPE.find(dtype) == SCAT_ELE_MIN_DTYPE.end()),
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            context_->GetNodeName(),
+                            "for reduction = min, data dtype only support float32, float16, uint8, int8, int32, \
 int16, int64, bfloat16 currently, please check."),
                         return ge::GRAPH_FAILED);
     }

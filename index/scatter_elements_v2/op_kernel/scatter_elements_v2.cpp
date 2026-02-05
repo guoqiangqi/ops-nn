@@ -56,6 +56,33 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         } else {
             op.ProcessScatter();
         }
+    } else if (TILING_KEY_IS(3)) {
+        // MODE=3: prod
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 3> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
+    } else if (TILING_KEY_IS(4)) {
+        // MODE=4: amax
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 4> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
+    } else if (TILING_KEY_IS(5)) {
+        // MODE=5: amin
+        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 5> op;
+        op.Init(tilingDevice, &pipe, var, indices, updates);
+        if (tilingDevice->modeFlag == 1) {
+            op.ProcessSmall();
+        } else {
+            op.ProcessScatter();
+        }
     }
 #endif
 }

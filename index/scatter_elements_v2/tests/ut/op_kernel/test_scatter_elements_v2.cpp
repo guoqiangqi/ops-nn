@@ -95,6 +95,21 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
 
+    // Test TILING_KEY 3: prod
+    ICPU_SET_TILING_KEY(3);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Test TILING_KEY 4: amax
+    ICPU_SET_TILING_KEY(4);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Test TILING_KEY 5: amin
+    ICPU_SET_TILING_KEY(5);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
+
     AscendC::GmFree(var);
     AscendC::GmFree(indices);
     AscendC::GmFree(src);

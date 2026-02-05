@@ -8,15 +8,17 @@
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
-- 算子功能: 将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。
+- 算子功能: 将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘/取最大值/取最小值至tensor self中。
 
 - 示例：
   对于一个3D tensor， self会按照如下的规则进行更新：
 
   ```
-  self[index[i][j][k]][j][k] += src[i][j][k] # 如果 dim == 0 && reduction == 1
-  self[i][index[i][j][k]][k] *= src[i][j][k] # 如果 dim == 1 && reduction == 2
-  self[i][j][index[i][j][k]] = src[i][j][k]  # 如果 dim == 2 && reduction == 0
+  self[index[i][j][k]][j][k] += src[i][j][k]  # 如果 dim == 0 && reduction == 1 (add)
+  self[i][index[i][j][k]][k] *= src[i][j][k]  # 如果 dim == 1 && reduction == 2 (mul)
+  self[i][j][index[i][j][k]] = src[i][j][k]   # 如果 dim == 2 && reduction == 0 (none)
+  self[index[i][j][k]][j][k] = max(self[...], src[i][j][k])  # 如果 dim == 0 && reduction == 3 (max)
+  self[index[i][j][k]][j][k] = min(self[...], src[i][j][k])  # 如果 dim == 0 && reduction == 4 (min)
   ```
 
   在计算时需要满足以下要求：
@@ -53,10 +55,12 @@
 
   - src(aclTensor*, 计算输入)：公式中的`src`，Device侧的aclTensor。src的维度数量需要与self、index相同，shape支持0-8维。src的数据类型需要与self一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。
-  - reduce(int64_t, 计算输入)：Host侧的整型，选择应用的reduction操作。可选的操作选项以及对应的int值为 (add, 1)，(mul, 2)，(none, 0)。具体操作含义如下：
+  - reduce(int64_t, 计算输入)：Host侧的整型，选择应用的reduction操作。可选的操作选项以及对应的int值为 (none, 0)，(add, 1)，(mul, 2)，(max, 3)，(min, 4)。具体操作含义如下：
     0：表示替换操作，将src中的对应位置的值按照index替换到out中的对应位置。
     1：表示累加操作，将src中的对应位置的值按照index累加到out中的对应位置。
     2：表示累乘操作，将src中的对应位置的值按照index累乘到out的对应位置。
+    3：表示取最大值操作，将src中的对应位置的值与out中的对应位置的值取最大值。
+    4：表示取最小值操作，将src中的对应位置的值与out中的对应位置的值取最小值。
   - out(aclTensor*, 计算输出)：数据类型与self的数据类型一致。shape需要与self一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。
 
@@ -108,10 +112,12 @@
   - index(aclTensor*, 计算输入)：索引张量，用于指定src张量中散布到self张量中的位置，Device侧的aclTensor。数据类型支持INT32、INT64。index的维度数量需要与selfRef、src相同，shape支持0-8维。对于每一个维度d，需保证index.size(d) <= src.size(d)，如果d != dim, 需要保证index.size(d) <= selfRef.size(d)。支持空tensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - src(aclTensor*, 计算输入)：公式中的`src`，Device侧的aclTensor。源张量，其中的值将根据index张量指定的位置散布到self中,src的维度数量需要与selfRef、index相同，shape支持0-8维。src的数据类型需要与selfRef一致。支持空tensor， 支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。
-  - reduce(int64_t, 计算输入)：选择应用的reduction操作。可选的操作选项以及对应的int值为 (add, 1), (mul, 2)，(none, 0)。具体操作含义如下：
+  - reduce(int64_t, 计算输入)：选择应用的reduction操作。可选的操作选项以及对应的int值为 (none, 0)，(add, 1)，(mul, 2)，(max, 3)，(min, 4)。具体操作含义如下：
     0：表示替换操作，将src中的对应位置的值按照index替换到selfRef中的对应位置
     1：表示累加操作，将src中的对应位置的值按照index累加到selfRef中的对应位置
     2：表示累乘操作，将src中的对应位置的值按照index累乘到selfRef的对应位置
+    3：表示取最大值操作，将src中的对应位置的值与selfRef中的对应位置的值取最大值
+    4：表示取最小值操作，将src中的对应位置的值与selfRef中的对应位置的值取最小值
   - workspaceSize(uint64_t*，出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor**，出参)：返回op执行器，包含了算子计算流程。
 

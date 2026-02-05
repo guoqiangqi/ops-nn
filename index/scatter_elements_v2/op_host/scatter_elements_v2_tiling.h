@@ -18,6 +18,14 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
+
+// reduce mode constant definitions
+constexpr uint32_t REDUCE_NONE = 0;
+constexpr uint32_t REDUCE_ADD = 1;
+constexpr uint32_t REDUCE_PROD = 2;
+constexpr uint32_t REDUCE_AMAX = 3;
+constexpr uint32_t REDUCE_AMIN = 4;
+
 BEGIN_TILING_DATA_DEF(ScatterElementsV2TilingData)
 TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(uint64_t, eachNum);

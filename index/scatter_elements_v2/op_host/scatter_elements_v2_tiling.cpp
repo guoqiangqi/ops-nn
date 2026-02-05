@@ -37,7 +37,9 @@ const int SIZE_OF_BF16 = 2;
 
 const int NONE = 1;
 const int ADD = 2;
-const int MUL = 3;
+const int PROD = 3;
+const int AMAX = 4;
+const int AMIN = 5;
 const int BUFFER_NUM = 1;
 const int HALF_UB = 2;
 
@@ -155,10 +157,16 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init() {
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (strcmp(reduce, "none") == 0) {
         tilingData.computeMode = 0;
-    } else if (strcmp(reduce, "add") == 0) {
+    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
         tilingData.computeMode = 1;
+    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
+        tilingData.computeMode = 2;
+    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
+        tilingData.computeMode = 3;
+    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
+        tilingData.computeMode = 4;
     } else {
-        OP_LOGE(context->GetNodeName(), "reduction only support none, add, or mul.");
+        OP_LOGE(context->GetNodeName(), "reduction only support none/add/prod/amax/amin. Got: %s", reduce);
         return ge::GRAPH_FAILED;
     }
 
@@ -335,14 +343,16 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     auto inputDimNum = inputShape.GetDimNum();
     if (strcmp(reduce, "none") == 0) {
         tilingKey += OPERATOR_TYPE * NONE;
-    } else if (strcmp(reduce, "add") == 0) {
+    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
         tilingKey += OPERATOR_TYPE * ADD;
-    } else if (strcmp(reduce, "mul") == 0) {
-        tilingKey += OPERATOR_TYPE * MUL;
-        OP_LOGE(tilingContext, "scatter_elements_v2 not support mul.");
-        return ge::GRAPH_FAILED;
+    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
+        tilingKey += OPERATOR_TYPE * PROD;
+    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
+        tilingKey += OPERATOR_TYPE * AMAX;
+    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
+        tilingKey += OPERATOR_TYPE * AMIN;
     } else {
-        OP_LOGE(tilingContext, "scatter_elements_v2 only support none, add.");
+        OP_LOGE(tilingContext, "scatter_elements_v2 only support none/add/prod/amax/amin. Got: %s", reduce);
         return ge::GRAPH_FAILED;
     }
 
@@ -654,10 +664,6 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
         OP_LOGD("ScatterElementsV2", "Low memory only support var dims >= 2.");
         return false;
     }
-    if (strcmp(reduce, "mul") == 0) {
-        OP_LOGD("ScatterElementsV2", "Low memory not reduce=mul.");
-        return false;
-    }
     if (realDim != 0 && realDim != inputDimNum - 1) {
         OP_LOGD("ScatterElementsV2", "Low memory only support axis in first dim or last dim.");
         return false;
@@ -705,8 +711,16 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     const char* reduce = attrs->GetAttrPointer<char>(1);
     if (strcmp(reduce, "none") == 0) {
         mode = 0;
-    } else {
+    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
         mode = 1;
+    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
+        mode = 2;
+    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
+        mode = 3;
+    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
+        mode = 4;
+    } else {
+        mode = 0;
     }
 
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();

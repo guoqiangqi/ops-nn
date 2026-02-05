@@ -76,6 +76,12 @@ static const map<string, std::initializer_list<op::DataType>> REGBASE_DTYPE_SUPP
     {"mul",
      {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
       op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BF16}},
+    {"max",
+     {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
+      op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BF16}},
+    {"min",
+     {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
+      op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BF16}},
 };
 
 namespace l0op {
@@ -219,10 +225,6 @@ bool UseAicore310P(const aclTensor* data, const aclTensor* indices, int64_t axis
     if (!CheckType(data->GetDataType(), AICORE_310P_DTYPE_SUPPORT_LIST)) {
         return false;
     }
-    // 不支持mul模式
-    if (reduction == "mul") {
-        return false;
-    }
     // 只支持尾轴
     if (axis != dataDimSize - 1) {
         return false;
@@ -270,10 +272,6 @@ bool UseScatterElementsV2(
         return false;
     }
 
-    if (reduction == "mul") {
-        return false;
-    }
-
     if (axis != dataDimSize - 1 && axis != 0) {
         return false;
     }
@@ -311,10 +309,6 @@ bool UseScatterElements(
 
     // 如果index.shape < src.shape  aicore功能不支持
     if (CompareTensorShape(indices, updates)) {
-        return false;
-    }
-
-    if (reduction == "mul") {
         return false;
     }
 
@@ -458,8 +452,9 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
         OP_LOGD("ScatterElementsV2 No Transpose only support for DAV_2201");
         return false;
     }
-    if (reduction != "none" && reduction != "add") {
-        OP_LOGD("ScatterElementsV2 No Transpose only support for none and add");
+    if (reduction != "none" && reduction != "add" && reduction != "mul" &&
+        reduction != "max" && reduction != "min") {
+        OP_LOGD("ScatterElementsV2 No Transpose only support for none/add/mul/max/min");
         return false;
     }
 
@@ -523,8 +518,9 @@ const aclTensor* ScatterElements(
             ACLNN_ERR_PARAM_INVALID, "Tensor data dimension size must be in range [0, 8]. Current size is %ld.",
             dataDimSize);
     }
-    if (reduction != "none" && reduction != "add" && reduction != "mul") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be one of [none, add, mul]");
+    if (reduction != "none" && reduction != "add" && reduction != "mul" &&
+        reduction != "max" && reduction != "min") {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be one of [none, add, mul, max, min]");
     }
 
     auto out = executor->AllocTensor(data->GetViewShape(), data->GetDataType(), data->GetViewFormat());
