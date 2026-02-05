@@ -84,7 +84,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     // 获取attr
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const float* epsilonPtr = attrs->GetFloat(INPUT_X_INDEX);
+    const float* epsilonPtr = attrs->GetFloat(ATTR_EPSILON_IDX);
     epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
 
     // 问：这里是否需要获取Attr0里的format，Attr里的format到底有没有用？因为下面有Desc
