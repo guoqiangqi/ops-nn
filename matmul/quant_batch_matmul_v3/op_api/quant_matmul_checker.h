@@ -51,6 +51,7 @@ private:
     aclnnStatus CheckDtypeOnlyL0c2out() const;
     aclnnStatus CheckDtypeOnlyL0c2ub() const;
     bool CheckOnlyL0c2outPertoken() const;
+    bool CheckOnlyL0c2ubPertoken() const;
     bool CheckL0c2outAndL0c2ubPertensorPerchannel() const;
     bool CheckL0c2outPertensorPerchannel() const;
     bool CheckFormat() const;
