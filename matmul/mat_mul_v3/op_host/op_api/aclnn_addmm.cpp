@@ -66,7 +66,8 @@ static const std::initializer_list<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-
+static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
+ 	op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -79,9 +80,10 @@ static inline bool CheckDtypeValid(
     bool bf16flag = CheckSocVersionIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
+    auto dtypeListMat1AndMat2 = bf16flag ? dtypeSupportListMat1AndMat2 : dtypeSupportListWithoutBf16;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false); 
+    OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeListMat1AndMat2, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeListMat1AndMat2, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat1->GetDataType() == op::DataType::DT_BF16 ||
                       mat2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
@@ -412,6 +414,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (addmmTensor.self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 3");
+    }
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
@@ -422,6 +427,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(addmmTensor.mat1->GetStorageFormat()).GetString(),
             op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (addmmTensor.self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 4");
     }
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
@@ -720,8 +728,14 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
     aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    if (self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 1");
+    }
     L2_DFX_PHASE_1(aclnnAddmmWeightNz, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
-
+    
+    if (self == nullptr){
+        OP_LOGD("aclnnAddmmWeightNz self nullptr 2");
+    }
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
 
     auto ret = AddmmCheckWeightNzParam(addmmTensor, cubeMathType);
