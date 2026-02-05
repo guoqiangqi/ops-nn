@@ -115,6 +115,10 @@ static inline bool CheckMatmul(const aclTensor* mat1, const aclTensor* mat2)
 
 static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
 {
+    if (self->GetViewShape().GetDimNum() != 1 && self->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be 1 or 2.");
+        return false;
+    }
     op::Shape matmulShape = {(mat1->GetViewShape())[0], (mat2->GetViewShape())[1]};
     OP_CHECK_BROADCAST_WITH_SHAPE(self, matmulShape, return false);
 
@@ -383,6 +387,11 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+        return false;
+    }
+
+    if (mat1->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of mat1 and mat2 should be 2.");
         return false;
     }
 
