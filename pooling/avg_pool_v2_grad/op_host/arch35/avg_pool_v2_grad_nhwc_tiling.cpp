@@ -25,6 +25,8 @@ static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t NO_CHECK_RANGE_TILING_KEY_NHWC = 200;
 static constexpr int64_t CHECK_RANGE_TILING_KEY_NHWC = 201;
+static constexpr uint64_t TILING_KEY_NHWC = 2;
+static constexpr uint64_t FORMAT_NHWC = 1;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
@@ -78,14 +80,14 @@ void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
 
 uint64_t AvgPoolV2GradNHWCTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = NO_CHECK_RANGE_TILING_KEY_NHWC;
-    if (splitData.isCheckRange == 1) {
-        tilingKey = CHECK_RANGE_TILING_KEY_NHWC;
-    }
-
-    if (inputData.isInt32Meet == 0) {
-        tilingKey += T3_INT64;
-    }
+    uint64_t schMode = TILING_KEY_NHWC;
+    uint64_t format = FORMAT_NHWC;
+    uint64_t countIncludePad = inputData.countIncludePad;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
+        static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor),
+        schMode
+    );
 
     return tilingKey;
 }
