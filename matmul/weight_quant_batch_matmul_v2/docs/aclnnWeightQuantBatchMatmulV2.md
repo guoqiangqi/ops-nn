@@ -209,7 +209,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
     </tbody>
   </table>
 
-  - <term>Ascend 950PR/Ascend 950DT AI处理器</term>：
+  - <term>Ascend 950PR/Ascend 950DT</term>：
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型；
 
@@ -225,71 +225,72 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-<table style="undefined;table-layout: fixed;width: 1030px">
-  <colgroup>
-      <col style="width: 250px">
-      <col style="width: 130px">
-      <col style="width: 650px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回值</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>如果必选参数传入的是空指针。</td>
-    </tr>
-    <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
-      <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的shape维度不符合要求。</td>
-    </tr>
-    <tr>
-      <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>x、weight的reduce维度(k)不相等。</td>
-    </tr>
-    <tr>
-      <td>antiquantOffsetOptional存在输入时，shape与antiquantScale不相同。</td>
-    </tr>
-    <tr>
-      <td>quantOffsetOptional存在输入时，shape与quantScale不相同。</td>
-    </tr>
-    <tr>
-      <td>biasOptional的shape不符合要求。</td>
-    </tr>
-    <tr>
-      <td>antiquantGroupSize值不符合要求。</td>
-    </tr>
-    <tr>
-      <td>quantOffsetOptional存在时，quantScaleOptional是空指针。</td>
-    </tr>
-    <tr>
-      <td>输入的k、n值不在[1, 65535]范围内。</td>
-    </tr>
-    <tr>
-      <td>x矩阵为非转置时，m不在[1, 2^31-1]范围内；转置时，m不在[1, 65535]范围内。</td>
-    </tr>
-    <tr>
-      <td>不支持空tensor场景。</td>
-    </tr>
-    <tr>
-      <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的连续性不符合要求。</td>
-    </tr>
-    <tr>
-      <td>x为bfloat16，weight为float4_e2m1或者float32时，bias数据类型只支持bfloat16。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_RUNTIME_ERROR</td>
-      <td>361001</td>
-      <td>产品型号不支持。</td>
-    </tr>
-  </tbody>
+  第一段接口完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 1030px">
+    <colgroup>
+        <col style="width: 250px">
+        <col style="width: 130px">
+        <col style="width: 650px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>如果必选参数传入的是空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="13">161002</td>
+        <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的shape维度不符合要求。</td>
+      </tr>
+      <tr>
+        <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>x、weight的reduce维度(k)不相等。</td>
+      </tr>
+      <tr>
+        <td>antiquantOffsetOptional存在输入时，shape与antiquantScale不相同。</td>
+      </tr>
+      <tr>
+        <td>quantOffsetOptional存在输入时，shape与quantScale不相同。</td>
+      </tr>
+      <tr>
+        <td>biasOptional的shape不符合要求。</td>
+      </tr>
+      <tr>
+        <td>antiquantGroupSize值不符合要求。</td>
+      </tr>
+      <tr>
+        <td>quantOffsetOptional存在时，quantScaleOptional是空指针。</td>
+      </tr>
+      <tr>
+        <td>输入的k、n值不在[1, 65535]范围内。</td>
+      </tr>
+      <tr>
+        <td>x矩阵为非转置时，m不在[1, 2^31-1]范围内；转置时，m不在[1, 65535]范围内。</td>
+      </tr>
+      <tr>
+        <td>不支持空tensor场景。</td>
+      </tr>
+      <tr>
+        <td>传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的连续性不符合要求。</td>
+      </tr>
+      <tr>
+        <td>x为bfloat16，weight为float4_e2m1或者float32时，bias数据类型只支持bfloat16。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_RUNTIME_ERROR</td>
+        <td>361001</td>
+        <td>产品型号不支持。</td>
+      </tr>
+    </tbody>
   </table>
 
 ## aclnnWeightQuantBatchMatmulV2
@@ -312,8 +313,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 确定性说明：aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 <a id="a2_a3_系列产品"></a>
 
@@ -340,6 +340,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   - `biasOptional`（aclTensor *, 计算输入）：维度支持1维或2维，shape支持(n,)或(1, n)。数据类型支持FLOAT16、FLOAT。当`x`的数据类型为BFLOAT16时，本参数要求为FLOAT；当`x`的数据类型为FLOAT16时，本参数要求为FLOAT16。
   - `antiquantGroupSize`（int, 计算输入）：表示在伪量化pergroup和mx[量化模式](../../../docs/zh/context/量化介绍.md)下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法不为pergroup和mx[量化模式](../../../docs/zh/context/量化介绍.md)时传入0；当伪量化算法为pergroup[量化模式](../../../docs/zh/context/量化介绍.md)时传入值的范围为[32, k-1]且值要求是32的倍数；在mx[量化模式](../../../docs/zh/context/量化介绍.md)，仅支持32。
   - `y`（aclTensor *, 计算输出）：维度支持2维，shape支持(m, n)。数据类型支持FLOAT16、BFLOAT16、INT8。当`quantScaleOptional`存在时，数据类型为INT8；当`quantScaleOptional`不存在时，数据类型支持FLOAT16、BFLOAT16，且与输入`x`的数据类型一致。
+
+  - 性能优化建议：
+    - pertensor[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。
+    - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：推荐使用非转置的weight输入。
+    - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。m范围为[65, 96]时，推荐使用数据类型为UINT64或INT64的antiquantScale。
 
 </details>
 
@@ -370,13 +375,13 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 </details>
 
-<a id="ascend_950pr_ascend950dt_ai处理器"></a>
+<a id="ascend_950pr_ascend950dt"></a>
 
 <details>
-<summary><term>Ascend 950PR/Ascend 950DT AI处理器</term></summary>
+<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
   - **公共约束**
-    - `x`和`weight`矩阵m、k、n大小在[1, 2^31-1]范围内。<!-- k、n大小在[1, 65535]范围内。-->`weight`Reduce维度k需要与`x`的Reduce维度k大小相等。
+    - `x`和`weight`矩阵m、k、n大小在[1, 2^31-1]范围内。`weight`Reduce维度k需要与`x`的Reduce维度k大小相等。
     - 支持的量化模式：pertensor[量化模式](../../../docs/zh/context/量化介绍.md)、perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
     - `quantScaleOptional`和`quantOffsetOptional`为预留参数，暂未使用，固定传入空指针。
     - `x`不支持转置，因此不支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，weight仅转置场景支持非连续的Tensor；antiquantScale、antiquantOffsetOptional非连续Tensor仅支持转置场景并且连续性要求和weight保持一致。
@@ -402,10 +407,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
     - **输入和输出数据类型组合要求**
 
-    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        | 场景说明 | 
-    | ----     | ------------------| ---------------| ------------------------| --------------------- | -------- | ------- |
-    | BFLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 | - |
-    | FLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
+    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        |
+    | ----     | ------------------| ---------------| ------------------------| --------------------- | -------- |
+    | BFLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
+    | FLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
 
     - **约束说明**
 
@@ -420,18 +425,18 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
     - **输入和输出数据类型组合要求**
 
-    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        | 场景说明 | 
-    | ----     | ------------------| ---------------| ------------------------| ----------------------| -------- | ------- |
-    | FLOAT16 | INT4/INT32 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
-    | BFLOAT16 | INT4/INT32 | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 | - |
-    | FLOAT16 | FLOAT4_E2M1 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
-    | BFLOAT16 | FLOAT4_E2M1 | BFLOAT16 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 | - |
-    | FLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
-    | BFLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 | - |
-    | FLOAT16 | FLOAT | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
-    | BFLOAT16 | FLOAT | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 | - |
-    | FLOAT16 | FLOAT | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 | - |
-    | BFLOAT16 | FLOAT | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 | - |
+    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        |
+    | ----     | ------------------| ---------------| ------------------------| ----------------------| -------- |
+    | FLOAT16 | INT4/INT32 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
+    | BFLOAT16 | INT4/INT32 | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
+    | FLOAT16 | FLOAT4_E2M1 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
+    | BFLOAT16 | FLOAT4_E2M1 | BFLOAT16 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 |
+    | FLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 |
+    | BFLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 |
+    | FLOAT16 | FLOAT | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
+    | BFLOAT16 | FLOAT | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
+    | FLOAT16 | FLOAT | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 |
+    | BFLOAT16 | FLOAT | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
 
     - **约束说明**
 
@@ -444,21 +449,15 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32/FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置，k为64对齐，n为64对齐。
         - mx[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置。
     
-    </details>
-</details>
+  <a id="ascend_950pr_ascend950dt_性能优化建议"></a>
+  - **性能优化建议**
 
-<a id="性能优化建议"></a>
-
-- 性能优化建议：
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - pertensor[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。
-    - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：推荐使用非转置的weight输入。
-    - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。m范围为[65, 96]时，推荐使用数据类型为UINT64或INT64的antiquantScale。
-
-  - <term>Ascend 950PR/Ascend 950DT</term>：
     - pertensor[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。
     - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。
     - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)：推荐使用非转置的`weight`输入。
+
+    </details>
+</details>
 
 ## 调用示例
   示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
