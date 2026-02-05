@@ -45,24 +45,6 @@
 
     <summary><term><strong>K-C && K-T量化模式</strong></term></summary>
 
-      - 无x1Scale无bias：
-
-        $$
-        out = x1@x2 * x2Scale + x2Offset
-        $$
-      
-      - bias INT32：
-
-        $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
-        $$
-
-      - bias BFLOAT16/FLOAT32（此场景无offset）：
-  
-        $$
-        out = x1@x2 * x2Scale + bias
-        $$
-
       - x1Scale无bias：
 
         $$
@@ -79,6 +61,30 @@
 
         $$
         out = x1@x2 * x2Scale * x1Scale + bias
+        $$
+
+    </details>
+
+    <details>
+
+    <summary><term><strong>T-C && T-T量化模式</strong></term></summary>
+
+      - 无x1Scale无bias：
+
+        $$
+        out = x1@x2 * x2Scale + x2Offset
+        $$
+      
+      - bias INT32：
+
+        $$
+        out = (x1@x2 + bias) * x2Scale + x2Offset
+        $$
+
+      - bias BFLOAT16/FLOAT32（此场景无offset）：
+  
+        $$
+        out = x1@x2 * x2Scale + bias
         $$
 
     </details>
@@ -596,8 +602,8 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>K-C && K-T量化场景约束：</strong></term></summary>
-  <a id="K-C && K-T量化"></a>
+  <summary><term><strong>T-C && T-T && K-C && K-T量化场景约束：</strong></term></summary>
+  <a id="T-C && T-T && K-C && K-T量化"></a>
 
   - 输入和输出支持以下数据类型组合：
   <a id="输入和输出支持以下数据类型组合K-C && K-T"></a>
