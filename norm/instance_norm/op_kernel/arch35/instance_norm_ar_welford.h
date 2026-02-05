@@ -72,22 +72,22 @@ public:
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
         td_ = tilingData;
-        printf("tilingData->a1:%d \n", tilingData->a1);
-        printf("tilingData->a0:%d \n", tilingData->a0);
-        printf("tilingData->r:%d \n", tilingData->r);
+        // printf("tilingData->a1:%d \n", tilingData->a1);
+        // printf("tilingData->a0:%d \n", tilingData->a0);
+        // printf("tilingData->r:%d \n", tilingData->r);
 
-        printf("tilingData->blockNum:%d \n", tilingData->blockNum);
-        printf("tilingData->totalTiles:%d \n", tilingData->totalTiles);
-        printf("tilingData->tilesPerCore:%d \n", tilingData->tilesPerCore);
-        printf("tilingData->a0Outer:%d \n", tilingData->a0Outer);
-        printf("tilingData->a0Inner:%d \n", tilingData->a0Inner);
-        printf("tilingData->a0Tail:%d \n", tilingData->a0Tail);
+        // printf("tilingData->blockNum:%d \n", tilingData->blockNum);
+        // printf("tilingData->totalTiles:%d \n", tilingData->totalTiles);
+        // printf("tilingData->tilesPerCore:%d \n", tilingData->tilesPerCore);
+        // printf("tilingData->a0Outer:%d \n", tilingData->a0Outer);
+        // printf("tilingData->a0Inner:%d \n", tilingData->a0Inner);
+        // printf("tilingData->a0Tail:%d \n", tilingData->a0Tail);
 
-        printf("tilingData->welfordTileLength:%d \n", tilingData->welfordTileLength);
-        printf("tilingData->welfordUpdateTimes:%d \n", tilingData->welfordUpdateTimes);
-        printf("tilingData->welfordUpdateTail:%d \n", tilingData->welfordUpdateTail);
-        printf("tilingData->welfordTempSize:%d \n", tilingData->welfordTempSize);
-        printf("tilingData->apiTempBufferSize:%d \n", tilingData->apiTempBufferSize);
+        // printf("tilingData->welfordTileLength:%d \n", tilingData->welfordTileLength);
+        // printf("tilingData->welfordUpdateTimes:%d \n", tilingData->welfordUpdateTimes);
+        // printf("tilingData->welfordUpdateTail:%d \n", tilingData->welfordUpdateTail);
+        // printf("tilingData->welfordTempSize:%d \n", tilingData->welfordTempSize);
+        // printf("tilingData->apiTempBufferSize:%d \n", tilingData->apiTempBufferSize);
 
         this->r_ = tilingData->r;
         this->a0_ = tilingData->a0;
@@ -204,7 +204,7 @@ public:
                 WelfordFinalize<true>(meanTensor[paramAddr_ + cacheCount_],
                     varianceTensor[paramAddr_ + cacheCount_], mean_, variance_, shared_, para);
 
-                CalculateBatchRstd(rstdTensor[paramAddr_ + cacheCount_], varianceTensor[paramAddr_ + cacheCount_], 1);
+                CalculateBatchRstd();
                 // Normalize
                 for (int64_t welfordUpdateCount = 0; welfordUpdateCount < welfordUpdateTimes_; welfordUpdateCount++) {
                     int64_t fmOffset = xyGmOffset + welfordUpdateCount * welfordTileLength_;
@@ -362,11 +362,10 @@ private:
         inQueueX_.FreeTensor(xTensor);
     }
 
-    __aicore__ inline void CalculateBatchRstd(const LocalTensor<float>& batchRstdTensor, const LocalTensor<float>& batchVarTensor, const int64_t elemCnt)
+    __aicore__ inline void CalculateBatchRstd()
     {
-        __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
-        __local_mem__ float* batchVarTensorTensorAddr = (__local_mem__ float*)batchVarTensor.GetPhyAddr();
-        uint16_t aLoop = CEIL_DIV(elemCnt, VL_F32);
+        __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+        __local_mem__ float* batchVarTensorTensorAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> var;
@@ -383,40 +382,36 @@ private:
             RegTensor<float> t2;
             RegTensor<float> t3;
             RegTensor<float> rstd;
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg cmpRegZero;
             MaskReg cmpRegInf;
-            MaskReg pregLoop;
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg2 = elemCnt;
-            for (uint16_t k = 0; k < aLoop; k++) {
-                pregLoop = UpdateMask<float>(sreg2);
-                DataCopy(var, ((__local_mem__ float*)batchVarTensorTensorAddr + k * VL_F32));
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-                Adds(var, var, epsilon_, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t2, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t2, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t3, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t3, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(((__local_mem__ float*)batchRstdTensorTensorAddr + k * VL_F32), rstd, pregLoop);
-            }
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            Duplicate(one, 1.0, pregOne);
+
+            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorTensorAddr + paramAddr_ + cacheCount_));
+            Duplicate(scalar1, float(0.5), pregOne);
+            Duplicate(scalarInf, POS_INF, pregOne);
+            Duplicate(scalarZero, float(0.0), pregOne);
+            Duplicate(t1, float(1.5), pregOne);
+            Duplicate(s, float(1.0), pregOne);
+            Adds(var, var, epsilon_, pregOne);
+            Div(r, one, var, pregOne);
+            Sqrt(y, r, pregOne);
+            Muls(t, var, float(-0.5), pregOne);
+            Mul(t, t, y, pregOne);                // -0.5 * x * y
+            Mula(t1, t, y, pregOne);              // 1.5 + (-0.5 * x * y) * y
+            Mul(rstd, y, t1, pregOne);            // y = y * (1.5 - 0.5 * x * y)
+            Muls(t2, var, float(-1.0), pregOne);  // -1 * x
+            Mula(s, t2, r, pregOne);              // 1 + (-1) * x * r
+            Muls(t3, rstd, float(-1.0), pregOne); // (-1) * y
+            Mula(r, t3, rstd, pregOne);           // r + (-1) * y * y
+            Mula(s, var, r, pregOne);             // s + x * t
+            Mul(s, s, rstd, pregOne);             // e * y
+            Mula(rstd, s, scalar1, pregOne);      // y + y * e * 0.5
+            CompareScalar(cmpRegZero, var, POS_INF, pregOne);
+            Select(rstd, scalarZero, rstd, cmpRegZero);
+            CompareScalar(cmpRegInf, var, float(0.0), pregOne);
+            Select(rstd, scalarInf, rstd, cmpRegInf);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdTensorTensorAddr + paramAddr_ + cacheCount_), rstd, pregOne);
         }
     }
 
