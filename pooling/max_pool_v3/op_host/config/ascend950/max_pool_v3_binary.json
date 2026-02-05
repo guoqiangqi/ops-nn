@@ -43,7 +43,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -53,17 +53,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -109,7 +109,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -119,17 +119,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -175,7 +175,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -185,17 +185,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -241,7 +241,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -251,17 +251,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -307,7 +307,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -317,17 +317,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -373,7 +373,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -383,17 +383,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -439,7 +439,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -449,17 +449,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -505,7 +505,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -515,17 +515,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -571,7 +571,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -581,17 +581,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -637,7 +637,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -647,17 +647,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -703,7 +703,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -713,17 +713,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -769,7 +769,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -779,17 +779,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -835,7 +835,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -845,17 +845,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -901,7 +901,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -911,17 +911,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -967,7 +967,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -977,17 +977,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1033,7 +1033,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1043,17 +1043,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1099,7 +1099,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1109,17 +1109,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1165,7 +1165,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1175,17 +1175,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1231,7 +1231,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1241,17 +1241,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1297,7 +1297,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1307,17 +1307,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1363,7 +1363,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1373,17 +1373,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1429,7 +1429,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1439,17 +1439,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1495,7 +1495,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1505,17 +1505,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1561,7 +1561,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1571,17 +1571,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1627,7 +1627,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1637,17 +1637,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1693,7 +1693,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1703,17 +1703,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1759,7 +1759,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1769,17 +1769,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1825,7 +1825,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1835,17 +1835,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -1891,7 +1891,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1901,17 +1901,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -1957,7 +1957,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -1967,17 +1967,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2023,7 +2023,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2033,17 +2033,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2089,7 +2089,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2099,17 +2099,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2155,7 +2155,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2165,17 +2165,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2221,7 +2221,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2231,17 +2231,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2287,7 +2287,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2297,17 +2297,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2353,7 +2353,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2363,17 +2363,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2419,7 +2419,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2429,17 +2429,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2485,7 +2485,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2495,17 +2495,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2551,7 +2551,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2561,17 +2561,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2617,7 +2617,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2627,17 +2627,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2683,7 +2683,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2693,17 +2693,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2749,7 +2749,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2759,17 +2759,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2815,7 +2815,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2825,17 +2825,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -2881,7 +2881,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2891,17 +2891,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -2947,7 +2947,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -2957,17 +2957,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3013,7 +3013,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3023,17 +3023,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3079,7 +3079,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3089,17 +3089,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3145,7 +3145,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3155,17 +3155,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3211,7 +3211,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3221,17 +3221,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3277,7 +3277,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3287,17 +3287,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3343,7 +3343,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3353,17 +3353,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3409,7 +3409,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3419,17 +3419,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3475,7 +3475,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3485,17 +3485,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3541,7 +3541,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3551,17 +3551,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3607,7 +3607,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3617,17 +3617,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3673,7 +3673,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3683,17 +3683,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3739,7 +3739,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3749,17 +3749,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3805,7 +3805,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3815,17 +3815,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -3871,7 +3871,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3881,17 +3881,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -3937,7 +3937,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -3947,17 +3947,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4003,7 +4003,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4013,17 +4013,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4069,7 +4069,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4079,17 +4079,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4135,7 +4135,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4145,17 +4145,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4201,7 +4201,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4211,17 +4211,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4267,7 +4267,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4277,17 +4277,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4333,7 +4333,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4343,17 +4343,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4399,7 +4399,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4409,17 +4409,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4465,7 +4465,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4475,17 +4475,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4531,7 +4531,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4541,17 +4541,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4597,7 +4597,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4607,17 +4607,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4663,7 +4663,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4673,17 +4673,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4729,7 +4729,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4739,17 +4739,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4795,7 +4795,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4805,17 +4805,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4861,7 +4861,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4871,17 +4871,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -4927,7 +4927,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -4937,17 +4937,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -4993,7 +4993,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5003,17 +5003,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5059,7 +5059,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5069,17 +5069,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5125,7 +5125,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5135,17 +5135,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5191,7 +5191,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5201,17 +5201,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5257,7 +5257,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5267,17 +5267,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5323,7 +5323,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5333,17 +5333,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5389,7 +5389,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5399,17 +5399,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5455,7 +5455,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5465,17 +5465,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5521,7 +5521,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5531,17 +5531,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5587,7 +5587,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5597,17 +5597,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5653,7 +5653,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5663,17 +5663,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5719,7 +5719,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5729,17 +5729,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5785,7 +5785,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5795,17 +5795,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5851,7 +5851,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5861,17 +5861,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -5917,7 +5917,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5927,17 +5927,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -5983,7 +5983,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -5993,17 +5993,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6049,7 +6049,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6059,17 +6059,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6115,7 +6115,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6125,17 +6125,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6181,7 +6181,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6191,17 +6191,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6247,7 +6247,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6257,17 +6257,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6313,7 +6313,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6323,17 +6323,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6379,7 +6379,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6389,17 +6389,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6445,7 +6445,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6455,17 +6455,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6511,7 +6511,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6521,17 +6521,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6577,7 +6577,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6587,17 +6587,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6643,7 +6643,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6653,17 +6653,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6709,7 +6709,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6719,17 +6719,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6775,7 +6775,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6785,17 +6785,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6841,7 +6841,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6851,17 +6851,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -6907,7 +6907,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6917,17 +6917,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -6973,7 +6973,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -6983,17 +6983,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7039,7 +7039,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7049,17 +7049,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7105,7 +7105,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7115,17 +7115,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7171,7 +7171,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7181,17 +7181,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7237,7 +7237,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7247,17 +7247,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7303,7 +7303,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7313,17 +7313,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7369,7 +7369,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7379,17 +7379,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7435,7 +7435,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7445,17 +7445,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7501,7 +7501,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7511,17 +7511,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7567,7 +7567,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7577,17 +7577,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7633,7 +7633,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7643,17 +7643,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7699,7 +7699,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7709,17 +7709,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7765,7 +7765,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7775,17 +7775,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7831,7 +7831,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7841,17 +7841,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -7897,7 +7897,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7907,17 +7907,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -7963,7 +7963,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -7973,17 +7973,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8029,7 +8029,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8039,17 +8039,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8095,7 +8095,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8105,17 +8105,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8161,7 +8161,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8171,17 +8171,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8227,7 +8227,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8237,17 +8237,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8293,7 +8293,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8303,17 +8303,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8359,7 +8359,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8369,17 +8369,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8425,7 +8425,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8435,17 +8435,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8491,7 +8491,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8501,17 +8501,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8557,7 +8557,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8567,17 +8567,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8623,7 +8623,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8633,17 +8633,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8689,7 +8689,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8699,17 +8699,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8755,7 +8755,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8765,17 +8765,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8821,7 +8821,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8831,17 +8831,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -8887,7 +8887,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8897,17 +8897,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -8953,7 +8953,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -8963,17 +8963,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9019,7 +9019,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9029,17 +9029,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9085,7 +9085,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9095,17 +9095,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9151,7 +9151,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9161,17 +9161,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9217,7 +9217,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9227,17 +9227,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9283,7 +9283,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9293,17 +9293,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9349,7 +9349,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9359,17 +9359,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9415,7 +9415,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9425,17 +9425,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9481,7 +9481,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9491,17 +9491,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9547,7 +9547,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9557,17 +9557,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9613,7 +9613,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9623,17 +9623,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9679,7 +9679,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9689,17 +9689,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9745,7 +9745,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9755,17 +9755,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9811,7 +9811,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9821,17 +9821,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -9877,7 +9877,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9887,17 +9887,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -9943,7 +9943,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -9953,17 +9953,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10009,7 +10009,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10019,17 +10019,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10075,7 +10075,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10085,17 +10085,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10141,7 +10141,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10151,17 +10151,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10207,7 +10207,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10217,17 +10217,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10273,7 +10273,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10283,17 +10283,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10339,7 +10339,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10349,17 +10349,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10405,7 +10405,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10415,17 +10415,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10471,7 +10471,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10481,17 +10481,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10537,7 +10537,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10547,17 +10547,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10603,7 +10603,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10613,17 +10613,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10669,7 +10669,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10679,17 +10679,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10735,7 +10735,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10745,17 +10745,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10801,7 +10801,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10811,17 +10811,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10867,7 +10867,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10877,17 +10877,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -10933,7 +10933,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -10943,17 +10943,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -10999,7 +10999,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11009,17 +11009,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11065,7 +11065,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11075,17 +11075,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11131,7 +11131,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11141,17 +11141,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11197,7 +11197,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11207,17 +11207,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11263,7 +11263,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11273,17 +11273,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11329,7 +11329,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11339,17 +11339,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11395,7 +11395,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11405,17 +11405,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11461,7 +11461,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11471,17 +11471,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11527,7 +11527,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11537,17 +11537,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11593,7 +11593,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11603,17 +11603,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11659,7 +11659,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11669,17 +11669,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11725,7 +11725,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11735,17 +11735,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11791,7 +11791,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11801,17 +11801,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11857,7 +11857,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11867,17 +11867,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -11923,7 +11923,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11933,17 +11933,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -11989,7 +11989,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -11999,17 +11999,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12055,7 +12055,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12065,17 +12065,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12121,7 +12121,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12131,17 +12131,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12187,7 +12187,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12197,17 +12197,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12253,7 +12253,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12263,17 +12263,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12319,7 +12319,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12329,17 +12329,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12385,7 +12385,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12395,17 +12395,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12451,7 +12451,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12461,17 +12461,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12517,7 +12517,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12527,17 +12527,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12583,7 +12583,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12593,17 +12593,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12649,7 +12649,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12659,17 +12659,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12715,7 +12715,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12725,17 +12725,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12781,7 +12781,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12791,17 +12791,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12847,7 +12847,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12857,17 +12857,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -12913,7 +12913,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12923,17 +12923,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -12979,7 +12979,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -12989,17 +12989,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13045,7 +13045,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13055,17 +13055,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13111,7 +13111,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13121,17 +13121,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13177,7 +13177,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "CALCULATED"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13187,17 +13187,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13243,7 +13243,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13253,17 +13253,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13309,7 +13309,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13319,17 +13319,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13375,7 +13375,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13385,17 +13385,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13441,7 +13441,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13451,17 +13451,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13507,7 +13507,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13517,17 +13517,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13573,7 +13573,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13583,17 +13583,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13639,7 +13639,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13649,17 +13649,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13705,7 +13705,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "SAME"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13715,17 +13715,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13771,7 +13771,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13781,17 +13781,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13837,7 +13837,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13847,17 +13847,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -13903,7 +13903,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13913,17 +13913,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -13969,7 +13969,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -13979,17 +13979,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NHWC"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -14035,7 +14035,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -14045,17 +14045,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -14101,7 +14101,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -14111,17 +14111,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         },
@@ -14167,7 +14167,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -14177,17 +14177,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": true
+                    "value": null
                 }
             ]
         },
@@ -14233,7 +14233,7 @@
                 {
                     "name": "padding_mode",
                     "dtype": "string",
-                    "value": "VALID"
+                    "value": null
                 },
                 {
                     "name": "pads",
@@ -14243,17 +14243,17 @@
                 {
                     "name": "data_format",
                     "dtype": "string",
-                    "value": "NCHW"
+                    "value": null
                 },
                 {
                     "name": "global_pooling",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 },
                 {
                     "name": "ceil_mode",
                     "dtype": "bool",
-                    "value": false
+                    "value": null
                 }
             ]
         }
