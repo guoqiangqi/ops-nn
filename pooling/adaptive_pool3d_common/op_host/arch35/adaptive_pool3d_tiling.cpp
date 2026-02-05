@@ -118,20 +118,21 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     input_.hOut = realOutDims[1];
     input_.wOut = realOutDims[OUTPUTSIZE_DIMW];
     
-    int64_t attrDtype = DTYPE_INT32;
-    const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrDtypePtr);
-    if (attrDtypePtr != nullptr) {
-        attrDtype = *attrDtypePtr;
-    }
-    OP_CHECK_IF(
-        attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
-        OP_LOGE(nodeName, "The data type of indices should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
-    // output > int32 but Dtype is ge::DataType::DT_INT32 ，FAIL
-    OP_CHECK_IF(
-        input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && attrDtype != ge::DataType::DT_INT64,
-        OP_LOGE(nodeName, "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+    // TODO
+    // int64_t attrDtype = DTYPE_INT32;  
+    // const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
+    // OP_CHECK_NULL_WITH_CONTEXT(context_, attrDtypePtr);
+    // if (attrDtypePtr != nullptr) {
+    //     attrDtype = *attrDtypePtr;
+    // }
+    // OP_CHECK_IF(
+    //     attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
+    //     OP_LOGE(nodeName, "The data type of indices should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
+    // // output > int32 but Dtype is ge::DataType::DT_INT32 ，FAIL
+    // OP_CHECK_IF(
+    //     input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && attrDtype != ge::DataType::DT_INT64,
+    //     OP_LOGE(nodeName, "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
+    // return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaptivePool3dBaseTiling::GetPlatformInfo()
