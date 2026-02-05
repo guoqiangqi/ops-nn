@@ -14,6 +14,7 @@ import re
 import logging
 
 
+
 class OpGenerator:
     """算子工程生成器"""
 
@@ -50,7 +51,7 @@ class OpGenerator:
 
         if not re.match(r"^[a-zA-Z0-9_]+$", self.op_name):
             raise ValueError(f"算子名称 '{self.op_name}' 包含无效字符。只允许字母、数字和下划线。")
-        
+
         if os.path.exists(self.dest_dir):
             raise FileExistsError(f"目标目录 '{self.dest_dir}' 已存在。")
 
@@ -59,7 +60,7 @@ class OpGenerator:
         logging.info(f"使用模板在 '{self.dest_dir}' 创建算子工程...")
         if not os.path.exists(self.template_dir):
             raise FileNotFoundError(f"找不到模板目录 '{self.template_dir}'。请确保模板目录存在。")
-        
+
         try:
             shutil.copytree(self.template_dir, self.dest_dir)
         except OSError as e:
@@ -117,7 +118,7 @@ class OpGenerator:
             for file in files:
                 if file.endswith(('.pyc', '.pyo')):
                     continue
-                
+
                 file_path = os.path.join(root, file)
                 self._replace_content_in_file(file_path, replacements)
 
@@ -150,12 +151,12 @@ def main():
     """主函数，用于独立执行"""
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s', stream=sys.stdout)
     parser = argparse.ArgumentParser(description="生成项目骨架")
-    
+
     parser.add_argument('--op_type', '-t', required=True, help='算子分类，例如 math')
     parser.add_argument('--op_name', '-n', required=True, help='新算子的名称，例如 asinh')
     parser.add_argument('--output_path', '-p', default='.', help='生成工程的根路径')
     parser.add_argument('--template_variant', '-v', choices=['default', 'aicpu'], default='default', help='选择模板变种')
-    
+
     args = parser.parse_args()
 
     try:

@@ -18,6 +18,8 @@
 #include "sparse4to2quant_matmul_base.h"
 #include "sparse4to2quant_matmul_tiling_data.h"
 
+
+
 namespace AscendC {
 class Sparse4to2QuantMatmulBlock {
 public:

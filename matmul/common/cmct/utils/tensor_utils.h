@@ -139,6 +139,9 @@ __aicore__ inline __gm__ T* GetTensorAddr(uint64_t index, GM_ADDR tensorPtr)
     return listTensorDesc.GetDataPtr<T>(index);
 }
 
+
+
+
 template <class T, AscendC::TPosition Pos, class Layout, class Coord, class Shape>
 __aicore__ inline constexpr auto GetTile(
     AscendC::GlobalTensor<AscendC::TensorTrait<T, Pos, Layout>> const& tensor, Coord const& coord, Shape const& shape)

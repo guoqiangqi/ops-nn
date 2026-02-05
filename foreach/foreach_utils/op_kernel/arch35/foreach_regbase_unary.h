@@ -17,6 +17,8 @@
 
 #include "foreach_regbase_common.h"
 
+
+
 using namespace AscendC;
 
 template <typename T, typename Tiling, typename Predicate>
