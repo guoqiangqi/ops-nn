@@ -32,7 +32,7 @@ namespace ge {
 * @li gamma: A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
 
 * @par Attributes
-* epsilon: Input eps in the formula, which is used to prevent division-by-zero errors.
+* epsilon: Input eps in the formula, must be greater than or equal to zero, which is used to prevent division-by-zero errors.
 * A optional attribute, the type is float. Defaults to 1e-6.
 
 * @par Outputs
