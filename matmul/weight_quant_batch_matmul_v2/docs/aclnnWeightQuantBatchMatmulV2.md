@@ -441,7 +441,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
     - **约束说明**
 
       除[公共约束](#公共约束)外，A16W4场景其余约束如下：
-      - 若`weight`数据类型INT4/INT32时，k、n要求32B对齐，若`weight`数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。
+      - 若`weight`数据类型为FLOAT4_E2M1时，k、n要求32B对齐；若`weight`数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。
       - 若`weight`数据类型为INT32/FLOAT时，必须配合`aclnnConvertWeightToINT4Pack`接口完成从INT32/FLOAT到紧密排布的INT4/FLOAT4_E2M1的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
       - 若`weight`数据类型为FLOAT/FLOAT4_E2M1时，仅支持pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
       - `weight`的[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ仅在如下场景下支持:
