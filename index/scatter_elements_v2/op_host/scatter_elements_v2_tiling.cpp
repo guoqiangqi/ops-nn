@@ -58,17 +58,11 @@ const size_t NO_TRANSPOSE_TASKS_MIN = 768;
 
 int ParseReduceMode(const char *reduce)
 {
-    if (strcmp(reduce, "none") == 0) {
-        return 0;
-    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
-        return 1;
-    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
-        return 2;
-    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
-        return 3;
-    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
-        return 4;
-    }
+    if (strcmp(reduce, "none") == 0) { return 0; }
+    if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) { return 1; }
+    if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) { return 2; }
+    if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) { return 3; }
+    if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) { return 4; }
     return -1;
 }
 } // namespace
@@ -123,6 +117,7 @@ public:
 private:
   void SetKernelTiling();
   void TilingDataPrint() const;
+  void ComputeCoreTiling(uint32_t coreNum);
   gert::TilingContext* context = nullptr;
   TilingDataStructScatterElementsV2310P tilingData;
 };
@@ -163,6 +158,28 @@ void ScatterElementsV2Tiling310P::SetKernelTiling() {
   context->GetRawTilingData()->SetDataSize(kernelTiling.GetDataSize());
 }
 
+void ScatterElementsV2Tiling310P::ComputeCoreTiling(uint32_t coreNum) {
+    tilingData.usedCoreNum = coreNum;
+    if (tilingData.varN >= VAR_LIMIT) {
+        tilingData.tilingKey = 0;
+        coreSplit(tilingData.usedCoreNum, tilingData.M,
+               tilingData.frontCoreNum, tilingData.tailCoreNum,
+               tilingData.frontCoreData, tilingData.tailCoreData);
+        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum;
+    } else {
+        tilingData.tilingKey = 1;
+        tilingData.usedCoreNum -= 1;
+        uint64_t MAligned = tilingData.M / VAR_GROUPS * VAR_GROUPS;
+        tilingData.MLeft = tilingData.M - MAligned;
+        if (MAligned != 0) {
+            coreSplit(tilingData.usedCoreNum, MAligned / VAR_GROUPS,
+               tilingData.frontCoreNum, tilingData.tailCoreNum,
+               tilingData.frontCoreData, tilingData.tailCoreData);
+        }
+        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum + 1;
+    }
+}
+
 ge::graphStatus ScatterElementsV2Tiling310P::Init() {
     const gert::StorageShape* varShape = context->GetInputShape(0);
     const gert::StorageShape* indicesShape = context->GetInputShape(1);
@@ -194,31 +211,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init() {
     tilingData.indicesN = indicesShape->GetStorageShape().GetDim(varDims - 1);
     tilingData.updatesN = updatesShape->GetStorageShape().GetDim(varDims - 1);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    tilingData.usedCoreNum = coreNum;
-    if (tilingData.varN >= VAR_LIMIT) {
-        // 列大
-        tilingData.tilingKey = 0;
-        coreSplit(tilingData.usedCoreNum, tilingData.M,
-               tilingData.frontCoreNum, tilingData.tailCoreNum,
-               tilingData.frontCoreData, tilingData.tailCoreData);
-        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum;
-    } else {
-        // 列小
-        // var每次搬64行，索引每次搬多少行根据空间定。
-        tilingData.tilingKey = 1;
-        tilingData.usedCoreNum -= 1;
-        uint64_t MAligned = tilingData.M / VAR_GROUPS * VAR_GROUPS;
-        tilingData.MLeft = tilingData.M - MAligned;
-
-        if (MAligned != 0) {
-            coreSplit(tilingData.usedCoreNum, MAligned / VAR_GROUPS,
-               tilingData.frontCoreNum, tilingData.tailCoreNum,
-               tilingData.frontCoreData, tilingData.tailCoreData);
-        }
-        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum;
-        tilingData.usedCoreNum += 1;
-    }
+    ComputeCoreTiling(ascendcPlatform.GetCoreNumAiv());
 
     size_t *currentWorkSpace = context->GetWorkspaceSizes(1);
     currentWorkSpace[0] = WORK_SPACE_SIZE;
