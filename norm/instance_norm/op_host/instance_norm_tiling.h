@@ -17,6 +17,7 @@
 #define INSTANCE_NORM_TILING_H
 
 #include <cmath>
+#include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
