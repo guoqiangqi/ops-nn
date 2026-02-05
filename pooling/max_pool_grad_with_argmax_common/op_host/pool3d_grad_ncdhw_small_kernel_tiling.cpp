@@ -16,6 +16,7 @@
 #include "platform/platform_info.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "pool3d_grad_ncdhw_small_kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -486,12 +487,12 @@ ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingC
     return ge::GRAPH_SUCCESS;
 }
 
-Pool3DGradNCDHWSplitInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetSplitData()
+Pool3DGradNCDHWSplitInfo& Pool3DGradNCDHWSmallKernelCommonTiling::GetSplitData()
 {
     return &splitData;
 }
 
-Pool3DGradNCDHWBaseInfo& MaxPoolGradWithArgmaxNHWCTilingCommon::GetBaseData() {
+Pool3DGradNCDHWBaseInfo& Pool3DGradNCDHWSmallKernelCommonTiling::GetBaseData() {
     return &baseData;
 }
 

@@ -27,7 +27,6 @@
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util.h"
-#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace optiling {
 
