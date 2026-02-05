@@ -15,6 +15,9 @@
 #ifndef POOL_3D_GRAD_STRUCT_H
 #define POOL_3D_GRAD_STRUCT_H
 
+#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
+
 namespace Pool3DGradNameSpace {
 #define TPL_INT32 1
 #define TPL_INT64 2

@@ -123,9 +123,8 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputDtype()
     auto xDataType = context_->GetInputDesc(ORIG_X_INDEX)->GetDataType();
     auto origYDataType = context_->GetInputDesc(ORIG_Y_INDEX)->GetDataType();
     auto gradsDataType = context_->GetInputDesc(GRADS_INDEX)->GetDataType();
-    auto yOutDataType = context_->GetOutputDesc(Y_INDEX)->GetDataType();
 
-    OP_CHECK_IF(!(xDataType == origYDataType == gradsDataType),
+    OP_CHECK_IF(!(xDataType == origYDataType && origYDataType == gradsDataType),
                 OP_LOGE(context_->GetNodeName(), "Data type invalid, orig_x, orig_y, grads data type not same."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
@@ -234,10 +233,8 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     int32_t kSizeDimNum = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetSize();
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
-    int32_t padsDimNum = attrs->GetListInt(PADS_ATTR_INDEX)->GetSize();
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
-    auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
     inputData.dKernel = kSizeVector[D_ATTR_INDEX];
     inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[H_ATTR_INDEX];
     inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[W_ATTR_INDEX];
