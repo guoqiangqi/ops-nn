@@ -143,7 +143,6 @@ public:
         }
 
         ResetCache();
-        paramAddr_ = 0;
         mean_ = welfordTempBuffer_.Get<float>();
         variance_ = mean_[welfordTileLength_];
         rstdTensor = variance_[welfordTileLength_];
