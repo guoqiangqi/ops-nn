@@ -125,8 +125,8 @@ public:
     }
 
     void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t coreNum_);
-    ge::graphStatus DoOpTiling(gert::TilingContext* context, uint64_t key);
-    ge::graphStatus PostTiling(gert::TilingContext* context_);
+    ge::graphStatus DoOpTiling(gert::TilingContext* context);
+    ge::graphStatus PostTiling(gert::TilingContext* context_, uint64_t key);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
     void DoBufferCalculate();
@@ -143,7 +143,6 @@ private:
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
     void SetTilingData(gert::TilingContext* context);
-    uint64_t GetTilingKey() const override;
     void PrintBaseData() const;
     void PrintSplitData() const;
     void DoBlockTiling();

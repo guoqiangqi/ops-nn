@@ -62,12 +62,12 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
 {
-    return base->DoOpTiling(context_, GetTilingKey());
+    return base->DoOpTiling(context_);
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::PostTiling()
 {
-    return base->PostTiling(context_);
+    return base->PostTiling(context_, GetTilingKey());
 }
 
 REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWSmallKernelTiling, 0);

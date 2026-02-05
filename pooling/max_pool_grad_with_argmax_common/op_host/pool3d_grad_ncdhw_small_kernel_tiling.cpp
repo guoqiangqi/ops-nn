@@ -70,37 +70,6 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     }
 }
 
-bool Pool3DGradNCDHWSmallKernelCommonTiling::IsCapable()
-{
-    InitializationVars();
-    if(inputData->inputFormat != ge::Format::FORMAT_NCDHW)
-    {
-        return false;
-    }
-    if (baseData.hProBatchSize >= inputData->hGrad && baseData.wProBatchSize >= inputData->wGrad && baseData.wProBatchSize >= inputData->wGrad) {
-        return false;
-    }
-    if(inputData->dDilation != 1 || inputData->hDilation != 1 || inputData->wDilation != 1) {
-        return false;
-    }
-    // ub is not enough
-    splitData.highAxisInner = 1;
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = std::min(inputData->wX, baseData.proDataNumInOneBeatT2);
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
-}
-
-uint64_t Pool3DGradNCDHWSmallKernelCommonTiling::GetTilingKey() const
-{
-    int64_t outDataCount = inputData->nX * inputData->cX * inputData->dX * inputData->hX * inputData->wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = 0;
-    uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
-}
-
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
 {
@@ -469,7 +438,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->wProBatchSize=baseData.wProBatchSize;
 }
 
-ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context, uint64_t key)
+ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context)
 {
     DoUBTiling();
     DoBlockTiling();
@@ -479,23 +448,21 @@ ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingC
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context_)
+ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::PostTiling(gert::TilingContext* context_, uint64_t key)
 {
     Pool3DGradNameSpace::Pool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<Pool3DGradNameSpace::Pool3DGradNCDHWTilingData>();
-    context_->SetTilingKey(GetTilingKey());
+    context_->SetTilingKey(key);
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
 Pool3DGradNCDHWSplitInfo& Pool3DGradNCDHWSmallKernelCommonTiling::GetSplitData()
 {
-    return &splitData;
+    return splitData;
 }
 
 Pool3DGradNCDHWBaseInfo& Pool3DGradNCDHWSmallKernelCommonTiling::GetBaseData() {
-    return &baseData;
+    return baseData;
 }
-
-REGISTER_TILING_TEMPLATE("MaxPool3DGrad", Pool3DGradNCDHWSmallKernelCommonTiling, 0);
 
 } // namespace optiling
