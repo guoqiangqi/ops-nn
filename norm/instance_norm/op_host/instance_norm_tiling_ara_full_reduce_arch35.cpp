@@ -29,7 +29,7 @@ constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 8;
 constexpr int64_t VECTOR_LENGTH = 256;
-
+constexpr int64_t LOG_2 = 2;
 } // namespace
 
 namespace optiling {
@@ -69,7 +69,7 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
                          FP32_BYTE * DOUBLE_BUFFER * 2 + // mean + variance
                          FP32_BYTE * 2 +                 // gamma + beta
                          FP32_BYTE) /                    // rstdbuf
-                        a0TileBase; 
+                        a0TileBase;
     std::cout << "factorMax: " << factorMax << std::endl;
     if (factorMax >= 1) {
         return true;
@@ -135,21 +135,32 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
     std::cout << "a0Inner: " << a0Inner << std::endl;
-    a0InnerLength_ = a0Inner * a0TileBase;
+    int64_t tileA0Len = a0Inner * a0TileBase;
+    int64_t a0Outer = CeilDiv(a0, tileA0Len);
+    int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
 
-    this->GetA1A0Tiling();
+    int64_t a1Inner = 1;
 
-    td_.set_totalTiles(totalTiles_);
-    td_.set_tilesPerCore(tilesPerCore_);
+    // 分核
+    int64_t totalTiles = a1 * a0Outer;
+    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
+    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
+
+    td_.set_totalTiles(totalTiles);
+    td_.set_tilesPerCore(tilesPerCore);
     td_.set_usedCoreNum(blockNum_);
     td_.set_totalA1Len(a1);
     td_.set_totalRLen(r);
     td_.set_totalA0Len(a0);
-    td_.set_a0Outer(a0OuterNum_);
-    td_.set_tileA0Len(a0InnerLength_);
-    td_.set_tileA0Tail(a0TailLength_);
+    td_.set_a0Outer(a0Outer);
+    td_.set_tileA0Len(tileA0Len);
+    td_.set_tileA0Tail(tileA0Tail);
     // attr
     td_.set_epsilon(epsilon);
+
+    uint64_t powerOfTwoForR = std::floor(std::log(r - 1) / std::log(2));
+    powerOfTwoForR = std::pow(LOG_2, powerOfTwoForR);
+    td_.set_powerOfTwoForR(powerOfTwoForR);
 
     if (r <= ARA_BINARY_ADD_THRESHOLD) {
         return ge::GRAPH_SUCCESS;

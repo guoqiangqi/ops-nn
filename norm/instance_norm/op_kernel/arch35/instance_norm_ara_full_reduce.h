@@ -81,8 +81,13 @@ public:
         epsilon_ = tilingData_->epsilon;
 
         // to do
-        nFactor_ = static_cast<float>(1) / static_cast<float>(r1Quotient_);
-        nCorrectionFactor_ = static_cast<float>(r1Quotient_) / static_cast<float>(totalRLen_);
+        if (powerOfTwoForR_ != 0) {
+            nFactor_ = static_cast<float>(1) / static_cast<float>(powerOfTwoForR_);
+            nCorrectionFactor_ = static_cast<float>(powerOfTwoForR_) / static_cast<float>(totalRLen_);
+        } else {
+            nFactor_ = 1;
+            nCorrectionFactor_ = 1;
+        }
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
@@ -405,7 +410,7 @@ public:
     __aicore__ inline void CalculateMeanRLessThan2(
         __local_mem__ float* xInUb, __local_mem__ float* meanOutUbAddr, int64_t curTileA0Len)
     {
-        uint32_t rStride = (((curTileA0Len * sizeof(T_X) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(T_X);
+        uint32_t rStride = tileA0Len_;
         uint16_t rLoopCount = totalRLen_;
         float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
         uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
@@ -688,7 +693,7 @@ public:
         __local_mem__ float* xInUb, __local_mem__ float* meanOutUbAddr, __local_mem__ float* varianceOutUbAddr,
         int64_t curTileA0Len)
     {
-        uint32_t rStride = (((curTileA0Len * sizeof(T_X) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(T_X);
+        uint32_t rStride = tileA0Len_;
         uint16_t rLoopCount = totalRLen_;
         float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
         uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
