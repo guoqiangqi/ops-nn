@@ -363,7 +363,7 @@ private:
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(one, 1.0, pregOne);
 
-            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorTensorAddr + offset), pregOne);
+            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorTensorAddr + offset));
             Duplicate(scalar1, float(0.5), pregOne);
             Duplicate(scalarInf, POS_INF, pregOne);
             Duplicate(scalarZero, float(0.0), pregOne);
