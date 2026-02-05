@@ -555,7 +555,6 @@
     {"name":"TopPSample", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"ScaledMaskedSoftmaxGradV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "ascend310p"], "auto_sync": true},
     {"name":"PadInfer", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
-    {"name":"Mish", "compute_units": ["ascend910b"]},
     {"name":"Sort", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SortWithIndex", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Cumsum", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
