@@ -385,7 +385,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
 
     dxt.al0Pbuffer = l0Params.al0Pbuffer; // 默认开
     dxt.bl0Pbuffer = l0Params.bl0Pbuffer; // 默认开
-    dxt.cl0Pbuffer = l0Params.cl0Pbuffer;
+    dxt.cl0Pbuffer = DB_OFF;
     dxt.al1Pbuffer = l1Params.al1Pbuffer;
     dxt.bl1Pbuffer = l1Params.bl1Pbuffer;
     dxt.iterateOrder = l1Params.iterateOrder;
@@ -638,7 +638,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     l0Params.baseK = baseK;
 
     if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
-        l0Params.cl0Pbuffer = DB_ON;
+        l0Params.cl0Pbuffer = DB_OFF;
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
     }
