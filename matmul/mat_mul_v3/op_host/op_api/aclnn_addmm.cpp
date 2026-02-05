@@ -117,6 +117,10 @@ static inline bool CheckMatmul(const aclTensor* mat1, const aclTensor* mat2)
 
 static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
 {
+    if (self->GetViewShape().GetDimNum() != 1 || self->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be 1 or 2.");
+        return false;
+    }
     op::Shape matmulShape = {(mat1->GetViewShape())[0], (mat2->GetViewShape())[1]};
     OP_CHECK_BROADCAST_WITH_SHAPE(self, matmulShape, return false);
 
@@ -388,6 +392,11 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         return false;
     }
 
+    if (mat1->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of mat1 and mat2 should be 2.");
+        return false;
+    }
+
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
         return false;
@@ -414,9 +423,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (addmmTensor.self == nullptr){
-        OP_LOGD("aclnnAddmmWeightNz self nullptr 3");
-    }
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
+    
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
@@ -428,11 +437,6 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (addmmTensor.self == nullptr){
-        OP_LOGD("aclnnAddmmWeightNz self nullptr 4");
-    }
-    // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2,
@@ -728,14 +732,8 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
     aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    if (self == nullptr){
-        OP_LOGD("aclnnAddmmWeightNz self nullptr 1");
-    }
     L2_DFX_PHASE_1(aclnnAddmmWeightNz, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
     
-    if (self == nullptr){
-        OP_LOGD("aclnnAddmmWeightNz self nullptr 2");
-    }
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
 
     auto ret = AddmmCheckWeightNzParam(addmmTensor, cubeMathType);
