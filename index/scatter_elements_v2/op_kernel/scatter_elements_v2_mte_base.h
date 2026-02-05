@@ -85,7 +85,9 @@ public:
             uint64_t blockSize = (i == this->rowBlocks ? this->rowLeft : this->rowBlockSize);
             uint64_t startBlock = i * this->rowBlockSize; 
             this->CopyInIndices(tasks, startTask, blockSize, startBlock);
-            //2.循环把updates搬运进来
+            this->PIPE_MTE2_S();
+            this->PretreatIndices(tasks, blockSize); // rows * cols -> cols * rows
+            this->PIPE_V_S();
             this->CopyInUpdates(tasks, startTask, blockSize, startBlock);
             this->PIPE_MTE2_S();
             //3.for for将updates单点搬出
@@ -135,8 +137,34 @@ public:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(T)),0, 0, 0};
         if (this->xShapeMatched) {
             for (uint64_t i = 0; i < cols; i++) {
-                for (uint64_t j = 0; j < rows; j++) {
-                    uint64_t indexValue = this->indicesLocalTensor.GetValue(j * indicesStride + i);
+                U indicesCache [8];
+                auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
+                auto xGmAddress = reinterpret_cast<__gm__ T*>(this->xGm.GetPhyAddr(0));
+                indicesCache[0] = *(indicesUbAddress + (i * rows + 0));
+                indicesCache[1] = *(indicesUbAddress + (i * rows + 1));
+                indicesCache[2] = *(indicesUbAddress + (i * rows + 2));
+                indicesCache[3] = *(indicesUbAddress + (i * rows + 3));
+                indicesCache[4] = *(indicesUbAddress + (i * rows + 4));
+                indicesCache[5] = *(indicesUbAddress + (i * rows + 5));
+                indicesCache[6] = *(indicesUbAddress + (i * rows + 6));
+                indicesCache[7] = *(indicesUbAddress + (i * rows + 7));
+                for (uint64_t j = 0; j < 8; j++) {
+                    uint64_t indexValue = indicesCache[j];
+                    uint64_t src = j * updatesStride + i * aligned;
+                    uint64_t xRowId = startRow + j;
+                    uint64_t dst = xRowId * this->xDimValue + indexValue;
+                    DataCopyPad(this->xGm[dst], this->updatesLocalTensor[src], copyParams);
+                }
+                indicesCache[0] = *(indicesUbAddress + (i * rows + 8));
+                indicesCache[1] = *(indicesUbAddress + (i * rows + 9));
+                indicesCache[2] = *(indicesUbAddress + (i * rows + 10));
+                indicesCache[3] = *(indicesUbAddress + (i * rows + 11));
+                indicesCache[4] = *(indicesUbAddress + (i * rows + 12));
+                indicesCache[5] = *(indicesUbAddress + (i * rows + 13));
+                indicesCache[6] = *(indicesUbAddress + (i * rows + 14));
+                indicesCache[7] = *(indicesUbAddress + (i * rows + 15));
+                for (uint64_t j = 8; j < 16; j++) {
+                    uint64_t indexValue = indicesCache[j - 8];
                     uint64_t src = j * updatesStride + i * aligned;
                     uint64_t xRowId = startRow + j;
                     uint64_t dst = xRowId * this->xDimValue + indexValue;
@@ -213,6 +241,29 @@ public:
         DataCopyPad(this->indicesLocalTensor[dst], this->indicesGm[src], copyParams, padParams);
     }
 
+    __aicore__ inline void PretreatIndices(uint64_t rows=16, cols) {
+        uint64_t aligned = 32 / sizeof(U);
+        uint64_t colsAligned = ((cols + aligned - 1) / aligned) * aligned;
+        auto dstLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>();
+        auto offsetLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>()[rows * colsAligned];
+        CreateVecIndex(offsetLocal, 0, rows);
+        PipeBarrier<PIPE_V>();
+        Muls(offsetLocal, colsAligned * sizeof(int32_t), rows);
+        PipeBarrier<PIPE_V>();
+        for (uint64_t i = 1; i < cols; i++) {
+            DataCopy(offsetLocal[i * rows], offsetLocal, rows);
+        }
+        PipeBarrier<PIPE_V>();
+        for (uint64_t i = 1; i < cols; i++) {
+            Adds(offsetLocal[i * rows], (int32_t)i, rows);
+        }
+        PipeBarrier<PIPE_V>();
+        auto offsetLocalUint32 = offsetLocal.template ReinterpretCast<uint32_t>();
+        Gather(dstLocal, this->indicesLocalTensor, offsetLocalUint32, 0, rows * cols);
+        PipeBarrier<PIPE_V>();
+        DataCopy(this->indicesLocalTensor, dstLocal, rows * cols);
+    }
+
     __aicore__ inline void GetTaskInfo() {
         this->xDimValue = this->xDimsNum[this->inputDims - 1];
         this->indicesDimValue = this->indicesDimsNum[this->inputDims - 1];
@@ -223,9 +274,7 @@ public:
         }
         this->GetCoreTasks(indicesRows);
         // 第一层 一次处理N行索引:
-        //     xDimValue >= 32时，N = 16
-        //     xDimValue < 32时，N = 32 * 16
-        this->tasksBlockSize = this->xDimValue >= 32 ? 16 : 32 * 16;
+        this->tasksBlockSize = 32; // xDimValue > 32000
         this->tasksBlocks = this->coreTasks / this->tasksBlockSize;
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
