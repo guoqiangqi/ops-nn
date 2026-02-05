@@ -62,7 +62,7 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
         GammaBetaTypeSize = WELFORD_B16_SIZE;
     }
-    int64_t a0Inner = vectorLength / GammaBetaTypeSize;
+    int64_t a0Inner = WELFORD_CONSTANT_TWO * vectorLength / GammaBetaTypeSize;
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: class member vectorLength is %lu !", vectorLength);
     int64_t a0Outer = Ops::Base::CeilDiv(a0, a0Inner);
     int64_t a0Tail = a0 - a0Inner * (a0Outer - 1);
@@ -115,10 +115,10 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     }
 
     // mean rstd welfordTemp size
-    meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    varianceSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    meanSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
+    varianceSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
     welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
 
     // gamma beta size

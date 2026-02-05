@@ -62,10 +62,6 @@ public:
         return (y != 0) ? (x + y - 1) / y : 0;
     }
     
-    __aicore__ inline uint64_t CEIL_ALIGN(uint64_t x, uint64_t y)
-    {
-        return CEIL_DIV(x, y) * y;
-    }
 
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
@@ -120,24 +116,20 @@ public:
 
         aOffsetStart_ = blockIdx_ * tilesPerCore_;
 
-        uint64_t a1Offest = aOffsetStart_ % a1_;
-        uint64_t a0Offest = (aOffsetStart_ / a1_) * a0Inner_;
-        meanGmOffset = a1Offest * a0_ + a0Offest;
-
         xGm_.SetGlobalBuffer((__gm__ T*)x);
         gammaGm_.SetGlobalBuffer((__gm__ T_BETA*)gamma);
         betaGm_.SetGlobalBuffer((__gm__ T_BETA*)beta);
         yGm_.SetGlobalBuffer((__gm__ T*)y);
-        meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean + meanGmOffset);
-        varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + meanGmOffset);
+        meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean);
+        varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance);
 
         // init local memory
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER, welfordTileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, welfordTileLength_ * sizeof(T));
         pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER, a0Inner_ * sizeof(T_BETA));
         pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER, a0Inner_ * sizeof(T_BETA));
-        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER, AGGREGATION_COUNT * sizeof(float));
-        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER, AGGREGATION_COUNT * sizeof(float));
+        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER, a0Inner_ * sizeof(float));
+        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER, a0Inner_ * sizeof(float));
 
         pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
         pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
@@ -165,6 +157,7 @@ public:
 
             xyGmOffset = a1Offest * a0_ * r_ + a0Offest * r_;
             gammaGmOffset = a0Offest;
+            meanGmOffset = a1Offest * a0_ + a0Offest;
 
             uint64_t a0ProcessNum = ((aOffsetNow / a1_) == a0Outer_ - 1) ? a0Tail_ : a0Inner_;
 
@@ -198,10 +191,9 @@ public:
                 para.tailCountLength = welfordTileLength_ - welfordUpdateTail_;
                 para.abRec = 1.0f / static_cast<float>(welfordTileLength_);
                 para.rRec = 1.0f / static_cast<float>(r_);
-                WelfordFinalize<true>(meanTensor[paramAddr_ + cacheCount_],
-                    varianceTensor[paramAddr_ + cacheCount_], mean_, variance_, shared_, para);
+                WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, shared_, para);
 
-                CalculateBatchRstd();
+                CalculateBatchRstd(j);
                 // Normalize
                 for (int64_t welfordUpdateCount = 0; welfordUpdateCount < welfordUpdateTimes_; welfordUpdateCount++) {
                     int64_t fmOffset = xyGmOffset + welfordUpdateCount * welfordTileLength_;
@@ -213,19 +205,9 @@ public:
                 }
 
                 xyGmOffset += r_;
-                // check cache buffer
-                if (cacheCount_ >= AGGREGATION_COUNT) {
-                    RefreshCache();
-                    ResetCache();
-                } else {
-                    cacheCount_++;
-                }
             }
-        }
-
-        // refresh cache
-        if (cacheCount_ > 0) {
-            RefreshCache();
+            RefreshCache(a0ProcessNum);
+            ResetCache();
         }
     }
 
@@ -233,7 +215,6 @@ private:
     __aicore__ inline void ResetCache()
     {
         // ResetCache
-        cacheCount_ = 0;
         meanTensor = outQueueMean_.template AllocTensor<float>();
         varianceTensor = outQueueVariance_.template AllocTensor<float>();
     }
@@ -266,18 +247,18 @@ private:
       }
     }
 
-    __aicore__ inline void RefreshCache()
+    __aicore__ inline void RefreshCache(const int64_t elemCnt) 
     {
       if constexpr(!IsSameType<T_MEAN, float>::value) {
         // float to bfloat16 or float16, input continue and output each repeat have only half value
-        CastBatchMeanVariance(cacheCount_);
+        CastBatchMeanVariance(elemCnt);
         outQueueMean_.EnQue(meanTensor);
         outQueueVariance_.EnQue(varianceTensor);
         meanTensor = outQueueMean_.template DeQue<float>();
         varianceTensor = outQueueVariance_.template DeQue<float>();
 
         // VL_F32
-        uint32_t castDmaCount = static_cast<uint32_t>(cacheCount_);
+        uint32_t castDmaCount = static_cast<uint32_t>(elemCnt);
         uint32_t castDmaLoops = static_cast<uint32_t>(castDmaCount / VL_F32);
         if (castDmaLoops > 0) {
           DataCopyExtParams copyInParams;
@@ -285,8 +266,8 @@ private:
           copyInParams.blockLen = VL_F32 * sizeof(T_MEAN);
           copyInParams.srcStride = (VECTOR_REG_WIDTH - VL_F32 * sizeof(T_MEAN)) / BLOCK_SIZE;
           copyInParams.dstStride = 0;
-          DataCopyPad(meanGm_[paramAddr_], meanTensor.ReinterpretCast<T_MEAN>(), copyInParams);
-          DataCopyPad(varianceGm_[paramAddr_], varianceTensor.ReinterpretCast<T_MEAN>(), copyInParams);
+          DataCopyPad(meanGm_[meanGmOffset], meanTensor.ReinterpretCast<T_MEAN>(), copyInParams);
+          DataCopyPad(varianceGm_[meanGmOffset], varianceTensor.ReinterpretCast<T_MEAN>(), copyInParams);
         }
 
         // tail
@@ -297,8 +278,8 @@ private:
           copyInParamsTail.blockLen = tailSize * sizeof(T_MEAN);
           copyInParamsTail.srcStride = 0;
           copyInParamsTail.dstStride = 0;
-          DataCopyPad(meanGm_[paramAddr_ + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
-          DataCopyPad(varianceGm_[paramAddr_ + castDmaLoops * VL_F32], varianceTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+          DataCopyPad(meanGm_[meanGmOffset + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+          DataCopyPad(varianceGm_[meanGmOffset + castDmaLoops * VL_F32], varianceTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
         }
         outQueueMean_.FreeTensor(meanTensor);
         outQueueVariance_.FreeTensor(varianceTensor);
@@ -306,15 +287,14 @@ private:
         // Refresh Cache
         outQueueMean_.EnQue(meanTensor);
         meanTensor = outQueueMean_.template DeQue<float>();
-        CopyOut(meanGm_[paramAddr_], meanTensor, cacheCount_);
+        CopyOut(meanGm_[meanGmOffset], meanTensor, elemCnt);
         outQueueMean_.FreeTensor(meanTensor);
 
         outQueueVariance_.EnQue(varianceTensor);
         varianceTensor = outQueueVariance_.template DeQue<float>();
-        CopyOut(varianceGm_[paramAddr_], varianceTensor, cacheCount_);
+        CopyOut(varianceGm_[meanGmOffset], varianceTensor, elemCnt);
         outQueueVariance_.FreeTensor(varianceTensor);
       }
-      paramAddr_ += cacheCount_;
     }
 
     __aicore__ inline void WelfordInitialize(const LocalTensor<float>& mean, const LocalTensor<float>& variance,
@@ -359,7 +339,7 @@ private:
         inQueueX_.FreeTensor(xTensor);
     }
 
-    __aicore__ inline void CalculateBatchRstd()
+    __aicore__ inline void CalculateBatchRstd(const int64_t offset)
     {
         __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
         __local_mem__ float* batchVarTensorTensorAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
@@ -384,7 +364,7 @@ private:
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(one, 1.0, pregOne);
 
-            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorTensorAddr + paramAddr_ + cacheCount_));
+            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorTensorAddr + offset), pregOne);
             Duplicate(scalar1, float(0.5), pregOne);
             Duplicate(scalarInf, POS_INF, pregOne);
             Duplicate(scalarZero, float(0.0), pregOne);
@@ -408,7 +388,7 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             CompareScalar(cmpRegInf, var, float(0.0), pregOne);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdTensorTensorAddr + paramAddr_ + cacheCount_), rstd, pregOne);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdTensorTensorAddr + offset), rstd, pregOne);
         }
     }
 
@@ -478,8 +458,8 @@ private:
             RegTensor<float> gamma;
             RegTensor<float> beta;
             RegTensor<float> y;
-            DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)batchMeanTensorAddr + paramAddr_ + cacheCount_));
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstd, ((__local_mem__ float*)batchRstdTensorAddr + paramAddr_ + cacheCount_));
+            DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)batchMeanTensorAddr + gammaUbOffset));
+            DataCopy<float, LoadDist::DIST_BRC_B32>(rstd, ((__local_mem__ float*)batchRstdTensorAddr + gammaUbOffset));
 
             MaskReg mask0;
             uint32_t sreg0 = elemCnt;
@@ -535,7 +515,7 @@ private:
 private:
     // Constants
     constexpr static int64_t DOUBLE_BUFFER = 2;
-    constexpr static int64_t AGGREGATION_COUNT = 256;
+    // constexpr static int64_t AGGREGATION_COUNT = 256;
     constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
     constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
@@ -605,8 +585,6 @@ private:
     uint64_t gammaGmOffset = 0;
 
     // params
-    int64_t cacheCount_ = 0;
-    int64_t paramAddr_ = 0;
     int64_t welfordCount_{0};
 };
 } // namespace InstanceNormOps
