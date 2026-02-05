@@ -30,7 +30,7 @@ static constexpr int64_t THRESHOLD= 2;
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
     base->InitializationVars(context_);
-    if(base->GetBaseData().inputFormat != ge::Format::FORMAT_NCDHW)
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     {
         return false;
     }
@@ -48,7 +48,7 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    return base->GetSplitData().totalBufferSize <= base->GetSplitData().availableUb;
+    return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
