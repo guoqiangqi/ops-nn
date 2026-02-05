@@ -32,8 +32,6 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
-constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
-
 template <typename T>
 __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize)
 {
@@ -71,7 +69,6 @@ public:
 
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
-        td_ = tilingData;
         // printf("tilingData->a1:%d \n", tilingData->a1);
         // printf("tilingData->a0:%d \n", tilingData->a0);
         // printf("tilingData->r:%d \n", tilingData->r);
@@ -137,10 +134,10 @@ public:
         // init local memory
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER, welfordTileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, welfordTileLength_ * sizeof(T));
-        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, a0Inner_ * sizeof(T_BETA));
-        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, a0Inner_ * sizeof(T_BETA));
-        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(float));
-        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, AGGREGATION_COUNT * sizeof(float));
+        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER, a0Inner_ * sizeof(T_BETA));
+        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER, a0Inner_ * sizeof(T_BETA));
+        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER, AGGREGATION_COUNT * sizeof(float));
+        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER, AGGREGATION_COUNT * sizeof(float));
 
         pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
         pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
@@ -545,7 +542,6 @@ private:
     constexpr static float POS_INF = 3.40282366920938E+38;
 
     TPipe pipe_;
-    const InstanceNormARWelfordTilingData* __restrict td_;
 
     // GM Buffer
     // global memory address 
