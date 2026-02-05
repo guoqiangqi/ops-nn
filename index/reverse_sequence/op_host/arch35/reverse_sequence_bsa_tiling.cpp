@@ -24,14 +24,15 @@
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
 #include "error_util.h"
-#include "../op_kernel/arch35/reverse_sequence_struct.h"
-#include "../../op_kernel/arch35/reverse_sequence_tiling_key.h"
+#include "index/reverse_sequence/op_kernel/arch35/reverse_sequence_struct.h"
+#include "index/reverse_sequence/op_kernel/arch35/reverse_sequence_tiling_key.h"
 
 using namespace AscendC;
 using namespace ge;
 
 namespace optiling
 {
+using namespace ReverseSequence;
 
 static constexpr uint64_t REVERSE_SEQUENCE_BSA  = 200001;
 static constexpr int64_t OUT_BUFFER_LEN = 1024;
@@ -279,7 +280,7 @@ ge::graphStatus ReverseSequenceBSATiling::DoLibApiTiling()
 uint64_t ReverseSequenceBSATiling::GetTilingKey() const
 {
     OP_LOGD("ReverseSequenceBSATiling::GetTilingKey begin");
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, inputData.xDtypeSize, 1);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, inputData_.xDtypeSize, 1);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     printf("tiling key is :%ld", tilingKey);
     return tilingKey;
