@@ -39,9 +39,16 @@ extern "C" __global__ __aicore__ void repeat_interleave(
     if (TILING_KEY_IS(BATCH_TILING_SPLIT_REPEATS_SHAPE)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataSmall, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataSmall& tilingInfo = tilingData;
-        RepeatInterleaveSmall<DTYPE_X, DTYPE_REPEATS> op(pipe, tilingInfo);
-        op.Init(x, repeats, y, userWs);
-        op.Process();
+        int64_t isUseInt64_ = tilingInfo.isUseInt64;
+        if (isUseInt64_ == 0) {
+            RepeatInterleaveSmall<DTYPE_X, DTYPE_REPEATS, int32_t> op(pipe, tilingInfo);
+            op.Init(x, repeats, y, userWs);
+            op.Process();
+        } else if (isUseInt64_ == 1) {
+            RepeatInterleaveSmall<DTYPE_X, DTYPE_REPEATS, int64_t> op(pipe, tilingInfo);
+            op.Init(x, repeats, y, userWs);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_SCALAR)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNorm, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNorm& tilingInfo = tilingData;

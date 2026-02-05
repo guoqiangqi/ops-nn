@@ -47,6 +47,7 @@ TILING_DATA_FIELD_DEF(int64_t, repeatsSlice);
 TILING_DATA_FIELD_DEF(int64_t, ubFactor);
 TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, averageRepeatTime);
+TILING_DATA_FIELD_DEF(int64_t, isUseInt64);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDims);
 END_TILING_DATA_DEF;
 
@@ -75,6 +76,7 @@ protected:
     int64_t repeatsSlice_{0};
     int64_t usedCoreNumBefore_{0};
     int64_t averageRepeatTime_{0};
+    int64_t isUseInt64_{0};
     RepeatInterleaveTilingKernelDataNorm kernelTilingData_;
     RepeatInterleaveTilingKernelDataSmall kernelTilingDataSmall_;
 
@@ -86,6 +88,7 @@ protected:
     void DumpTilingInfo() override;
     void SplitCP();
     void GetUbFactor();
+    void UseInt64();
     void SplitRepeatsShape();
 };
 } // namespace optiling
