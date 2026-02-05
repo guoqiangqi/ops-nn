@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+constexpr int DTYPE_INT32 = 3;
 class MaxPool3DWithArgmaxV2 : public OpDef {
 public:
     explicit MaxPool3DWithArgmaxV2(const char* name) : OpDef(name)
@@ -59,7 +60,7 @@ public:
 
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
-        
+
         OpAICoreConfig aicore_config_950;
         aicore_config_950.Input("x")
             .ParamType(REQUIRED)
