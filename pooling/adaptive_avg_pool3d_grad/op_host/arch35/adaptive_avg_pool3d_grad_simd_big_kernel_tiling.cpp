@@ -307,7 +307,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 {
-    AdaptiveAvgPool3dGradBigKernelTilingData* tilingData = context_->GetTilingData<AdaptiveAvgPool3dGradBigKernelTilingData>();
     tilingData->dInput=gradInputD;
     tilingData->hInput=gradInputH;
     tilingData->wInput=gradInputW;
@@ -331,7 +330,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->usedCoreNum=splitData.usedCoreNum;
     tilingData->outputBufferSize=splitData.outputBufferSize;
     tilingData->gradInputBufferSize=splitData.gradInputBufferSize;
-    context_->SetBlockDim(tilingData->usedCoreNum);
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
@@ -361,6 +359,7 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
+    context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling
