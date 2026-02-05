@@ -38,6 +38,27 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
+#define ADD_INPUT_NCHW(intputIndex, intputName, intputDtype, inputShape)                                             \
+    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                              \
+    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                    \
+    TensorDesc placeholder##intputIndex##_desc =                                                                \
+        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_NCHW, intputDtype);                        \
+    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                           \
+    placeholder##intputIndex##_desc.SetFormat(FORMAT_NCHW);                                                       \
+    Tensor tensor_placeholder##intputIndex;                                                                     \
+    ret = GenOnesDataFloat32(                                                                                   \
+        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, 2); \
+    if (ret != SUCCESS) {                                                                                       \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
+        return FAILED;                                                                                          \
+    }                                                                                                           \
+    placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                              \
+    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                             \
+    input.push_back(tensor_placeholder##intputIndex);                                                           \
+    graph.AddOp(placeholder##intputIndex);                                                                      \
+    instanceNorm1.set_input_##intputName(placeholder##intputIndex);                                             \
+    inputs.push_back(placeholder##intputIndex);
+
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                             \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                              \
     auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                    \
@@ -85,6 +106,10 @@ using std::vector;
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
+    instanceNorm1.update_output_desc_##outputName(outputName##outputIndex##_desc);
+
+#define ADD_OUTPUT_NCHW(outputIndex, outputName, outputDtype, outputShape)                                     \
+    TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_NCHW, outputDtype); \
     instanceNorm1.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
 #define LOG_PRINT(message, ...)         \
@@ -184,10 +209,10 @@ int CreateOppInGraph(
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto instanceNorm1 = op::InstanceNorm("instanceNorm1");
-    ADD_INPUT(1, x, inDtype, {4, 3, 2, 2});
+    ADD_INPUT_NCHW(1, x, inDtype, {4, 3, 2, 2});
     ADD_INPUT(2, gamma, inDtype, {3});
     ADD_INPUT(3, beta, inDtype, {3});
-    ADD_OUTPUT(1, y, inDtype, {4, 3, 2, 2});
+    ADD_OUTPUT_NCHW(1, y, inDtype, {4, 3, 2, 2});
     ADD_OUTPUT(2, mean, inDtype, {4, 3, 1, 1});
     ADD_OUTPUT(3, variance, inDtype, {4, 3, 1, 1});
 
