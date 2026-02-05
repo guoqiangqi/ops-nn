@@ -55,6 +55,22 @@ const int VAR_GROUPS = 64;
 const size_t TWO_DIM = 2;
 const size_t NO_TRANSPOSE_DIM_MAX = 256;
 const size_t NO_TRANSPOSE_TASKS_MIN = 768;
+
+int ParseReduceMode(const char *reduce)
+{
+    if (strcmp(reduce, "none") == 0) {
+        return 0;
+    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
+        return 1;
+    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
+        return 2;
+    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
+        return 3;
+    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
+        return 4;
+    }
+    return -1;
+}
 } // namespace
 
 namespace optiling {
@@ -155,20 +171,12 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init() {
 
     int axis = *(attrs->GetAttrPointer<int>(0));
     const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (strcmp(reduce, "none") == 0) {
-        tilingData.computeMode = 0;
-    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
-        tilingData.computeMode = 1;
-    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
-        tilingData.computeMode = 2;
-    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
-        tilingData.computeMode = 3;
-    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
-        tilingData.computeMode = 4;
-    } else {
+    int reduceMode = ParseReduceMode(reduce);
+    if (reduceMode < 0) {
         OP_LOGE(context->GetNodeName(), "reduction only support none/add/prod/amax/amin. Got: %s", reduce);
         return ge::GRAPH_FAILED;
     }
+    tilingData.computeMode = reduceMode;
 
     size_t varDims = static_cast<size_t>(varShape->GetStorageShape().GetDimNum());
     axis = axis >= 0 ? axis : axis + varDims; // do not support 0dim tensor.
@@ -709,19 +717,8 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     auto attrs = tilingContext->GetAttrs();
     const int* dim = (attrs->GetAttrPointer<int>(0));
     const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (strcmp(reduce, "none") == 0) {
-        mode = 0;
-    } else if (strcmp(reduce, "add") == 0 || strcmp(reduce, "sum") == 0) {
-        mode = 1;
-    } else if (strcmp(reduce, "mul") == 0 || strcmp(reduce, "prod") == 0) {
-        mode = 2;
-    } else if (strcmp(reduce, "amax") == 0 || strcmp(reduce, "max") == 0) {
-        mode = 3;
-    } else if (strcmp(reduce, "amin") == 0 || strcmp(reduce, "min") == 0) {
-        mode = 4;
-    } else {
-        mode = 0;
-    }
+    int reduceMode = ParseReduceMode(reduce);
+    mode = (reduceMode >= 0) ? reduceMode : 0;
 
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();

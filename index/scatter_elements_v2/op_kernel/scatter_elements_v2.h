@@ -16,7 +16,7 @@
 #define SCATTER_ELEMENTS_V2_H
 #include "kernel_operator.h"
 
-#define IS_CAST_FLOAT (((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value)) && MODE == 2)
+#define IS_CAST_FLOAT (((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value)) && MODE >= 2)
 #define IS_CAST_INT (is_same<U, int64_t>::value)
 using namespace AscendC;
 
