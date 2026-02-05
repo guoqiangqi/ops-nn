@@ -65,7 +65,9 @@ static const std::set<ge::DataType> SCAT_ELE_MAX_DTYPE = {ge::DT_FLOAT, ge::DT_F
 static const std::set<ge::DataType> SCAT_ELE_MIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
 
-static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {{"none", 0}, {"add", 1}, {"mul", 2}, {"max", 3}, {"min", 4}};
+static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {
+    {"none", 0}, {"add", 1}, {"mul", 2}, {"max", 3}, {"min", 4}
+};
 
 template <typename T>
 static std::string ToString(const T* value, size_t size) {
@@ -124,8 +126,8 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     auto it = SCAT_ELE_REDUCTION.find(reductionStr);
     bool reductionInValid = it == SCAT_ELE_REDUCTION.end();
     OP_TILING_CHECK(reductionInValid,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(), "attr reduction only support none, add, mul, max, min currently, please check."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+                        "attr reduction only support none, add, mul, max, min, please check."),
                     return ge::GRAPH_FAILED);
     reduction_ = it->second;
 
