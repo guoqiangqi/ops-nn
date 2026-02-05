@@ -187,11 +187,13 @@ aclnnStatus ComputeAddRmsNorm(
     yComputeOut = std::get<IDX_0>(AddRmsNormOuts);
     rstdComputeOut = std::get<IDX_1>(AddRmsNormOuts);
     xComputeOut = std::get<IDX_2>(AddRmsNormOuts);
+    CHECK_RET(yComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将 yComputeOut 结果拷贝到 y 上
     auto viewCopyYResult = l0op::ViewCopy(yComputeOut, outputTensor.yOut, executor);
     CHECK_RET(viewCopyYResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
+        CHECK_RET(rstdComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 将 rstdComputeOut 结果拷贝到 rstd 上
         auto viewCopyXResult = l0op::ViewCopy(rstdComputeOut, outputTensor.rstdOut, executor);
         CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -200,6 +202,7 @@ aclnnStatus ComputeAddRmsNorm(
         CHECK_RET(viewCopyRstdResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE) {
+        CHECK_RET(xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 将 xComputeOut 结果拷贝到 x 上
         auto viewCopyRstdResult = l0op::ViewCopy(xComputeOut, outputTensor.xOut, executor);
         CHECK_RET(viewCopyRstdResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
