@@ -267,12 +267,12 @@ aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor *self, const aclTe
   ret = CheckShapeBroadcast(&selfContiguous, &targetContiguous, uniqueExecutor.get());
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
   auto promoteType = op::PromoteType(self->GetDataType(), target->GetDataType());
-  auto selfpost = InputPreProcess(self, reduction, promoteType, uniqueExecutor.get());
+  auto selfpost = InputPreProcess(selfContiguous, reduction, promoteType, uniqueExecutor.get());
   OP_CHECK(selfpost != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The self with InputPreProcess return nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
 
-  auto targetpost = InputPreProcess(target, reduction, promoteType, uniqueExecutor.get());
+  auto targetpost = InputPreProcess(targetContiguous, reduction, promoteType, uniqueExecutor.get());
   OP_CHECK(targetpost != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The target with InputPreProcess return nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
