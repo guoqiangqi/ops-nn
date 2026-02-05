@@ -17,6 +17,9 @@
 #include "op_common/op_host/util/platform_util.h"
 namespace optiling
 {
+
+using namespace AvgPoolV2Grad;
+
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;

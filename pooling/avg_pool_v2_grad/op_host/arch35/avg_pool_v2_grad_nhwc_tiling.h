@@ -20,7 +20,6 @@
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "avg_pool_v2_grad_tiling_common.h"
 #include "avg_pool_v2_grad_tiling_base.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_key.h"
