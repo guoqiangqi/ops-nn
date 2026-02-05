@@ -118,9 +118,9 @@ aclnnStatus aclnnAddmv(
       <td>公式中的β，self的系数。</td>
       <td>-</td>
       <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
-      <td>ND</td>
       <td>-</td>
-      <td>√</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>out</td>
