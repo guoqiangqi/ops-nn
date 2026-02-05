@@ -139,24 +139,40 @@ static inline bool CheckDtypeValidOnOnlyL0c2ub(TupleTensor mandatoryTensors, Tup
                 op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
         return false;
     }
-    if (!(scale->GetDataType() == op::DataType::DT_UINT64 || scale->GetDataType() == op::DataType::DT_INT64)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scale dtype should be UINT64 or INT64, actual dtype is %s",
-                op::ToString(scale->GetDataType()).GetString());
-        return false;
-    }
+
     if (bias != nullptr && bias->GetDataType() != op::DataType::DT_INT32) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias dtype should be INT32, actual dtype is %s",
                 op::ToString(bias->GetDataType()).GetString());
         return false;
     }
+
     if (pertokenScaleOptional != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "PertokenScaleOptional should be null");
-        return false;
+        OP_CHECK_DTYPE_NOT_MATCH(pertokenScaleOptional, op::DataType::DT_FLOAT, return false);
+        if (out->GetDataType() != op::DataType::DT_FLOAT16) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "When pertokenScaleOptional is not nullptr, out dtype should be FLOAT16, actual dtype is %s.",
+                    op::ToString(out->GetDataType()).GetString());
+            return false;
+        }
+        if (out->GetDataType() == op::DataType::DT_FLOAT16 && scale->GetDataType() != op::DataType::DT_FLOAT) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "When pertokenScaleOptional is not nullptr, out dtype is FLOAT16, scale dtype should be FLOAT, \
+actual dtype is %s.", op::ToString(scale->GetDataType()).GetString());
+            return false;
+        }
     }
-    if (!(out->GetDataType() == op::DataType::DT_INT8 || out->GetDataType() == op::DataType::DT_FLOAT16)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be INT8 or FLOAT16, actual dtype is %s",
-                op::ToString(out->GetDataType()).GetString());
-        return false;
+    else {
+        if (!(scale->GetDataType() == op::DataType::DT_UINT64 || scale->GetDataType() == op::DataType::DT_INT64)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scale dtype should be UINT64 or INT64, actual dtype is %s",
+                    op::ToString(scale->GetDataType()).GetString());
+            return false;
+        }
+        
+        if (!(out->GetDataType() == op::DataType::DT_INT8 || out->GetDataType() == op::DataType::DT_FLOAT16)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be INT8 or FLOAT16, actual dtype is %s",
+                    op::ToString(out->GetDataType()).GetString());
+            return false;
+        }
     }
     return true;
 }
