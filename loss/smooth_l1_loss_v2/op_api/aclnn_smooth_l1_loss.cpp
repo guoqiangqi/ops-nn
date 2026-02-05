@@ -160,7 +160,7 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target,
 static const aclTensor *InputPreProcess(const aclTensor *input, int64_t reduction,
                                         op::DataType promoteType, aclOpExecutor *executor) {
 
-  auto inputCast = l0op::Cast(inputContiguous, promoteType, executor);
+  auto inputCast = l0op::Cast(input, promoteType, executor);
   OP_CHECK(inputCast != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The cast return nullptr."), return nullptr);
 
@@ -257,11 +257,11 @@ aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor *self, const aclTe
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
-  auto selfContiguous = l0op::Contiguous(self, executor);
+  auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   OP_CHECK(selfContiguous != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
 
-  auto targetContiguous = l0op::Contiguous(target, executor);
+  auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
   OP_CHECK(targetContiguous != nullptr,
            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Contiguous return nullptr."), return nullptr);
   ret = CheckShapeBroadcast(&selfContiguous, &targetContiguous, uniqueExecutor.get());
