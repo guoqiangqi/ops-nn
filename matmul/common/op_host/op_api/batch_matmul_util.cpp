@@ -531,41 +531,42 @@ int32_t CheckNonContiguousTranspose(
 {
     bool isATranspose = Ops::NN::IsTransposeNonContiguous(self, isANeedSwapInnerTwoDim);
     bool isBTranspose = Ops::NN::IsTransposeNonContiguous(mat2, isBNeedSwapInnerTwoDim);
-    if (!isBTranspose) {
-        return 0;
+    uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
+    if (!isBTranspose || kDim <= 1) {
+        return NonContiguousMode::CONTINUOUS;
     }
     // 不支持NZ
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("Format NZ is not supported for transpose.");
-        return 0;
+        return NonContiguousMode::CONTINUOUS;
     }
     // transpose场景下，增加dtype判断，仅支持左右矩阵dtype相同
     if (self->GetDataType() != mat2->GetDataType()) {
         OP_LOGI("The data type of the self does not match the type of mat2 for transpose.");
-        return 0;
+        return NonContiguousMode::CONTINUOUS;
     }
     // 对shape校验，当前没有非连续场景支持merge
     if (CheckMergeBatchNonContiguousShapeSupport(self, mat2, bias, adjX1, adjX2, cubeMathType)) {
         OP_LOGI("Shape is not supported for transpose. It match the mergebatch.");
-        return 0;
+        return NonContiguousMode::CONTINUOUS;
     }
     // 对shape校验，A连续的场景，只支持多batch载入模板
     if (!isATranspose && !CheckTransNonContiguousShapeSupport(self, mat2, bias)) {
         OP_LOGI("Shape is not supported for transpose, self is contiguous but it does not match the iterbatch.");
-        return 0;
+        return NonContiguousMode::CONTINUOUS;
     }
     // A非连续场景仅支持基础模板
     if (isATranspose && CheckTransNonContiguousShapeSupport(self, mat2, bias)) {
         OP_LOGI("When isATranspose&isBTranspose, only basic template is supported.");
-        return 0;
+        return NonContiguousMode::CONTINUOUS;
     }
-    OP_LOGI("Hit isATranspose&isBTranspose transpose scenario.");
     if (isATranspose) {
-        return 2;
+        OP_LOGI("Hit isATranspose&isBTranspose transpose scenario.");
+        return NonContiguousMode::AB_NON_CONTINUOUS;
     }
     OP_LOGI("Hit isBTranspose transpose scenario.");
-    return 1;
+    return NonContiguousMode::B_NON_CONTINUOUS;
 }
 
 bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)

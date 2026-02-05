@@ -130,7 +130,7 @@ public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(
         const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, uint64_t l1BufNum,
-        bool l0cDB, AscendC::Shape<int64_t, int64_t, int64_t> nonContinuousParam)
+        bool l0cDB, const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
