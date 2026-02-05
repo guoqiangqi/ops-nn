@@ -82,7 +82,6 @@ TEST_F(l2_index_add_v2_test, Ascend910B_case_FLOAT) {
 
   auto ut = OP_API_UT(aclnnIndexAddV2, INPUT(tensor_desc, dims, index_desc, source_desc, scalar_desc, mode), OUTPUT(tensor_desc));
 
-
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
