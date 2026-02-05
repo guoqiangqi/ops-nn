@@ -28,9 +28,9 @@
   其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
 
   $$
-  D_{\text{out}}=[(D + 2 \times padding[0] - dilation[0] \times (\K_d - 1) - 1 ) / stride[0]] + 1 \\
-  H_{\text{out}}=[(H + 2 \times padding[1] - dilation[1] \times (\K_h - 1) - 1 ) / stride[1]] + 1 \\
-  W_{\text{out}}=[(W + 2 \times padding[2] - dilation[2] \times (\K_w - 1) - 1 ) / stride[2]] + 1
+  D_{\text{out}}=[(D + 2 \times padding[0] - dilation[0] \times (K_d - 1) - 1 ) / stride[0]] + 1 \\
+  H_{\text{out}}=[(H + 2 \times padding[1] - dilation[1] \times (K_h - 1) - 1 ) / stride[1]] + 1 \\
+  W_{\text{out}}=[(W + 2 \times padding[2] - dilation[2] \times (K_w - 1) - 1 ) / stride[2]] + 1
   $$
 
 ## 函数原型
