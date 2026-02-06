@@ -17,16 +17,16 @@
 #define AVG_POOL_V2_GRAD_NHWC_TILING_H_
 
 #include "register/tilingdata_base.h"
+#include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
-#include "tiling_base/tiling_templates_registry.h"
 #include "avg_pool_v2_grad_tiling_common.h"
 #include "avg_pool_v2_grad_tiling_base.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_key.h"
 
-namespace optiling {
-using Ops::NN::Optiling::TilingBaseClass;
+namespace optiling
+{
 
 struct AvgPoolV2GradNHWCBaseInfo {
     int64_t vRegSize{0};
@@ -77,15 +77,13 @@ struct AvgPoolV2GradNHWCSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class AvgPoolV2GradNHWCTiling : public TilingBaseClass
-{
+class AvgPoolV2GradCommonNHWCTiling : public TilingBaseClass {
 public:
-    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context)
-        : TilingBaseClass(context)
+    explicit AvgPoolV2GradCommonNHWCTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {
     }
 
-    ~AvgPoolV2GradNHWCTiling() override
+    ~AvgPoolV2GradCommonNHWCTiling() override
     {
     }
 
@@ -111,14 +109,27 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-
+public:
     AvgPoolV2GradInputInfo inputData;
     AvgPoolV2GradNHWCBaseInfo baseData;
     AvgPoolV2GradNHWCSplitInfo splitData;
     uint64_t coreNum = 1;
     uint64_t ubSize = 0;
+};
+
+class AvgPoolV2GradNHWCTiling : public AvgPoolV2GradCommonNHWCTiling {
+public:
+    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {
+    }
+
+    ~AvgPoolV2GradNHWCTiling() override
+    {
+    }
+
+private:
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
 };
 
 }  // namespace optiling
