@@ -35,6 +35,7 @@ constexpr uint32_t LIMIT_THREAD = 64;
 constexpr uint32_t MAX_THREAD = 512;
 constexpr uint32_t LIMIT_THREAD = 256;
 #endif
+constexpr uint32_t THREADNUM = 1024;
 constexpr int32_t DIM_0 = 0;
 constexpr int32_t DIM_1 = 1;
 constexpr int32_t DIM_2 = 2;
@@ -84,6 +85,29 @@ inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType &x)
         ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,
         ge::DT_INT8,  ge::DT_UINT8,   ge::DT_INT32, ge::DT_INT64};
     return supportedDtype.count(x) == 0;
+}
+
+ge::graphStatus IndexFullLoadTiling::GetPlatformInfo()
+{
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr == nullptr) {
+        auto compileInfoPtr = reinterpret_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
+        OP_CHECK_IF(
+            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+            return ge::GRAPH_FAILED);
+        coreNum_ = compileInfoPtr->core_num;
+        ubSize_ = compileInfoPtr->ubSize;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        coreNum_ = ascendcPlatform.GetCoreNumAiv();
+        uint64_t ubSizePlatform;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize_ = ubSizePlatform;
+    }
+    ubSize_ = ubSize_ - 32768;
+    blockSize_ = Ops::Base::GetUbBlockSize(context_);
+    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 bool IndexNonContinuousTiling::IsCapable()
@@ -335,6 +359,20 @@ void IndexNonContinuousTiling::SetTilingData()
         valueShape[i] = valueShape_[i]; 
     }
     
+    uint64_t useCoreNum = Ops::Base::CeilDiv(outputLength_, THREADNUM)
+    uint64_t normalFactor = 0;
+    uint64_t tailFactor = 0;
+    if (useCoreNum < coreNum_) {
+        normalFactor = THREADNUM;
+        tailFactor = outputLength_ - (useCoreNum - 1) * THREADNUM;
+    } else {
+        useCoreNum = coreNum_;
+        normalFactor = Ops::Base::CeilDiv(outputLength_, useCoreNum);
+        tailFactor = outputLength_ - (useCoreNum - 1) * normalFactor;
+    }
+    uint64_t loopNum = Ops::Base::CeilDiv(normalFactor * sizeof(int64_t) * 3, ubSize_);
+    uint64_t computeNum = loopNum == 1 ? normalFactor : ubSize_ / sizeof(int64_t) * 3;
+    uint64_t tailComputeNum = loopNum == 1 ? computeNum : normalFactor - computeNum * loopNum;
     m_tilingData_.set_xShape(xShape);
     m_tilingData_.set_indexShape(indexShape);
     m_tilingData_.set_valueShape(valueShape);
@@ -353,6 +391,12 @@ void IndexNonContinuousTiling::SetTilingData()
     m_tilingData_.set_inputLength(inputLength_);
     m_tilingData_.set_outputLength(outputLength_);
     m_tilingData_.set_valueDimNum(valueDimNum_);
+    m_tilingData_.set_useCoreNum(useCoreNum);
+    m_tilingData_.set_normalFactor(normalFactor);
+    m_tilingData_.set_tailFactor(tailFactor);
+    m_tilingData_.set_loopNum(loopNum);
+    m_tilingData_.set_computeNum(computeNum);
+    m_tilingData_.set_tailComputeNum(tailComputeNum);
 }
 
 void IndexNonContinuousTiling::PrintTilingData()

@@ -37,6 +37,12 @@ TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
 TILING_DATA_FIELD_DEF(uint32_t, indexedSizesNum);
 TILING_DATA_FIELD_DEF(uint32_t, accumulateMode);
 TILING_DATA_FIELD_DEF(uint64_t, valueDimNum);
+TILING_DATA_FIELD_DEF(uint64_t, useCoreNum);
+TILING_DATA_FIELD_DEF(uint64_t, normalFactor);
+TILING_DATA_FIELD_DEF(uint64_t, tailFactor);
+TILING_DATA_FIELD_DEF(uint64_t, loopNum);
+TILING_DATA_FIELD_DEF(uint64_t, computeNum);
+TILING_DATA_FIELD_DEF(uint64_t, tailComputeNum);
 TILING_DATA_FIELD_DEF_ARR(int64_t, ARRAY_LEN_FOUR, xShape);
 TILING_DATA_FIELD_DEF_ARR(int64_t, ARRAY_LEN_FOUR, indexShape);
 TILING_DATA_FIELD_DEF_ARR(int64_t, ARRAY_LEN_EIGHT, valueShape);
@@ -113,6 +119,7 @@ public:
     bool isIndexPut_{false};
 protected:
     bool IsCapable() override;
+    ge::graphStatus GetPlatformInfo() override
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;

@@ -199,102 +199,102 @@ extern "C" __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B8_INDEX_INT32_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint32_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B16_INDEX_INT32_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint32_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B32_INDEX_INT32_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint32_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT32_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint32_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   }  else if (TILING_KEY_IS(NOCON_INDEX_B128_INDEX_INT32_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint32_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint32_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B8_INDEX_INT64_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B16_INDEX_INT64_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B32_INDEX_INT64_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT64_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B128_INDEX_INT64_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B8_INDEX_INT32_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B16_INDEX_INT32_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B32_INDEX_INT32_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT32_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B128_INDEX_INT32_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B8_INDEX_INT64_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int8_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B16_INDEX_INT64_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<half, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B32_INDEX_INT64_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<float, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT64_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int64_t, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(NOCON_INDEX_B128_INDEX_INT64_OVERLENGTH_PERF)) {
     GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe);
+    KernelIndexNoContiguousPerf<int4, DTYPE_INDICES, uint64_t> op(tPipe, tilingData);
     op.Init(output, inputX, indices, tilingData);
     op.Process();
   } else if (TILING_KEY_IS(INDEX_SIMD)) {
