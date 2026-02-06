@@ -20,7 +20,7 @@
 #include "../inc/kernel_utils.h"
 #include "reverse_sequence_struct.h"
 
-namespace ReverseSequenceBSA {
+namespace ReverseSequence {
 
 using namespace AscendC;
 
@@ -28,7 +28,7 @@ constexpr int32_t B64 = 8;
 constexpr int32_t B8 = 1;
 constexpr int32_t B16 = 2;
 constexpr int32_t B32 = 4;
-static constexpr int64_t BUFFER_NUM = 2;
+static constexpr int64_t DB_BUFFER = 2;
 static constexpr int64_t SPLIT_DIM_A = 1;
 static constexpr int64_t SPLIT_DIM_S = 2;
 static constexpr int64_t SPLIT_DIM_B = 3;
@@ -90,10 +90,10 @@ private:
     __aicore__ inline void GetCurrentSeqLength(int64_t bStart);
     TPipe *pipe_;
     const ReverseSequenceBSATilingData *tilingData_;    
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECIN, DB_BUFFER> inputQue_;
     // 输出ub
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQue_;
-    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> dataQueue_;
+    TQue<QuePosition::VECOUT, DB_BUFFER> outQue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
     TBuf<QuePosition::VECCALC> indexBuf_;
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
@@ -113,10 +113,10 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::Init(GM_ADDR x, GM_ADDR s
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     if (tilingData_->splitMode == SPLIT_DIM_A) {
-        pipe_->InitBuffer(dataQueue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
+        pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->inUbSize * sizeof(T));
     } else {
-        pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
-        pipe_->InitBuffer(outQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
+        pipe_->InitBuffer(inputQue_, DB_BUFFER, tilingData_->inUbSize * sizeof(T));
+        pipe_->InitBuffer(outQue_, DB_BUFFER, tilingData_->inUbSize * sizeof(T));
     }
     using indiceType = typename IndexTypeGet<T>::type;
     pipe_->InitBuffer(indexBuf_, tilingData_->gatherUbSize * sizeof(indiceType));

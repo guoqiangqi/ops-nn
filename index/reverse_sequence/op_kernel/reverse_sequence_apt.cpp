@@ -20,7 +20,6 @@
  
 
 using namespace ReverseSequence;
-using namespace ReverseSequenceBSA;
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t ADDR_MODE>
 __global__ __aicore__ void reverse_sequence(GM_ADDR x, GM_ADDR seq_lengths, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) 
