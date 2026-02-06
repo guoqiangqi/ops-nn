@@ -13,7 +13,7 @@
  * \brief quantize kernel enter
  */
 
-#include "kernel_operator.h"
+#include "basic_api/kernel_vec_intf.h"
 #include "arch35/quantize_per_channel_regbase.h"
 #include "arch35/quantize_per_channel_no_offset_regbase.h"
 #include "arch35/quantize_per_channel_nddma_regbase.h"

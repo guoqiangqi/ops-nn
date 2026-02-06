@@ -16,8 +16,7 @@
 #ifndef QUANTIZE_H
 #define QUANTIZE_H
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "basic_api/kernel_vec_intf.h"
 #include "quantize_tpl_def.h"
 #include "quantize_tilingdata.h"
 
