@@ -33,15 +33,30 @@ conv_03_b16_params = [
     1, 256, 128, 16, 8, 17, 256, 256, 17, 256, 256, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 16, 2, 2, 2, 2, 2, 128, 128, 128, 16, 16, 16, 1, 1, 4, 4, 0, 65536, 0, 1, 1, 128, 2, 1, 0, 256, 0, 1, 24, 128, 256, 512, 0
 ]
 
+det_streamk_group_dilate_params = [
+    1, 0, 1, 1, 1, 1, 1, 524288,
+    1, 48, 48, 1, 1, 2, 4, 4, 4, 4, 4, 1, 1, 1, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 2, 1, 1, 16, 2, 2, 2, 2, 2, 16, 16, 16, 16, 16, 16, 1, 1, 1, 1, 0, 65536, 0, 1, 1, 16, 1, 1, 0, 16, 0,
+    1, 24, 2, 8, 16, 16, 16, 0
+]
+
 params_info = {
     "conv_stdit_01_bf16": tiling_params,
     "c256_depthwise": c256_depthwise_tiling_params,
     "conv_net_ID_03_b16": conv_net_ID_03_b16_params,
     "conv_03_b16": conv_03_b16_params,
+    "det_streamk_group_dilate": det_streamk_group_dilate_params,
 }
 
 def main():
     params_list = params_info[sys.argv[1]]   # python gen_tiling.py case0  sys.argv[1]="case0"
+
+    # adapt to new tiling fields (streamkType/coreStreamK)
+    if len(params_list) == 62:
+        params_list = params_list + [0, 0, 0, 0, 0, 0, 0, 0]
+    elif len(params_list) == 68:
+        head = params_list[:-6]
+        tail = params_list[-6:]
+        params_list = head + [tail[0], tail[1], 0, 0] + tail[2:]
 
     base_params = np.array(params_list[:], dtype=np.int32)
 

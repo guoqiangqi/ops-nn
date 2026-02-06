@@ -213,6 +213,52 @@ TEST_F(conv3d_backprop_filter_v2_test, conv_03_b16) {
     free(path_);
 }
 
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+TEST_F(conv3d_backprop_filter_v2_test, det_streamk_group_dilate_bf16) {
+    size_t shape_x = 1 * 3 * 4 * 4 * 4 * 16 * sizeof(int16_t);
+    size_t shape_filter_size = 5 * sizeof(int32_t);
+    size_t shape_dedy = 1 * 3 * 2 * 4 * 4 * 16 * sizeof(int16_t);
+    size_t shape_y = 3 * 1 * 1 * 16 * 16 * sizeof(float);
+    size_t tiling_data_size = sizeof(Conv3DBackpropFilterV2TilingData);
+
+    uint8_t *x = (uint8_t *)AscendC::GmAlloc(shape_x);
+    uint8_t *filter_size = (uint8_t *)AscendC::GmAlloc(shape_filter_size);
+    uint8_t *dedy = (uint8_t *)AscendC::GmAlloc(shape_dedy);
+    uint8_t *y = (uint8_t *)AscendC::GmAlloc(shape_y);
+    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tiling_data_size);
+
+    memset(workspace, 0, 16 * 1024 * 1024);
+
+    system("cp -r ../../../../conv/conv3d_backprop_filter_v2/tests/ut/op_kernel/conv3d_backprop_filter_v2_data ./");
+    system("chmod -R 755 ./conv3d_backprop_filter_v2_data/");
+    system("cd ./conv3d_backprop_filter_v2_data/ && rm -rf ./*bin");
+    system("cd ./conv3d_backprop_filter_v2_data/ && python3 gen_data.py 1 48 48 2 4 4 4 4 4 1 1 1");
+    system("cd ./conv3d_backprop_filter_v2_data/ && python3 gen_tiling.py det_streamk_group_dilate");
+
+    char * path_ = get_current_dir_name();
+    string path(path_);
+    ReadFile(path + "/conv3d_backprop_filter_v2_data/x.bin", shape_x, x, shape_x);
+    ReadFile(path + "/conv3d_backprop_filter_v2_data/filter_size.bin", shape_filter_size, filter_size, shape_filter_size);
+    ReadFile(path + "/conv3d_backprop_filter_v2_data/dedy.bin", shape_dedy, dedy, shape_dedy);
+    ReadFile(path + "/conv3d_backprop_filter_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
+
+    auto Conv3DDWKernel = [](GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
+        ::conv3d_backprop_filter_v2<3>(x, filter_size, out_backprop, y, workSpace, tiling);
+    };
+    ICPU_SET_TILING_KEY(3);
+    ICPU_RUN_KF(Conv3DDWKernel, 24, x, filter_size, dedy, y, workspace, tiling);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(filter_size);
+    AscendC::GmFree(dedy);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+    free(path_);
+}
+#endif
+
 TEST_F(conv3d_backprop_filter_v2_test, conv_stdit_01_fp32) {
     size_t shape_x = 1 * 1 * 1 * 32 * 32 * 16 * sizeof(int16_t);
     size_t shape_filter_size = 5 * sizeof(int32_t);

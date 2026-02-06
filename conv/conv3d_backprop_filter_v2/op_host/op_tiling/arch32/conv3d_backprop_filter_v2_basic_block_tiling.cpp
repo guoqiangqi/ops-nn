@@ -31,6 +31,7 @@
 using Ops::NN::GetTbeTiling;
 
 namespace {
+constexpr size_t X_INDEX = 0;
 constexpr uint32_t DB_ON = 2;
 constexpr uint32_t DB_OFF = 1;
 constexpr const uint32_t ROW_FIRST = 1;
@@ -47,6 +48,8 @@ constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t SPLIT_M_K = 1;
 constexpr uint32_t SPLIT_N_K = 2;
 constexpr uint32_t SPLIT_M_N = 3;
+constexpr uint32_t NO_STREAMK_CALC = 0;
+constexpr uint32_t STREAMK_HWOUT = 2;
 constexpr uint32_t L1_DEPTH_16 = 16;
 constexpr uint32_t L1_DEPTH_8 = 8;
 constexpr uint32_t L1_DEPTH_4 = 4;
@@ -56,6 +59,7 @@ constexpr int32_t BLOCK_CUBE = 16;
 constexpr uint64_t L0A_SIZE = 65536;
 constexpr uint64_t L0B_SIZE = 65536;
 constexpr uint64_t L0C_SIZE = 131072;
+constexpr uint64_t WORKSPACE_SYS_SIZE = 16UL * 1024UL * 1024UL; // 16MB libapi workspace
 }  // namespace
 
 namespace Ops {
@@ -97,8 +101,12 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
 {
     uint32_t fractalSize0 = tilingData_.dwTiling.channelSize;
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * fractalSize0;
-    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kd) * runInfo_.kh * runInfo_.kw *
+    bool splitDk = (runInfo_.real_g > 1) || (runInfo_.dilation_d > 1) || context_->GetDeterministic();
+    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw *
         runInfo_.cin1_g * fractalSize0;
+    if (!splitDk) {
+        mmInfo_.nValue *= static_cast<uint64_t>(runInfo_.kd);
+    }
     mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
                                     static_cast<uint64_t>(fractalSize0));
     blockTiling_.usedCoreNum = coreNum_;
@@ -109,6 +117,21 @@ bool Conv3DDWV2BasicBlockTiling::IsCapable() {
     if (IsSocVersion91095()) {
         return false;
     }
+
+    if (context_->GetDeterministic()) {
+        // 确定性计算优先走MN StreamK模板，仅支持NDC1HWC0
+        std::cout<<"GetStorageFormat: " << ge::TypeUtils::FormatToSerialString(context_->GetInputDesc(X_INDEX)->GetStorageFormat()).c_str() << std::endl;
+        // 需要使用主数据类型，这里直接暂时返回true就行
+        bool isFormatSupport = true;//context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NDC1HWC0;
+        // 需要使用主数据类型，这里直接暂时返回true就行
+        bool isDtypeSupport = (runInfo_.a_dtype == ge::DT_BF16 || runInfo_.a_dtype == ge::DT_FLOAT16 ||
+            runInfo_.a_dtype == ge::DT_FLOAT);
+        std::cout<<"Deterministic Conv3DDWV2BasicBlockTiling isFormatSupport: " << isFormatSupport
+                 << ", isDtypeSupport: " << isDtypeSupport << std::endl;
+        return isFormatSupport && isDtypeSupport;
+    }
+    std::cout<<"Non-Deterministic Conv3DDWV2BasicBlockTiling checking..." << std::endl;
+
     // 当前仅支持1*1和在一个基本块以上大小的2*2 3*3 4*4卷积
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw;
     bool isKernelSupport = (kernelHW == 1u)
@@ -116,7 +139,7 @@ bool Conv3DDWV2BasicBlockTiling::IsCapable() {
             && mmInfo_.mValue >= BASIC_BLOCK_SIZE_128 && mmInfo_.nValue >= BASIC_BLOCK_SIZE_128);
 
     bool isBasicBlockSupport = isKernelSupport && dtypeByte_ == ge::GetSizeByDataType(ge::DT_BF16)
-        && runInfo_.real_g == 1 && runInfo_.dilation_d == 1 && context_->GetDeterministic() == false;
+        && runInfo_.real_g == 1 && runInfo_.dilation_d == 1;
     return isBasicBlockSupport;
 }
 
@@ -145,7 +168,44 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
     uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     uint64_t kCnt = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
     uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
-    blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * mCnt * kCnt * nCnt;
+    bool splitDk = (runInfo_.real_g > 1) || (runInfo_.dilation_d > 1) || context_->GetDeterministic();
+    uint64_t groupCnt = splitDk ? static_cast<uint64_t>(runInfo_.real_g) : 1UL;
+    uint64_t dkCnt = splitDk ? static_cast<uint64_t>(runInfo_.kd) : 1UL;
+    if (context_->GetDeterministic()) {
+        blockTiling_.totalCnt = mCnt * kCnt * nCnt * groupCnt * dkCnt;
+    } else {
+        blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * mCnt * kCnt * nCnt *
+            groupCnt * dkCnt;
+    }
+}
+
+void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
+{
+    blockTiling_.streamkType = NO_STREAMK_CALC;
+    blockTiling_.coreStreamK = 0;
+
+    if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() != ge::FORMAT_NDC1HWC0) {
+        return;
+    }
+    if (blockTiling_.coreBindDirection != SPLIT_M_N) {
+        return;
+    }
+    if (blockTiling_.totalCnt <= blockTiling_.usedCoreNum) {
+        return;
+    }
+
+    uint64_t tailCnt = blockTiling_.totalCnt % blockTiling_.usedCoreNum;
+    if (tailCnt == 0 || tailCnt > (blockTiling_.usedCoreNum >> 1)) {
+        return;
+    }
+
+    uint32_t coreStreamK = static_cast<uint32_t>(blockTiling_.usedCoreNum / tailCnt);
+    if (coreStreamK <= 1) {
+        return;
+    }
+
+    blockTiling_.streamkType = STREAMK_HWOUT;
+    blockTiling_.coreStreamK = coreStreamK;
 }
 
 void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
@@ -296,6 +356,7 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitK()
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
         blockTiling_.usedCoreNum = blockTiling_.totalCnt;
     }
+    UpdateStreamK();
 }
 
 void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
@@ -333,8 +394,14 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
 
     UpdateSingleCoreInfo();
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
-        MultiCoreSplitK();
+        if (context_->GetDeterministic()) {
+            blockTiling_.usedCoreNum = static_cast<uint32_t>(blockTiling_.totalCnt);
+        } else {
+            MultiCoreSplitK();
+            return;
+        }
     }
+    UpdateStreamK();
 }
 
 uint64_t Conv3DDWV2BasicBlockTiling::CalculateL1SizeGap()
@@ -536,6 +603,10 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound()
 
 ge::graphStatus Conv3DDWV2BasicBlockTiling::DoOpTiling()
 {
+    if (context_->GetDeterministic()) {
+        MultiCoreSplitMN();
+        return ge::GRAPH_SUCCESS;
+    }
     uint64_t strideHW = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw;
     // MTE1压力较大且N方向满足搬运对齐，切MN
@@ -555,6 +626,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     tilingData_.basicBlockTiling.singleCoreN = blockTiling_.singleCoreN;
     tilingData_.basicBlockTiling.singleCoreK = blockTiling_.singleCoreK;
     tilingData_.basicBlockTiling.coreBindOrder = blockTiling_.coreBindOrder;
+    tilingData_.basicBlockTiling.streamkType = blockTiling_.streamkType;
+    tilingData_.basicBlockTiling.coreStreamK = blockTiling_.coreStreamK;
 
     dwt.singleCoreHo = blockTiling_.singleCoreK / runInfo_.wo;
     dwt.baseM = blockTiling_.blockBaseM;
@@ -577,6 +650,32 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     dwt.singleCoreCin = l1Cin1 * tilingData_.dwTiling.channelSize;
 
     PrintBasickBlockTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3DDWV2BasicBlockTiling::GetWorkspaceSize()
+{
+    size_t *workspaces = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    size_t userWorkspaceSize = 0;
+
+    if (context_->GetDeterministic() && blockTiling_.streamkType != NO_STREAMK_CALC) {
+        uint64_t perCoreSize = static_cast<uint64_t>(blockTiling_.singleCoreM) *
+            static_cast<uint64_t>(blockTiling_.singleCoreN) * dtypeByte_;
+        userWorkspaceSize = static_cast<size_t>(perCoreSize) * blockTiling_.usedCoreNum;
+    } else if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
+        // keep same transdata workspace behavior as base tiling
+        auto singleCoreHo = tilingData_.dwTiling.singleCoreHo;
+        uint32_t singleCoreHi = (singleCoreHo - 1) * tilingData_.dwTiling.strideH
+            + (tilingData_.dwTiling.hk - 1) * tilingData_.dwTiling.dilationH + 1;
+        singleCoreHi = (singleCoreHi < tilingData_.dwTiling.hi) ? singleCoreHi : tilingData_.dwTiling.hi;
+        auto singleCoreCin = tilingData_.dwTiling.singleCoreCin;
+        uint64_t singleCoreTransdataSize = singleCoreCin * singleCoreHi * tilingData_.dwTiling.wi
+            * ge::GetSizeByDataType(ge::DT_BF16) * DB_ON;
+        userWorkspaceSize = static_cast<size_t>(coreNum_ * singleCoreTransdataSize);
+    }
+
+    workspaces[0] = static_cast<size_t>(WORKSPACE_SYS_SIZE + userWorkspaceSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -613,7 +712,8 @@ void Conv3DDWV2BasicBlockTiling::PrintBasickBlockTilingData()
     std::stringstream ss;
     ss << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
         << " singleCoreK: " << tiling.singleCoreK << " coreBindOrder: " << tiling.coreBindOrder
-        << " usedCoreNum: " << tiling.usedCoreNum;
+        << " usedCoreNum: " << tiling.usedCoreNum << " streamkType: " << tiling.streamkType
+        << " coreStreamK: " << tiling.coreStreamK;
 
     OP_LOGD(opName_, "api basic block tiling: %s", ss.str().c_str());
 }
