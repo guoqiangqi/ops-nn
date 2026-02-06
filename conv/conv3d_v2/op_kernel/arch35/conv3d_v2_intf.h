@@ -73,9 +73,13 @@ struct Conv3dIntf {
     constexpr static bool isFixedPoint = false;
     constexpr static uint64_t k0 = C0_SIZE / sizeof(WeightT);
     constexpr static uint64_t k0FmapTail = C0_SIZE / sizeof(FmapT);
+#if defined(DTYPE_BIAS)
     constexpr static bool isDeQuantFlag = AscendC::IsSameType<FmapT, int8_t>::value &&
         (AscendC::IsSameType<BiasT, half>::value || AscendC::IsSameType<BiasT, bfloat16_t>::value ||
          AscendC::IsSameType<BiasT, float>::value);
+#else 
+    constexpr static bool isDeQuantFlag = false;
+#endif
     constexpr static bool isQuantScene = !isDeQuantFlag &&
         (AscendC::IsSameType<L0cT, int32_t>::value && AscendC::IsSameType<OutputT, half>::value) ||
         AscendC::IsSameType<FmapT, hifloat8_t>::value || AscendC::IsSameType<FmapT, fp8_e4m3fn_t>::value;
