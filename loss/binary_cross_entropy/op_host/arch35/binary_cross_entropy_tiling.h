@@ -7,18 +7,22 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_BINARY_CROSS_ENTROPY_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_BINARY_CROSS_ENTROPY_OP_H_
 
-#include "opdev/op_executor.h"
+/*!
+ * \file binary_cross_entropy_tiling.h
+ * \brief binary_cross_entropy head file
+ */
+#ifndef OPS_OP_TILING_RUNTIME_BINARY_CROSS_ENTROPY_H_
+#define OPS_OP_TILING_RUNTIME_BINARY_CROSS_ENTROPY_H_
 
-namespace l0op {
-const aclTensor *BinaryCrossEntropy(const aclTensor *self,
-                      const aclTensor *target,
-                      const aclTensor *weight,
-                      const std::string &reduction,
-                      aclOpExecutor *executor);
+#include "atvoss/reduce/reduce_tiling.h"
 
-}
-
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_BINARY_CROSS_ENTROPY_OP_H_
+namespace optiling {
+struct BinaryCrossEntropyCompileInfo {
+  ge::DataType dtype;
+  uint64_t coreNum = 0;
+  uint64_t ubSize = 0;
+  Ops::Base::ReduceOpCompileInfo opInfo;
+};
+}  // namespace optiling
+#endif  // OPS_OP_TILING_RUNTIME_BINARY_CROSS_ENTROPY_H_
