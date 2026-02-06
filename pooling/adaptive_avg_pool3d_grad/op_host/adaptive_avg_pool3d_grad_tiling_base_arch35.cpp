@@ -28,17 +28,8 @@ constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
-constexpr size_t D_ATTR_INDEX = 0;
-constexpr size_t H_ATTR_INDEX = 1;
-constexpr size_t W_ATTR_INDEX = 2;
-constexpr uint64_t D_SHAPE_INDEX = 2;
-constexpr uint64_t H_SHAPE_INDEX = 3;
-constexpr uint64_t W_SHAPE_INDEX = 4;
-constexpr uint64_t D_ATTR_INDEX = 0;
-constexpr uint64_t H_ATTR_INDEX = 1;
-constexpr uint64_t W_ATTR_INDEX = 2;
 
-bool AdaptiveAvgPool3DGradTilingBase::CheckInputShape()
+bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
 {
     const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
@@ -82,7 +73,7 @@ bool AdaptiveAvgPool3DGradTilingBase::CheckInputShape()
     return true;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::CheckInputDtype()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::CheckInputDtype()
 {
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(GRAD_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X_INDEX));
@@ -100,7 +91,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBase::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::SetInputParams()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
 {
     const gert::Shape gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     const gert::Shape xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
@@ -149,7 +140,7 @@ static inline bool IsGreaterThanInt32Max(const MaxPool3DGradWithArgmaxInputInfo&
     return cubeSize > static_cast<int64_t>(INT32_MAX);
 }
 
-void AdaptiveAvgPool3DGradTilingBase::SetOtherInputParams()
+void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
 {
     auto xDataType = context_->GetInputDesc(X_INDEX)->GetDataType();
     uint64_t xDtypeSize = GetSizeByDataType(xDataType);
@@ -157,7 +148,7 @@ void AdaptiveAvgPool3DGradTilingBase::SetOtherInputParams()
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetShapeAttrsInfo()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -167,7 +158,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetShapeAttrsInfo()
         // Skip the current template
         return ge::GRAPH_PARAM_INVALID;
     }
-    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBase GetShapeAttrsInfo.");
+    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBaseV35 GetShapeAttrsInfo.");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
@@ -180,22 +171,22 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveAvgPool3DGradTilingBase::IsCapable()
+bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
 {
     return false;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::DoOpTiling()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoOpTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::DoLibApiTiling()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetPlatformInfo()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
@@ -218,7 +209,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetWorkspaceSize()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -227,12 +218,12 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBase::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBase::PostTiling()
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::PostTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveAvgPool3DGradTilingBase::GetTilingKey() const
+uint64_t AdaptiveAvgPool3DGradTilingBaseV35::GetTilingKey() const
 {
     return 0;
 }

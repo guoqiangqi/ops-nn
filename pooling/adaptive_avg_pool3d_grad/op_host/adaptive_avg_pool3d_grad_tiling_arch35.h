@@ -21,6 +21,7 @@
 #include "tiling_base/tiling_base.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "util/math_util.h"
+#include "../op_kernel/adaptive_avg_pool3d_grad_struct.h"
 
 using namespace AdaptiveAvgPool3DGradOp;
 
