@@ -132,17 +132,17 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
     return ge::GRAPH_SUCCESS;
 }
 
-// static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3DGradInputInfo& inputData)
-// {
-//     int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
-//     return cubeSize > static_cast<int64_t>(INT32_MAX);
-// }
+static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3DGradInputInfo& inputData)
+{
+    int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
+    return cubeSize > static_cast<int64_t>(INT32_MAX);
+}
 
-// void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
-// {
-//     inputData.inputDtype = context_->GetInputDesc(X_INDEX)->GetDataType();
-//     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
-// }
+void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
+{
+    inputData.inputDtype = context_->GetInputDesc(X_INDEX)->GetDataType();
+    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
+}
 
 // ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
 // {
