@@ -241,12 +241,16 @@ ge::graphStatus BinaryCrossEntropyTiling::SetTilingData()
             bceTilingKey.reduceTiling.patternID, bceTilingKey.reduceTiling.loopARCount,
             bceTilingKey.reduceTiling.loopInnerARCount, tilingKey, bceTilingKey.reduction, bceTilingKey.hasWeight,
             bceTilingKey.dType);
+    OP_LOGD(tilingContext->GetNodeName(), "244");
     if (strcmp(this->reducationStr, "none") == 0) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
         currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
+        OP_LOGD(tilingContext->GetNodeName(), "248");
         tilingContext->SetBlockDim(tiling->eleBaseTiling.blockNum);
     }
+    OP_LOGD(tilingContext->GetNodeName(), "251");
     tilingContext->SetTilingKey(tilingKey);
+    OP_LOGD(tilingContext->GetNodeName(), "End SetTilingData");
     return ge::GRAPH_SUCCESS;
 }
 
