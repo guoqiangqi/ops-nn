@@ -1688,34 +1688,24 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
   auto weight = inputTensor.weight; // w
   if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL)
   {
-    op::Shape gradOutputShape2d = op::Shape({
-    1,
-    gradOutput->GetViewShape()[0],
-    CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape gradOutputShape2d = op::Shape({1, gradOutput->GetViewShape()[0], CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
     auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
     CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
 
-    op::Shape inputShape2d = op::Shape({
-        1,
-        input->GetViewShape()[0],
-        CalcCountByAxisVec(input->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape inputShape2d = op::Shape({1, input->GetViewShape()[0], CalcCountByAxisVec(input->GetViewShape(), {1, 2, 3, 4})});
     auto input2d = ViewWithShape(input, inputShape2d, executor);
     CHECK_RET(input2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
-
     batchMmInput.leftData = gradOutputND;
     batchMmInput.isLeftTranspose = true;
     batchMmInput.rightData = inputND;
     batchMmInput.isRightTranspose = false;
   } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
-    op::Shape gradOutputShape2d = op::Shape({
-      gradOutput->GetViewShape()[0],
-      CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape gradOutputShape2d = op::Shape({ gradOutput->GetViewShape()[0], CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
     auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
     CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
-
     // permute :: NCinDoDkHoHkWoWk -> NDoHoWoCinDkHkWk
     const auto &gradOutputShape = gradOutput->GetViewShape();
     const auto &weightShape = weight->GetViewShape();
@@ -1751,24 +1741,17 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
   CHECK_RET(gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
   if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL)
   {
-    op::Shape mmDwOutShape2d = op::Shape({
-    1,
-    gradWeight->GetViewShape()[0],  //cout
-    CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape mmDwOutShape2d = op::Shape({1, gradWeight->GetViewShape()[0],  CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
-    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),mmDwOutputND->GetViewOffset());
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(), mmDwOutputND->GetViewOffset());
     CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput->SetDataType(gradWeight->GetDataType());
   } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
-    op::Shape mmDwOutShape2d = op::Shape({
-    input->GetViewShape()[0],
-    gradWeight->GetViewShape()[0],  //cout
-    CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape mmDwOutShape2d = op::Shape({input->GetViewShape()[0], gradWeight->GetViewShape()[0], CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     int64_t reduceAxis = 0; // 0 : reduce_sum的axis参数， 表示在第0维进行reduce求和
     const int64_t dim[] = {reduceAxis};
     // 2: dim 分配的空间大小
