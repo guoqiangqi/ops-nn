@@ -20,7 +20,7 @@
 #include "../inc/kernel_utils.h"
 #include "reverse_sequence_struct.h"
 
-namespace ReverseSequence {
+namespace ReverseSequenceBSA {
 
 using namespace AscendC;
 
