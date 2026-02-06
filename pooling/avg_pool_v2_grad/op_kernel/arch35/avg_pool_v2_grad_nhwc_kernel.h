@@ -154,12 +154,16 @@ __aicore__ inline void ComputeOutWHIndex(
     MicroAPI::RegTensor<T, Trait>& outWStart, MicroAPI::RegTensor<T, Trait>& outHStart, T curWIndex, T curHIndex,
     uint16_t padH, uint16_t padW, uint32_t count)
 {
+    AscendC::MicroAPI::RegTensor<T, Trait> wIndexRegTwo;
+    AscendC::MicroAPI::RegTensor<T, Trait> hIndexRegTwo;
     uint32_t numT = count;
     uint32_t numI32 = count;
     AscendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T, Trait>(numT);
     AscendC::MicroAPI::MaskReg maskI32 = AscendC::MicroAPI::UpdateMask<int32_t>(numI32);
-    AscendC::MicroAPI::Adds(wIndexReg, outWStart, T(-curWIndex), maskT);
-    AscendC::MicroAPI::Adds(hIndexReg, outHStart, T(-curHIndex), maskT);
+    AscendC::MicroAPI::Adds(wIndexRegTwo, outWStart, T(-curWIndex), maskT);
+    AscendC::MicroAPI::Adds(hIndexRegTwo, outHStart, T(-curHIndex), maskT);
+    wIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)wIndexRegTwo.reg[0];
+    hIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)hIndexRegTwo.reg[0];
     if constexpr (IS_PAD == 1) {
         AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(-padW), maskI32);
         AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(-padH), maskI32);
