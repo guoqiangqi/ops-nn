@@ -40,6 +40,7 @@ private:
     AscendC::GlobalTensor<Index> segmentIdsGm;
     TPipe* pipe_;
     const SegmentSumSimtTilingData* tilingData_;
+    uint32_t loopTimes, segIds, tailSegIds;
 };
 
 template <typename TX, typename Index>
@@ -48,7 +49,11 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     xGm.SetGlobalBuffer((__gm__ TX*)(x));
     segmentIdsGm.SetGlobalBuffer((__gm__ Index*)(segmentIds));
     outputGm.SetGlobalBuffer((__gm__ TX*)(output));
-
+    int32_t coreId = GetBlockIdx();
+    int32_t coreNum = GetBlockNum();
+    loopTimes = coreId == (coreNum - 1) ? loopTimesTailCore : loopTime;
+    segIds = coreId == (coreNum - 1) ? segIdsPerLoopTailCore : segIdsPerLoop
+    tailSegIds = coreId == (coreNum - 1) ? tailSegIdsTailCore : tailSegIds;
     uint64_t initCoreReal = GetBlockIdx() == (GetBlockNum() - 1) ? 
                                                 tilingData_->initNumTailCore : tilingData_->initNumPerCore;
     uint64_t outputGmOffset = GetBlockIdx() * tilingData_->initNumPerCore;
@@ -90,34 +95,6 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForLargeCol(
     return;
 }
 
-template <typename TX, typename Index, typename SizeType>
-__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForSmallCol(
-    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, SizeType colSize, SizeType outerDim)
-{
-    int16_t blockNum = blockDim.y;
-    int16_t blockIdx = threadIdx.y;
-    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
-        if (blockIdx > 0 && segmentIdsAddr[i] == segmentIdsAddr[i - 1]) {
-            continue;
-        }
-        TX res = xAddr[i * colSize + threadIdx.x];
-        int16_t endRow = blockNum - 1;
-        for (int16_t k = blockIdx + 1; k < blockNum; k++) {
-            if (segmentIdsAddr[i] != segmentIdsAddr[i + k - blockIdx]) {
-                endRow = k - 1;
-                break;
-            }
-            res += xAddr[(i + k - blockIdx) * colSize + threadIdx.x];
-        }
-        SizeType outOffset = segmentIdsAddr[i] * colSize + threadIdx.x;
-        if (blockIdx != 0 && endRow != blockNum - 1) {
-            outputAddr[outOffset] = res;
-        } else {
-            asc_atomic_add(outputAddr + outOffset, res);
-        } 
-    }
-    return;
-}
 
 template <typename TX, typename Index, typename SizeType>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic(
@@ -146,13 +123,18 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Process()
     uint32_t threadNum = MAX_THREAD_NUM > tilingData_->innerDim ? tilingData_->innerDim : MAX_THREAD_NUM;
     uint32_t threadBlock = MAX_THREAD_NUM / threadNum;
     
-    if constexpr (tilingData_->innerDim > 2048) {
-        asc_vf_call<Compute<TX, Index, SizeType>>(dim3{threadNum, threadBlock}, // block dim {x, y}
-                                    input, segmentIds, output, tilingData_->innerDim, tilingData_->outerDim);
-    } else {
-        asc_vf_call<Compute<TX, Index, SizeType>>(dim3{threadNum, threadBlock}, // block dim {x, y}
-                                    input, segmentIds, output, tilingData_->innerDim, tilingData_->outerDim);
+    // 当前核需要多少次循环
+    // 当前核整循环处理多少id
+    // 当前核尾循环处理多少id
+    for (uint32_t i = 0; i < loopTimes - 1; i++){
+        CopyInDicesIn(segIds);
+        GetUniqueIdCount()
+        Compute();
     }
+    CopyInDicesIn(tailSegIds);
+    GetUniqueIdCount()
+    Compute();
+
     return;
 }
 }
