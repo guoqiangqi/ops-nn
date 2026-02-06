@@ -23,7 +23,7 @@
 #include <fcntl.h>
 
 #include "acl/acl.h"
-#include "aclnn_scatter_list.h"
+#include "aclnn_inner_scatter_list.h"
 
 #define SUCCESS 0
 #define FAILED 1
@@ -207,18 +207,18 @@ int main() {
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnScatterList第一段接口
-  ret = aclnnScatterListGetWorkspaceSize(varTensorList, indices, updates, mask, reduce, axis, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterListGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnInnerScatterList第一段接口
+  ret = aclnnInnerScatterListGetWorkspaceSize(varTensorList, indices, updates, mask, reduce, axis, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInnerScatterListGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnScatterList第二段接口
-  ret = aclnnScatterList(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterList failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnInnerScatterList第二段接口
+  ret = aclnnInnerScatterList(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInnerScatterList failed. ERROR: %d\n", ret); return ret);
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
