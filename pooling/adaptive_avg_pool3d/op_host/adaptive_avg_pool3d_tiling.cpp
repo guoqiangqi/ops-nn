@@ -15,6 +15,7 @@
  */
 
 #include "adaptive_avg_pool3d_tiling.h"
+#include "tiling_base/tiling_util.h"
 #include <sstream>
 
 using Ops::NN::Optiling::TilingRegistry;
