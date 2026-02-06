@@ -341,8 +341,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
     hGradActualStart_ = PStart(hAxisIndex_ * tilingData_->hOutputInner, tilingData_->padTop, tilingData_->hKernel, tilingData_->hStride);
     int64_t hGradActualEnd = PEnd(hAxisIndex_ * tilingData_->hOutputInner + hOutputActual_ - 1, tilingData_->padTop, tilingData_->hStride, tilingData_->hGrad);
-    wGradActualStart_ = PStart(wAxisIndex_ * tilingData_->wOutputInner, tilingData_->padLeft, tilingData_->wKernel, tilingData_->strideW);
-    int64_t wGradActualEnd = PEnd(wAxisIndex_ * tilingData_->wOutputInner + wOutputActual_ - 1, tilingData_->padLeft, tilingData_->strideW, tilingData_->wGrad);
+    wGradActualStart_ = PStart(wAxisIndex_ * tilingData_->wOutputInner, tilingData_->padLeft, tilingData_->wKernel, tilingData_->wStride);
+    int64_t wGradActualEnd = PEnd(wAxisIndex_ * tilingData_->wOutputInner + wOutputActual_ - 1, tilingData_->padLeft, tilingData_->wStride, tilingData_->wGrad);
     hGradActual_ = hGradActualEnd - hGradActualStart_;
     wGradActual_ = wGradActualEnd - wGradActualStart_;
 
@@ -560,7 +560,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     uint16_t padH = static_cast<uint16_t>(tilingData_->padTop);
     uint16_t padW = static_cast<uint16_t>(tilingData_->padLeft);
     uint32_t strideH = static_cast<uint32_t>(tilingData_->hStride);
-    uint32_t strideW = static_cast<uint32_t>(tilingData_->strideW);
+    uint32_t strideW = static_cast<uint32_t>(tilingData_->wStride);
 
     uint16_t hProBatchSize = curHProBatchSize_;
     uint16_t wProBatchSize = curWProBatchSize_;
