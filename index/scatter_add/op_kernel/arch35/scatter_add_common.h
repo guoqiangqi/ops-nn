@@ -337,6 +337,8 @@ __aicore__ inline uint32_t SortAndComputeUniqueIdx(int64_t rowLen, LocalTensor<I
     AscendC::Sort<IDX_T, true, sortConfig>(
         shiftSortLocal, updatesOriginIdexLocal, indicesSrcLocal, static_cast<uint32_t>(rowLen));
     Duplicate(sortIndicesLocal, (IDX_T)-1, shiftOffset);
+    SetFlag<HardEvent::V_S>(eventIDVToS);
+    WaitFlag<HardEvent::V_S>(eventIDVToS);
     shiftSortLocal(rowLen) = -1;
     
     event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
