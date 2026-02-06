@@ -14,6 +14,7 @@
  */
 
 #include "adaptive_max_pool3d_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 
