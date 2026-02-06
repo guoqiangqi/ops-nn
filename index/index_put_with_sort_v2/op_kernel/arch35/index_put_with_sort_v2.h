@@ -34,13 +34,13 @@ constexpr int32_t THREAD_NUM_HALF = 512;
 template<typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
 __aicore__ __attribute__((always_inline)) inline void SimtIndexPutV2(__gm__ TX* output, __gm__ TIDX* sortIndices,
     __gm__ int32_t* posIdx, __gm__ TX* values, __ubuf__ int64_t* tilingUb) {
-    const auto& nonIndexedDimNum = tilingUb[0];
-    const auto& indexedDimSize = tilingUb[1];
-    const auto& nonIndexedDimSize = tilingUb[NON_INDEXED_DIM_SIZE_OFFSET];
-    __ubuf__ int64_t* nonIdxedStride = tilingUb + NON_IDXED_STRIDE_OFFSET;
-    __ubuf__ int64_t* nonIdxedSelfStride = tilingUb + NON_IDXED_SELF_STRIDE_OFFSET;
-    __ubuf__ int64_t* nonIdxedValueStride = tilingUb + NON_IDXED_VALUE_STRIDE_OFFSET;
-    const auto& idxedValueStride = tilingUb[IDXED_VALUE_STRIDE];
+    const auto& nonIndexedDimNum = tilingUb[0]; // 0
+    const auto& indexedDimSize = tilingUb[1];   // 326640
+    const auto& nonIndexedDimSize = tilingUb[NON_INDEXED_DIM_SIZE_OFFSET];  // 1
+    __ubuf__ int64_t* nonIdxedStride = tilingUb + NON_IDXED_STRIDE_OFFSET;  // {1, 1, 1, 1, 1, 1, 1, 1}
+    __ubuf__ int64_t* nonIdxedSelfStride = tilingUb + NON_IDXED_SELF_STRIDE_OFFSET; // {1, 1, 1, 1, 1, 1, 1, 1}
+    __ubuf__ int64_t* nonIdxedValueStride = tilingUb + NON_IDXED_VALUE_STRIDE_OFFSET;   // {1, 1, 1, 1, 1, 1, 1, 1}
+    const auto& idxedValueStride = tilingUb[IDXED_VALUE_STRIDE];    // 1
     // 动态计算外层循环起始位置和步长
     int64_t outerStart, outerStep;
     if constexpr (INDEXED_BLOCK_MODE) {
@@ -52,6 +52,7 @@ __aicore__ __attribute__((always_inline)) inline void SimtIndexPutV2(__gm__ TX* 
     }
 for (int64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outerStep) {
         int64_t curIdxedIdx = idxedIdx;
+        
         int64_t idxedSelfIdx = sortIndices[curIdxedIdx];
         if (curIdxedIdx != 0) {
             int64_t idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
@@ -61,7 +62,7 @@ for (int64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outer
         }
 
         do {  // 注意accumulate的区别，False为只执行第一次
-            int64_t idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
+            int64_t idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride; // idxedValueStride=1
 
             if constexpr (ALL_INDEXED) {
                 if constexpr (ACCUMULATE) {
