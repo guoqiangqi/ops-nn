@@ -250,7 +250,7 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeInWs(__gm__ TX*
                 if (segmentIdsWs[i] != segmentIdsWs[j]) {
                     break;
                 }
-                res += xWs[j * colSize + threadIdx.x;]
+                res += xWs[j * colSize + threadIdx.x];
             }
             int32_t outputOffset = segmentIdsWs[i] * colSize + threadIdx.x;
             outputAddr[outputOffset] = res;
