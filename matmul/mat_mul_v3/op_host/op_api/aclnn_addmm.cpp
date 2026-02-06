@@ -457,6 +457,9 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     // 5. 检查out必须和mat1@mat2的shape一致
     CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
+    // 6. 检查cubeMathType
+    CHECK_RET(CheckMathType(addmmTensor.mat1, addmmTensor.mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     return ACL_SUCCESS;
 }
 
