@@ -212,7 +212,6 @@ static void TestSlice(const TilingTestParam &param) {
   // only for ut coverage
   bool checkNonContiguous = mmv3Tiling.CheckIsNonContiguous(mkDims, knDims);
   bool checkSlice = mmv3Tiling.CheckSelfSlice(mkDims);
-  bool checkMat2 = mmv3Tiling.CheckMat2Transpose(knDims);
 }
 
 static void TestOneParamCase(const TilingTestParam &param) {
