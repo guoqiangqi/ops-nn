@@ -1989,7 +1989,7 @@ static bool CheckWeightPreTransposeEnable(const aclTensor *weight, int groups) {
     }
 
     auto dataType = weight->GetDataType();
-    if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16) {
+    if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16 && dataType != op::DataType::DT_BF16) {
         return false;
     }
 
@@ -2007,7 +2007,7 @@ static bool CheckWeightPreTransposeEnable(const aclTensor *weight, int groups) {
     if (weightD * weightH * weightW <= 1) {
         return false;
     }
-    if ((weightC != 16 && weightC < 32) || weightC <= weightD * weightH * weightW) {
+    if (weightC < 32 || weightC <= weightD * weightH * weightW) {
         return false;
     }
     return true;
