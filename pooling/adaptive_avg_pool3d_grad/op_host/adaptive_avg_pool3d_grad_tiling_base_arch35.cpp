@@ -167,60 +167,60 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-// bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
-// {
-//     return false;
-// }
+bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
+{
+    return false;
+}
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoOpTiling()
-// {
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoOpTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoLibApiTiling()
-// {
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
-// {
-//     auto platformPtr = context_->GetPlatformInfo();
-//     if (platformPtr == nullptr) {
-//         auto compileInfoPtr =
-//             reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
-//         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-//                     return ge::GRAPH_FAILED);
-//         coreNum_ = compileInfoPtr->coreNum;
-//         ubSize_ = compileInfoPtr->ubSizePlatForm;
-//     } else {
-//         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-//         coreNum_ = ascendcPlatform.GetCoreNumAiv();
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
+{
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr == nullptr) {
+        auto compileInfoPtr =
+            reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+                    return ge::GRAPH_FAILED);
+        coreNum_ = compileInfoPtr->coreNum;
+        ubSize_ = compileInfoPtr->ubSizePlatForm;
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        coreNum_ = ascendcPlatform.GetCoreNumAiv();
 
-//         uint64_t ubSizePlatform;
-//         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-//         ubSize_ = static_cast<int64_t>(ubSizePlatform);
-//     }
+        uint64_t ubSizePlatform;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize_ = static_cast<int64_t>(ubSizePlatform);
+    }
 
-//     OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
-//     return ge::GRAPH_SUCCESS;
-// }
+    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetWorkspaceSize()
-// {
-//     auto sys_workspace = WS_SYS_SIZE;
-//     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-//     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-//     currentWorkspace[0] = sys_workspace;
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetWorkspaceSize()
+{
+    auto sys_workspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sys_workspace;
+    return ge::GRAPH_SUCCESS;
+}
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::PostTiling()
-// {
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::PostTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
 
-// uint64_t AdaptiveAvgPool3DGradTilingBaseV35::GetTilingKey() const
-// {
-//     return 0;
-// }
+uint64_t AdaptiveAvgPool3DGradTilingBaseV35::GetTilingKey() const
+{
+    return 0;
+}
 } // namespace optiling
