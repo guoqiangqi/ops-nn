@@ -1411,13 +1411,16 @@ int64_t ConvTilingAlgorithmHWmode::GetL1Tiling()
 
 void ConvTilingAlgorithmHWmode::ScaleBiasUbTilingDecision()
 {
+    std::cout << "ConvTilingAlgorithmHWmode" << std::endl; 
     if (l0Params.woL0 == 0 || l0Params.hoL0 == 0 || l0Params.nL0 == 0) {
         return;
     }
+    std::cout << "ConvTilingAlgorithmHWmode 1" << std::endl;  
     if (!tilingIns_->isScaleBiasInUb) {
         return;
     }
-
+    std::cout << "ConvTilingAlgorithmHWmode 2" << std::endl;  
+    std::cout << "ConvTilingAlgorithmHWmode  " << l0Params.woL0 << std::endl;  
     uint64_t woUb = 0;
     std::vector<uint64_t> woUbRange;
     CalcCommFactor(l0Params.woL0, l0Params.woL0, woUbRange);
@@ -1439,6 +1442,7 @@ void ConvTilingAlgorithmHWmode::ScaleBiasUbTilingDecision()
             woUb = CeilDiv(l0Params.woL0, tilingIns_->platformInfo.aivPerAic);
         }
     }
+    std::cout << "ConvTilingAlgorithmHWmode  " << woUb << std::endl;  
     tilingIns_->ubTilingInfo.mUb = woUb;
     tilingIns_->ubTilingInfo.nUb = l0Params.nL0; // nUb cann fullload nL0 in any situation
 }

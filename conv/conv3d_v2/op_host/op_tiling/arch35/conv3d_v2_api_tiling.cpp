@@ -39,6 +39,11 @@ constexpr int64_t RET_FAIL = -1;
 
 void Conv3dTiling::InitFlag()
 {
+    // this->isScaleBiasInUb = (descInfo.fMapType.format == ConvFormat::NCDHW &&
+    //                         descInfo.outputType.format == ConvFormat::NDHWC &&
+    //                         descInfo.scaleType.dtype == ConvDtype::FLOAT32) ||
+    //                        (descInfo.fMapType.dtype == ConvDtype::INT8);
+
     this->isScaleBiasInUb = (descInfo.fMapType.format == ConvFormat::NCDHW &&
                             descInfo.outputType.format == ConvFormat::NDHWC &&
                             descInfo.scaleType.dtype == ConvDtype::FLOAT32) ||
@@ -46,12 +51,6 @@ void Conv3dTiling::InitFlag()
                            (descInfo.biasType.dtype == ConvDtype::FLOAT16 ||
                             descInfo.biasType.dtype == ConvDtype::BFLOAT16 || 
                             descInfo.biasType.dtype == ConvDtype::FLOAT32));
-
-    // todo: 加上一种情况，有bais 量化的情况
-    // this->isScaleBiasInUb |= descInfo.fMapType.dtype == ConvDtype::INT8 && (
-    //     descInfo.biasType.dtype == ConvDtype::FLOAT16 ||
-    //     descInfo.biasType.dtype == ConvDtype::BFLOAT16 || 
-    //     descInfo.biasType.dtype == ConvDtype::FLOAT32);
 
     // conv3d int8: scale and bias will be stored in UB but not in L1
     if (this->isScaleBiasInUb) {

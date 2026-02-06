@@ -947,12 +947,16 @@ void ConvTilingAlgorithmMmode::CheckL0CDoubleBuffer()
 
 void ConvTilingAlgorithmMmode::ScaleBiasUbTilingDecision()
 {
+    std::cout << "ConvTilingAlgorithmMmode  " << std::endl;  
     if (l0TilingParams.mL0 == 0 || l0TilingParams.nL0 == 0) {
         return;
     }
+    std::cout << "ConvTilingAlgorithmMmode 1 " << std::endl;  
     if (!tilingIns_->isScaleBiasInUb) {
         return;
     }
+    std::cout << "ConvTilingAlgorithmMmode 2 " << std::endl;  
+    std::cout << "ConvTilingAlgorithmMmode " << l0TilingParams.mL0 <<std::endl;  
 
     uint64_t mUb = 0;
     std::vector<uint64_t> mUbRange;
@@ -974,6 +978,7 @@ void ConvTilingAlgorithmMmode::ScaleBiasUbTilingDecision()
     if (mUb == l0TilingParams.mL0) {
         mUb = CeilDiv(l0TilingParams.mL0, tilingIns_->platformInfo.aivPerAic);
     }
+    std::cout << "ConvTilingAlgorithmMmode " << mUb <<std::endl;  
     tilingIns_->ubTilingInfo.mUb = mUb;
     tilingIns_->ubTilingInfo.nUb = l0TilingParams.nL0; // nUb fullload nL0 by default;
 }
