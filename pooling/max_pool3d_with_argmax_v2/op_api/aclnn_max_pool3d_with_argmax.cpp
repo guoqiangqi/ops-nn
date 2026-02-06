@@ -210,14 +210,8 @@ static aclnnStatus CheckParams(
 
 static bool CheckPlatform()
 {
-<<<<<<< HEAD
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
-=======
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
->>>>>>> 5f01acefa... 新增算子MaxPool3DWithArgmaxV2
         return true;
     } else {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnMaxPool3dWithArgmax is not supported on this platform");
