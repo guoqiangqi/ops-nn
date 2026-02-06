@@ -21,21 +21,6 @@
 
 using namespace ReverseSequence;
 
-extern "C" __global__ __aicore__ void reverse_sequence(GM_ADDR x, GM_ADDR seq_lengths, GM_ADDR y, GM_ADDR workspace,
-                                                       GM_ADDR tiling) {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(ReverseSequenceTilingData);
-    TPipe pipe;
-    if (TILING_KEY_IS(REVERSE_SEQUENCE_BSA)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 200001", ReverseSequenceBSATilingData);
-        GET_TILING_DATA_WITH_STRUCT(ReverseSequenceBSATilingData, tilingData, tiling);
-        ReverseSequenceBSA<DTYPE_X, DTYPE_SEQ_LENGTHS> op(&pipe, &tilingData);
-        op.Init(x, seq_lengths, y);
-        op.Process();
-    }
-
-}
-
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t ADDR_MODE>
 __global__ __aicore__ void reverse_sequence(GM_ADDR x, GM_ADDR seq_lengths, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) 
 {
