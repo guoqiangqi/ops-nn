@@ -1724,6 +1724,12 @@ bool CheckPadRange(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherP
     int32_t padHDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.d - 1));
     int32_t padUDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.h - 1));
     int32_t padLDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.w - 1));
+    runInfoV2.pad_h = runInfoV2.pad_h > padHDimUp ? padHDimUp : runInfoV2.pad_h;
+    runInfoV2.pad_t = runInfoV2.pad_d > padHDimUp ? padHDimUp : runInfoV2.pad_t;
+    runInfoV2.pad_u = runInfoV2.pad_u > padUDimUp ? padUDimUp : runInfoV2.pad_u;
+    runInfoV2.pad_d = runInfoV2.pad_d > padUDimUp ? padUDimUp : runInfoV2.pad_d;
+    runInfoV2.pad_l = runInfoV2.pad_l > padLDimUp ? padLDimUp : runInfoV2.pad_l;
+    runInfoV2.pad_r = runInfoV2.pad_r > padLDimUp ? padLDimUp : runInfoV2.pad_r;
     OP_CHECK_IF(CheckRange(runInfoV2.pad_h, PAD_DIM_LOW, padHDimUp) == false,
                 OP_LOGE(opName, "pad head: %d invalid, it should be in [%d, %d]", runInfoV2.pad_h, PAD_DIM_LOW, padHDimUp),
                 return false);
