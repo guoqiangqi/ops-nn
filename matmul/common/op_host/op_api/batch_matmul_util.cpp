@@ -525,7 +525,7 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     return true;
 }
 
-int32_t CheckNonContiguousTranspose(
+NonContiguousMode CheckNonContiguousTranspose(
     const aclTensor* self, const aclTensor* mat2, bool& isANeedSwapInnerTwoDim, bool& isBNeedSwapInnerTwoDim,
     const aclTensor* bias, bool adjX1, bool adjX2, int8_t cubeMathType)
 {
@@ -964,12 +964,13 @@ const aclTensor* ExecBmmOpWithBiasV2(
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
     bool isANeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
     bool isBNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
-    int32_t nonContinousMode = CheckNonContiguousTranspose(
+    NonContiguousMode nonContinousMode = CheckNonContiguousTranspose(
         self, mat2, isANeedSwapInnerTwoDim, isBNeedSwapInnerTwoDim, bias, transposeSelf, transposeMat2, cubeMathType);
     transposeMat2 = false;
 
     const aclTensor* reformatSelf = nullptr;
-    if (self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && nonContinousMode < 2) {
+    if (self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+        static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
         OP_LOGI("Self StorageFormat not FORMAT_FRACTAL_NZ.");
         reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     } else {
@@ -979,7 +980,8 @@ const aclTensor* ExecBmmOpWithBiasV2(
     CHECK_RET(reformatSelf != nullptr, nullptr);
 
     const aclTensor* reformatMat2 = nullptr;
-    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && nonContinousMode < 1) {
+    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+        static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
         OP_LOGI("Mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
         reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     } else {
@@ -992,7 +994,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
     auto contiguousSelf = reformatSelf;
     auto contiguousMat2 = reformatMat2;
 
-    if (nonContinousMode == 2) {
+    if (nonContinousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
         if (isANeedSwapInnerTwoDim) {
             // Swap inner two axis (dim 1 & dim2) b1 b2 k m b1 b2 m k
             contiguousSelf = executor->CreateView(
@@ -1015,7 +1017,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
         CHECK_RET(contiguousSelf != nullptr, nullptr);
     }
 
-    if (nonContinousMode >= 1) {
+    if (static_cast<int32_t>(nonContinousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
         if (isBNeedSwapInnerTwoDim) {
             // Swap inner two axis (dim 1 & dim2) b1 b2 n k b1 b2 k n
             contiguousMat2 = executor->CreateView(
@@ -1058,13 +1060,13 @@ const aclTensor* ExecBmmOpWithBiasV2(
 
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor* executor, int32_t nonContinousMode, bool isBaddbmm)
+    int8_t cubeMathType, aclOpExecutor* executor, NonContiguousMode nonContinousMode, bool isBaddbmm)
 {
     MmOpInfo matmulOpInfo;
     CreateBatchMatmulOpInfo(self, mat2, bias, out, matmulOpInfo, cubeMathType, isBaddbmm);
 
     auto selfCast = self;
-    if (nonContinousMode == 2) {
+    if (nonContinousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
         // 刷新oriShape
         selfCast = executor->CreateView(
             self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
@@ -1074,7 +1076,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         CHECK_RET(selfCast != nullptr, nullptr);
     }
     auto mat2Cast = mat2;
-    if (nonContinousMode >= 1) {
+    if (static_cast<int32_t>(nonContinousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
@@ -1096,7 +1098,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     auto mat2Reshape = mat2Cast;
 
     bool ifKEqual1 = false;
-    if (nonContinousMode == 0) {
+    if (nonContinousMode == NonContiguousMode::CONTINUOUS) {
         CHECK_RET(
             ProcessEqual1Cases(
                 selfCast, mat2Cast, matmulOpInfo, contiguousBias, adjX1, adjX2, selfReshape, mat2Reshape, executor,
@@ -1104,12 +1106,12 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
             nullptr);
     }
     auto selfTransdata = selfReshape;
-    if (nonContinousMode < 2) {
+    if (static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
         auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
         CHECK_RET(selfTransdata != nullptr, nullptr);
     }
     auto mat2Transdata = mat2Reshape;
-    if (nonContinousMode == 0) {
+    if (nonContinousMode == NonContiguousMode::CONTINUOUS) {
         mat2Transdata = l0op::TransData(mat2Reshape, matmulOpInfo.support_info.mat2_format, 0, executor);
         CHECK_RET(mat2Transdata != nullptr, nullptr);
     }
