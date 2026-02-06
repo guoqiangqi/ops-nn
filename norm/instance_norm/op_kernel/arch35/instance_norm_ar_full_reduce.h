@@ -141,7 +141,7 @@ public:
             uint64_t nIdx = i % numN_;
             uint64_t cIdx = i / numN_;
             uint64_t cOffset = cIdx * cInner_;
-            uint32_t curCLen = (cIdx == cOuter_ - 1) ? cInner_ : cTail_;
+            uint32_t curCLen = (cIdx == cOuter_ - 1) ? cTail_ : cInner_;
             if (cIdxPre != cIdx) {
                 CopyInGammaBeta(cOffset, curCLen); // 拷贝输入gamma、beta到UB
                 gammaLocal = inQueueGamma_.DeQue<T_BETA>();
@@ -156,14 +156,14 @@ public:
             LocalTensor<float> meanFp32Local = meanFp32Buff_.Get<float>();
             LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
             CalculateSquareReduceSum(
-                xLocal, meanLocal, varLocal, meanFp32Local, rstdLocal, cInner_, rAlign_, numR_, avgFactor_);
+                xLocal, meanLocal, varLocal, meanFp32Local, rstdLocal, curCLen, rAlign_, numR_, avgFactor_);
             outQueueMean_.EnQue<T_MEAN>(meanLocal);
             outQueueVariance_.EnQue<T_MEAN>(varLocal);
             CopyOutMeanVar(offset, curCLen);
-            CalculateRstd(rstdLocal, cInner_, epsilon_, rstdLocal);
+            CalculateRstd(rstdLocal, curCLen, epsilon_, rstdLocal);
             // 计算 y
             LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
-            CalculateY(xLocal, gammaLocal, betaLocal, yLocal, meanFp32Local, rstdLocal, cInner_, rAlign_, numR_);
+            CalculateY(xLocal, gammaLocal, betaLocal, yLocal, meanFp32Local, rstdLocal, curCLen, rAlign_, numR_);
             inQueueX_.FreeTensor(xLocal);
             outQueueY_.EnQue<T_X>(yLocal);
             CopyOutY(offset * numR_, curCLen, numR_, rAlign_);
@@ -430,11 +430,11 @@ private:
                 LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
                 LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
                 LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregFull, i);
+                ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
                 Sub(x, x, mean, pregFull);
                 Sub(xFold, xFold, mean, pregTail);
                 Mul(x, x, x, pregFull);
                 Mul(xFold, xFold, xFold, pregTail);
-                ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
                 Add(x, x, xFold, pregFull);
                 ReduceSum(vMean, x, pregFull);
                 Muls(vMean, vMean, avgFactor, pregOne);
@@ -484,9 +484,9 @@ private:
                 uint32_t sregRemainder = binaryAddRemainder - binaryAddRemainderFloorLoop * VL_FP32;
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
-                    uint16_t offset = baseOffset;
+                    uint32_t offset = baseOffset;
                     pregLoop = UpdateMask<float>(sregRemainder);
-                    LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop, x, pregFull, offset);
+                    LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32, x, pregFull, offset);
                     LoadTensorForDtypeTIn<T_X>(
                         xInUb + binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient, xFold, pregLoop, offset);
                     ShiftLefts(
@@ -581,7 +581,7 @@ private:
                 uint32_t sregRemainder = binaryAddRemainder - binaryAddRemainderFloorLoop * VL_FP32;
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
-                    uint16_t offset = baseOffset;
+                    uint32_t offset = baseOffset;
                     pregLoop = UpdateMask<float>(sregRemainder);
                     LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32, x, pregFull, offset);
                     LoadTensorForDtypeTIn<T_X>(

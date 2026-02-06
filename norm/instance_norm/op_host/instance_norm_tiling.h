@@ -64,8 +64,8 @@ TILING_DATA_FIELD_DEF(uint64_t, cOuter);
 TILING_DATA_FIELD_DEF(uint64_t, cTail);             // c轴上尾部长度
 TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient); // 小于numR的最大二次幂
 TILING_DATA_FIELD_DEF(uint64_t, perCoreCnt);        // 平均每个核处理的块数
-TILING_DATA_FIELD_DEF(uint64_t, epsilon);
-TILING_DATA_FIELD_DEF(uint64_t, avgFactor);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
 

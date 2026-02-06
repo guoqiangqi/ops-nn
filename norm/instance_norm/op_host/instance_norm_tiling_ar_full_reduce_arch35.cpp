@@ -82,6 +82,7 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     if (cInner < 1) {
         return false;
     }
+    cInner = std::min(cInner, static_cast<uint64_t>(a0));
     uint64_t cOuter = (a0 + cInner - 1) / cInner;
     uint64_t cTail = a0 - (cOuter - 1) * cInner;
     uint64_t totalTileCnt = cOuter * a1;
