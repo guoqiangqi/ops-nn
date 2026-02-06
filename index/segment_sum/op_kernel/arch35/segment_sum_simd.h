@@ -173,9 +173,8 @@ __aicore__ inline void SegmentSumSimd<T1, T2>::ComputeSumAndCopyOut(LocalTensor<
         if (curId == preId_) {
             Add(yLocal, yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         } else if (curId != preId_ && preId_ == -1) {
-            DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 偏移使用 xLocal[i * curLoopInners]也行，DataCopy搬运数量必须向上对齐
+            Copy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
             preId_ = curId;
-            // Add(yLocal, yLocal, xLocal[i * curLoopInnersAlign], curLoopInners); // 也可以yBuf初始清零然后Add
         } else { // curId != preId_
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventId);
@@ -193,7 +192,7 @@ __aicore__ inline void SegmentSumSimd<T1, T2>::ComputeSumAndCopyOut(LocalTensor<
             WaitFlag<HardEvent::MTE3_V>(eventId1);
 
             preId_ = curId;
-            DataCopy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInnersAlign); // 上对齐32B
+            Copy(yLocal, xLocal[i * curLoopInnersAlign], curLoopInners);
         }
     }
     
@@ -210,21 +209,25 @@ __aicore__ inline void SegmentSumSimd<T1, T2>::Process()
     }
 
     LocalTensor<T1> yLocal = yBuf_.Get<T1>();
-    // Duplicate<T1>(yLocal, 0, normalLoopInners_);
+
+    T2 curId;
+    int64_t curLoopInners;
+    int64_t curLoopInnersAlign;
+    int64_t colOffset;
+    int64_t curLoopOutters;
+    int64_t xGmOffset;
+    int64_t segmentIdsGmOffset;
 
     for (int64_t col = 0; col < colUbLoop_; col++) {
         isFirstId_ = true;
         preId_ = -1;
-        T2 curId;
-        int64_t curLoopInners;
-        int64_t colOffset = col * normalLoopInners_;
+        curLoopInners = col == colUbLoop_ - 1 ? tailLoopInners_ : normalLoopInners_;
+        curLoopInnersAlign = (curLoopInners + blockNumT1_ - 1) / blockNumT1_ * blockNumT1_;
+        colOffset = col * normalLoopInners_;
         for (int64_t row = 0; row < rowUbLoop_; row++) {
-            int64_t curLoopOutters = row == rowUbLoop_ - 1 ? tailLoopOutters_ : normalLoopOutters_;
-            curLoopInners = col == colUbLoop_ - 1 ? tailLoopInners_ : normalLoopInners_;
-            int64_t curLoopInnersAlign = (curLoopInners + blockNumT1_ - 1) / blockNumT1_ * blockNumT1_;
-
-            int64_t xGmOffset = row * normalLoopOutters_ * tilingData_->innerDim + col * normalLoopInners_;
-            int64_t segmentIdsGmOffset = row * normalLoopOutters_;
+            curLoopOutters = row == rowUbLoop_ - 1 ? tailLoopOutters_ : normalLoopOutters_;
+            xGmOffset = row * normalLoopOutters_ * tilingData_->innerDim + col * normalLoopInners_;
+            segmentIdsGmOffset = row * normalLoopOutters_;
 
             CopyInX(curLoopOutters, curLoopInners, xGmOffset);
             CopyInSegmentIds(curLoopOutters, segmentIdsGmOffset);

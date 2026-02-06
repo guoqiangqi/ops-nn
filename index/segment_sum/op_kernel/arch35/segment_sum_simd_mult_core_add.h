@@ -138,7 +138,6 @@ template <typename T1, typename T2>
 __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::ComputeAndCopyOut(LocalTensor<T2> segmentIdsLocal, LocalTensor<T1>& yLocal, int32_t curLoopInners, int32_t curLoopInnersAlign, int64_t colOffset)
 {
     LocalTensor<T1> xLocal = xQue_.DeQue<T1>();
-    // MTE2_V ?
     Copy(yLocal, xLocal[curLoopInnersAlign], curLoopInners);
     
     // GetValue获取id前需要插同步
@@ -189,10 +188,14 @@ __aicore__ inline void SegmentSumMultiCoreAdd<T1, T2>::Process()
     LocalTensor<T1> yLocal = yBuf_.Get<T1>();
     CopyInIds(segmentIdsLocal);
 
+    int64_t curLoopInners;
+    int64_t curLoopInnersAlign;
+    int64_t colOffset;
+
     for (int64_t col = 0; col < colUbLoop_; col++) {
-        int64_t curLoopInners = col == colUbLoop_ - 1 ? tailLoopInners_ : normalLoopInners_;
-        int64_t curLoopInnersAlign = (curLoopInners + blockNumT1_ - 1) / blockNumT1_ * blockNumT1_;
-        int64_t colOffset = col * normalLoopInners_;
+        curLoopInners = col == colUbLoop_ - 1 ? tailLoopInners_ : normalLoopInners_;
+        curLoopInnersAlign = (curLoopInners + blockNumT1_ - 1) / blockNumT1_ * blockNumT1_;
+        colOffset = col * normalLoopInners_;
 
         CopyInSum(curLoopInners, colOffset);
         ComputeAndCopyOut(segmentIdsLocal, yLocal, curLoopInners, curLoopInnersAlign, colOffset);
