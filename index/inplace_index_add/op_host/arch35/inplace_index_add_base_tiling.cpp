@@ -27,6 +27,11 @@ constexpr int64_t DCACHE_SIZE_SIMT = 32L * 1024L;
 constexpr int64_t MIN_SIZE_SIMD_HANDLE = 128;
 constexpr int64_t THRESHOLD_USE_SORT = 5;
 constexpr int64_t SIMT_SORT_LASTDIM_LIMIT = 1024;
+static constexpr uint64_t CASTMODE1 = 1;   // int32 Cast int16
+static constexpr uint64_t CASTMODE2 = 2;   // int64 Cast int32
+static constexpr uint64_t CASTMODE3 = 3;   // int64 Cast int16
+static constexpr uint64_t CASTMODE4 = 4;   // int32 Cast uint8
+static constexpr uint64_t CASTMODE5 = 5;   // int64 Cast uint8
 
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16L * 1024L * 1024L;
 static const std::set<ge::DataType> VAR_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64, ge::DT_INT32,
@@ -40,6 +45,37 @@ static const std::set<ge::DataType> DETERMIN_DTYPE = { ge::DT_FLOAT, ge::DT_FLOA
 bool InplaceIndexAddTiling::IsCapable()
 {
     return true;
+}
+
+ge::graphStatus InplaceIndexAddTiling::GetCastTypeForSort()
+{
+    indicesCastDtype_ = indicesDtype_;
+
+    if (indicesDtype_ == ge::DT_INT32) {
+        if (varInAxis_ < UINT8_MAX) {
+            indicesCastMode_ = CASTMODE4;          // int32 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (varInAxis_ < INT16_MAX) {
+            indicesCastMode_ = CASTMODE1;          // int32 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        }
+    } else {
+        if (varInAxis_ < UINT8_MAX) {
+            indicesCastMode_ = CASTMODE5;          // int64 Cast uint8
+            indicesCastDtype_ = ge::DT_UINT8;
+        } else if (varInAxis_ < INT16_MAX) {
+            indicesCastMode_ = CASTMODE3;          // int64 Cast int16
+            indicesCastDtype_ = ge::DT_INT16;
+        } else if (varInAxis_ < INT32_MAX) {
+            indicesCastMode_ = CASTMODE2;          // int64 Cast int32
+            indicesCastDtype_ = ge::DT_INT32;
+        }
+    }
+
+    if (indicesCastMode_ != 0) {
+        indicesCastDtypeSize_ = ge::GetSizeByDataType(indicesCastDtype_);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 void InplaceIndexAddTiling::SelTemplateByInput()
