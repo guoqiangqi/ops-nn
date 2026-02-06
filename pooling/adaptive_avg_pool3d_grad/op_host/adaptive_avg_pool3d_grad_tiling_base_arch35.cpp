@@ -146,81 +146,81 @@ void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
 
 ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
 {
-    // auto platformInfo = context_->GetPlatformInfo();
-    // OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    // auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    // auto socVersion = ascendcPlatform.GetSocVersion();
-    // if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
-    //     // Skip the current template
-    //     return ge::GRAPH_PARAM_INVALID;
-    // }
-    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBaseV35 GetShapeAttrsInfo.");
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
-                return ge::GRAPH_FAILED);
-    SetOtherInputParams();
-    return ge::GRAPH_SUCCESS;
-}
-
-bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
-{
-    return false;
-}
-
-ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
-{
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr =
-            reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->coreNum;
-        ubSize_ = compileInfoPtr->ubSizePlatForm;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum_ = ascendcPlatform.GetCoreNumAiv();
-
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize_ = static_cast<int64_t>(ubSizePlatform);
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
+        // Skip the current template
+        return ge::GRAPH_PARAM_INVALID;
     }
-
-    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
+    // OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBaseV35 GetShapeAttrsInfo.");
+    // OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+    //             return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+    //             return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+    //             return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
+    //             return ge::GRAPH_FAILED);
+    // SetOtherInputParams();
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetWorkspaceSize()
-{
-    auto sys_workspace = WS_SYS_SIZE;
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
-    return ge::GRAPH_SUCCESS;
-}
+// bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
+// {
+//     return false;
+// }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoOpTiling()
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
 
-uint64_t AdaptiveAvgPool3DGradTilingBaseV35::GetTilingKey() const
-{
-    return 0;
-}
+// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::DoLibApiTiling()
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
+
+// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
+// {
+//     auto platformPtr = context_->GetPlatformInfo();
+//     if (platformPtr == nullptr) {
+//         auto compileInfoPtr =
+//             reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
+//         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+//                     return ge::GRAPH_FAILED);
+//         coreNum_ = compileInfoPtr->coreNum;
+//         ubSize_ = compileInfoPtr->ubSizePlatForm;
+//     } else {
+//         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+//         coreNum_ = ascendcPlatform.GetCoreNumAiv();
+
+//         uint64_t ubSizePlatform;
+//         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+//         ubSize_ = static_cast<int64_t>(ubSizePlatform);
+//     }
+
+//     OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
+//     return ge::GRAPH_SUCCESS;
+// }
+
+// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetWorkspaceSize()
+// {
+//     auto sys_workspace = WS_SYS_SIZE;
+//     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+//     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+//     currentWorkspace[0] = sys_workspace;
+//     return ge::GRAPH_SUCCESS;
+// }
+
+// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::PostTiling()
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
+
+// uint64_t AdaptiveAvgPool3DGradTilingBaseV35::GetTilingKey() const
+// {
+//     return 0;
+// }
 } // namespace optiling
