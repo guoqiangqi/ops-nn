@@ -180,18 +180,14 @@ public:
                     int64_t offset = xyGmOffset + welfordUpdateTimes_ * welfordTileLength_;
                     ProcessWelfordUpdate(offset, welfordUpdateTail_);
                 }
-                int64_t welfordTileLengthCorrect = welfordTileLength_;
-                if (welfordUpdateTimes_ == 0) {
-                    welfordTileLengthCorrect = welfordUpdateTail_;
-                }
                 WelfordFinalizePara para;
                 para.rnLength = welfordCount_;
-                para.abLength = welfordTileLengthCorrect;
+                para.abLength = welfordTileLength_;
                 para.headCount = welfordCount_;
                 para.headCountLength = welfordUpdateTail_;
                 para.tailCount = welfordCount_ - (welfordUpdateTail_ > 0);
-                para.tailCountLength = welfordTileLengthCorrect - welfordUpdateTail_;
-                para.abRec = 1.0f / static_cast<float>(welfordTileLengthCorrect);
+                para.tailCountLength = welfordTileLength_ - welfordUpdateTail_;
+                para.abRec = 1.0f / static_cast<float>(welfordTileLength_);
                 para.rRec = 1.0f / static_cast<float>(r_);
                 WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, counts_, shared_, para);
 
