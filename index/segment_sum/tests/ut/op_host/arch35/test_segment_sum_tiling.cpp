@@ -158,7 +158,22 @@ TEST_F(SegmentSumTiling, simt) {
     ge::DataType dtype = ge::DT_FLOAT;
     ge::DataType segment_ids_dtype = ge::DT_INT32;
     uint64_t except_tilingkey = 1000;
-    std::string expect = "4 2 0 8 ";
+    std::string expect = "4 2 0 8 0 27640 1 1 0 0 0 4";
+    ExecuteTestCase(
+        data_shape, segment_ids_shape, y_shape, 
+        dtype, segment_ids_dtype, except_tilingkey, expect);
+}
+
+TEST_F(SegmentSumTiling, simt_perf) {
+    // input
+    gert::StorageShape data_shape = {{2500, 1}, {2500, 1}};
+    gert::StorageShape segment_ids_shape = {{2500}, {2500}};
+    // output
+    gert::StorageShape y_shape = {{2500, 1}, {2500, 1}};   // assume that max segment_id is 3
+    ge::DataType dtype = ge::DT_FLOAT;
+    ge::DataType segment_ids_dtype = ge::DT_INT32;
+    uint64_t except_tilingkey = 1000;
+    std::string expect = "2500 1 39 43 0 27640 1 1 39 43 39 43 ";
     ExecuteTestCase(
         data_shape, segment_ids_shape, y_shape, 
         dtype, segment_ids_dtype, except_tilingkey, expect);

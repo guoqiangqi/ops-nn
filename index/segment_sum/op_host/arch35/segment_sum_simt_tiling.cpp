@@ -44,8 +44,8 @@ ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
     maxSegIdsInUb = (ubSize_ / DOUBLE - ubBlockSize_) / idTypeBytes_;
     segIdsPerLoop_ = maxSegIdsInUb > segIdsPerCore_ ? segIdsPerCore_ : maxSegIdsInUb;
     segIdsPerLoopTailCore_ = maxSegIdsInUb > segIdsTailCore_ ? segIdsTailCore_ : maxSegIdsInUb;
-    loopTimes_ = Ops::Base::CeilDiv(segIdsPerCore_, segIdsPerLoop_);
-    loopTimesTailCore_ = Ops::Base::CeilDiv(segIdsTailCore_, segIdsPerLoopTailCore_);
+    loopTimes_ = Ops::Base::CeilDiv(segIdsPerCore_, static_cast<uint64_t>(segIdsPerLoop_));
+    loopTimesTailCore_ = Ops::Base::CeilDiv(segIdsTailCore_, static_cast<uint64_t>(segIdsPerLoopTailCore_));
     segIdsTailLoop_ = segIdsPerCore_ - (loopTimes_ - 1) * segIdsPerLoop_;
     segIdsTailLoopTailCore_ = segIdsTailCore_ - (loopTimesTailCore_ - 1) * segIdsPerLoopTailCore_;
 
@@ -61,8 +61,10 @@ void SegmentSumSimtTiling::SetTilingData()
     tilingData_->initNumPerCore = initNumPerCore_;
     tilingData_->initNumTailCore = initNumTailCore_;
     tilingData_->isDeterministic = isDeterministic_;
+    tilingData_->maxSegIdsInUb = maxSegIdsInUb;
     tilingData_->loopTimes = loopTimes_;
     tilingData_->loopTimesTailCore = loopTimesTailCore_;
+    tilingData_->segIdsPerLoop = segIdsPerLoop_;
     tilingData_->segIdsPerLoopTailCore = segIdsPerLoopTailCore_;
     tilingData_->segIdsTailLoop = segIdsTailLoop_;
     tilingData_->segIdsTailLoopTailCore = segIdsTailLoopTailCore_;
