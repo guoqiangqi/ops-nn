@@ -1117,7 +1117,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
 
     const aclTensor* bmmOpOut = nullptr;
     if (ifKEqual1) {
-        bmmOpOut = l0op::Mul(selfTransdataCast, mat2TransdataCast, executor);
+        bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
             selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
