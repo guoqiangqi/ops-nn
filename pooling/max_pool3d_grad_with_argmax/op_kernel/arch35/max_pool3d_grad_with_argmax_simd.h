@@ -950,9 +950,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     loopModeParamsT2.loop1SrcStride = planeHW * sizeof(T2);
     loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * sizeof(T2);
     loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
-    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmax    uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
-Aligned_ * sizeof(T2);
+    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
 
+    uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT2 = {
         static_cast<uint16_t>(hArgmaxActual_),
