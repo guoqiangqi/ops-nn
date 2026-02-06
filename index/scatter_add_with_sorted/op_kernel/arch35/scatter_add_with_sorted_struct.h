@@ -16,6 +16,11 @@
 #ifndef SCATTER_ADD_WITH_SORTED_STRUCT_H
 #define SCATTER_ADD_WITH_SORTED_STRUCT_H
 
+struct ScatterAddWithSortedSimtTilingData 
+{  
+
+
+};
 
 struct ScatterAddWithSortedSimdTilingData 
 {  
