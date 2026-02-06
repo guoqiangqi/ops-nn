@@ -56,6 +56,12 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
     op::DataType::DT_INT64,  op::DataType::DT_BOOL,      op::DataType::DT_FLOAT16,    op::DataType::DT_FLOAT,
     op::DataType::DT_DOUBLE, op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128, op::DataType::DT_BF16};
 
+static const std::initializer_list<op::DataType> ASCEND950_FP8_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_UINT8,  op::DataType::DT_INT8,      op::DataType::DT_INT16,      op::DataType::DT_INT32,
+    op::DataType::DT_INT64,  op::DataType::DT_BOOL,      op::DataType::DT_FLOAT16,    op::DataType::DT_FLOAT,
+    op::DataType::DT_DOUBLE, op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128, op::DataType::DT_BF16,
+    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E8M0};
+
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
     op::DataType::DT_UINT8};
@@ -63,6 +69,11 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32,
     op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> AICORE_950_FP8_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
+    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16, op::DataType::DT_INT16,
+    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E8M0};
 
 static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_FLOAT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -77,8 +88,10 @@ static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYP
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == NpuArch::DAV_2201) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
+    } else if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return ASCEND950_FP8_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
     }
@@ -569,7 +582,11 @@ static aclnnStatus ExecScatterBase(
     bool flagRebase = false;
     auto selfType = selfContiguous->GetDataType();
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        aicoreSupport = CheckType(selfType, AICORE_910B_DTYPE_SUPPORT_LIST);
+        if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+            aicoreSupport = CheckType(selfType, AICORE_950_FP8_DTYPE_SUPPORT_LIST);
+        } else {
+            aicoreSupport = CheckType(selfType, AICORE_910B_DTYPE_SUPPORT_LIST);
+        }
         scatterAddRegbaseSupport = CheckType(selfType, SCATTER_ADD_AICORE_REGBASE_DTYPE_SUPPORT_LIST);
         flag910b = !(Ops::NN::AclnnUtil::IsRegbase(curArch));
         flagRebase = Ops::NN::AclnnUtil::IsRegbase(curArch);
