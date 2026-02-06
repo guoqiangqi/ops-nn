@@ -77,7 +77,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     | target | 输入 | 样本的标签值。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。 | FLOAT16、FLOAT、BFLOAT16|ND|-|√|
     | weightOptional | 输入 | 结果的权重。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。 |当weightOptional为空时，需要以self的shape创建一个全1的Tensor |  FLOAT16、FLOAT、BFLOAT16|ND|-|√|
     | reduction | 输入 | 表示对二元交叉熵反向求梯度计算结果做的reduce操作。 | 仅支持0,1,2三个值：<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul>| - |-|-|-|
-    | out | 输出 | 存储梯度计算结果，shape与self相同。 | [数据格式](../../../docs/zh/context/数据格式.md)需要与self一致。|FLOAT16、FLOAT、BFLOAT16|ND|-|√|
+    | out | 输出 | 存储梯度计算结果，shape与self相同。 | -|FLOAT16、FLOAT、BFLOAT16|ND|-|√|
     | workspaceSize | 输出 | 返回需要在Device侧申请的workspace大小。 | -|  -|-|-|-|
     | executor | 输出 | 返回op执行器，包含了算子计算流程。 | -|  -|-|-|-|
 
