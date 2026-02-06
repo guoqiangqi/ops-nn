@@ -144,28 +144,28 @@ void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
-// {
-//     auto platformInfo = context_->GetPlatformInfo();
-//     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-//     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-//     auto socVersion = ascendcPlatform.GetSocVersion();
-//     if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
-//         // Skip the current template
-//         return ge::GRAPH_PARAM_INVALID;
-//     }
-//     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBaseV35 GetShapeAttrsInfo.");
-//     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
-//                 return ge::GRAPH_FAILED);
-//     OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
-//                 return ge::GRAPH_FAILED);
-//     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
-//                 return ge::GRAPH_FAILED);
-//     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
-//                 return ge::GRAPH_FAILED);
-//     SetOtherInputParams();
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
+        // Skip the current template
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingBaseV35 GetShapeAttrsInfo.");
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
+                return ge::GRAPH_FAILED);
+    SetOtherInputParams();
+    return ge::GRAPH_SUCCESS;
+}
 
 // bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
 // {
