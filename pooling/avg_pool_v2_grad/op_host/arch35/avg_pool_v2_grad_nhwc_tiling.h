@@ -27,6 +27,7 @@
 
 namespace optiling
 {
+using Ops::NN::Optiling::TilingBaseClass;
 
 struct AvgPoolV2GradNHWCBaseInfo {
     int64_t vRegSize{0};
@@ -87,7 +88,7 @@ public:
     {
     }
 
-private:
+protected:
     void DoUBTiling();  // 入口
     void InitializationVars();  // tiling初始化
     bool TrySplitN();  // 尝试一次ub分多个n
@@ -106,6 +107,8 @@ private:
     void DoBlockTiling();  // 核间block划分
     void DoBufferCalculate();
     bool IsCapable() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
@@ -119,13 +122,10 @@ public:
 
 class AvgPoolV2GradNHWCTiling : public AvgPoolV2GradCommonNHWCTiling {
 public:
-    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-    }
-
+    explicit AvgPoolV2GradNHWCTiling(gert::TilingContext* context) : AvgPoolV2GradCommonNHWCTiling(context)
+    {}
     ~AvgPoolV2GradNHWCTiling() override
-    {
-    }
+    {}
 
 private:
     ge::graphStatus GetPlatformInfo() override;

@@ -14,9 +14,13 @@
  */
 
 #include "avg_pool_v2_grad_nhwc_tiling.h"
-#include "op_common/op_host/util/platform_util.h"
+
 namespace optiling
 {
+using namespace AvgPoolV2Grad;
+
+static constexpr uint64_t TILING_KEY_NHWC = 2;
+static constexpr uint64_t FORMAT_NHWC = 1;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;
@@ -28,7 +32,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t SHAPE_BUFFER_SIZE = 16;  // orig_input_shape 可能使用buffer 4*int32
 
-bool AvgPoolV2GradNHWCTiling::IsCapable()
+bool AvgPoolV2GradCommonNHWCTiling::IsCapable()
 {
     if (inputData.inputFormat != ge::Format::FORMAT_NHWC) {
         return false;
@@ -46,14 +50,13 @@ bool AvgPoolV2GradNHWCTiling::IsCapable()
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
     splitData.cOutputInner = std::min(inputData.channels, baseData.proDataNumInOneBeat);
-    return IsMeetUBSize()
+    return IsMeetUBSize();
 }
 
-void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
+void AvgPoolV2GradCommonNHWCTiling::InitializationVars()  // 切分参数初始化
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.shapeBytes = INT32_SIZE;
     baseData.gradBytes = inputData.dtypeSize;
 
     baseData.availableUb = ubSize - UB_RESVERVED_SIZE;
@@ -86,7 +89,7 @@ void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
     }
 }
 
-uint64_t AvgPoolV2GradNHWCTiling::GetTilingKey() const
+uint64_t AvgPoolV2GradCommonNHWCTiling::GetTilingKey() const
 {
     uint64_t schMode = TILING_KEY_NHWC;
     uint64_t format = FORMAT_NHWC;
@@ -100,7 +103,7 @@ uint64_t AvgPoolV2GradNHWCTiling::GetTilingKey() const
     return tilingKey;
 }
 
-void AvgPoolV2GradNHWCTiling::DoBufferCalculate()
+void AvgPoolV2GradCommonNHWCTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.kernelSize[H_DIM] - 1, inputData.stride[H_DIM]);
@@ -120,7 +123,7 @@ void AvgPoolV2GradNHWCTiling::DoBufferCalculate()
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
-bool AvgPoolV2GradNHWCTiling::IsMeetTargetCoreNum() const
+bool AvgPoolV2GradCommonNHWCTiling::IsMeetTargetCoreNum() const
 {
     // The calculation only involves inner.
     int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.inputShape[W_DIM], splitData.wOutputInner);
@@ -131,13 +134,13 @@ bool AvgPoolV2GradNHWCTiling::IsMeetTargetCoreNum() const
     return tmpWOutputOuter * tmpHOutputOuter * tmpNOutputOuter * tmpCOutputOuter >= baseData.coreUsedForBestPerformance;
 }
 
-bool AvgPoolV2GradNHWCTiling::IsMeetUBSize()
+bool AvgPoolV2GradCommonNHWCTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool AvgPoolV2GradNHWCTiling::TrySplitN()
+bool AvgPoolV2GradCommonNHWCTiling::TrySplitN()
 {
     splitData.wOutputInner = inputData.inputShape[W_DIM];
     splitData.hOutputInner = inputData.inputShape[H_DIM];
@@ -173,7 +176,7 @@ bool AvgPoolV2GradNHWCTiling::TrySplitN()
     }
 }
 
-bool AvgPoolV2GradNHWCTiling::TrySplitAlignH()
+bool AvgPoolV2GradCommonNHWCTiling::TrySplitAlignH()
 {
     splitData.nOutputInner = 1;
     splitData.wOutputInner = inputData.inputShape[W_DIM];
@@ -204,7 +207,7 @@ bool AvgPoolV2GradNHWCTiling::TrySplitAlignH()
     }
 }
 
-bool AvgPoolV2GradNHWCTiling::TrySplitAlignW()
+bool AvgPoolV2GradCommonNHWCTiling::TrySplitAlignW()
 {
     splitData.nOutputInner = 1;
     splitData.hOutputInner = inputData.stride[H_DIM];
@@ -235,7 +238,7 @@ bool AvgPoolV2GradNHWCTiling::TrySplitAlignW()
     }
 }
 
-bool AvgPoolV2GradNHWCTiling::TrySplitAlignC()
+bool AvgPoolV2GradCommonNHWCTiling::TrySplitAlignC()
 {
     splitData.nOutputInner = 1;
     splitData.hOutputInner = inputData.stride[H_DIM];
@@ -269,7 +272,7 @@ bool AvgPoolV2GradNHWCTiling::TrySplitAlignC()
     }
 }
 
-void AvgPoolV2GradNHWCTiling::SplitUnalignHWC()
+void AvgPoolV2GradCommonNHWCTiling::SplitUnalignHWC()
 {
     splitData.nOutputInner = 1;
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
@@ -322,7 +325,7 @@ void AvgPoolV2GradNHWCTiling::SplitUnalignHWC()
     return;
 }
 
-void AvgPoolV2GradNHWCTiling::DynamicAdjustmentWH()
+void AvgPoolV2GradCommonNHWCTiling::DynamicAdjustmentWH()
 {
     if (splitData.hOutputInner == 1) {
         splitData.wOutputOuter++;
@@ -333,7 +336,7 @@ void AvgPoolV2GradNHWCTiling::DynamicAdjustmentWH()
     }
 }
 
-void AvgPoolV2GradNHWCTiling::SearchBestTiling()
+void AvgPoolV2GradCommonNHWCTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
     if (TrySplitN()) {
@@ -360,7 +363,7 @@ void AvgPoolV2GradNHWCTiling::SearchBestTiling()
     return;
 }
 
-void AvgPoolV2GradNHWCTiling::DoUBTiling()
+void AvgPoolV2GradCommonNHWCTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
@@ -381,7 +384,7 @@ void AvgPoolV2GradNHWCTiling::DoUBTiling()
     splitData.cOutputTail = tempCOutputTail == 0 ? splitData.cOutputInner : tempCOutputTail;
 }
 
-void AvgPoolV2GradNHWCTiling::DoBlockTiling()
+void AvgPoolV2GradCommonNHWCTiling::DoBlockTiling()
 {
     splitData.totalBaseBlockNum =
         splitData.nOutputOuter * splitData.cOutputOuter * splitData.hOutputOuter * splitData.wOutputOuter;
@@ -391,7 +394,7 @@ void AvgPoolV2GradNHWCTiling::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
-void AvgPoolV2GradNHWCTiling::PrintBaseData() const
+void AvgPoolV2GradCommonNHWCTiling::PrintBaseData() const
 {
     OP_LOGD("AvgPoolV2GradNHWC", "[AvgPoolV2GradNHWC] PrintBaseData start running");
 
@@ -400,7 +403,6 @@ void AvgPoolV2GradNHWCTiling::PrintBaseData() const
     info << "baseData.ubBlockSize: " << baseData.ubBlockSize << std::endl;
 
     info << "baseData.gradBytes: " << baseData.gradBytes << std::endl;
-    info << "baseData.shapeBytes: " << baseData.shapeBytes << std::endl;
     info << "baseData.availableUb: " << baseData.availableUb << std::endl;
     info << "baseData.maxDataNumInOneBlock: " << baseData.maxDataNumInOneBlock << std::endl;
     info << "baseData.proDataNumInOneBeat: " << baseData.proDataNumInOneBeat << std::endl;
@@ -416,7 +418,7 @@ void AvgPoolV2GradNHWCTiling::PrintBaseData() const
     OP_LOGI("AvgPoolV2GradNHWC", "%s", info.str().c_str());
 }
 
-void AvgPoolV2GradNHWCTiling::PrintSplitData() const
+void AvgPoolV2GradCommonNHWCTiling::PrintSplitData() const
 {
     OP_LOGD("AvgPoolV2GradNHWC", "[AvgPoolV2GradNHWC] PrintSplitData start running");
 
@@ -452,7 +454,7 @@ void AvgPoolV2GradNHWCTiling::PrintSplitData() const
     OP_LOGI("AvgPoolV2GradNHWC", "%s", info.str().c_str());
 }
 
-void AvgPoolV2GradNHWCTiling::SetTilingData()
+void AvgPoolV2GradCommonNHWCTiling::SetTilingData()
 {
     AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     tilingData->hGrad = inputData.gradShape[H_DIM];
@@ -491,7 +493,7 @@ void AvgPoolV2GradNHWCTiling::SetTilingData()
     tilingData->tilingKey = GetTilingKey();
 }
 
-ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
+ge::graphStatus AvgPoolV2GradCommonNHWCTiling::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
@@ -501,21 +503,21 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
+ge::graphStatus AvgPoolV2GradCommonNHWCTiling::PostTiling()
 {
     AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AvgPoolV2GradTilingSIMT::GetPlatformInfo() {
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetPlatformInfo() {
     return GetAvgPoolV2GradPlatformInfo(context_, ubSize, coreNum);
 }
 
-ge::graphStatus AvgPoolV2GradTilingSIMT::GetShapeAttrsInfo() {
-    return ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetShapeAttrsInfo() {
+    return GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
 }
 
-REGISTER_TILING_TEMPLATE("AvgPoolV2Grad", AvgPoolV2GradNHWCTiling, 3);
+REGISTER_OPS_TILING_TEMPLATE(AvgPoolV2Grad, AvgPoolV2GradNHWCTiling, 3);
 
 }  // namespace optiling
