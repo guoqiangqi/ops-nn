@@ -1,9 +1,5 @@
  /**
-<<<<<<< HEAD
   * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-=======
-  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
->>>>>>> 26abe94c (回合max_pool_grad_with_argmax)
   * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
   * CANN Open Software License Agreement Version 2.0 (the "License").
   * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -63,11 +59,7 @@ static void ExecuteTestCase(
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-<<<<<<< HEAD
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
-=======
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
->>>>>>> 26abe94c (回合max_pool_grad_with_argmax)
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     // platform info
     fe::PlatFormInfos platform_info;
