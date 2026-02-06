@@ -880,7 +880,7 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
 
     dxt.al0Pbuffer = tilingParams.al0Pbuffer; // 默认开
     dxt.bl0Pbuffer = tilingParams.bl0Pbuffer; // 默认开
-    dxt.cl0Pbuffer = 1;
+    dxt.cl0Pbuffer = tilingParams.cl0Pbuffer;
     dxt.al1Pbuffer = tilingParams.al1Pbuffer;
     dxt.bl1Pbuffer = tilingParams.bl1Pbuffer;
 
@@ -892,7 +892,7 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
 
     a1DbFlag_ = tilingParams.al1Pbuffer == DB_ON;
     b1DbFlag_ = tilingParams.bl1Pbuffer == DB_ON;
-    c0DbFlag_ = DB_OFF == DB_ON;
+    c0DbFlag_ = tilingParams.cl0Pbuffer == DB_ON;
     SetGroupConvMode(dxt);
     SetLoadB2Condition(tilingParams);
 }
