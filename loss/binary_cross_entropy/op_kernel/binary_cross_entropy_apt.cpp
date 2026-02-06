@@ -20,8 +20,7 @@
 #include "arch35/binary_cross_entropy_tiling_key.h"
 #include "arch35/binary_cross_entropy_struct.h"
 
-using namespace Ops::Base;
-using namespace Ops::Base::ReduceOpTmpl;
+using namespace ReduceOpTmpl;
 using namespace AscendC;
 using namespace BinaryCrossEntropy;
 

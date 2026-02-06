@@ -247,6 +247,7 @@ ge::graphStatus BinaryCrossEntropyTiling::SetTilingData()
         tilingContext->SetBlockDim(tiling->eleBaseTiling.blockNum);
     }
     tilingContext->SetTilingKey(tilingKey);
+    OP_LOGD(tilingContext->GetNodeName(), "End SetTilingData");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -279,6 +280,7 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
         OP_LOGE(tilingContext->GetNodeName(), "reduction is not in none, mean or sum."),
         return ge::GRAPH_FAILED);
     bceTilingKey.reduction = iter->second;
+    tiling = tilingContext->GetTilingData<BinaryCrossEntropyTilingData>();
     if (strcmp(this->reducationStr, "none") == 0) {
         OP_LOGD(tilingContext->GetNodeName(), "use elewise pattern");
         OP_CHECK_IF(DoElewiseTiling() == ge::GRAPH_FAILED,

@@ -34,65 +34,8 @@ ge::graphStatus Tiling4BinaryCrossEntropy(gert::TilingContext* context) {
   return baseOpTiling.RunTiling(compileInfo);
 }
 
-ge::graphStatus TilingPrepare4ReduceOp(gert::TilingParseContext* context, ReduceOpCompileInfo* compileInfo)
-{
-auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (compileInfo->vectorCoreNum == 0UL),
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vectorCoreNum:%lu",
-                                        compileInfo->vectorCoreNum),
-        return ge::GRAPH_FAILED);
-
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize <= CACHE_BUF_SIZE,
-                    OP_LOGE(context->GetNodeName(),
-                                                    "ReduceOp GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
-                                                    compileInfo->ubSize, CACHE_BUF_SIZE),
-                    return ge::GRAPH_FAILED);
-    compileInfo->ubSize = ubSize;
-
-    compileInfo->cacheLineSize = Ops::Base::GetCacheLineSize(context);
-    OP_CHECK_IF(
-        compileInfo->cacheLineSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, cacheLineSize:%lu.",
-                                        compileInfo->cacheLineSize),
-        return ge::GRAPH_FAILED);
-
-    compileInfo->ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(
-        compileInfo->ubBlockSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, ubBlockSize:%lu.",
-                                        compileInfo->ubBlockSize),
-        return ge::GRAPH_FAILED);
-
-    compileInfo->vRegSize = Ops::Base::GetVRegSize(context);
-    OP_CHECK_IF(
-        compileInfo->vRegSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "ReduceOp GetHardwareInfo Failed, vRegSize:%lu.",
-                                        compileInfo->vRegSize),
-        return ge::GRAPH_FAILED);
-
-    OP_LOGD(context->GetNodeName(), "GetCoreNum:%lu, ubSize:%lu, cacheLineSize:%lu, ubBlockSize:%lu, vRegSize:%lu",
-            compileInfo->vectorCoreNum, compileInfo->ubSize, compileInfo->cacheLineSize, compileInfo->ubBlockSize,
-            compileInfo->vRegSize);
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus TilingPrepare4BinaryCrossEntropy(gert::TilingParseContext* context) {
-  auto compileInfo = context->GetCompiledInfo<BinaryCrossEntropyCompileInfo>();
-  OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-  fe::PlatFormInfos *platformInfoPtr = context->GetPlatformInfo();
-  OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-  auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-  compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-  ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-  
-  return TilingPrepare4ReduceOp(context, &compileInfo->opInfo);
+  return ge::GRAPH_SUCCESS;
 }
 
 // register tiling interface of the BinaryCrossEntropy op.
