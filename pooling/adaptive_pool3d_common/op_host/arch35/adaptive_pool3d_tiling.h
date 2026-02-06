@@ -35,7 +35,20 @@ constexpr int64_t MAX_INT32 = 2147483647;
 constexpr uint64_t MAX_UINT32 = 4294967295;
 constexpr int64_t MAX_THREAD_NUM = 1024;
 constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
-constexpr uint64_t OUTPUTSIZE_DIM_MAX = 3;
+constexpr uint64_t DIM_N = 0;
+constexpr uint64_t DIM_C = 1;
+constexpr uint64_t DIM_D = 2;
+constexpr uint64_t DIM_H = 3;
+constexpr uint64_t DIM_W = 4;
+constexpr uint64_t OUTPUTSIZE_DIMW = 2;
+constexpr uint64_t OUTPUT_DIM_MAX = 3;
+constexpr uint64_t DIM_NUM_FIVE = 5;
+constexpr uint64_t DIM_NUM_FOUR = 4;
+constexpr int64_t DTYPE_INT32 = 3;
+constexpr int64_t DTYPE_INT64 = 9;
+constexpr int64_t ONE_DIM = 1;
+constexpr int64_t NONE_DIM = 0;
+constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 struct BaseInput {
     uint64_t coreNum{0};

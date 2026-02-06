@@ -20,7 +20,7 @@
 #include "error_util.h"
 #include "tiling_base/tiling_base.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "adaptive_max_pool3d_simt_tiling.h"
+#include "adaptive_avg_pool3d_simt_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_ascendc.h"
 #include "register/op_def_registry.h"

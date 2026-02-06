@@ -19,20 +19,6 @@ using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
 
 namespace optiling {
-constexpr uint64_t DIM_N = 0;
-constexpr uint64_t DIM_C = 1;
-constexpr uint64_t DIM_D = 2;
-constexpr uint64_t DIM_H = 3;
-constexpr uint64_t DIM_W = 4;
-constexpr uint64_t OUTPUTSIZE_DIMW = 2;
-constexpr uint64_t OUTPUTSIZE_DIM_MAX = 3;
-constexpr uint64_t DIM_NUM_FIVE = 5;
-constexpr uint64_t DIM_NUM_FOUR = 4;
-constexpr int64_t DTYPE_INT32 = 3;
-constexpr int64_t DTYPE_INT64 = 9;
-constexpr int64_t ONE_DIM = 1;
-constexpr int64_t NONE_DIM = 0;
-constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -46,6 +32,8 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape)
 
 ge::graphStatus AdaptivePool3dBaseTiling::CheckIndicesTypeAttrsInfo()
 {
+    auto attrPtr = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
     int64_t attrDtype = DTYPE_INT32;
     const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDtypePtr);
@@ -56,10 +44,10 @@ ge::graphStatus AdaptivePool3dBaseTiling::CheckIndicesTypeAttrsInfo()
     }
     OP_CHECK_IF(
         attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
-        OP_LOGE(nodeName, "The data type of indices should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "The data type of indices should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && attrDtype != ge::DataType::DT_INT64,
-        OP_LOGE(nodeName, "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -112,22 +100,22 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     size_t output_size_len = outputSizePtr->GetSize();
     size_t input_dim_num = xShape.GetDimNum();
     OP_CHECK_IF(
-        (output_size_len != OUTPUTSIZE_DIM_MAX && output_size_len != ONE_DIM && output_size_len != NONE_DIM), 
+        (output_size_len != OUTPUT_DIM_MAX && output_size_len != ONE_DIM && output_size_len != NONE_DIM), 
         OP_LOGE(nodeName, "the size of outputsize only support 0, 1, or 3"),
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     std::vector<int> realOutDims = {};
-    if (output_size_len  == OUTPUTSIZE_DIM_MAX) {
-        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
+    if (output_size_len  == OUTPUT_DIM_MAX) {
+        for (size_t i = 0; i < OUTPUT_DIM_MAX; i++) {
             realOutDims.push_back(outputSize[i]);
         }
     } else if (output_size_len  == ONE_DIM) {
-        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
+        for (size_t i = 0; i < OUTPUT_DIM_MAX; i++) {
             realOutDims.push_back(outputSize[0]);
         }
     } else {
-        for (size_t i = 0; i < OUTPUTSIZE_DIM_MAX; i++) {
-            realOutDims.push_back(xShape.GetDim(i + input_dim_num - OUTPUTSIZE_DIM_MAX));
+        for (size_t i = 0; i < OUTPUT_DIM_MAX; i++) {
+            realOutDims.push_back(xShape.GetDim(i + input_dim_num - OUTPUT_DIM_MAX));
         }
     }
 
