@@ -250,6 +250,26 @@ namespace Conv {
             CUBE_INNER_ERR_REPORT(context->GetNodeName(), "tensor not support dtype %s", ge::TypeUtils::DataTypeToAscendString(dtype).GetString());
             return ge::GRAPH_FAILED;
         }
+
+        const auto runtime_attrs = context->GetAttrs();
+        OP_LOGE_IF(runtime_attrs == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "failed to get runtime attrs");
+        const bool* from_depthwise = runtime_attrs->GetAttrPointer<bool>(7);  // from_depthwise attr idx: 7
+        OP_LOGE_IF(from_depthwise == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "failed to get runtime attrs from_depthwise");
+
+        if (!*from_depthwise) {
+            return ge::GRAPH_SUCCESS;
+        }
+ 
+        OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
+        if (y_format == ge::FORMAT_NCDHW) {
+            y_shape->SetDim(0, y_shape->GetDim(0) * y_shape->GetDim(1));
+            y_shape->SetDim(1, 1);
+        } else if (y_format == ge::FORMAT_DHWCN) {
+            y_shape->SetDim(4, y_shape->GetDim(2) * y_shape->GetDim(3)); // 3: C dim, 4: N dim
+            y_shape->SetDim(3, 1);
+        }
+
+        OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
         return ge::GRAPH_SUCCESS;
     }
 
