@@ -432,9 +432,9 @@ __aicore__ inline void InitTque(Intf *self)
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, cMatrixByteSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
             if (self->ctx.tiling_->cl0Pbuffer > 1) {
-                self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, cMatrixByteSize);
+                self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
             }
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.outQueL0C_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
