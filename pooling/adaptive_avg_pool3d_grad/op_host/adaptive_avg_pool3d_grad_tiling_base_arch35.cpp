@@ -134,10 +134,6 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
 
 static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3DGradInputInfo& inputData)
 {
-    if (inputData.indexDtype == ge::DataType::DT_INT32) {
-        return false;
-    }
-
     int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
     return cubeSize > static_cast<int64_t>(INT32_MAX);
 }
