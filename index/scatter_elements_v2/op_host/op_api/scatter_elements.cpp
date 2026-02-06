@@ -68,7 +68,8 @@ static const map<string, std::initializer_list<op::DataType>> REGBASE_DTYPE_SUPP
     {"none",
      {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_UINT8,
       op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
-      op::DataType::DT_BOOL, op::DataType::DT_BF16}},
+      op::DataType::DT_BOOL, op::DataType::DT_BF16, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
+      op::DataType::DT_FLOAT8_E8M0}},
     {"add",
      {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
       op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BOOL,
@@ -77,6 +78,9 @@ static const map<string, std::initializer_list<op::DataType>> REGBASE_DTYPE_SUPP
      {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
       op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BF16}},
 };
+
+static const std::initializer_list<op::DataType> AICORE_950_FP8_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,op::DataType::DT_FLOAT8_E8M0};
 
 namespace l0op {
 OP_TYPE_REGISTER(ScatterElements);
@@ -254,6 +258,9 @@ bool UseScatterElementsV2(
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (reduction == "none" && CheckType(data->GetDataType(), AICORE_950_FP8_DTYPE_SUPPORT_LIST)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only reduction none support DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0, but reduction is:%s", reduction);
+        }
         return CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction));
     }
 
@@ -297,6 +304,9 @@ bool UseScatterElements(
         OP_LOGD("ScatterElements only support Aicore for ASCEND910 and arch3510"), return false);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (reduction == "none" && CheckType(data->GetDataType(), AICORE_950_FP8_DTYPE_SUPPORT_LIST)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only reduction none support DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0, but reduction is:%s", reduction);
+        }
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
             !CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction))) {
             return false;
