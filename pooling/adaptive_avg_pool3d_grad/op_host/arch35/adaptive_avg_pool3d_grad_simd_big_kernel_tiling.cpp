@@ -36,7 +36,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetShapeAttrsInfo()
 
     inputDtype = context_->GetInputDesc(0)->GetDataType();
 
-    if (gradInputShape.GetDimNum() == 4) {
+    if (gradInputShape.GetDimNum() == 5) {
         gradInputN = gradInputShape.GetDim(0);
         gradInputC = gradInputShape.GetDim(1);
         gradInputD = gradInputShape.GetDim(2);
@@ -47,7 +47,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetShapeAttrsInfo()
         gradOutputD = xShapeVal.GetDim(2);
         gradOutputH = xShapeVal.GetDim(3);
         gradOutputW = xShapeVal.GetDim(4);
-    } else if (xShapeVal.GetDimNum() == 5) {
+    } else if (xShapeVal.GetDimNum() == 4) {
         gradInputN = 1;
         gradInputC = gradInputShape.GetDim(0);
         gradInputD = gradInputShape.GetDim(1);
@@ -106,6 +106,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     // UB block单元大小 32B
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
+    // 这里还要减去
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
@@ -362,4 +363,11 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
+
+ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingBigKernel, 10);
 } // namespace optiling
