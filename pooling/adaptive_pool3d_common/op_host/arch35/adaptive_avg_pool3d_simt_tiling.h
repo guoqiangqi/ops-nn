@@ -41,7 +41,7 @@ protected:
     AdaptivePool3DTiling::AdaptivePool3DSimtTilingData* tilingData_ = 
         context_->GetTilingData<AdaptivePool3DTiling::AdaptivePool3DSimtTilingData>();
     int64_t maxDivUseNum_ = 0;
-    ge::Format inputDataFormat_ = ;
+    ge::Format inputDataFormat_ = ge::Format::FORMAT_NDHWC;
 };
 
 }  // namespace optiling
