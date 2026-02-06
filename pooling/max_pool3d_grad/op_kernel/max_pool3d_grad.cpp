@@ -23,7 +23,7 @@
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
+extern "C" __global__ __aicore__ void max_pool3d_grad(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
