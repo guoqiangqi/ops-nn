@@ -144,8 +144,8 @@ void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
-// {
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetShapeAttrsInfo()
+{
 //     auto platformInfo = context_->GetPlatformInfo();
 //     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
 //     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -164,8 +164,8 @@ void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
 //     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
 //                 return ge::GRAPH_FAILED);
 //     SetOtherInputParams();
-//     return ge::GRAPH_SUCCESS;
-// }
+    return ge::GRAPH_SUCCESS;
+}
 
 bool AdaptiveAvgPool3DGradTilingBaseV35::IsCapable()
 {
