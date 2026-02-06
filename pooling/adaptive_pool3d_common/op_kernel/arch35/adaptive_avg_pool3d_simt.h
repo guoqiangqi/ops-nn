@@ -29,7 +29,7 @@
 namespace AdaptivePool3DWithSimt{
     using namespace AscendC;
 
-    constexpr uint32_t THREAD_DIM = 1024;
+    constexpr uint32_t USE_THREAD_NUM = 1024;
     constexpr size_t UINT_DIV_NUM = 8;
     constexpr size_t TILING_DATA_NUM = 8;
     constexpr static uint32_t IDX0 = 0;
@@ -130,7 +130,7 @@ __aicore__ __attribute__((always_inline)) inline static void AdaptiveAvgPool3DNd
     }
 }
 
-template <typename X_T, typename FORMAT_TYPE, typename DIV_T>
+template <typename X_T, typename DIV_T, uint64_t FORMAT_TYPE>
 class AdaptiveAvgPool3DSimt
 {
 public:
@@ -152,8 +152,8 @@ private:
     TBuf<TPosition::VECCALC> tilingDataBuf_;
 };
 
-template <typename X_T, typename FORMAT_TYPE, typename DIV_T>
-__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
+template <typename X_T, typename DIV_T, uint64_t FORMAT_TYPE>
+__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
     x_.SetGlobalBuffer((__gm__ X_T*)(x));
     y_.SetGlobalBuffer((__gm__ X_T*)(y));
@@ -162,8 +162,8 @@ __aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Init(GM_A
     pipe_->InitBuffer(tilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
 }
 
-template <typename X_T, typename FORMAT_TYPE, typename DIV_T>
-__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Process()
+template <typename X_T, typename DIV_T, uint64_t FORMAT_TYPE>
+__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Process()
 {
     LocalTensor<int64_t> tilingDataLocal = tilingDataBuf_.Get<int64_t>();
     LocalTensor<DIV_T> uintDivLocal = uintDivBuf_.Get<DIV_T>();
@@ -196,12 +196,12 @@ __aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Process()
 
     DataSyncBarrier<MemDsbT::UB>();
     if constexpr (FORMAT_TYPE == 0) {
-        Simt::VF_CALL<AdaptiveAvgPool3DNcSimtCompute<X_T, DIV_T>>(Simt::Dim3(THREAD_NUM), 
+        Simt::VF_CALL<AdaptiveAvgPool3DNcSimtCompute<X_T, DIV_T>>(Simt::Dim3(USE_THREAD_NUM), 
             (__gm__ X_T*)x_.GetPhyAddr(), (__gm__ X_T*)y_.GetPhyAddr(), 
             (__ubuf__ AdaptivePool3DTiling::AdaptivePool3DSimtTilingData*)(tilingDataLocal.GetPhyAddr()),
             (__ubuf__ DIV_T*)(uintDivLocal.GetPhyAddr()));
     } else if constexpr (FORMAT_TYPE == 1) {
-        Simt::VF_CALL<AdaptiveAvgPool3DNdSimtCompute<X_T, DIV_T>>(Simt::Dim3(THREAD_NUM), 
+        Simt::VF_CALL<AdaptiveAvgPool3DNdSimtCompute<X_T, DIV_T>>(Simt::Dim3(USE_THREAD_NUM), 
             (__gm__ X_T*)x_.GetPhyAddr(), (__gm__ X_T*)y_.GetPhyAddr(), 
             (__ubuf__ AdaptivePool3DTiling::AdaptivePool3DSimtTilingData*)(tilingDataLocal.GetPhyAddr()),
             (__ubuf__ DIV_T*)(uintDivLocal.GetPhyAddr()));

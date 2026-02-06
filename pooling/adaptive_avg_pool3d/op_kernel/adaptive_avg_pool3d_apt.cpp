@@ -32,14 +32,14 @@ __global__ __aicore__ void adaptive_avg_pool3d(
             "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0", 
             AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
-        AdaptivePool3DWithSimt::AdaptivePool3DSimt<DTYPE_X, FORMAT_MODE, uint32_t> op(&pipeBase, &tilingData);
+        AdaptivePool3DWithSimt::AdaptivePool3DSimt<DTYPE_X, uint32_t, FORMAT_MODE> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
     }else if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0 ){
         REGISTER_TILING_FOR_TILINGKEY(
         "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0", AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
-        AdaptivePool3DWithSimt::AdaptivePool3DSimt<DTYPE_X, FORMAT_MODE, uint64_t> op(&pipeBase, &tilingData);
+        AdaptivePool3DWithSimt::AdaptivePool3DSimt<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
     }
