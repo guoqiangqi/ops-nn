@@ -1244,12 +1244,14 @@ build_example() {
     example=${file#*"${pattern}"}
     example=${example%.*}
     examples+=($example)
+    local old_ld_path=${LD_LIBRARY_PATH}
     if [[ $EXAMPLE_NAME == "" || $EXAMPLE_NAME == $example ]]; then
       build_single_example || {
         echo -e "\n$dotted_line\nRun ${pattern}${example} failed. \n$dotted_line\n"
         failed_example+=(${example})
       }
     fi
+    export LD_LIBRARY_PATH=${old_ld_path}
   done
 
   examples=$(IFS=,; echo "${examples[*]}")
