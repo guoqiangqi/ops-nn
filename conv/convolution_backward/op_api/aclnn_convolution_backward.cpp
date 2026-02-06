@@ -1684,39 +1684,89 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
 {
   auto gradOutput = inputTensor.gradOutput; // dy
   auto input = inputTensor.input; //x
-  op::Shape gradOutputShape2d = op::Shape({
+  auto weight = inputTensor.weight; // w
+  if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL)
+  {
+    op::Shape gradOutputShape2d = op::Shape({
     1,
     gradOutput->GetViewShape()[0],
     CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
-  auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
-  CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
+    auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
+    CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
 
-  op::Shape inputShape2d = op::Shape({
-      1,
-      input->GetViewShape()[0],
-      CalcCountByAxisVec(input->GetViewShape(), {1, 2, 3, 4})});
-  auto input2d = ViewWithShape(input, inputShape2d, executor);
-  CHECK_RET(input2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  auto inputND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
+    op::Shape inputShape2d = op::Shape({
+        1,
+        input->GetViewShape()[0],
+        CalcCountByAxisVec(input->GetViewShape(), {1, 2, 3, 4})});
+    auto input2d = ViewWithShape(input, inputShape2d, executor);
+    CHECK_RET(input2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto inputND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
 
-  batchMmInput.leftData = gradOutputND;
-  batchMmInput.isLeftTranspose = true;
-  batchMmInput.rightData = inputND;
-  batchMmInput.isRightTranspose = false;
+    batchMmInput.leftData = gradOutputND;
+    batchMmInput.isLeftTranspose = true;
+    batchMmInput.rightData = inputND;
+    batchMmInput.isRightTranspose = false;
+  } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
+    op::Shape gradOutputShape2d = op::Shape({
+      gradOutput->GetViewShape()[0],
+      CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
+    auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
+    CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
+
+    // permute :: NCinDoDkHoHkWoWk -> NDoHoWoCinDkHkWk
+    const auto &gradOutputShape = gradOutput->GetViewShape();
+    const auto &weightShape = weight->GetViewShape();
+    op::Shape mmInputExtendShape = op::Shape({
+      gradOutputShape[0], weightShape[ciDimCoCiDHWIdx], gradOutputShape[dDimNCDHWIdx], weightShape[dDimNCDHWIdx], gradOutputShape[dDimNCDHWIdx],
+      weightShape[hDimNCDHWIdx], gradOutputShape[wDimNCDHWIdx], weightShape[wDimNCDHWIdx],
+    });
+    auto mmInputExtendND = ViewWithShape(input, mmInputExtendShape, executor);
+    CHECK_RET(mmInputExtendND != nullptr, nullptr);
+    std::vector<int64_t> permDimVec {0, 4, 1, 5, 2, 6, 3, 7}; 
+    auto inputND = Permute(mmInputExtendND, permDimVec, executor);
+    CHECK_RET(inputND != nullptr, nullptr);
+    inputND = l0op::ReFormat(inputND, op::Format::FORMAT_ND);
+    CHECK_RET(inputND != nullptr, nullptr);
+    
+    batchMmInput.leftData = gradOutputND;
+    batchMmInput.isLeftTranspose = false;
+    batchMmInput.rightData = inputND;
+    batchMmInput.isRightTranspose = false;
+  }
+  
   return ACLNN_SUCCESS;
 }
 
 static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
+                                       ConvolutionBackwardInputTensor &inputTensor,
                                        ConvolutionBackwardResult &outputTensor,
                                        aclOpExecutor *executor,
                                        [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
 {
-    auto gradWeight = outputTensor.gradWeight;
+  auto gradWeight = outputTensor.gradWeight;
+  auto input = inputTensor.input;
+  CHECK_RET(gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL)
+  {
     op::Shape mmDwOutShape2d = op::Shape({
-      1,
-      gradWeight->GetViewShape()[0],  //cout
-      CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
+    1,
+    gradWeight->GetViewShape()[0],  //cout
+    CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
+    auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
+    CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
+      mmDwOutputND->GetViewOffset());
+    CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    mmDwOutput->SetDataType(gradWeight->GetDataType());
+  } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
+    op::Shape mmDwOutShape2d = op::Shape({
+    input->GetViewShape()[0],
+    gradWeight->GetViewShape()[0],  //cout
+    CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -1726,6 +1776,17 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
     CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput->SetDataType(gradWeight->GetDataType());
 
+    int64_t reduceAxis = 0; // 0 : reduce_sum的axis参数， 表示在第0维进行reduce求和
+    const int64_t dim[] = {reduceAxis};
+    // 2: dim 分配的空间大小
+    aclIntArray *pdim = executor->AllocIntArray(dim, 1);
+    CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    mmDwOutput = l0op::ReduceSumOp(mmDwOutput, pdim, false, executor);
+    OP_CHECK(mmDwOutput != nullptr,
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with mmDwOutput failed."),
+            return ACLNN_ERR_INNER_NULLPTR);
+  }
+    
   return ACLNN_SUCCESS;
 }
 
@@ -1742,7 +1803,7 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
   }
   OP_LOGD("Enter backprop filter Calculate with matmul mode");
   aclTensor *mmDwOutput = nullptr;
-  status = GenConvMmDwOutputByMode(mmDwOutput, outputTensor, executor, conv2MmMode);
+  status = GenConvMmDwOutputByMode(mmDwOutput, inputTensor, outputTensor, executor, conv2MmMode);
   if (status != ACLNN_SUCCESS) {
     OP_LOGD("GenConvMmDwOutputByMode False");
     return status;
