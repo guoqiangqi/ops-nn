@@ -14,6 +14,7 @@
  */
 #include "fused_matmul_asw_basic_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
+#include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
 
@@ -56,6 +57,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (opType == "add" && opType == "mul") {
@@ -65,7 +67,12 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
             .GetTilingKey();
     }
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
-        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetFullLoad(fullLoad_)
+            .SetModel(MatMulV3Model::BASIC)
+            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+            .GetTilingKey();
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
