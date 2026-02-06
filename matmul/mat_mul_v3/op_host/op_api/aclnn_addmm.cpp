@@ -74,7 +74,7 @@ static inline bool CheckSocVersionIsSupportBf16(void)
            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
 }
 
-static inline bool CheckDtypeValid(
+static inline bool CheckWeightNzDtypeValid(
     const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
 {
     bool bf16flag = CheckSocVersionIsSupportBf16();
@@ -439,7 +439,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2,
+    CHECK_RET(CheckWeightNzDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2,
         addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
     auto socRule = SocMatMulRule::getInstance();
