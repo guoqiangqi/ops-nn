@@ -4,9 +4,8 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -16,17 +15,26 @@
 
 #include "avg_pool_v2_grad_nhwc_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
-namespace optiling {
+
+namespace optiling
+{
+
+using namespace AvgPoolV2Grad;
+
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;
 static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
+static constexpr int64_t NO_CHECK_RANGE_TILING_KEY_NHWC = 200;
+static constexpr int64_t CHECK_RANGE_TILING_KEY_NHWC = 201;
+static constexpr uint64_t TILING_KEY_NHWC = 2;
+static constexpr uint64_t FORMAT_NHWC = 1;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t SHAPE_BUFFER_SIZE = 16; // orig_input_shape 可能使用buffer 4*int32
+static constexpr int64_t SHAPE_BUFFER_SIZE = 16;  // orig_input_shape 可能使用buffer 4*int32
 
 bool AvgPoolV2GradNHWCTiling::IsCapable()
 {
@@ -35,39 +43,26 @@ bool AvgPoolV2GradNHWCTiling::IsCapable()
     }
 
     InitializationVars();
-
-    // all hw overlapped
-    if (baseData.hProBatchSize >= inputData.gradShape[H_DIM] && baseData.wProBatchSize >= inputData.gradShape[W_DIM]) {
-        return false;
-    }
-
-    // ub is not enough
-    splitData.nOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = 1;
-    splitData.cOutputInner = std::min(inputData.channels, baseData.proDataNumInOneBeat);
-    return IsMeetUBSize()
+    return true;
 }
 
-void AvgPoolV2GradNHWCTiling::InitializationVars() // 切分参数初始化
+void AvgPoolV2GradNHWCTiling::InitializationVars()  // 切分参数初始化
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.shapeBytes = INT32_SIZE;
     baseData.gradBytes = inputData.dtypeSize;
 
-    baseData.availableUb = ubSize - UB_RESVERVED_SIZE;
-    baseData.totalCoreNum = coreNum;
+    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_RESVERVED_SIZE;
+    baseData.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
     int64_t oneBlockNum = baseData.ubBlockSize / baseData.gradBytes;
-    baseData.maxDataNumInOneBlock = oneBlockNum;                                           // 1个block能放几个
-    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.ubBlockSize * oneBlockNum; // VL
-    baseData.moveDataNumCacheLine = CACHE_LINE_SIZE / baseData.gradBytes;                  // 1个cache放几个
+    baseData.maxDataNumInOneBlock = oneBlockNum;  // 1个block能放几个
+    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.ubBlockSize * oneBlockNum;  // VL
+    baseData.moveDataNumCacheLine = CACHE_LINE_SIZE / baseData.gradBytes;  // 1个cache放几个
 
     baseData.isPad = 0;
-    if (inputData.pad[TOP_PAD_INDEX] != 0 || inputData.pad[BOTTOM_PAD_INDEX] != 0 ||
-        inputData.pad[LEFT_PAD_INDEX] != 0 || inputData.pad[RIGHT_PAD_INDEX] != 0) {
+    if (inputData.pad[TOP_PAD_INDEX] != 0 || inputData.pad[BOTTOM_PAD_INDEX] != 0 || inputData.pad[LEFT_PAD_INDEX] != 0 || inputData.pad[RIGHT_PAD_INDEX] != 0) {
         baseData.isPad = 1;
     }
 
@@ -93,20 +88,16 @@ uint64_t AvgPoolV2GradNHWCTiling::GetTilingKey() const
     uint64_t format = FORMAT_NHWC;
     uint64_t countIncludePad = inputData.countIncludePad;
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
-        static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor),
-        schMode);
-
+        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
+        static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor));
     return tilingKey;
 }
 
 void AvgPoolV2GradNHWCTiling::DoBufferCalculate()
 {
     // The calculation only involves inner.
-    int64_t hInputInner =
-        Ops::Base::CeilDiv(splitData.hOutputInner + inputData.kernelSize[H_DIM] - 1, inputData.stride[H_DIM]);
-    int64_t wInputInner =
-        Ops::Base::CeilDiv(splitData.wOutputInner + inputData.kernelSize[W_DIM] - 1, inputData.stride[W_DIM]);
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.kernelSize[H_DIM] - 1, inputData.stride[H_DIM]);
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData.kernelSize[W_DIM] - 1, inputData.stride[W_DIM]);
 
     int64_t inputPlaneSizeHW = hInputInner * wInputInner;
     int64_t outputPlaneSizeHW = splitData.hOutputInner * splitData.wOutputInner;
@@ -303,7 +294,7 @@ void AvgPoolV2GradNHWCTiling::SplitUnalignHWC()
     } else if (IsMeetUBSize()) {
         splitData.cOutputInner = baseData.proDataNumInOneBeat;
         return;
-    } else {
+} else {
         int64_t left = 1;
         int64_t right = Ops::Base::CeilDiv(inputData.channels / 2, baseData.proDataNumInOneBeat);
         int64_t bestSplit = 1;
@@ -402,7 +393,6 @@ void AvgPoolV2GradNHWCTiling::PrintBaseData() const
     info << "baseData.ubBlockSize: " << baseData.ubBlockSize << std::endl;
 
     info << "baseData.gradBytes: " << baseData.gradBytes << std::endl;
-    info << "baseData.shapeBytes: " << baseData.shapeBytes << std::endl;
     info << "baseData.availableUb: " << baseData.availableUb << std::endl;
     info << "baseData.maxDataNumInOneBlock: " << baseData.maxDataNumInOneBlock << std::endl;
     info << "baseData.proDataNumInOneBeat: " << baseData.proDataNumInOneBeat << std::endl;
@@ -456,7 +446,7 @@ void AvgPoolV2GradNHWCTiling::PrintSplitData() const
 
 void AvgPoolV2GradNHWCTiling::SetTilingData()
 {
-    AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
+    AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData>();
     tilingData->hGrad = inputData.gradShape[H_DIM];
     tilingData->wGrad = inputData.gradShape[W_DIM];
     tilingData->cOutput = inputData.channels;
@@ -490,40 +480,6 @@ void AvgPoolV2GradNHWCTiling::SetTilingData()
     tilingData->shapeBufferSize = splitData.shapeBufferSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
-    tilingData->tilingKey = GetTilingKey();
-
-    std::cout << "hGrad info: " << hGrad << std::endl;
-    std::cout << "wGrad info: " << wGrad << std::endl;
-    std::cout << "cOutput info: " << cOutput << std::endl;
-    std::cout << "hOutput info: " << hOutput << std::endl;
-    std::cout << "wOutput info: " << wOutput << std::endl;
-    std::cout << "hKernel info: " << hKernel << std::endl;
-    std::cout << "wKernel info: " << wKernel << std::endl;
-    std::cout << "hStride info: " << hStride << std::endl;
-    std::cout << "wStride info: " << wStride << std::endl;
-    std::cout << "padTop info: " << padTop << std::endl;
-    std::cout << "padLeft info: " << padLeft << std::endl;
-    std::cout << "padBottom info: " << padBottom << std::endl;
-    std::cout << "padRight info: " << padRight << std::endl;
-    std::cout << "nOutputInner info: " << nOutputInner << std::endl;
-
-    std::cout << "nOutputTail info: " << nOutputTail << std::endl;
-    std::cout << "nOutputOuter info: " << nOutputOuter << std::endl;
-    std::cout << "hOutputInner info: " << hOutputInner << std::endl;
-    std::cout << "wOutputInner info: " << wOutputInner << std::endl;
-    std::cout << "wOutputTail info: " << wOutputTail << std::endl;
-    std::cout << "cOutputInner info: " << cOutputInner << std::endl;
-    std::cout << "cOutputTail info: " << cOutputTail << std::endl;
-    std::cout << "cOutputOuter info: " << cOutputOuter << std::endl;
-    std::cout << "normalCoreProcessNum info: " << normalCoreProcessNum << std::endl;
-    std::cout << "tailCoreProcessNum info: " << tailCoreProcessNum << std::endl;
-    std::cout << "usedCoreNum info: " << usedCoreNum << std::endl;
-    std::cout << "outputBufferSize info: " << outputBufferSize << std::endl;
-    std::cout << "inputGradBufferSize info: " << inputGradBufferSize << std::endl;
-    std::cout << "shapeBufferSize info: " << shapeBufferSize << std::endl;
-    std::cout << "hProBatchSize info: " << hProBatchSize << std::endl;
-    std::cout << "wProBatchSize info: " << wProBatchSize << std::endl;
-    std::cout << "tilingKey info: " << tilingKey << std::endl;
 }
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
@@ -538,21 +494,35 @@ ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::PostTiling()
 {
-    AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
-    context_->SetBlockDim(tilingData->usedCoreNum);
+    context_->SetBlockDim(splitData.usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AvgPoolV2GradTilingSIMT::GetPlatformInfo()
+//////////////////////////////// AvgPoolV2GradNHWCTiling /////////////////////////////////
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetPlatformInfo()
 {
     return GetAvgPoolV2GradPlatformInfo(context_, ubSize, coreNum);
 }
 
-ge::graphStatus AvgPoolV2GradTilingSIMT::GetShapeAttrsInfo()
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetShapeAttrsInfo()
 {
-    return ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
+    ge::graphStatus ret = GetAvgPoolV2GradShapeAttrsInfo(context_, inputData);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    return ret;
+}
+
+ge::graphStatus AvgPoolV2GradNHWCTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+     
+ge::graphStatus AvgPoolV2GradNHWCTiling::GetWorkspaceSize()
+{
+    return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_TILING_TEMPLATE("AvgPoolV2Grad", AvgPoolV2GradNHWCTiling, 3);
 
-} // namespace optiling
+}  // namespace optiling
