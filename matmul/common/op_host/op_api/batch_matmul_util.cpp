@@ -513,7 +513,6 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     }
     constexpr uint64_t floatSize = 4UL;
     constexpr uint64_t pingPong = 2UL;
-    // 91095芯片参数
     constexpr uint64_t l0aSize = 64 * KB_SIZE;
     constexpr uint64_t l0bSize = 64 * KB_SIZE;
     constexpr uint64_t l0cSize = 256 * KB_SIZE;
