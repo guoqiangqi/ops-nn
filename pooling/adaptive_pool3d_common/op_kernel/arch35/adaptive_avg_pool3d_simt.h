@@ -83,7 +83,7 @@ __aicore__ __attribute__((always_inline)) inline static void AdaptiveAvgPool3DNc
         for (DIV_T dIdx = startInD; dIdx < endInD; ++dIdx) {
             for (DIV_T hIdx = startInH; hIdx < endInH; ++hIdx) {
                 for (DIV_T wIdx = startInW; wIdx < endInW; ++wIdx) {
-                    DIV_T idxOffset = d * tilingData->hInDim * tilingData->wInDim + h * tilingData->wInDim + w;
+                    DIV_T idxOffset = dIdx * tilingData->hInDim * tilingData->wInDim + hIdx * tilingData->wInDim + wIdx;
                     sum += static_cast<float>(curX[idxOffset]);
                 }
             }
@@ -116,13 +116,13 @@ __aicore__ __attribute__((always_inline)) inline static void AdaptiveAvgPool3DNd
         DIV_T endInW = CalEndIdx<DIV_T>(curWOutIdx, uintDivData[IDX0], uintDivData[IDX1], tilingData->wInDim);
 
         DIV_T windowsSize = (endInD - startInD) * (endInH - startInH) * (endInW - startInW);
-        auto curX = x + divD * tilingData->dInDim * tilingData->hInDim * tilingData->wInDim * tilingData->cInDim;
+        auto curX = x + divD * tilingData->dInDim * tilingData->hInDim * tilingData->wInDim * tilingData->cDim;
         float sum = 0;
         for (DIV_T dIdx = startInD; dIdx < endInD; ++dIdx) {
             for (DIV_T hIdx = startInH; hIdx < endInH; ++hIdx) {
                 for (DIV_T wIdx = startInW; wIdx < endInW; ++wIdx) {
-                    DIV_T idxOffset = d * tilingData->hInDim * tilingData->wInDim + h * tilingData->wInDim + w;
-                    sum += static_cast<float>(curX[idxOffset * tilingData->cInDim + curCOutIdx]);
+                    DIV_T idxOffset = dIdx * tilingData->hInDim * tilingData->wInDim + hIdx * tilingData->wInDim + wIdx;
+                    sum += static_cast<float>(curX[idxOffset * tilingData->cDim + curCOutIdx]);
                 }
             }
         }
@@ -153,17 +153,17 @@ private:
 };
 
 template <typename X_T, typename FORMAT_TYPE, typename DIV_T>
-__aicore__ inline void AdaptivePool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
+__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
     x_.SetGlobalBuffer((__gm__ X_T*)(x));
     y_.SetGlobalBuffer((__gm__ X_T*)(y));
 
     pipe_->InitBuffer(uintDivBuf_, UINT_DIV_NUM * sizeof(DIV_T));
-    pipe_->InitBuffer(tilingDataBuf_, PARAM_NUM * sizeof(int64_t));
+    pipe_->InitBuffer(tilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
 }
 
 template <typename X_T, typename FORMAT_TYPE, typename DIV_T>
-__aicore__ inline void AdaptivePool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Process()
+__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Process()
 {
     LocalTensor<int64_t> tilingDataLocal = tilingDataBuf_.Get<int64_t>();
     LocalTensor<DIV_T> uintDivLocal = uintDivBuf_.Get<DIV_T>();
@@ -185,26 +185,26 @@ __aicore__ inline void AdaptivePool3DSimt<X_T, FORMAT_TYPE, DIV_T>::Process()
     GetUintDivMagicAndShift<DIV_T>(magicW, shiftW, tilingDataLocal(IDX7));
     GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, tilingDataLocal(IDX1));
 
-    uintDivLocal.SetValue(IDX0, static_cast<TYPE_T>(magicD));
-    uintDivLocal.SetValue(IDX1, static_cast<TYPE_T>(shiftD));
-    uintDivLocal.SetValue(IDX2, static_cast<TYPE_T>(magicH));
-    uintDivLocal.SetValue(IDX3, static_cast<TYPE_T>(shiftH));
-    uintDivLocal.SetValue(IDX4, static_cast<TYPE_T>(magicW));
-    uintDivLocal.SetValue(IDX5, static_cast<TYPE_T>(shiftW));
-    uintDivLocal.SetValue(IDX6, static_cast<TYPE_T>(magicC));
-    uintDivLocal.SetValue(IDX7, static_cast<TYPE_T>(shiftC));
+    uintDivLocal.SetValue(IDX0, static_cast<DIV_T>(magicD));
+    uintDivLocal.SetValue(IDX1, static_cast<DIV_T>(shiftD));
+    uintDivLocal.SetValue(IDX2, static_cast<DIV_T>(magicH));
+    uintDivLocal.SetValue(IDX3, static_cast<DIV_T>(shiftH));
+    uintDivLocal.SetValue(IDX4, static_cast<DIV_T>(magicW));
+    uintDivLocal.SetValue(IDX5, static_cast<DIV_T>(shiftW));
+    uintDivLocal.SetValue(IDX6, static_cast<DIV_T>(magicC));
+    uintDivLocal.SetValue(IDX7, static_cast<DIV_T>(shiftC));
 
     DataSyncBarrier<MemDsbT::UB>();
     if constexpr (FORMAT_TYPE == 0) {
         Simt::VF_CALL<AdaptiveAvgPool3DNcSimtCompute<X_T, DIV_T>>(Simt::Dim3(THREAD_NUM), 
             (__gm__ X_T*)x_.GetPhyAddr(), (__gm__ X_T*)y_.GetPhyAddr(), 
             (__ubuf__ AdaptivePool3DTiling::AdaptivePool3DSimtTilingData*)(tilingDataLocal.GetPhyAddr()),
-            (__ubuf__ TYPE_T*)(uintDivLocal.GetPhyAddr()));
+            (__ubuf__ DIV_T*)(uintDivLocal.GetPhyAddr()));
     } else if constexpr (FORMAT_TYPE == 1) {
         Simt::VF_CALL<AdaptiveAvgPool3DNdSimtCompute<X_T, DIV_T>>(Simt::Dim3(THREAD_NUM), 
             (__gm__ X_T*)x_.GetPhyAddr(), (__gm__ X_T*)y_.GetPhyAddr(), 
             (__ubuf__ AdaptivePool3DTiling::AdaptivePool3DSimtTilingData*)(tilingDataLocal.GetPhyAddr()),
-            (__ubuf__ TYPE_T*)(uintDivLocal.GetPhyAddr()));
+            (__ubuf__ DIV_T*)(uintDivLocal.GetPhyAddr()));
     }
 }
 } // namespace AdaptivePool3DWithSimt
