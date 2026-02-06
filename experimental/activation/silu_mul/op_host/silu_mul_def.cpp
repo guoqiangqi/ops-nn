@@ -54,4 +54,5 @@ public:
 };
 
 OP_ADD(SiluMul);
+
 } // namespace ops

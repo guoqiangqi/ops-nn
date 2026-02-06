@@ -1163,6 +1163,7 @@ build_ut() {
 
 build_single_example() {
   echo "Start to run example,op_name:${OP_NAME} example_name:${example} mode:${EXAMPLE_MODE}."
+  locate libcust_opapi.so
 
   if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
     if [[ "${PKG_MODE}" == "cust" ]]; then
@@ -1193,6 +1194,7 @@ build_single_example() {
                 -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
   fi
   ls -l ${CUST_LIBRARY_PATH}
+  echo "${LD_LIBRARY_PATH}"
   ldd -r ${BUILD_PATH}/"${pattern}${example}"
   ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
 }
