@@ -425,7 +425,6 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
   int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
   int64_t ubAviable = (ubSize_ - INDICES_SIZE) / ubBlockSize * ubBlockSize / improveDtypeSize_ / BUFFER_NUM;
   int32_t indiceFactor = INDICES_SIZE / indicesDtypeSize_;
-
   int64_t colCoreNum = 1;
   int64_t normalColCoreInners = innerSize_;
   int64_t tailColCoreInners = innerSize_;
@@ -567,8 +566,7 @@ bool Gatherv2TilingBase::IsSimdTwoDim() {
   bool isSimd = (innerSize_ * improveDtypeSize_ >= SIMD_TWO_DIM_THRES || 
                  (improveDtypeSize_ == INPUT_DTYPE_B8 && innerSize_ * improveDtypeSize_ >= SIMD_B8_THRES) || 
                  (improveDtypeSize_ == INPUT_DTYPE_B16 && innerSize_ * improveDtypeSize_ >= SIMD_B16_THRES) || 
-                 (improveDtypeSize_ == INPUT_DTYPE_B32 && innerSize_ * improveDtypeSize_ >= SIMD_B32_THRES)) && 
-                batchSize_ * outerSize_ * gatherSize_ >= aivNum_ / NUM_TWO;
+                 (improveDtypeSize_ == INPUT_DTYPE_B32 && innerSize_ * improveDtypeSize_ >= SIMD_B32_THRES));
   return isTwoDim && isSimd;
 }
 
