@@ -45,10 +45,7 @@ __global__ __aicore__ void avg_pool_v2_grad(
             op.Init(input_grad, out_grad);
             op.Process();
         }
-    }
-
-    //NHWC
-    if constexpr (schMode == TPL_NHWC_KERNEL) {
+    } else if constexpr (schMode == TPL_NHWC_KERNEL) {
         REGISTER_TILING_FOR_TILINGKEY("schMode == TPL_NHWC_KERNEL", AvgPoolV2GradNHWCTilingData);
         GET_TILING_DATA_WITH_STRUCT(AvgPoolV2GradNHWCTilingData, tilingData, tiling);
         if constexpr (isInt32Meet == TPL_INT32){

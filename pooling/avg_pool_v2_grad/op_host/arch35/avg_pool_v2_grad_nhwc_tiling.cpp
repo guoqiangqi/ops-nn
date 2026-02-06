@@ -16,8 +16,6 @@
 #include "avg_pool_v2_grad_nhwc_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 
-#include <iostream>
-
 namespace optiling
 {
 
@@ -94,9 +92,6 @@ uint64_t AvgPoolV2GradNHWCTiling::GetTilingKey() const
         static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor),
         schMode
     );
-
-    std::cout << "thomas GetTilingKey: " << tilingKey << std::endl;
-
     return tilingKey;
 }
 
@@ -487,7 +482,6 @@ void AvgPoolV2GradNHWCTiling::SetTilingData()
     tilingData->shapeBufferSize = splitData.shapeBufferSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
-    tilingData->tilingKey = GetTilingKey();
 }
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
