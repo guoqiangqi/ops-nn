@@ -274,7 +274,6 @@ void SegmentSumSimdTiling::SetTilingData()
 {
     tilingData_ = context_->GetTilingData<SegmentSumSimdTilingData>();
     tilingData_->needCoreNum = needCoreNum_;
-    tilingData_->outerDim = outerDim_;
     tilingData_->innerDim = innerDim_;
 
     tilingData_->xBufferSize = xBufferSize_;
@@ -289,9 +288,7 @@ void SegmentSumSimdTiling::SetTilingData()
     tilingData_->blockNumInCol = blockNumInCol_;
 
     tilingData_->normalCoreInnerNum = normalCoreInnerNum_;
-    tilingData_->tailCoreInnerNum = tailCoreInnerNum_;
     tilingData_->normalCoreOutterNum = normalCoreOutterNum_;
-    tilingData_->tailCoreOutterNum = tailCoreOutterNum_;
 
     tilingData_->normalCoreRowUbLoop = normalCoreRowUbLoop_;
     tilingData_->normalCoreNormalLoopOutters = normalCoreNormalLoopOutters_;
@@ -309,7 +306,6 @@ void SegmentSumSimdTiling::SetTilingData()
 
     tilingData_->usedCoreNumForMultAdd = usedCoreNumForMultAdd_;
     tilingData_->normalCoreMultAddInners = normalCoreMultAddInners_;
-    tilingData_->tailCoreMultAddInners = tailCoreMultAddInners_;
 
     tilingData_->normalCoreMultAddInnerLoop = normalCoreMultAddInnerLoop_;
     tilingData_->normalCoreMultAddNormalLoopInners = normalCoreMultAddNormalLoopInners_;
@@ -358,7 +354,6 @@ void SegmentSumSimdTiling::DumpTilingInfo()
     info << "tilingKey: " << GetTilingKey();
     info << ", UB Size: " << ubSize_;
     info << ", needCoreNum: " << tilingData_->needCoreNum;
-    info << ", outerDim: " << tilingData_->outerDim;
     info << ", innerDim: " << tilingData_->innerDim;
 
     info << ", xBufferSize: " << tilingData_->xBufferSize;
@@ -373,9 +368,7 @@ void SegmentSumSimdTiling::DumpTilingInfo()
     info << ", blockNumInCol: " << tilingData_->blockNumInCol;
 
     info << ", normalCoreInnerNum: " << tilingData_->normalCoreInnerNum;
-    info << ", tailCoreInnerNum: " << tilingData_->tailCoreInnerNum;
     info << ", normalCoreOutterNum: " << tilingData_->normalCoreOutterNum;
-    info << ", tailCoreOutterNum: " << tilingData_->tailCoreOutterNum;
     
     info << ", normalCoreRowUbLoop: " << tilingData_->normalCoreRowUbLoop;
     info << ", normalCoreNormalLoopOutters: " << tilingData_->normalCoreNormalLoopOutters;
@@ -393,7 +386,6 @@ void SegmentSumSimdTiling::DumpTilingInfo()
 
     info << ", usedCoreNumForMultAdd: " << tilingData_->usedCoreNumForMultAdd;
     info << ", normalCoreMultAddInners: " << tilingData_->normalCoreMultAddInners;
-    info << ", tailCoreMultAddInners: " << tilingData_->tailCoreMultAddInners;
 
     info << ", normalCoreMultAddInnerLoop: " << tilingData_->normalCoreMultAddInnerLoop;
     info << ", normalCoreMultAddNormalLoopInners: " << tilingData_->normalCoreMultAddNormalLoopInners;
