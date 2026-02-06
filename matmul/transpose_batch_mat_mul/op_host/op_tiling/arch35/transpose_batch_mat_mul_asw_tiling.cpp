@@ -102,53 +102,15 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
         isNeedLoadBalance) {
         BaseLoadBalance();
     }
-    CalL1Tiling(compileInfo_, args_, runInfo_);
-    GetTransposeBatchMatMulInfo();
-    return ge::GRAPH_SUCCESS;
-}
-
-void TransposeBatchMatMulAswTiling::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
-{
-    uint64_t totalL1Size = compileInfo.l1Size;
-    uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
-    bool hasQuant = context_->GetOptionalInputShape(SCALE_IDX) != nullptr;  // scale 为第3入参
-    if (hasQuant) {
-        totalL1Size -= runInfo.baseN * sizeof(uint64_t);
+    //传入可用的L1空间
+    uint64_t availableL1Size = compileInfo_.l1Size;
+    if (context_->GetOptionalInputShape(SCALE_IDX) != nullptr) {
+        availableL1Size -= runInfo_.baseN * sizeof(uint64_t);
         OP_LOGI("tbmm", "Quant function is activated.");
     }
-    runInfo.depthA1 = totalL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
-    runInfo.depthB1 = totalL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
-
-    uint64_t depthASize = runInfo.depthA1 * runInfo.baseM * runInfo.baseK * args.aDtypeSize;
-    uint64_t depthBSize = runInfo.depthB1 * runInfo.baseN * runInfo.baseK * args.bDtypeSize;
-    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
-        if (runInfo.baseM <= runInfo.baseN) {
-            runInfo.depthA1 = std::max(runInfo.depthA1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
-        } else {
-            runInfo.depthB1 = std::max(runInfo.depthB1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
-        }
-    }
-    runInfo.stepKa = std::max(runInfo.depthA1 / DB_SIZE, 1UL);
-    runInfo.stepKb = std::max(runInfo.depthB1 / DB_SIZE, 1UL);
-    // 对齐且基本块为[256, 256]则stepK改为2
-    if (runInfo.baseM == BASIC_BLOCK_SIZE_256 && runInfo.baseN == BASIC_BLOCK_SIZE_256 &&
-        args.mValue % BASIC_BLOCK_SIZE_16 == 0 && args.nValue % BASIC_BLOCK_SIZE_16 == 0 &&
-        args.kValue % BASIC_BLOCK_SIZE_16 == 0 && runInfo.singleCoreK <= BASIC_BLOCK_SIZE_256) {
-        runInfo.stepKa = std::min(runInfo.stepKa, 2UL);
-        runInfo.stepKb = std::min(runInfo.stepKb, 2UL);
-    }
-    // 调整stepKa和stepKb为整数倍关系
-    if (runInfo.stepKa >= runInfo.stepKb) {
-        runInfo.stepKa = runInfo.stepKa / runInfo.stepKb * runInfo.stepKb;
-    } else {
-        runInfo.stepKb = runInfo.stepKb / runInfo.stepKa * runInfo.stepKa;
-    }
-    // 默认开启double buffer
-    runInfo.depthA1 = runInfo.stepKa * DB_SIZE;  // depth % (stepKa * stepM) == 0
-    runInfo.depthB1 = runInfo.stepKb * DB_SIZE;  // depth % (stepKb * stepN) == 0
-    runInfo.singleCoreM = runInfo.baseM;
-    runInfo.singleCoreN = runInfo.baseN;
-    return;
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, availableL1Size);
+    GetTransposeBatchMatMulInfo();
+    return ge::GRAPH_SUCCESS;
 }
 
 void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()

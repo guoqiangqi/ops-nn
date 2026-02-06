@@ -39,7 +39,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.singleCoreN = runInfo_.baseN;
 
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
     return ge::GRAPH_SUCCESS;
 }
 
