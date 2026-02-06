@@ -13,11 +13,11 @@
  * \brief
  */
 
- #include "kernel_operator.h"
- #include "./arch35/reverse_sequence_bsa.h"
+#include "kernel_operator.h"
+#include "./arch35/reverse_sequence_simt.h"
+#include "./arch35/reverse_sequence_bsa.h"
+#include "./arch35/reverse_sequence_tiling_key.h"
  
-#define TEST_FIRST_KEY 101
-#define REVERSE_SEQUENCE_BSA 200001
 
 using namespace ReverseSequence;
 
