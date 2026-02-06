@@ -425,7 +425,7 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
   int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
   int64_t ubAviable = (ubSize_ - INDICES_SIZE) / ubBlockSize * ubBlockSize / improveDtypeSize_ / BUFFER_NUM;
   int32_t indiceFactor = INDICES_SIZE / indicesDtypeSize_;
-  // needCoreNum_ = blockFactor > 0 ? aivNum_ :tailBlockFactor;
+
   int64_t colCoreNum = 1;
   int64_t normalColCoreInners = innerSize_;
   int64_t tailColCoreInners = innerSize_;
@@ -433,9 +433,7 @@ ge::graphStatus Gatherv2TilingBase::SimdTwoDimTiling() {
     needCoreNum_ = aivNum_;
   } else {
     colCoreNum = aivNum_ / tailBlockFactor;
-    // normalColCoreInners = Ops::Base::CeilDiv(innerSize_, colCoreNum);
     normalColCoreInners = (innerSize_ + colCoreNum - 1) / colCoreNum;
-    // colCoreNum = Ops::Base::CeilDiv(innerSize_, normalColCoreInners);
     colCoreNum = (innerSize_ + normalColCoreInners - 1) / normalColCoreInners;
     tailColCoreInners = innerSize_ - (colCoreNum - 1) * normalColCoreInners;
     needCoreNum_ = tailBlockFactor * colCoreNum;
