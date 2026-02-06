@@ -132,6 +132,7 @@ protected:
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::Init(GM_ADDR grad, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR gradWeight, GM_ADDR workSpace)
 {
+    printf("----------------come in Init-------------------");
     blockIdx_ = GetBlockIdx();
 
     indicesStart_ = blockIdx_ * tiling_.scatterFactor * tiling_.normalBlockLoopNum;
@@ -198,12 +199,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     pipe_.InitBuffer(noDupIdxCountBuf_, tiling_.scatterFactor * sizeof(IDX_T) + PADDING_SIZE);
     pipe_.InitBuffer(outQueGradWeight_, bufferNum, tiling_.scatterFactor * elewiseAligned_ * sizeof(GRAD_T));
     pipe_.InitBuffer(lastResBuf_, lastResBufSize);
+    printf("----------------leave out Init-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyIndices(LocalTensor<IDX_T>& indicesTensor,
                                                                             LocalTensor<int32_t>& posIdxTensor, IDX_T indicesNumber, int64_t offset)
 {
+    printf("----------------come in CopyIndices-------------------");
     uint64_t copyPosition = indicesStart_ + offset;
 
     IDX_T indicesNumAligned = ops::CeilAlign(indicesNumber, static_cast<IDX_T>(ONE_BLK_SIZE / sizeof(IDX_T)));
@@ -236,12 +239,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     };
 
     DataCopyPad(posIdxTensor, posIdxGm_[copyPosition], copyPosIdxParam, padPosIdxParams);
+    printf("----------------leave out CopyIndices-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyGrad(LocalTensor<int32_t>& posIdxTensor,
                                                                                                     IDX_T indicesNumber, uint32_t colLen, int64_t colOffset)
 {
+    printf("----------------come in CopyGrad-------------------");
     LocalTensor<GRAD_T> gradTensor = inQueGrad_.template AllocTensor<GRAD_T>();
 
     uint8_t rightPadNum = static_cast<uint8_t>(ops::CeilAlign(colLen, copyGradAlign_) - colLen);
@@ -262,12 +267,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     }
 
     inQueGrad_.template EnQue<GRAD_T>(gradTensor);
+    printf("----------------leave out CopyGrad-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CalcDupNum(LocalTensor<int32_t>& noDupCount, int64_t& arNum,
                                                                                                     const LocalTensor<IDX_T>& indicesTensor, IDX_T indicesNumber)
 {
+    printf("----------------come in CalcDupNum-------------------");
     event_t eventMTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventMTE2_V);
     WaitFlag<HardEvent::MTE2_V>(eventMTE2_V);
@@ -276,12 +283,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     UniqueGetElm(indicesTensor, noDupCount, indicesNumber, arNum);
     arNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1; // noDupRes的数组大小
     UniqueStat(indicesTensor, noDupCount, indicesNumber, arNum);
+    printf("----------------leave out CalcDupNum-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::UniqueGetElm(const LocalTensor<IDX_T> &indicesTensor, LocalTensor<int32_t> &noDupCount,
                                 uint32_t indicesFactorReal, int64_t &arNum)
 {
+    printf("----------------come in UniqueGetElm-------------------");
     __local_mem__ IDX_T *sortedIndicesAddr = (__ubuf__ IDX_T *)indicesTensor.GetPhyAddr();
     __local_mem__ int32_t *noDupResAddr = (__ubuf__ int32_t *)noDupCount.GetPhyAddr();
 
@@ -330,12 +339,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             AscendC::MicroAPI::DataCopyUnAlignPost(noDupResAddr, ureg);
         }
     }
+    printf("----------------leave out UniqueGetElm-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::UniqueStat(const LocalTensor<IDX_T> &indicesTensor,
                                 LocalTensor<int32_t> &noDupCount, uint32_t indicesFactorReal, int64_t &arNum)
 {
+    printf("----------------come in UniqueStat-------------------");
     __local_mem__ int32_t *noDupResAddr = (__ubuf__ int32_t *)noDupCount.GetPhyAddr();
 
     constexpr uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
@@ -362,6 +373,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     event_t eventV_S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventV_S);
     WaitFlag<HardEvent::V_S>(eventV_S);
+    printf("----------------leave out UniqueStat-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
@@ -369,6 +381,7 @@ template <bool useRes>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::AddGradPerIndice(LocalTensor<GRAD_T>& outTensor, LocalTensor<CAST_T>& lastResTensor,
                                                                                                 const LocalTensor<GRAD_T>& gradTensor, uint32_t colLen, int32_t curGradCount, float scaleFreq)
 {
+    printf("----------------come in AddGradPerIndice-------------------");
     auto ubGradAddr = (__ubuf__ GRAD_T *)gradTensor.GetPhyAddr();
     auto ubResultAddr = (__ubuf__ GRAD_T *)outTensor.GetPhyAddr();
     auto ubLastBufAddr = (__ubuf__ CAST_T *)lastResTensor.GetPhyAddr();
@@ -424,6 +437,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             ops::StoreOneTensorForDtypeT<GRAD_T>(ubResultAddr, gradResult, preg, colOffset);
         }
     }
+    printf("----------------leave out AddGradPerIndice-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
@@ -431,6 +445,7 @@ template <bool isColTail>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::AddFirstGradByGroup(const LocalTensor<GRAD_T>& gradTensor, uint32_t colLen,
                                                                                                     uint32_t colOffset, LocalTensor<int32_t>& noDupCount, int64_t arNum, uint32_t resColOffset)
 {
+    printf("----------------come in AddFirstGradByGroup-------------------");
     LocalTensor<GRAD_T> outTensor = outQueGradWeight_.template AllocTensor<GRAD_T>();
     LocalTensor<CAST_T> lastRes = lastResBuf_.Get<CAST_T>();
     LocalTensor<CAST_T> lastResTensor = lastRes[resColOffset];
@@ -486,12 +501,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     }
 
     outQueGradWeight_.template EnQue<GRAD_T>(outTensor);
+    printf("----------------leave out AddFirstGradByGroup-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::AddGradByGroup(const LocalTensor<GRAD_T>& gradTensor, uint32_t colLen,
                                                                                                         uint32_t colOffset, LocalTensor<int32_t>& noDupCount, int64_t arNum, uint32_t resColOffset)
 {
+    printf("----------------come in AddGradByGroup-------------------");
     LocalTensor<CAST_T> lastRes = lastResBuf_.Get<CAST_T>();
     LocalTensor<CAST_T> lastResTensor = lastRes[resColOffset];
     LocalTensor<GRAD_T> outTensor = outQueGradWeight_.template DeQue<GRAD_T>();
@@ -517,6 +534,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     }
 
     outQueGradWeight_.template EnQue<GRAD_T>(outTensor);
+    printf("----------------leave out AddGradByGroup-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
@@ -524,6 +542,7 @@ template <bool SaveEnd, bool isColTail, bool isUpdateFreq>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyOutGradWeight(LocalTensor<IDX_T>& indicesTensor,
                                                                 LocalTensor<int32_t>& noDupCountTensor, int64_t arNum, uint32_t colLen, int64_t colOffset, uint32_t resColOffset)
 {
+    printf("----------------come in CopyOutGradWeight-------------------");
     LocalTensor<GRAD_T> outTensor = outQueGradWeight_.template DeQue<GRAD_T>();
     LocalTensor<IDX_T> indices = indicesTensor[indexCountInBlock_];
 
@@ -571,12 +590,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     }
 
     outQueGradWeight_.FreeTensor(outTensor);
+    printf("----------------leave out CopyOutGradWeight-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::AddGradPerIndiceBetweenBlock(LocalTensor<GRAD_T>& outTensor,
                                             const LocalTensor<CAST_T>& gradTensor, uint32_t colLen, uint32_t colLenAlign, int32_t curGradCount, float freqInBlock)
 {
+    printf("----------------come in AddGradPerIndiceBetweenBlock-------------------");
     auto ubGradAddr = (__ubuf__ CAST_T *)gradTensor.GetPhyAddr();
     auto ubResultAddr = (__ubuf__ GRAD_T *)outTensor.GetPhyAddr();
 
@@ -625,12 +646,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             preg = MicroAPI::UpdateMask<float>(processColLen);
         }
     }
+    printf("----------------leave out AddGradPerIndiceBetweenBlock-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::AddGradBetweenBlock(uint32_t colLen, uint32_t gradColAlign,
                                                                                         LocalTensor<int32_t>& noDupCount, int64_t &arNum, uint32_t totalIndicesNum)
 {
+    printf("----------------come in AddGradBetweenBlock-------------------");
     LocalTensor<CAST_T> gradTensor = inQueGrad_.template DeQue<CAST_T>();
     LocalTensor<GRAD_T> outTensor = outQueGradWeight_.template AllocTensor<GRAD_T>();
     LocalTensor<IDX_T> freqTensor = lastResBuf_.Get<IDX_T>();
@@ -662,11 +685,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 
     outQueGradWeight_.template EnQue<GRAD_T>(outTensor);
     inQueGrad_.FreeTensor(gradTensor);
+    printf("----------------leave out AddGradBetweenBlock-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyIndicesToWs()
 {
+    printf("----------------come in CopyIndicesToWs-------------------");
     LocalTensor<IDX_T> indicesTensor = indicesBuf_.Get<IDX_T>();
     LocalTensor<IDX_T> noDupCountTensor = noDupIdxCountBuf_.Get<IDX_T>();
 
@@ -707,11 +732,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     DataCopyPad(idxEndFreqWsGm_, noDupCountTensor, copyIdxParam);
     DataCopyPad(idxBeginWsGm_, indicesTensor[indexCountInBlock_], copyIdxParam);
     DataCopyPad(idxBeginFreqWsGm_, noDupCountTensor[indexCountInBlock_], copyIdxParam);
+    printf("----------------leave out CopyIndicesToWs-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::ProcessNotSplitEltwiseAxis()
 {
+    printf("----------------come in ProcessNotSplitEltwiseAxis-------------------");
     int64_t offset = 0;
     LocalTensor<int32_t> posIdxTensor = posIdxBuf_.Get<int32_t>();
     LocalTensor<IDX_T> indicesTensor = indicesBuf_.Get<IDX_T>();
@@ -752,12 +779,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3_MTE2);
         ProcessGradBetweenBlock();
     }
+    printf("----------------leave out ProcessNotSplitEltwiseAxis-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 template <bool isColTail>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::ProcessSplitEltwiseAxis(int64_t colBaseOffset)
 {
+    printf("----------------come in ProcessSplitEltwiseAxis-------------------");
     int64_t offset = 0;
     LocalTensor<int32_t> posIdxTensor = posIdxBuf_.Get<int32_t>();
     LocalTensor<IDX_T> indicesTensor = indicesBuf_.Get<IDX_T>();
@@ -817,11 +846,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     AddGradByGroup(gradTensor, elewiseTail_, colOffset, noDupCountTensor, arNum, resColOffset);
     inQueGrad_.FreeTensor(gradTensor);
     this->template CopyOutGradWeight<true, isColTail, true>(indicesTensor, noDupCountTensor, arNum, elewiseTail_, colOffset, resColOffset);
+    printf("----------------leave out ProcessSplitEltwiseAxis-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::Process()
 {
+    printf("----------------come in Process-------------------");
     if constexpr (!SplitEltwiseAxis) {
         ProcessNotSplitEltwiseAxis();
     } else {
@@ -859,11 +890,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             ProcessGradBetweenBlock();
         }
     }
+    printf("----------------leave out Process-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyIndicesFromWs(IDX_T indicesNumber, uint32_t endOffset)
 {
+    printf("----------------come in CopyIndicesFromWs-------------------");
     // copy in
     LocalTensor<IDX_T> indicesBeginTensor = inQueGrad_.template AllocTensor<IDX_T>();
     LocalTensor<IDX_T> indicesEndTensor = indicesBeginTensor[endOffset];
@@ -889,11 +922,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     DataCopyPad(indicesEndTensor, idxStartGm_, copyIdxParam, padParams); // End0
 
     inQueGrad_.template EnQue<IDX_T>(indicesBeginTensor);
+    printf("----------------leave out CopyIndicesFromWs-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline bool EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CheckHasSameIndices(uint32_t indicesNumber, uint32_t endOffset)
 {
+    printf("----------------come in CheckHasSameIndices-------------------");
     LocalTensor<IDX_T> indicesBeginTensor = inQueGrad_.template DeQue<IDX_T>();
     LocalTensor<IDX_T> indicesEndTensor = indicesBeginTensor[endOffset];
     GatherIndices(indicesBeginTensor, indicesEndTensor, indicesNumber);
@@ -906,11 +941,13 @@ __aicore__ inline bool EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     LocalTensor<uint64_t> checkResult = cmpResult.template ReinterpretCast<uint64_t>();
     int64_t sameIdxCount = ScalarGetCountOfValue<1>(checkResult(0));  // 统计 bit=1的数量，bit 1 代表核间的头和尾相等，需要累加
     return sameIdxCount != 0;
+    printf("----------------leave out CheckHasSameIndices-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyScaleFreqFromWs(uint32_t totalIndicesNum)
 {
+    printf("----------------come in CopyScaleFreqFromWs-------------------");
     LocalTensor<IDX_T> freqTensor = lastResBuf_.Get<IDX_T>();
     uint8_t rightPadNum = indexCountInBlock_ - 1;
     DataCopyPadExtParams<IDX_T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNum), static_cast<uint8_t>(0)};
@@ -931,11 +968,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     event_t eventMTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventMTE2_V);
     WaitFlag<HardEvent::MTE2_V>(eventMTE2_V);
+    printf("----------------leave out CopyScaleFreqFromWs-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::GatherScaleFreq(uint32_t totalIndicesNum)
 {
+    printf("----------------come in GatherScaleFreq-------------------");
     LocalTensor<IDX_T> freqTensor = lastResBuf_.Get<IDX_T>();
     LocalTensor<IDX_T> dstFreqTensor = posIdxBuf_.Get<IDX_T>();
 
@@ -983,11 +1022,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         MicroAPI::DataCopyGather(vregFreq, (__local_mem__ IDX_T *)(ubFreqAddr), indexCast, pTail);
         MicroAPI::DataCopy((__local_mem__ IDX_T *)ubDstAddr, vregFreq, pTail);
     }
+    printf("----------------leave out GatherScaleFreq-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CalcFreqBetweenBlock(LocalTensor<int32_t> &noDupCount, int64_t arNum, uint32_t totalIndicesNum)
 {
+    printf("----------------come in CalcFreqBetweenBlock-------------------");
     LocalTensor<IDX_T> freqTensor = posIdxBuf_.Get<IDX_T>();
     LocalTensor<IDX_T> freqResTensor = lastResBuf_.Get<IDX_T>();
     __local_mem__ IDX_T* ubFreqBaseSrcAddr = (__local_mem__ IDX_T*)freqTensor.GetPhyAddr();
@@ -1042,11 +1083,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         ubFreqDstAddr = ubFreqDstAddr + 1;
         ubFreqSrcAddr = ubFreqSrcAddr + countNum;
     }
+    printf("----------------leave out CalcFreqBetweenBlock-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::GatherIndices(LocalTensor<IDX_T>& indicesBeginTensor, LocalTensor<IDX_T>& indicesEndTensor, uint32_t indicesNumber)
 {
+    printf("----------------come in GatherIndices-------------------");
     auto ubBeginAddr = (__ubuf__ IDX_T*)indicesBeginTensor.GetPhyAddr();
     auto ubEndAddr = (__ubuf__ IDX_T*)indicesEndTensor.GetPhyAddr();
 
@@ -1081,11 +1124,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         MicroAPI::DataCopy((__local_mem__ IDX_T *)ubBeginAddr, vregBegin, beginMask);
         MicroAPI::DataCopy((__local_mem__ IDX_T *)ubEndAddr, vregEnd, endMask);
     }
+    printf("----------------leave out GatherIndices-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::InterleaveIndices(uint32_t totalIndicesNum, uint32_t endOffset)
 {
+    printf("----------------come in InterleaveIndices-------------------");
     LocalTensor<IDX_T> indicesBeginTensor = inQueGrad_.template DeQue<IDX_T>();
     LocalTensor<IDX_T> indicesEndTensor = indicesBeginTensor[endOffset];
     LocalTensor<IDX_T> rearrangeIndices = indicesBuf_.Get<IDX_T>();
@@ -1128,11 +1173,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     }
 
     inQueGrad_.FreeTensor(indicesBeginTensor);
+    printf("----------------leave out InterleaveIndices-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::CopyGradFromWs(IDX_T indicesNumber, uint32_t elewiseNumber, uint32_t stride, int64_t gmOffset)
 {
+    printf("----------------come in CopyGradFromWs-------------------");
     LocalTensor<CAST_T> gradTensor = inQueGrad_.template AllocTensor<CAST_T>();
     uint8_t gradPadNum = static_cast<uint8_t>(ops::CeilAlign(elewiseNumber, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(CAST_T))) - elewiseNumber);
     DataCopyPadExtParams<CAST_T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(gradPadNum), static_cast<uint8_t>(0)};
@@ -1145,11 +1192,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     };
     DataCopyPad(gradTensor, gradStartGm_[gmOffset], copyParam, padParams);
     inQueGrad_.template EnQue<CAST_T>(gradTensor);
+    printf("----------------leave out CopyGradFromWs-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::ReInitBuffer(uint32_t totalIndicesNumber)
 {
+    printf("----------------come in ReInitBuffer-------------------");
     pipe_.Reset();
 
     uint32_t indicesBufSize = ops::CeilAlign(totalIndicesNumber + 1, indexCountInBlock_) * sizeof(IDX_T);
@@ -1174,11 +1223,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     pipe_.InitBuffer(noDupIdxCountBuf_, indicesBufSize + PADDING_SIZE);
     pipe_.InitBuffer(posIdxBuf_, indicesBufSize * DOUBLE);
     pipe_.InitBuffer(lastResBuf_, freqBufferSize);
+    printf("----------------leave out ReInitBuffer-------------------");
 }
 
 template <typename GRAD_T, typename CAST_T, typename IDX_T, bool isScale, bool SplitEltwiseAxis, int32_t bufferNum>
 __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, bufferNum>::ProcessGradBetweenBlock()
 {
+    printf("----------------come in ProcessGradBetweenBlock-------------------");
     IDX_T indicesNumber = tiling_.usedCoreNum - 1;
     uint32_t endOffset = indicesNumber * indexCountInBlock_;
     uint32_t totalIndicesNumber = tiling_.usedCoreNum * DOUBLE - 1; // End0, Begin1, End1 ... End(usedCore - 1)
@@ -1217,6 +1268,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         AddGradBetweenBlock(elewiseTail_, gradColAlign, noDupCountTensor, arNum, totalIndicesNumber);
         this->template CopyOutGradWeight<false, false>(indicesTensor, noDupCountTensor, arNum, elewiseTail_, colOffset, 0);
     }
+    printf("----------------leave out ProcessGradBetweenBlock-------------------");
 }
 
 }
