@@ -197,7 +197,7 @@ inline static aclnnStatus CheckParam(
 
     return ACLNN_SUCCESS;
 }
-//aclnnMatmul 调用
+
 inline static aclnnStatus CheckInputParams(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
@@ -313,7 +313,7 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     }
     return true;
 }
-//aclnnMatmulWeightNz 调用
+
 aclnnStatus CheckWeightNzParam(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针

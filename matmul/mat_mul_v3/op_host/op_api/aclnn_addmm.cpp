@@ -151,7 +151,7 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
-//addmm 调用
+
 static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
@@ -408,7 +408,6 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     return true;
 }
 
-//addmmweightnz 调用
 static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
