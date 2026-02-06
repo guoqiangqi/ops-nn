@@ -41,6 +41,34 @@ __aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
     return ((idx + 1) * sizeA) / sizeB;
 }
 
+constexpr AscendC::MicroAPI::CastTrait castTraitTF32 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitI64I32 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_ROUND,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitInt32Int64 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+ 
 template <typename T, typename INDEX>
 class AdaptiveAvgPool3dGradNCDHWBigKernel
 {
@@ -120,11 +148,17 @@ public:
     int64_t dAxisGradInputOffset_ = 0;
     int64_t wAxisGradInputOffset_ = 0;
 
+    int64_t gradInputLoopCount = 0;
+    int64_t gradInputLoopTail = 0;
+
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
 
     constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T);
+
+    // 因为本质是在算索引 所以要用INDEX作为一次可处理长度
+    constexpr static int64_t GRADINPUT_ONE_VL = platform::GetVRegSize() / sizeof(INDEX);
 };
 
 
@@ -234,7 +268,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     printf("hEndRightCornerIdx:%ld", hEndRightCornerIdx);
     printf("wEndRightCornerIdx:%ld", wEndRightCornerIdx);
 
-    // 32B对齐 CeilAlign
+    // 32B对齐 Ceil 也不需要?
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
     // // 根据input反算argmax需要的范围
@@ -248,8 +282,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
 
     // 算一下 要把argmax也搬进来
     wGradInputActual_ = wEndRightCornerIdx - wStLeftCornerIdx;
-    wGradInputAligned_ =
-        (wGradInputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    // 不需要对齐
+    // wGradInputAligned_ =
+    //     (wGradInputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
     hGradInputActual_ = hEndRightCornerIdx - hStLeftCornerIdx;
     dGradInputActual_ = dEndRightCornerIdx - dStLeftCornerIdx;
@@ -259,37 +294,39 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     dAxisGradInputOffset_ = dStLeftCornerIdx * hGradInput_ * wGradInput_;
     hAxisGradInputOffset_ = hStLeftCornerIdx * wGradInput_;
     wAxisGradInputOffset_ = wStLeftCornerIdx;
+
+    //计算gradInputLoop
+    int64_t gradInputTotalCount = dGradInputActual_ * hGradInputActual_ * wGradInputActual_ * highAxisActual_;
+    gradInputLoopCount = gradInputTotalCount / GRADINPUT_ONE_VL;
+    gradInputLoopTail = gradInputTotalCount - gradInputLoopCount * GRADINPUT_ONE_VL;
 }
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CopyIn()
 {
+    // 将GM上离散的gradInput 搬成连续的ub上的
     LocalTensor<T> gradInputLocal = gradInputQue_.AllocTensor<T>();
-    int64_t planeHW = hGradInput_ * wGradInput_;
-    // gm上偏移
     int64_t gradInputGmOffset = highAxisGradInputOffset_ + dAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
-    DataCopyPadExtParams<T> paramsT = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT;
-    // 两个循环 nc轴 d轴
-    loopModeParamsT.loop1Size = dGradInput_;
-    loopModeParamsT.loop2Size = highAxisActual_;
-    // h轴src stride HW的大小*数据量
-    // w轴就是dhw
-    loopModeParamsT.loop1SrcStride = planeHW * sizeof(T); 
-    loopModeParamsT.loop2SrcStride = gradInputPlaneSize_ * sizeof(T);     
-    loopModeParamsT.loop1DstStride = hGradInputActual_ * wGradInputAligned_ * sizeof(T);
-    loopModeParamsT.loop2DstStride = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_ * sizeof(T);
+    MultiCopyLoopInfo<4> loopInfo;
+    loopInfo.loopSize[0] = wGradInputActual_;
+    loopInfo.loopSize[1] = hGradInputActual_;
+    loopInfo.loopSize[2] = dGradInputActual_;
+    loopInfo.loopSize[3] = highAxisActual_;
 
-    SetLoopModePara(loopModeParamsT, DataCopyMVType::OUT_TO_UB);
-    // block Count  block Len srcstride
-    DataCopyExtParams copyOutParamT = {
-        static_cast<uint16_t>(hGradInputActual_), 
-        static_cast<uint32_t>(wGradInputActual_ * sizeof(T)), 
-        static_cast<uint32_t>((wGradInput_ - wGradInputActual_) * sizeof(T)), 
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    
+    loopInfo.loopSrcStride[0] = 1;
+    loopInfo.loopSrcStride[1] = wGradInput_;
+    loopInfo.loopSrcStride[2] = wGradInput_ * hGradInput_;
+    loopInfo.loopSrcStride[3] = wGradInput_ * hGradInput_ * dGradInput_;
 
-    DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], copyOutParamT, paramsT);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    loopInfo.loopDstStride[0] = 1;
+    loopInfo.loopDstStride[1] = wGradInputActual_;
+    loopInfo.loopDstStride[2] = wGradInputActual_ * hGradInputActual_;
+    loopInfo.loopDstStride[3] = wGradInputActual_ * hGradInputActual_ * dGradInputActual_;
+
+    static constexpr MultiCopyConfig config = {false};
+    MultiCopyParams<T, 4> paramsMain = {loopInfo};
+    DataCopy<T, 4, config>(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsMain);
     gradInputQue_.EnQue(gradInputLocal);
 }
 
@@ -361,17 +398,279 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     // LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
     // LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
 
-    // // 每批处理256B / int32(int64) 个gradInput
-    // // 计算KernelSize 还要算h w 反算 kh kw要用到的
-    // // for GetValue 直接从ub上取gradInput
-    // // 根据kw kh kd决定走什么模板
-    // // kw > VL/2(256/2) 只能单个w去搞
-    // // VL/2 > kw  kw*kh > VL/2  kw并发
-    // // VL/2 > kw*kh  kw*kh*kd > VL/2 khkw并发
-    // // VL/2 > kw*kh*kd  kdkhkw并发
-    // // 内部要算相对索引 根据相对索引计算mask 这样能保证值填入自己的gm
+    LocalTensor<T> yLocal = outputQue_.AllocTensor<T>();
+    uint32_t calCount = outputBufferSize_ / sizeof(T);
+    Duplicate(yLocal, T(0), calCount);
+    LocalTensor<T> gradLocal = gradInputQue_.DeQue<T>();
+    //UB
+    // __local_mem__ T* yAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
+    __local_mem__ int32_t* yAddr = (__local_mem__ int32_t*)yLocal.GetPhyAddr();
 
-    // outputQue_.EnQue(yLocal);
+    __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+
+    // for debug
+    for (int32_t i = 0;i < 20;i++) {
+        printf("gradAddr[%d]:%f", i, gradAddr[i]);
+    }
+
+    int64_t gradInputUbIdx = 0;
+    // 每批处理256B / int32(int64) 个gradInput Nonono 这里也得w 合w 合hw 合dhw TODO:当gradInput离散搬进来后 可以for循环一把搞
+    for (int32_t i = 0; i < gradInputLoopCount; ++i) {
+        // 计算所有索引之类的东西
+        // 根据idx 计算 ub上的 ubd ubh ubw
+        // 根据offset 计算 gm上的 gmd gmh gmw
+        // 根据gm d h w 计算 sth edh stw edw
+        // 计算窗口大小
+        // 
+        __VEC_SCOPE__
+        {
+            // 将gradInput搬入reg
+            // grad float 4
+            // d h w 32 8
+
+            AscendC::MicroAPI::MaskReg allMaskU32 =
+                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            // gather索引
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            // 等差数列
+            AscendC::MicroAPI::Arange((AscendC::MicroAPI::RegTensor<int32_t>& )initialRegIndex, 0);
+            // 加上offset
+            AscendC::MicroAPI::Adds(initialRegIndex, initialRegIndex, uint32_t(gradInputUbIdx), allMaskU32);
+
+            AscendC::MicroAPI::RegTensor<T> gradInput;
+
+            // 搬运多少 处理多少
+            uint32_t maskT = GRADINPUT_ONE_VL;
+            AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::UpdateMask<T>(maskT);
+
+            // 数据搬运
+            if constexpr (std::negation<std::is_same<T, float>>::value) {
+                AscendC::MicroAPI::RegTensor<T> gradInputTempRegTensor;
+                AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
+                // 32 到 16
+                AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16, initialRegIndex, allMaskU32);
+                // 将它视为32位数据 取低16位放入前者
+                AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
+                AscendC::MicroAPI::DataCopyGather(gradInputTempRegTensor, gradAddr, parallelRegIndexU16, pregT);
+                // 将它视为16位数据 以高16位填充符号位的形式放入前者
+                AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradInputTempRegTensor,
+                                        (AscendC::MicroAPI::RegTensor<uint16_t>&)gradInputTempRegTensor);
+                AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradInput, gradInputTempRegTensor, allMaskU32);
+            } else {
+                // 我说为啥u32呢 这条指令的index仅支持u32
+                AscendC::MicroAPI::DataCopyGather(gradInput, gradAddr, initialRegIndex, pregT);
+            }
+
+            AscendC::MicroAPI::MaskReg allMaskIndex =
+                        AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputUbIdx;
+            AscendC::MicroAPI::Arange(gradInputUbIdx, 0);
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputD;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputH;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputW;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputUbCalTemp;
+
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputHWValueConstReg;
+            AscendC::MicroAPI::Duplicate(gradInputHWValueConstReg, INDEX(hGradInputActual_ * wGradInputActual_));
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputWValueConstReg;
+            AscendC::MicroAPI::Duplicate(gradInputWValueConstReg, INDEX(wGradInputActual_));
+
+            // 算ub
+            // 算d
+            // idx / (ubh * ubw) = ubd
+            AscendC::MicroAPI::Div(gradInputD, gradInputUbIdx, gradInputHWValueConstReg, allMaskIndex);
+            // 算h
+            // ubd * (ubh * ubw)
+            AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputD, gradInputHWValueConstReg, allMaskIndex);
+            // idx - ubd * (ubh * ubw)
+            AscendC::MicroAPI::Sub(gradInputUbIdx, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
+            // (idx - ubd * (ubh * ubw)) / ubw = ubh
+            AscendC::MicroAPI::Div(gradInputH, gradInputUbIdx, gradInputWValueConstReg, allMaskIndex);
+            // 算w
+            AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputH, gradInputWValueConstReg, allMaskIndex);
+            AscendC::MicroAPI::Sub(gradInputW, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
+
+            // 算gm
+            // 算d
+            AscendC::MicroAPI::Adds(gradInputD, gradInputD, INDEX(dAxisGradInputOffset_), allMaskIndex);
+            // 算h
+            AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hAxisGradInputOffset_), allMaskIndex);
+            // 算w
+            AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wAxisGradInputOffset_), allMaskIndex);
+
+            AscendC::MicroAPI::DataCopy(yAddr, gradInputD, allMaskIndex);
+        }
+        // for debug
+        for (int32_t i = 0;i < 20;i++) {
+            printf("yAddr[%d]:%d", i, yAddr[i]);
+        }
+        
+        // 计算KernelSize 还要算h w 反算 kh kw要用到的
+        // for GetValue 直接从ub上取gradInput
+        // 根据kw kh kd决定走什么模板
+        // kw > VL/2(256/2) 只能单个w去搞
+        // VL/2 > kw  kw*kh > VL/2  kw并发
+        // VL/2 > kw*kh  kw*kh*kd > VL/2 khkw并发
+        // VL/2 > kw*kh*kd  kdkhkw并发
+        // 内部要算相对索引 根据相对索引计算mask 这样能保证值填入自己的gm
+        for (int32_t j = 0; j < GRADINPUT_ONE_VL; ++j) {
+            // GetValue
+            // 计算或直接得到 这个点在ub上需要填充的窗口 std edd ...
+            // 
+
+            //这里为啥是INDEX 因为要用索引反填回去的
+            if (kernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
+                // 计算1d 索引 算w
+                for (high) {
+                    for (d) {
+                        for (h) {
+                            // 头部w
+                            _VEC_SCOPE__
+                            {
+                            }
+                            // 尾部w
+                        }
+                    }
+                }
+            } else if (kernelH * kernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
+                // 计算2d 索引 算w 算h
+                for (high) {
+                    for (d) {
+                        // 头部hw
+                        _VEC_SCOPE__
+                        {
+                        }
+                        // 尾部h,w
+                        _VEC_SCOPE__
+                        {
+                        }
+                        _VEC_SCOPE__
+                        {
+                        }
+                    }
+                }
+            } else if (kernelD * kernelH * kernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
+                // 计算3d 索引 算w 算h 算d
+                for (high) {
+                    // 头部dhw
+                    _VEC_SCOPE__
+                    {
+                    }
+                    // 尾部d,h,w
+                    _VEC_SCOPE__
+                    {
+                    }
+                    _VEC_SCOPE__
+                    {
+                    }
+                    _VEC_SCOPE__
+                    {
+                    }
+                }
+            } else {
+                // 计算4d 索引 算w 算h 算d 算外抛索引
+
+            }
+        }
+        
+        gradInputUbIdx += GRADINPUT_ONE_VL;
+    }
+
+    // 尾块
+    {
+        __VEC_SCOPE__
+        {
+            // 将gradInput搬入reg
+            // grad float 4
+            // d h w 32 8
+
+            AscendC::MicroAPI::MaskReg allMaskU32 =
+                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            // gather索引
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            // 等差数列
+            AscendC::MicroAPI::Arange((AscendC::MicroAPI::RegTensor<int32_t>& )initialRegIndex, 0);
+            // 加上offset
+            AscendC::MicroAPI::Adds(initialRegIndex, initialRegIndex, uint32_t(gradInputUbIdx), allMaskU32);
+
+            AscendC::MicroAPI::RegTensor<T> gradInput;
+
+            // 搬运多少 处理多少
+            uint32_t maskT = gradInputLoopTail;
+            AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::UpdateMask<T>(maskT);
+
+            // 数据搬运
+            if constexpr (std::negation<std::is_same<T, float>>::value) {
+                AscendC::MicroAPI::RegTensor<T> gradInputTempRegTensor;
+                AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
+                // 32 到 16
+                AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16, initialRegIndex, allMaskU32);
+                // 将它视为32位数据 取低16位放入前者
+                AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
+                AscendC::MicroAPI::DataCopyGather(gradInputTempRegTensor, gradAddr, parallelRegIndexU16, pregT);
+                // 将它视为16位数据 以高16位填充符号位的形式放入前者
+                AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradInputTempRegTensor,
+                                        (AscendC::MicroAPI::RegTensor<uint16_t>&)gradInputTempRegTensor);
+                AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradInput, gradInputTempRegTensor, allMaskU32);
+            } else {
+                // 我说为啥u32呢 这条指令的index仅支持u32
+                AscendC::MicroAPI::DataCopyGather(gradInput, gradAddr, initialRegIndex, pregT);
+            }
+
+            AscendC::MicroAPI::MaskReg allMaskIndex =
+                        AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputUbIdx;
+            AscendC::MicroAPI::Arange(gradInputUbIdx, 0);
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputHigh;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputD;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputH;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputW;
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputUbCalTemp;
+
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputDHWValueConstReg;
+            AscendC::MicroAPI::Duplicate(gradInputDHWValueConstReg, INDEX(dGradInputActual_ * hGradInputActual_ * wGradInputActual_));
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputHWValueConstReg;
+            AscendC::MicroAPI::Duplicate(gradInputHWValueConstReg, INDEX(hGradInputActual_ * wGradInputActual_));
+            AscendC::MicroAPI::RegTensor<INDEX> gradInputWValueConstReg;
+            AscendC::MicroAPI::Duplicate(gradInputWValueConstReg, INDEX(wGradInputActual_));
+
+            // 算ub
+            // 算外抛High
+            AscendC::MicroAPI::Div(gradInputHigh, gradInputUbIdx, gradInputDHWValueConstReg, allMaskIndex);
+            AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputHigh, gradInputDHWValueConstReg, allMaskIndex);
+            // 算d
+            // idx / (ubh * ubw) = ubd
+            AscendC::MicroAPI::Sub(gradInputUbIdx, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
+            AscendC::MicroAPI::Div(gradInputD, gradInputUbIdx, gradInputHWValueConstReg, allMaskIndex);
+            // 算h
+            // ubd * (ubh * ubw)
+            AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputD, gradInputHWValueConstReg, allMaskIndex);
+            // idx - ubd * (ubh * ubw)
+            AscendC::MicroAPI::Sub(gradInputUbIdx, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
+            // (idx - ubd * (ubh * ubw)) / ubw = ubh
+            AscendC::MicroAPI::Div(gradInputH, gradInputUbIdx, gradInputWValueConstReg, allMaskIndex);
+            // 算w
+            AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputH, gradInputWValueConstReg, allMaskIndex);
+            AscendC::MicroAPI::Sub(gradInputW, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
+
+            // 算gm
+            // 算d
+            AscendC::MicroAPI::Adds(gradInputD, gradInputD, INDEX(dAxisGradInputOffset_), allMaskIndex);
+            // 算h
+            AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hAxisGradInputOffset_), allMaskIndex);
+            // 算w
+            AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wAxisGradInputOffset_), allMaskIndex);
+
+            AscendC::MicroAPI::DataCopy(yAddr, gradInputD, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr + 16, gradInputH, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr + 32, gradInputW, allMaskIndex);
+        }
+        // for debug
+        for (int32_t i = 0;i < 50;i++) {
+            printf("yAddr[%d]:%d", i, yAddr[i]);
+        }
+    }
+    outputQue_.EnQue(yLocal);
     // gradInputQue_.FreeTensor(gradInputLocal);
     // argmaxQue_.FreeTensor(argmaxLocal);
 

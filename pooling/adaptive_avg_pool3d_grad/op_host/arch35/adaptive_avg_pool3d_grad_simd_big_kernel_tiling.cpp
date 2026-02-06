@@ -132,12 +132,12 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW); 
     OP_LOGD(context_, "wInputInner:%ld", wInputInner);
 
-    // 数据对32B对齐
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+    // 数据对32B对齐 不需要对齐了 TODO:nonono 整体数据量还是要对32B对齐
+    // int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+    // int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     // 计算大小
-    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
-    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
+    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInner;
+    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
 
     splitData.gradInputBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
