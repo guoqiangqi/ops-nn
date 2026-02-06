@@ -41,7 +41,7 @@ ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
     
     uint64_t segIdsPerCore_ = outerDim_ / totalCoreNum_;
     uint64_t segIdsTailCore_ = outerDim_ - segIdsPerCore_ * (totalCoreNum_-1);
-    uint32_t maxSegIdsInUb = (ubSize_ / DOUBLE - ubBlockSize_) / idTypeBytes_;
+    maxSegIdsInUb = (ubSize_ / DOUBLE - ubBlockSize_) / idTypeBytes_;
     segIdsPerLoop_ = maxSegIdsInUb > segIdsPerCore_ ? segIdsPerCore_ : maxSegIdsInUb;
     segIdsPerLoopTailCore_ = maxSegIdsInUb > segIdsTailCore_ ? segIdsTailCore_ : maxSegIdsInUb;
     loopTimes_ = Ops::Base::CeilDiv(segIdsPerCore_, segIdsPerLoop);

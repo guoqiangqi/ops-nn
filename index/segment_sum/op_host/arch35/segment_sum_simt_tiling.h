@@ -46,6 +46,7 @@ private:
     uint64_t initNumPerCore_{0};
     uint64_t initNumTailCore_{0};
     uint32_t isDeterministic_{0};
+    uint32_t maxSegIdsInUb{0};
     uint64_t segIdsPerCore_{0};
     uint64_t segIdsTailCore_{0};
     uint32_t segIdsPerLoop_{0};

@@ -34,13 +34,18 @@ public:
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output);
     __aicore__ inline void Process();
+    __aicore__ inline int32_t GetUniqueSegIdCount(LocalTensor<Index> posLocal, LocalTensor<Index> segmentIdsLocal, uint32_t segmentIdsNum);
 
 private:
-    AscendC::GlobalTensor<TX> xGm, outputGm, outputGmInit;
-    AscendC::GlobalTensor<Index> segmentIdsGm;
+    GlobalTensor<TX> xGm, outputGm, outputGmInit;
+    GlobalTensor<Index> segmentIdsGm;
+    TBuf<TPosition::VECCALC> uniqueIdPosBuf_;
+    TBuf<TPosition::VECCALC> segmentIdsBuf_;
     TPipe* pipe_;
     const SegmentSumSimtTilingData* tilingData_;
     uint32_t loopTimes, segIds, tailSegIds;
+    uint32_t threadNum, threadBlock;
+    LocalTensor<Index> uniqueIdPosLocal, segmentIdsLocal, segmentIdsLocal_real;
 };
 
 template <typename TX, typename Index>
@@ -49,6 +54,11 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     xGm.SetGlobalBuffer((__gm__ TX*)(x));
     segmentIdsGm.SetGlobalBuffer((__gm__ Index*)(segmentIds));
     outputGm.SetGlobalBuffer((__gm__ TX*)(output));
+    pipe_->InitBuffer(uniqueIdPosBuf_, tilingData->maxSegIdsInUb * sizeof(Index));
+    pipe_->InitBuffer(segmentIdsBuf_, tilingData->maxSegIdsInUb * sizeof(Index) + platform::GetUbBlockSize());
+    uniqueIdPosLocal = uniqueIdPosBuf_.Get<Index>();
+    segmentIdsLocal = segmentIdsBuf_.Get<Index>();
+    segmentIdsLocal_real = segmentIdsLocal[platform::GetUbBlockSize() / sizeof(Index)];
     int32_t coreId = GetBlockIdx();
     int32_t coreNum = GetBlockNum();
     loopTimes = coreId == (coreNum - 1) ? loopTimesTailCore : loopTime;
@@ -63,47 +73,109 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     return;
 }
 
-template <typename TX, typename Index, typename SizeType>
-__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForLargeCol(
-    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, SizeType colSize, SizeType outerDim)
+template <typename TX, typename Index>
+__aicore__ inline void SegmentSumSimt<TX, Index>::CopySegmentIdsIn(
+    LocalTensor<Index> segmentIdsLocal, int64_t offset, int32_t length)
 {
-    int16_t blockNum = blockDim.y;
-    int16_t blockIdx = threadIdx.y;
-    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < outerDim; i += get_block_num() * blockNum) {
-        if (blockIdx > 0 && segmentIdsAddr[i] == segmentIdsAddr[i - 1]) {
-            continue;
-        }
-        for (SizeType j = threadIdx.x; j < colSize; j += blockDim.x) {
-            TX res = xAddr[i * colSize + j];
-            int16_t endRow = blockNum - 1;
-            for (int16_t k = blockIdx + 1; k < blockNum; k++) {
-                if (segmentIdsAddr[i] != segmentIdsAddr[i + k - blockIdx]) {
-                    endRow = k - 1;
-                    break;
-                }
-                res += xAddr[(i + k - blockIdx) * colSize + j];
-            }
-            SizeType outOffset = segmentIdsAddr[i] * colSize + j;
-            if (blockIdx != 0 && endRow != blockNum - 1) {
-                outputAddr[outOffset] = res;
-            } else {
-                asc_atomic_add(outputAddr + outOffset, res);
-            } 
-        }
-        
-    }
+    DataCopyPadExtParams<Index> dataCopyPadExtParams = {false, 0, 0, 0};
+    DataCopyExtParams dataCoptExtParams;
+    dataCoptExtParams.blockCount = 1;
+    dataCoptExtParams.blockLen = length * sizeof(Index);
+    dataCoptExtParams.srcStride = 0;
+    dataCoptExtParams.dstStride = 0;
+    
+    DataCopyPad(segmentIdsLocal_real, segmentIdsGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
     return;
 }
 
+template <typename TX, typename Index>
+__aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_t segmentIdsNum)
+{
+    __ubuf__ Index* segmentIdsAddr = (__ubuf__ Index*)segmentIdsLocal.GetPhyAddr();
+    __ubuf__ Index* segIdsPosAddr = (__ubuf__ Index*)uniqueIdPosLocal.GetPhyAddr();
+    uint32_t vl = platform::GetVRegSize() / sizeof(Index);
+    uint16_t loopCnt = (uint16_t)(ops::CeilDiv(static_cast<uint32_t>(segmentIdsNum), vl));
+    uint32_t maskCount = segmentIdsNum;
+    uint32_t offset = platform::GetUbBlockSize() / sizeof(Index);
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<int32_t> orderReg;
+        AscendC::MicroAPI::RegTensor<int32_t> selReg;
+        AscendC::MicroAPI::RegTensor<Index> indicesReg;
+        AscendC::MicroAPI::RegTensor<Index> indicesShiftOneReg;
+        AscendC::MicroAPI::MaskReg cmpMask;
+        AscendC::MicroAPI::MaskReg maskRegUpdate;
+        AscendC::MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignReg ureg;
+        AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+        int32_t vciStart = 0;
+        for (uint16_t i = 0; i < loopCnt; ++i) {
+            vciStart = i * vl;
+            auto segIdsOffset = segmentIdsAddr + offset + i * vl;
+            AscendC::MicroAPI::Arange(orderReg, vciStart);
+            maskRegUpdate = AscendC::MicroAPI::UpdateMask<Index>(maskCount);
+            AscendC::MicroAPI::DataCopy(indicesReg, segIdsOffset);
+            AscendC::MicroAPI::DataCopyUnAlignPre(u0, segIdsOffset - 1);
+            AscendC::MicroAPI::DataCopyUnAlign<Index>(indicesShiftOneReg, u0, segIdsOffset - 1);
+            AscendC::MicroAPI::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);
 
-template <typename TX, typename Index, typename SizeType>
-__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic(
-    __gm__ TX* xOffSet, __gm__ Index* wsOffset, uint32_t rowsCurCore, SizeType colSize)
+            if constexpr (IsSameType<Index, int64_t>::value) {
+                AscendC::MicroAPI::MaskReg maskHalf;
+                AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
+                // vSQZ
+                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
+                    selReg, orderReg, maskHalf);
+            } else {
+                // vSQZ
+                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
+                    selReg, orderReg, cmpMask);
+            }
+            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                segmentIdsAddr, selReg, ureg);
+        }
+        AscendC::MicroAPI::DataCopyUnAlignPost(segmentIdsAddr, ureg);
+    }
+    return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
+}
+
+template <typename TX, typename Index>
+__aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segmentIdsNum, uint64_t baseOffset)
+{
+    __gm__ TX* input = (__gm__ TX*)xGm.GetPhyAddr();
+    __gm__ Index* segmentIds = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
+    __gm__ TX* output = (__gm__ TX*)outputGm.GetPhyAddr();
+    auto vectorWaitMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    WaitFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    Duplicate(segmentIdsLocal, -1, platform::GetUbBlockSize() / sizeof(Index));
+    uint32_t uniqueIdNum = GetUniqueSegIdCount(uniqueIdPosLocal, segmentIdsLocal, segmentIdsNum);
+    
+    asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock},
+                                    input, segmentIds, output, tilingData_->innerDim,
+                                    uniqueIdNum, (__local__mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
+                                    baseOffset, segmentIdsNum);
+}
+
+template <typename TX, typename Index>
+__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint32_t colSize,
+    uint32_t uniqueIdNum, (__local__mem__ uint32_t*) uint32_t* uniqueIdPosAddr, uint32_t baseOffset, uint32_t idsNum)
 {
     int16_t blockNum = blockDim.y;
     int16_t blockIdx = threadIdx.y;
-    for (SizeType i = get_block_idx() * blockNum + blockIdx; i < get_block_idx() * ; i += get_block_num() * blockNum) {
-        
+    for (uint32_t i = blockIdx; i < uniqueIdNum; i += blockNum) {
+        TX res = 0;
+        uint32_t nextIdPos = (i != uniqueIdNum - 1) ? uniqueIdPosAddr[i+1] : idsNum;
+        for (int32_t j = uniqueIdPosAddr[i]; j < nextIdPos; j++) {
+            int32_t offset = (baseOffset + j) * colSize + threadIdx.x;
+            res += xAddr[offset];
+        }
+        int32_t outputOffset = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]] * colSize + threadIdx.x;
+        if (i == 0 || i == uniqueIdNum - 1) {
+            asc_atomic_add(outputAddr + outputOffset, res);
+        } else {
+            outputAddr[outputOffset] = res;
+        }
     }
     return;
 }
@@ -111,29 +183,17 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic
 template <typename TX, typename Index>
 __aicore__ inline void SegmentSumSimt<TX, Index>::Process()
 {
-    __gm__ TX* input = (__gm__ TX*)xGm.GetPhyAddr();
-    __gm__ Index* segmentIds = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
-    __gm__ TX* output = (__gm__ TX*)outputGm.GetPhyAddr();
-
-    using SizeType = std::conditional_t<
-        (tilingData_->innerDim > UINT32_MAX_VALUE) || (tilingData_->outerDim > UINT32_MAX_VALUE) ||
-        (tilingData_->innerDim * tilingData_->outerDim > UINT32_MAX_VALUE),
-        uint64_t, uint32_t>;
+    threadNum = MAX_THREAD_NUM > tilingData_->innerDim ? tilingData_->innerDim : MAX_THREAD_NUM;
+    threadBlock = MAX_THREAD_NUM / threadNum;
     
-    uint32_t threadNum = MAX_THREAD_NUM > tilingData_->innerDim ? tilingData_->innerDim : MAX_THREAD_NUM;
-    uint32_t threadBlock = MAX_THREAD_NUM / threadNum;
-    
-    // 当前核需要多少次循环
-    // 当前核整循环处理多少id
-    // 当前核尾循环处理多少id
+    uint64_t segIdsPerCore = tilingData_->outerDim_ / coreNum;
+    uint64_t baseOffset = coreId * segIdsPerCore
     for (uint32_t i = 0; i < loopTimes - 1; i++){
-        CopyInDicesIn(segIds);
-        GetUniqueIdCount()
-        Compute();
+        CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + i * tilingData_->segIdsPerLoop;, segIds);
+        ProcessEachLoop(segIds, baseOffset + i * tilingData_->segIdsPerLoop);
     }
-    CopyInDicesIn(tailSegIds);
-    GetUniqueIdCount()
-    Compute();
+    CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + loopTimes * tilingData_->segIdsPerLoop, tailSegIds);
+    ProcessEachLoop(tailSegIds, baseOffset + loopTimes * tilingData_->segIdsPerLoop);
 
     return;
 }
