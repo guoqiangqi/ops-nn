@@ -94,8 +94,8 @@ public:
             0,
             static_cast<int64_t>((N - blockShapeN) * sizeof(DataTypeOut)),
             0};
-        if constexpr (DispatchPolicy::enableRelu) {
-            AscendC::Relu(ubLocalTmp_, ubLocalTmp_, blockShapeN);
+        if constexpr (DispatchPolicy::enableRelu && !AscendC::IsSameType<DataTypeOut, bfloat16_t>::value) {
+            AscendC::Relu(ubLocalTmp_, ubLocalTmp_, blockShapeM * blockShapeN);
         }
         DataCopyPad<DataTypeOut>(outputGlobal_[offset], ubLocalTmp_, copyParams);
     }
