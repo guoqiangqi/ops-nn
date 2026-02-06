@@ -529,8 +529,8 @@ private:
     GlobalTensor<T_BETA> betaGm_;
 
     GlobalTensor<T> yGm_;
-    GlobalTensor<float> meanGm_;
-    GlobalTensor<float> varianceGm_;
+    GlobalTensor<T_MEAN> meanGm_;
+    GlobalTensor<T_MEAN> varianceGm_;
 
     // Local Tensor
     LocalTensor<T> xTensor;
