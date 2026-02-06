@@ -31,49 +31,49 @@ constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
-// bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
-// {
-//     const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
-//     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
+bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
+{
+    const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
+    const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
     
-//     size_t gradDimNum = gradShape->GetStorageShape().GetDimNum();
-//     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
+    size_t gradDimNum = gradShape->GetStorageShape().GetDimNum();
+    size_t xDimNum = xShape->GetStorageShape().GetDimNum();
 
-//     auto attrs = context_->GetAttrs();
-//     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-//     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
-//     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
-//     std::string data_formatStr = data_format;
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
+    std::string data_formatStr = data_format;
 
-//     // data_format should be NCDHW or NDHWC
-//     OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
-//                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
-//                 return false);
+    // data_format should be NCDHW or NDHWC
+    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
+                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
+                return false);
     
-//     // xDimNum should be 5 or 4
-//     OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
-//                 ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
-//                 OP_LOGE(context_->GetNodeName(),
-//                         "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
-//                         NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
-//                 return false);
-//     for (uint32_t i = 0; i < xDimNum; i++) {
-//         OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
-//                     OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."), return false);
-//     }
+    // xDimNum should be 5 or 4
+    OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
+                ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
+                OP_LOGE(context_->GetNodeName(),
+                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
+                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
+                return false);
+    for (uint32_t i = 0; i < xDimNum; i++) {
+        OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
+                    OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."), return false);
+    }
 
-//     // Input NCDim should be equal
-//     uint32_t cPosIdx = (data_formatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
-//     uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetStorageShape().GetDim(0);
-//     uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetStorageShape().GetDim(0);
-//     uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
-//     uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
-//     OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
-//                 OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
-//                         gradNDim, gradCDim, xNDim, xCDim),
-//                 return false);
-//     return true;
-// }
+    // Input NCDim should be equal
+    uint32_t cPosIdx = (data_formatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
+    uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetStorageShape().GetDim(0);
+    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetStorageShape().GetDim(0);
+    uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
+    uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
+    OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
+                OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
+                        gradNDim, gradCDim, xNDim, xCDim),
+                return false);
+    return true;
+}
 
 // ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::CheckInputDtype()
 // {
