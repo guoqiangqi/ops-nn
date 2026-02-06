@@ -51,11 +51,7 @@ static const int64_t BATCH_DIM = 0;
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion()
 {
    if (Ops::NN::AclnnUtil::IsRegbase()) {
-<<<<<<< HEAD:index/scatter/op_host/op_api/aclnn_scatter_update.cpp
        return ASCEND950_DTYPE_SUPPORT_LIST_DATA;
-=======
-       return REGBASE_DTYPE_SUPPORT_LIST_DATA;
->>>>>>> fb0cf5645 (scatter算子迁移):index/scatter/op_api/aclnn_scatter_update.cpp
    } else {
        return DTYPE_SUPPORT_LIST_DATA;
    }
