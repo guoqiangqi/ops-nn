@@ -31,7 +31,6 @@ constexpr int64_t MEAN_VAR_BUFFER_NUM = 2;
 constexpr int64_t BETA_GAMMA_BUFFER_NUM = 2;
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t A0_UB_FACTOR_COEF = 2;
-
 } // namespace
 
 namespace optiling {
@@ -59,14 +58,15 @@ bool InstanceNormARAWelfordTiling::IsCapable()
 ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len)
 {
     // rFactor
-    int64_t saveMeanVarianceSize = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM; // meanQue 和 rstdQueue(先存var后转rstd)
+    int64_t saveMeanVarianceSize = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM; // meanQue 和 varQueue
+    int64_t tmpRstdSize = tileA0Len * static_cast<int64_t>(sizeof(float));
     int64_t betaGammaSize = tileA0Len * gammaElemSize * BETA_GAMMA_BUFFER_NUM;
     int64_t xSizePerR = tileA0Len * elemSize * DOUBLE_BUFFER_NUM;
     int64_t ySizePerR = tileA0Len * elemSize * DOUBLE_BUFFER_NUM;
     int64_t tmpMeanM2PerR = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM; // welford中tmpMean 和 tmpVar
     int64_t tmpCountPerR = sizeof(float);
 
-    int64_t ubSizeCanUse = aicoreParams_.ubSize - saveMeanVarianceSize - betaGammaSize;
+    int64_t ubSizeCanUse = aicoreParams_.ubSize - tmpRstdSize - saveMeanVarianceSize - betaGammaSize;
     OP_CHECK_IF(
         ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
         return ge::GRAPH_PARAM_INVALID);
