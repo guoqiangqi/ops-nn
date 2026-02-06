@@ -9,7 +9,7 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √    |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
-
+| <term>Atlas 推理系列产品</term> |    √    |
 
 ## 功能说明
 
@@ -383,23 +383,13 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   - **公共约束**
     - `x`和`weight`矩阵m、k、n大小在[1, 2^31-1]范围内。`weight`Reduce维度k需要与`x`的Reduce维度k大小相等。
     - 支持的量化模式：pertensor[量化模式](../../../docs/zh/context/量化介绍.md)、perchannel[量化模式](../../../docs/zh/context/量化介绍.md)、pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
-    - `quantScaleOptional`和`quantOffsetOptional`为预留参数，暂未使用，固定传入空指针。
     - `x`不支持转置，因此不支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，weight仅转置场景支持非连续的Tensor；antiquantScale、antiquantOffsetOptional非连续Tensor仅支持转置场景并且连续性要求和weight保持一致。
-    - `antiquantScale`、`antiquantOffsetOptional`数据类型要求和输入`x`的数据类型保持一致；但在mx量化模式下，`antiquantScale`类型只能为FLOAT8_E8M0。
     - `antiquantScale`不同量化模式支持的shape：
       - pertensor[量化模式](../../../docs/zh/context/量化介绍.md)：(1,)或(1,1)。
       - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：输入shape为(1, n)或(n,)。
       - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小。
       - mx[量化模式](../../../docs/zh/context/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小，仅支持32。
-    - 可选输入`antiquantOffsetOptional`在采用MX量化，或`weight`是FLOAT8_E4M3FN或者HIFLOAT8时，不支持该参数，需传入空指针。
-    - `bias`类型约束：
-      - 当`x`的数据类型为BFLOAT16时，`bias`要求为FLOAT或BFLOAT16；同时，若`weight`类型为FLOAT4_E2M1、FLOAT8_E4M3FN、HIFLOAT8时，`bias`类型要求为BFLOAT16；
-      - 当`x`的数据类型为FLOAT16时，`bias`要求为FLOAT16。
-    - `antiquantGroupSize`约束：
-      - 当伪量化算法为pergroup量化模式时，传入值的范围为[32, k-1]且值要求是32的倍数；
-      - 当伪量化算法为mx量化模式时，仅支持32；
-      - 其他情况时，传入0。
-    - `y`数据类型与输入`x`的数据类型一致。
+    - `quantScaleOptional`和`quantOffsetOptional`为预留参数，暂未使用，固定传入空指针。
 
     <a id="a16w8场景约束"></a>
     <details>
@@ -407,15 +397,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
     - **输入和输出数据类型组合要求**
 
-    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        |
-    | ----     | ------------------| ---------------| ------------------------| --------------------- | -------- |
-    | BFLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
-    | FLOAT16 | INT8/HIFLOAT8/FLOAT8_E4M34FN | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-
-    - **约束说明**
-
-      除[公共约束](#公共约束)外，A16W8场景其余约束如下：
-      - 数据类型为FLOAT8_E4M3FN、HIFLOAT8时，只支持perchannel[量化模式](../../../docs/zh/context/量化介绍.md)。
+    | x        | weight            | weight Format | antiquantScale | antiquantOffsetOptional | quantScaleOptional | quantOffsetOptional | biasOptional | antiquantGroupSize | y    | 场景说明 |
+    | ----     | ------------------| --------------| -------------- | ------------------------| ------------------ | ------------------- | ------------ | ------------------ | ---- | ------- |
+    | FLOAT16/BFLOAT16 | INT8 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | T & C & G 量化 |
+    | FLOAT16/BFLOAT16 | HIFLOAT8/FLOAT8_E4M34FN | ND | 与x一致 | null | null | null | 与x一致/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | C 量化 |
 
     </details>
 
@@ -425,25 +410,20 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
     - **输入和输出数据类型组合要求**
 
-    | x        | weight            | antiquantScale | antiquantOffsetOptional | biasOptional          | y        |
-    | ----     | ------------------| ---------------| ------------------------| ----------------------| -------- |
-    | FLOAT16 | INT4/INT32 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-    | BFLOAT16 | INT4/INT32 | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
-    | FLOAT16 | FLOAT4_E2M1 | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-    | BFLOAT16 | FLOAT4_E2M1 | BFLOAT16 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 |
-    | FLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-    | BFLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/null | BFLOAT16 |
-    | FLOAT16 | FLOAT | FLOAT16 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-    | BFLOAT16 | FLOAT | BFLOAT16 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
-    | FLOAT16 | FLOAT | FLOAT8_E8M0 | FLOAT16/null | FLOAT16/null | FLOAT16 |
-    | BFLOAT16 | FLOAT | FLOAT8_E8M0 | BFLOAT16/null | BFLOAT16/FLOAT/null | BFLOAT16 |
+    | x        | weight            | weight Format | antiquantScale | antiquantOffsetOptional | quantScaleOptional | quantOffsetOptional | biasOptional | antiquantGroupSize | y    | 场景说明 |
+    | ----     | ------------------| --------------| -------------- | ------------------------| ------------------ | ------------------- | ------------ | ------------------ | ---- | ------- |
+    | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 0 | 与x一致 | T 量化 |
+    | FLOAT16/BFLOAT16 | INT4/INT32 | ND/FRACTAL_NZ | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | C & G 量化 |
+    | FLOAT16/BFLOAT16 | FLOAT4_E2M1 | FRACTAL_NZ | 与x一致 | 与x一致/null | null | null | 与x一致/null | [32, k-1]且为32倍数 | 与x一致 | G 量化 |
+    | FLOAT16/BFLOAT16 | FLOAT | FRACTAL_NZ | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | [32, k-1]且为32倍数 | 与x一致 | G 量化 |
+    | FLOAT16/BFLOAT16 | FLOAT4_E2M1 | ND/FRACTAL_NZ | FLOAT8_E8M0 | null | null | null | 与x一致/null | 32 | 与x一致 | MX 量化 |
+    | FLOAT16/BFLOAT16 | FLOAT | ND/FRACTAL_NZ | FLOAT8_E8M0 | null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 32 | 与x一致 | MX 量化 |
 
     - **约束说明**
 
       除[公共约束](#公共约束)外，A16W4场景其余约束如下：
       - 若`weight`数据类型为FLOAT4_E2M1时，k、n要求32B对齐；若`weight`数据类型为INT4或FLOAT4_E2M1，则weight的内轴应为偶数。
       - 若`weight`数据类型为INT32/FLOAT时，必须配合`aclnnConvertWeightToINT4Pack`接口完成从INT32/FLOAT到紧密排布的INT4/FLOAT4_E2M1的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
-      - 若`weight`数据类型为FLOAT/FLOAT4_E2M1时，仅支持pergroup[量化模式](../../../docs/zh/context/量化介绍.md)和mx[量化模式](../../../docs/zh/context/量化介绍.md)。
       - `weight`的[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ仅在如下场景下支持:
         - perchannel[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32，`weight`非转置，`x`非转置
         - pergroup[量化模式](../../../docs/zh/context/量化介绍.md)：`weight`的数据类型为INT4/INT32/FLOAT4_E2M1/FLOAT，`weight`非转置，`x`非转置，k为64对齐，n为64对齐。
