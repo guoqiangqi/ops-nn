@@ -158,6 +158,13 @@ public:
     int64_t dAxisGradInputOffset_ = 0;
     int64_t wAxisGradInputOffset_ = 0;
 
+    int64_t dStLeftCornerIdx = 0;
+    int64_t hStLeftCornerIdx = 0;
+    int64_t wStLeftCornerIdx = 0;
+    int64_t dEndRightCornerIdx = 0;
+    int64_t hEndRightCornerIdx = 0;
+    int64_t wEndRightCornerIdx = 0;
+
     int64_t gradInputLoopCount = 0;
     int64_t gradInputLoopTail = 0;
 
@@ -264,12 +271,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     // 计算 左上角的 std sth stw
     // 计算 右下角的 edd edh edw
     // 乘以小的 除以大的 算的是小的
-    int64_t dStLeftCornerIdx = GetStartFromOutputInputSize(dAxisIndex_, dGradInput_, dOutput_);
-    int64_t hStLeftCornerIdx = GetStartFromOutputInputSize(hAxisIndex_, hGradInput_, hOutput_);
-    int64_t wStLeftCornerIdx = GetStartFromOutputInputSize(wAxisIndex_, wGradInput_, wOutput_);
-    int64_t dEndRightCornerIdx = GetEndFromOutputInputSize(dAxisIndex_ + dOutputActual_ - 1, dGradInput_, dOutput_);
-    int64_t hEndRightCornerIdx = GetEndFromOutputInputSize(hAxisIndex_ + hOutputActual_ - 1, hGradInput_, hOutput_);
-    int64_t wEndRightCornerIdx = GetEndFromOutputInputSize(wAxisIndex_ + wOutputActual_ - 1, wGradInput_, wOutput_);
+    dStLeftCornerIdx = GetStartFromOutputInputSize(dAxisIndex_, dGradInput_, dOutput_);
+    hStLeftCornerIdx = GetStartFromOutputInputSize(hAxisIndex_, hGradInput_, hOutput_);
+    wStLeftCornerIdx = GetStartFromOutputInputSize(wAxisIndex_, wGradInput_, wOutput_);
+    dEndRightCornerIdx = GetEndFromOutputInputSize(dAxisIndex_ + dOutputActual_ - 1, dGradInput_, dOutput_);
+    hEndRightCornerIdx = GetEndFromOutputInputSize(hAxisIndex_ + hOutputActual_ - 1, hGradInput_, hOutput_);
+    wEndRightCornerIdx = GetEndFromOutputInputSize(wAxisIndex_ + wOutputActual_ - 1, wGradInput_, wOutput_);
 
     printf("dStLeftCornerIdx:%ld", dStLeftCornerIdx);
     printf("hStLeftCornerIdx:%ld", hStLeftCornerIdx);
@@ -426,11 +433,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
 
     // 算gm
     // 算d
-    AscendC::MicroAPI::Adds(gradInputD, gradInputD, INDEX(dAxisGradInputOffset_), allMaskIndex);
+    AscendC::MicroAPI::Adds(gradInputD, gradInputD, INDEX(dStLeftCornerIdx), allMaskIndex);
     // 算h
-    AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hAxisGradInputOffset_), allMaskIndex);
+    AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hStLeftCornerIdx), allMaskIndex);
     // 算w
-    AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wAxisGradInputOffset_), allMaskIndex);
+    AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wStLeftCornerIdx), allMaskIndex);
 }
 
 template <typename T, typename INDEX>
@@ -673,12 +680,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
                             gradInputHWValueConstReg, gradInputWValueConstReg,
                             allMaskIndex);
 
-            AscendC::MicroAPI::DataCopy(yAddr, gradInputD, allMaskIndex);
-            AscendC::MicroAPI::DataCopy(yAddr + 16, gradInputH, allMaskIndex);
-            AscendC::MicroAPI::DataCopy(yAddr + 32, gradInputW, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr, gradInputHigh, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr + 16, gradInputD, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr + 32, gradInputH, allMaskIndex);
+            AscendC::MicroAPI::DataCopy(yAddr + 48, gradInputW, allMaskIndex);
         }
         // for debug
-        for (int32_t i = 0;i < 50;i++) {
+        for (int32_t i = 0;i < 70;i++) {
             printf("yAddr[%d]:%d", i, yAddr[i]);
         }
     }
