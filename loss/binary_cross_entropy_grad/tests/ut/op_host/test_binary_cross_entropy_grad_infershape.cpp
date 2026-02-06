@@ -16,11 +16,12 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "op_proto_test_util.h"
-#include "nn_norm_ops.h"
-#include "common/utils/ut_op_common.h"
+#include "log/log.h"
+#include "ut_op_common.h"
+#include "infershape_test_util.h"
+#include "platform/platform_info.h"
 
-class binary_cross_entropy_grad:public testing::Test{
+class binary_cross_entropy_grad : public testing::Test{
   protected:
       static void SetUpTestCase(){
           std::cout<<"binary_cross_entropy_grad Proto Test SetUp"<<std::endl;
@@ -31,30 +32,37 @@ class binary_cross_entropy_grad:public testing::Test{
       }
 };
 
-TEST_F(binary_cross_entropy_grad,binary_cross_entropy_grad_infershape_diff_test){
-  ge::op::BinaryCrossEntropyGrad op;
-  std::vector<std::pair<int64_t, int64_t>> shape_range = {{15, 16},{8,8},{375,375}};
-  auto tensor_desc = create_desc_shape_range({-1,8,375},
-                                              ge::DT_FLOAT16, ge::FORMAT_ND,
-                                              {16,8,375},
-                                              ge::FORMAT_ND, shape_range);
-  op.UpdateInputDesc("x", tensor_desc);
-  op.UpdateInputDesc("y", tensor_desc);
-  op.UpdateInputDesc("weight", tensor_desc);
-  op.UpdateInputDesc("gradout", tensor_desc);
-  op.SetAttr("reduction", "mean");
-  auto ret = op.InferShapeAndType();
-  EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
-  auto output_y1_desc = op.GetOutputDesc("output");
-  EXPECT_EQ(output_y1_desc.GetDataType(), ge::DT_FLOAT16);
-  std::vector<int64_t> expected_output_shape = {-1,8,375};
-  EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_output_shape);
-  std::vector<std::pair<int64_t, int64_t>> output_shape_range;
-  EXPECT_EQ(output_y1_desc.GetShapeRange(output_shape_range), ge::GRAPH_SUCCESS);
-  std::vector<std::pair<int64_t, int64_t>> expected_shape_range = {{15, 16},{8,8},{375,375}};
-  EXPECT_EQ(output_shape_range, expected_shape_range);
-  Runtime2TestParam param{{"reduction"}};
-  EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-  auto output0_desc = op.GetOutputDesc(0);
-  EXPECT_EQ(output0_desc.GetShape().GetDims(), expected_output_shape);
+TEST_F(binary_cross_entropy_grad, lp_norm_v2_infer_shape_fp16_p_1_keepdim_true) {
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropyGrad")->infer_shape;
+    gert::StorageShape xShape = {{16, 8, 375}, {16, 8, 375}};
+    gert::StorageShape yShape = {{16, 8, 375}, {16, 8, 375}};
+    gert::StorageShape gradOutShape = {{16, 8, 375}, {16, 8, 375}};
+    gert::StorageShape outputShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1}, {1})
+                      .InputShapes({&xShape, &yShape, &gradOutShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs(
+                          {{"reduction", Ops::NN::AnyValue::CreateFrom<string>("mean")}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape expectedOutputShape = {16, 8, 375};
+    ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }

@@ -92,7 +92,7 @@ TEST_F(BinaryCrossEntropyGradTiling, BinaryCrossEntropyGrad_tiling_test_1)
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
+                      .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&xShape, &yShape, &gradOutShape})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
