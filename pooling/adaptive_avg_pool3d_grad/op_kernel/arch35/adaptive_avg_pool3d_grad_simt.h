@@ -209,6 +209,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdapaiveAvgPool3DGra
     }
 }
 
+
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 __aicore__ inline void AdapaiveAvgPool3DGrad<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
 {
