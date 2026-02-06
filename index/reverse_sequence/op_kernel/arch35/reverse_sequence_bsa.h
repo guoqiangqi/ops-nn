@@ -541,13 +541,14 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitB(int64_t src
         __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
         __local_mem__ T* yLocalAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
         int32_t dimBStride = ops::Aligned(tilingData_->aDim * tilingData_->sDim, eleBlk_);
+        int32_t totalNum = tilingData_->aDim * tilingData_->sDim;
         for (int64_t i = 0; i < dimBNum; i++) {
             auto srcAddr = xLocalAddr + i * dimBStride;
             auto dstAddr = yLocalAddr + i * dimBStride;
             GetCurrentSeqLength(bStart + i);
             int64_t notReverseLen = tilingData_->sDim - seqLen_;
             GenGatherDimBIndex<U>(notReverseLen, seqLen_, tilingData_->aDim, indexLocal);
-            ComputeSplitBGather<U>(srcAddr, dstAddr, dimBStride);
+            ComputeSplitBGather<U>(srcAddr, dstAddr, totalNum);
         }
         inputQue_.FreeTensor(xLocal);
         outQue_.EnQue(yLocal);
