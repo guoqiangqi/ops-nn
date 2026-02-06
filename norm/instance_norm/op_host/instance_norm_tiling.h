@@ -49,24 +49,25 @@ constexpr uint32_t ATTR_DATA_FORMAT_IDX = 0;
 constexpr uint32_t ATTR_EPSILON_IDX = 1;
 
 
-BEGIN_TILING_DATA_DEF(InstanceNormARFullReduceTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, a1);            // 在AR Pattern下输入tensor的行
-TILING_DATA_FIELD_DEF(uint64_t, r);             // 输入tensor的列，即reduce的轴
-
-TILING_DATA_FIELD_DEF(uint64_t, blockNum);      // 实际使用的core数量
-TILING_DATA_FIELD_DEF(uint64_t, aBlockFactor);  // 整核处理的row大小
-TILING_DATA_FIELD_DEF(uint64_t, aFactor);       // 每个UB内处理的A的行数（对齐值）
-TILING_DATA_FIELD_DEF(uint64_t, rAlign);        // r的维度与UB（32B）和元素类型长度的对齐值
-
-TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient);
-TILING_DATA_FIELD_DEF(uint64_t, binaryAddK);
-TILING_DATA_FIELD_DEF(uint64_t, binaryAddLast);
-TILING_DATA_FIELD_DEF(uint64_t, powerOfTwoForR); // 小于r的最大的2的幂次
-
-TILING_DATA_FIELD_DEF(float, epsilon);
+BEGIN_TILING_DATA_DEF(InstanceNormTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, reserved);
 END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormARFullReduceTilingData)
-// REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
+REGISTER_TILING_DATA_CLASS(InstanceNorm, InstanceNormTilingData)
+
+BEGIN_TILING_DATA_DEF(InstanceNormARFullReduceTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, numN);
+TILING_DATA_FIELD_DEF(uint64_t, numC);
+TILING_DATA_FIELD_DEF(uint64_t, numR);
+TILING_DATA_FIELD_DEF(uint64_t, rAlign);
+TILING_DATA_FIELD_DEF(uint64_t, cInner);
+TILING_DATA_FIELD_DEF(uint64_t, cOuter);
+TILING_DATA_FIELD_DEF(uint64_t, cTail);             // c轴上尾部长度
+TILING_DATA_FIELD_DEF(uint64_t, binaryAddQuotient); // 小于numR的最大二次幂
+TILING_DATA_FIELD_DEF(uint64_t, perCoreCnt);        // 平均每个核处理的块数
+TILING_DATA_FIELD_DEF(uint64_t, epsilon);
+TILING_DATA_FIELD_DEF(uint64_t, avgFactor);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(InstanceNorm_200000, InstanceNormARFullReduceTilingData)
 
 
 BEGIN_TILING_DATA_DEF(InstanceNormARWelfordTilingData)
@@ -142,7 +143,7 @@ struct InstanceNormCompileInfo{
     uint64_t coreNum;       // 系统核数
     uint64_t ubSize;        // UB空间
     uint32_t vectorLength;  // 256
-    uint64_t blockSize;     // 32B，UB的字节对齐单位
+    uint64_t ubBlockSize;     // 32B，UB的字节对齐单位
 };
 
 class InstanceNormRegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
@@ -156,8 +157,8 @@ public:
         a1 = 0;
         a0 = 0;
         r = 0;
-        vl = 0;
-        blockSize = 0;
+        vlfp32 = 0;
+        ubBlockSize = 0;
         epsilon = 0;
     }
 protected:
@@ -172,9 +173,9 @@ protected:
     int64_t a1;
     int64_t a0;
     int64_t r;
-    int64_t vl;
+    int64_t vlfp32;
     int64_t vectorLength;
-    int64_t blockSize;  // 用于在UB上进行32B的字节对齐
+    int64_t ubBlockSize;  // 用于在UB上进行32B的字节对齐
     float epsilon;
 
     int64_t blockNum_{1};
@@ -186,6 +187,7 @@ protected:
 
     ge::DataType dataType;
     ge::DataType gammaDataType;
+    ge::DataType meanDataType;
     ge::Format format;
 };
 
