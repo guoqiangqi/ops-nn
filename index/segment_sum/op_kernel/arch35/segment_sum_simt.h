@@ -72,9 +72,9 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     xWs = (__gm__ TX*)tmpRowWs.GetPhyAddr();
     int32_t coreId = GetBlockIdx();
     int32_t coreNum = GetBlockNum();
-    loopTimes = coreId == (coreNum - 1) ? loopTimesTailCore : loopTime;
-    segIds = coreId == (coreNum - 1) ? segIdsPerLoopTailCore : segIdsPerLoop
-    tailSegIds = coreId == (coreNum - 1) ? tailSegIdsTailCore : tailSegIds;
+    loopTimes = coreId == (coreNum - 1) ? tilingData_->loopTimesTailCore : tilingData_->loopTime;
+    segIds = coreId == (coreNum - 1) ? tilingData_->segIdsPerLoopTailCore : tilingData_->segIdsPerLoop
+    tailSegIds = coreId == (coreNum - 1) ? tilingData_->segIdsTailLoopTailCore : tilingData_->segIdsTailLoop;
     uint64_t initCoreReal = coreId == (coreNum - 1) ? 
                                                 tilingData_->initNumTailCore : tilingData_->initNumPerCore;
     uint64_t outputGmOffset = coreId * tilingData_->initNumPerCore;
