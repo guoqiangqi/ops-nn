@@ -86,7 +86,7 @@ public:
             uint64_t startBlock = i * this->rowBlockSize; 
             this->CopyInIndices(tasks, startTask, blockSize, startBlock);
             this->PIPE_MTE2_S();
-            this->PretreatIndices(tasks, blockSize); // rows * cols -> cols * rows
+            this->PretreatIndices(blockSize, tasks); // rows * cols -> cols * rows
             this->PIPE_V_S();
             this->CopyInUpdates(tasks, startTask, blockSize, startBlock);
             this->PIPE_MTE2_S();
@@ -241,21 +241,21 @@ public:
         DataCopyPad(this->indicesLocalTensor[dst], this->indicesGm[src], copyParams, padParams);
     }
 
-    __aicore__ inline void PretreatIndices(uint64_t rows=16, cols) {
+    __aicore__ inline void PretreatIndices(uint64_t cols, uint64_t rows=16) {
         uint64_t aligned = 32 / sizeof(U);
         uint64_t colsAligned = ((cols + aligned - 1) / aligned) * aligned;
         auto dstLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>();
         auto offsetLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>()[rows * colsAligned];
         CreateVecIndex(offsetLocal, 0, rows);
         PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, colsAligned * sizeof(int32_t), rows);
+        Muls(offsetLocal, offsetLocal, colsAligned * sizeof(int32_t), rows);
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < cols; i++) {
             DataCopy(offsetLocal[i * rows], offsetLocal, rows);
         }
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < cols; i++) {
-            Adds(offsetLocal[i * rows], (int32_t)i, rows);
+            Adds(offsetLocal[i * rows], offsetLocal[i * rows], (int32_t)i, rows);
         }
         PipeBarrier<PIPE_V>();
         auto offsetLocalUint32 = offsetLocal.template ReinterpretCast<uint32_t>();
@@ -274,7 +274,7 @@ public:
         }
         this->GetCoreTasks(indicesRows);
         // 第一层 一次处理N行索引:
-        this->tasksBlockSize = 32; // xDimValue > 32000
+        this->tasksBlockSize = 16; // xDimValue > 32000
         this->tasksBlocks = this->coreTasks / this->tasksBlockSize;
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
