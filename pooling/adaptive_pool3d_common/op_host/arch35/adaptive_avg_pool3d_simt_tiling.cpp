@@ -36,7 +36,7 @@ bool AdaptiveAvgPool3DTilingSimt::IsCapable()
     return true;
 }
 
-ge::graphStatus GetDataFormatAttrInfo()
+ge::graphStatus AdaptiveAvgPool3DTilingSimt::GetDataFormatAttrInfo()
 {
     auto curAttrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, curAttrs);
@@ -57,23 +57,35 @@ ge::graphStatus GetDataFormatAttrInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void AdaptiveAvgPool3DTilingSimt::SetTilingData()
+{
+    if (inputDataFormat_ == ge::Format::FORMAT_NDHWC) {
+        tilingData_->cDim = input_.wIn;
+        tilingData_->dInDim = input_.cIn;
+        tilingData_->hInDim = input_.dIn;
+        tilingData_->wInDim = input_.hIn;
+    } else {
+        tilingData_->cDim = input_.cIn;
+        tilingData_->dInDim = input_.dIn;
+        tilingData_->hInDim = input_.hIn;
+        tilingData_->wInDim = input_.wIn;
+    }
+    tilingData_->nDim = input_.nIn;
+    tilingData_->dOutDim = input_.dOut;
+    tilingData_->hOutDim = input_.hOut;
+    tilingData_->wOutDim = input_.wOut;
+}
+
 ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 {
     OP_TILING_CHECK(GetDataFormatAttrInfo() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."), return ge::GRAPH_FAILED);
-    tilingData_->nDim = input_.nIn;
-    tilingData_->cDim = input_.cIn;
-    tilingData_->dInDim = input_.dIn;
-    tilingData_->hInDim = input_.hIn;
-    tilingData_->wInDim = input_.wIn;
-    tilingData_->dOutDim = input_.dOut;
-    tilingData_->hOutDim = input_.hOut;
-    tilingData_->wOutDim = input_.wOut;
-    int64_t ncSize = tilingData_->nDim * tilingData_->cDim;
-    outputDataCount = ncSize * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
-    divNeedNum = std::max({tilingData_->dInDim * tilingData_->dOutDim, tilingData_->hInDim * tilingData_->hOutDim, tilingData_->wInDim * tilingData_->wOutDim, outputDataCount});
-    int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
-    int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
+    SetTilingData();
+
+    int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
+    maxDivUseNum_ = std::max({tilingData_->dInDim * tilingData_->dOutDim, tilingData_->hInDim * tilingData_->hOutDim, tilingData_->wInDim * tilingData_->wOutDim, outputSize});
+    int64_t threads = std::min(outputSize, MAX_THREAD_NUM);
+    int64_t blockNum = Ops::Base::CeilDiv(outputSize, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(input_.coreNum));
     context_->SetBlockDim(blockNum);
     return ge::GRAPH_SUCCESS;
@@ -82,13 +94,13 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 uint64_t AdaptiveAvgPool3DTilingSimt::GetTilingKey() const
 {
     uint64_t formatMode = inputDataFormat_ == ge::Format::FORMAT_NDHWC ? TPL_DATA_FORMAT_MODE_0 : TPL_DATA_FORMAT_MODE_1;
-    uint64_t divMode = divNeedNum < MAX_UINT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
+    uint64_t divMode = maxDivUseNum_ < MAX_UINT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
     return GET_TPL_TILING_KEY(TPL_MODE_2, divMode, TPL_MULTI_MODE_0, formatMode);
 }
 
 ge::graphStatus AdaptiveAvgPool3DTilingSimt::PostTiling()
 {
-    ubSize = input_.ubSize - DCACHE_SIZE;
+    int64_t ubSize = input_.ubSize - DCACHE_SIZE;
     auto res = context_->SetLocalMemorySize(ubSize);
     OP_TILING_CHECK((res != ge::GRAPH_SUCCESS),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SetLocalMemorySize ubSize = %lu failed.", ubSize),

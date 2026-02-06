@@ -29,6 +29,7 @@ public:
     {}
     
 protected:
+    void SetTilingData();
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
@@ -39,11 +40,7 @@ protected:
 
     AdaptivePool3DTiling::AdaptivePool3DSimtTilingData* tilingData_ = 
         context_->GetTilingData<AdaptivePool3DTiling::AdaptivePool3DSimtTilingData>();
-    int64_t outputDataCount = 0;
-    int64_t indexNeedNum = 0;
-    uint64_t divNeedNum = 0;
-    uint64_t coreNum = 1;
-    uint64_t ubSize = 0;
+    int64_t maxDivUseNum_ = 0;
     ge::Format inputDataFormat_ = ;
 };
 
