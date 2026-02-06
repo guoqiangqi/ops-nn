@@ -351,7 +351,8 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
     OP_TILING_CHECK(
         weightStorageLastDims.find(x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]) == weightStorageLastDims.end(),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When format of x2 is FRACTAL_NZ, the last first dim of x2 should be 32/64, actual is %lld.",
+                              "When format of x2 is FRACTAL_NZ, the last first dim of x2 should be 32 for int8 \
+                              and 64 for int4, actual is %lld.",
                               x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]),
         return false);
     OP_TILING_CHECK(x2StorageShape[x2StorageDim - LAST_SECOND_DIM_INDEX] != WEIGHTNZ_STORAGE_PENULTIMATE_DIM,
@@ -396,7 +397,7 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64
         isNotLastFourthDimAligned,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
             "When format of x2 is FRACTAL_NZ, the last fourth dim of x2 should be ceil(n/32) \
-                = %lu, or ceil(n/64) = %lu, actual is %lu.",
+                = %lu for int8, or ceil(n/64) = %lu for int4, actual is %lu.",
                 ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32),
                 ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64),
                 x2StorageLastFourthDim),
