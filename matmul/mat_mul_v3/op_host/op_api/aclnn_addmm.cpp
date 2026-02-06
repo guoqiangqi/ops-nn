@@ -94,7 +94,7 @@ static inline bool CheckDtypeValid(
         return false;
     }
 
-    return true;
+    return CheckWeightNzDtype(mat1, mat2);
 }
 
 static inline bool CheckMatmul(const aclTensor* mat1, const aclTensor* mat2)
@@ -151,7 +151,7 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
-
+//addmm 调用
 static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
@@ -408,6 +408,7 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     return true;
 }
 
+//addmmweightnz 调用
 static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -421,6 +422,10 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
+    
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
@@ -432,8 +437,6 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
             op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2,
