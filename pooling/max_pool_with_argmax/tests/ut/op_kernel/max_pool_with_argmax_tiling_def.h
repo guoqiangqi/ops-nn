@@ -36,9 +36,7 @@ inline void InitTilingData(uint8_t* tiling, MaxPoolWithArgmaxCommonStructNameSpa
 }
 
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
-    do {                                                                    \
-        tiling_struct tiling_data;                                          \
-        InitTilingData(tiling_arg, &tiling_data)                            \
-    } while (0)
+    tiling_struct tiling_data;                                              \
+    InitTilingData(tiling_arg, &tiling_data) 
 
 #endif // MAX_POOL_WITH_ARGMAX_TILING_DEF_H_

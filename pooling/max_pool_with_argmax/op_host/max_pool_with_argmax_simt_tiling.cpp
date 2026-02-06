@@ -21,7 +21,6 @@
 using namespace AscendC;
 using namespace ge;
 namespace optiling {
-static constexpr int64_t NAN_BASE = 100;
 
 ge::graphStatus MaxPoolWithArgmaxTilingSIMT::DoOpTiling()
 {
@@ -64,7 +63,7 @@ uint64_t MaxPoolWithArgmaxTilingSIMT::GetTilingKey() const
         tilingKey = SIMT_NCHW_TILING_KEY_INT64; // 500011
     }
 
-    return tilingKey + NAN_BASE * static_cast<uint64_t>(inputData.nanProp);
+    return tilingKey;
 }
 
 ge::graphStatus MaxPoolWithArgmaxTilingSIMT::PostTiling()

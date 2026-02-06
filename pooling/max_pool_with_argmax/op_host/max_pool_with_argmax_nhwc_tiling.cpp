@@ -36,8 +36,6 @@ static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TEMPLATE_MODE_SMALL_C = 1;
 static constexpr int64_t TEMPLATE_MODE_LARGE_C = 2;
 
-static constexpr uint64_t NAN_BASE = 10;
-
 bool MaxPoolWithArgmaxNhwcTiling::InitializationVars()
 {
     baseData_.inputBytes = dtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
@@ -105,7 +103,7 @@ uint64_t MaxPoolWithArgmaxNhwcTiling::GetTilingKey() const
             break;
     }
 
-    return tilingKey + NAN_BASE * static_cast<uint64_t>(baseData_.nanProp);
+    return tilingKey;
 }
 
 void MaxPoolWithArgmaxNhwcTiling::DoBufferCalculate()

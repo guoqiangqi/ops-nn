@@ -35,7 +35,7 @@ constexpr MicroAPI::CastTrait castTraitU32U16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
+template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
     uint32_t rowStrideInUb, uint16_t alignedC, int32_t gatterIndexOffset, MicroAPI::RegTensor<uint32_t>& gatterStartIdx,
@@ -60,8 +60,7 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     MicroAPI::MaskReg gtMaskT2;
     MicroAPI::MaskReg gtMaskT4;
 
-    DuplicateLowestReg<T1>(vd0);
-    MicroAPI::Duplicate(neg1Res, (T2)(-1));
+    DuplicateNegInfReg<T1>(vd0);
 
     uint32_t numU32 = count;
     uint32_t numU16 = count;
@@ -74,7 +73,11 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     MicroAPI::MaskReg computeU16 = MicroAPI::UpdateMask<uint16_t>(numU16);
     MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskAllT2 = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg flagMask = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALLF>();  // 标志是否更新过最大值
+    MicroAPI::MaskReg validHMask;
+    MicroAPI::MaskReg validHMaskT2;
+    MicroAPI::MaskReg validHMaskT4;
+    MicroAPI::MaskReg validWMask;
+    MicroAPI::MaskReg searchingMask = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
 
     MicroAPI::Adds(argmaxHRes, argmaxHStart, argmaxHOffset, computeT2);
     MicroAPI::Adds(argmaxWRes, argmaxWStart, argmaxWOffset, computeT2);
@@ -98,32 +101,43 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
                 MicroAPI::DataCopyGather(vd1, xAddr, gatterIdxU16Reg, computeT1);
             }
 
-            if constexpr (NANPROP == 1) {
-                MicroAPI::Compare<T1, CMPMODE::LE>(gtMask, vd1, vd0, computeT1);
-                MicroAPI::MaskNot(gtMask, gtMask, computeT1);
-            } else {
-                MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vd1, vd0, computeT1);
-            }
+            MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vd1, vd0, computeT1);
 
             MicroAPI::Adds(argmaxUpdateHVreg, argmaxHStart, argmaxHKernelOffset, computeT2);
             MicroAPI::Adds(argmaxUpdateWVreg, argmaxWStart, argmaxWKernelOffset, computeT2);
+
+            MicroAPI::CompareScalar<T2, CMPMODE::GE>(validHMask, argmaxUpdateHVreg, T2(padH), computeT2);
+            MicroAPI::CompareScalar<T2, CMPMODE::GE>(validWMask, argmaxUpdateWVreg, T2(padW), computeT2);
+            MicroAPI::MaskAnd(validHMask, validHMask, validWMask, computeT2);
+            MicroAPI::MaskAnd(validHMask, validHMask, searchingMask, computeT2);
+            if constexpr (sizeof(T2) / sizeof(T1) == 1) {
+                MicroAPI::MaskOr(gtMask, gtMask, validHMask, computeT1);
+            } else if constexpr (sizeof(T2) / sizeof(T1) == DOUBLE) {
+                MicroAPI::MaskPack(validHMaskT2, validHMask);
+                MicroAPI::MaskOr(gtMask, gtMask, validHMaskT2, computeT1);
+            } else {
+                MicroAPI::MaskPack(validHMaskT2, validHMask);
+                MicroAPI::MaskPack(validHMaskT4, validHMaskT2);
+                MicroAPI::MaskOr(gtMask, gtMask, validHMaskT4, computeT1);
+            }
+
             if constexpr (sizeof(T2) / sizeof(T1) == 1) {
                 MicroAPI::Select(argmaxHRes, argmaxUpdateHVreg, argmaxHRes, gtMask);
                 MicroAPI::Select(argmaxWRes, argmaxUpdateWVreg, argmaxWRes, gtMask);
-                MicroAPI::MaskOr(flagMask, flagMask, gtMask, computeT2);
             } else if constexpr (sizeof(T2) / sizeof(T1) == DOUBLE) {
                 MicroAPI::MaskUnPack(gtMaskT2, gtMask);
                 MicroAPI::Select(argmaxHRes, argmaxUpdateHVreg, argmaxHRes, gtMaskT2);
                 MicroAPI::Select(argmaxWRes, argmaxUpdateWVreg, argmaxWRes, gtMaskT2);
-                MicroAPI::MaskOr(flagMask, flagMask, gtMaskT2, computeT2);
             } else {
                 MicroAPI::MaskUnPack(gtMaskT2, gtMask);
                 MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
                 MicroAPI::Select(argmaxHRes, argmaxUpdateHVreg, argmaxHRes, gtMaskT4);
                 MicroAPI::Select(argmaxWRes, argmaxUpdateWVreg, argmaxWRes, gtMaskT4);
-                MicroAPI::MaskOr(flagMask, flagMask, gtMaskT4, computeT2);
             }
             MicroAPI::Select(vd0, vd1, vd0, gtMask);
+
+            MicroAPI::MaskNot(validHMask, validHMask, computeT2);
+            MicroAPI::MaskAnd(searchingMask, searchingMask, validHMask, computeT2);
         }
     }
 
@@ -148,8 +162,6 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     MicroAPI::Add(argmaxRes, argmaxRes, argmaxWRes, computeT2);
     MicroAPI::Muls(argmaxRes, argmaxRes, cInput, computeT2);
     MicroAPI::Add(argmaxRes, argmaxRes, argmaxCStart, computeT2);
-    // 最大值从未更新过对应索引修正为-1
-    MicroAPI::Select(argmaxRes, argmaxRes, neg1Res, flagMask);
 
     MicroAPI::Adds(scatterIndexReg, scatterStartIdx, scatterOffset, computeU32);
 
@@ -163,13 +175,13 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD = 0, const uint32_t NANPROP = 0>
-class MaxPoolWithArgmaxSmallC : public MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP> {
+template <typename T1, typename T2, const uint32_t IS_PAD = 0>
+class MaxPoolWithArgmaxSmallC : public MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD> {
 public:
     __aicore__ inline MaxPoolWithArgmaxSmallC(
         TPipe* pipe,
         const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tiling)
-        : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>(pipe, tiling){};
+        : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>(pipe, tiling){};
     __aicore__ inline void MaxPoolWithArgmaxSmallCProcess();
     __aicore__ inline void MaxPoolWithArgmaxSmallCCompute();
     __aicore__ inline void ComputeSingleRow(
@@ -189,8 +201,8 @@ public:
     constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
 };
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPoolWithArgmaxSmallCProcess()
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::MaxPoolWithArgmaxSmallCProcess()
 {
     if (this->blockIdx_ >= this->usedCoreNum_) {
         return;
@@ -206,8 +218,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPoolWithArgmaxSmallCCompute()
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::MaxPoolWithArgmaxSmallCCompute()
 {
     LocalTensor<T1> xLocal = this->inputQue_.template DeQue<T1>();
     LocalTensor<T1> maxValueLocal = this->maxValueQue_.template AllocTensor<T1>();
@@ -246,8 +258,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
     this->helperTBuf_.template FreeTensor(helpTensor);
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatch(
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::ComputeMultiBatch(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
@@ -325,7 +337,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
             int32_t argmaxWOffset = wBlockArgmaxOffset;
             int32_t scatterOffset = 0;
 
-            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                 xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
                 oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
                 scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -340,15 +352,15 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         int32_t argmaxWOffset = wBlockArgmaxOffset;
         int32_t scatterOffset = 0;
 
-        MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+        MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
             xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
             tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx, scatterOffset,
             padH, padW, wInput, argmaxCStart, cInput);
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatchForInt64(
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::ComputeMultiBatchForInt64(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
     __local_mem__ uint32_t* helpAddr)
 {
@@ -461,7 +473,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
             int32_t argmaxWOffset = wBlockArgmaxOffset;
             int32_t scatterOffset = 0;
 
-            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                 xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
                 oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
                 scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -476,15 +488,15 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         int32_t argmaxWOffset = wBlockArgmaxOffset;
         int32_t scatterOffset = 0;
 
-        MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+        MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
             xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
             tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx, scatterOffset,
             padH, padW, wInput, argmaxCStart, cInput);
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRow(
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::ComputeMultiRow(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
@@ -559,7 +571,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
                 int32_t argmaxWOffset = wBlockArgmaxOffset;
                 int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
 
-                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                     xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
                     gatterNStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
                     scatterNStartIdx, scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -571,7 +583,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
             int32_t argmaxWOffset = wBlockArgmaxOffset;
             int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
 
-            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                 xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
                 tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
                 scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -579,8 +591,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRowForInt64(
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::ComputeMultiRowForInt64(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
     __local_mem__ uint32_t* helpAddr)
 {
@@ -692,7 +704,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
                 int32_t argmaxWOffset = wBlockArgmaxOffset;
                 int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
 
-                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                     xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
                     gatterNStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
                     scatterNStartIdx, scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -704,7 +716,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
             int32_t argmaxWOffset = wBlockArgmaxOffset;
             int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
 
-            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+            MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                 xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
                 tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
                 scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -712,8 +724,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeSingleRow(
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD>::ComputeSingleRow(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
@@ -792,7 +804,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
                     int32_t gatterIndexOffset = hOffset + wOffset;
                     int32_t scatterOffset = (j * wFactor + i * wOutputActual) * alignedC;
 
-                    MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+                    MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                         xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
                         gatterStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
                         scatterStartIdx, scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
@@ -804,7 +816,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
                 int32_t gatterIndexOffset = hOffset + wOffset;
                 int32_t scatterOffset = (loopW * wFactor + i * wOutputActual) * alignedC;
 
-                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD, NANPROP>(
+                MaxPoolWithArgMaxGatherImpl<T1, T2, IS_PAD>(
                     xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterStartIdx,
                     tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterStartIdx,
                     scatterOffset, padH, padW, wInput, argmaxCStart, cInput);
