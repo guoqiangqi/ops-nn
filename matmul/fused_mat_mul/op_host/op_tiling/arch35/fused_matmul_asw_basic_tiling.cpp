@@ -56,10 +56,21 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType == "add" && opType == "mul") {
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+            .GetTilingKey();
+    }
+    if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetFullLoad(MatMulV3BasicAswtTiling::fullLoad_)
+        .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
-        .SetL0C2Out(MatMulV3BasicAswtTiling::l0C2Out_)
+        .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
