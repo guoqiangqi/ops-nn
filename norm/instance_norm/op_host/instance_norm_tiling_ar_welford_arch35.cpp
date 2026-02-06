@@ -102,6 +102,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     int64_t gammaSize = 0;
     int64_t betaSize = 0;
     int64_t apiTempSize = 0;
+    int64_t cntBufSize = 0;
 
     // tensor size
     int64_t xDataTypeSize = WELFORD_B32_SIZE;
@@ -120,32 +121,26 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
     welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
+    cntBufSize = td_.get_a0Inner() * WELFORD_B32_SIZE;
 
     // gamma beta size
     gammaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
     betaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
 
     // apiTemp size
-    int64_t normalizeApiTempSize = 0;
     int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
     ge::Shape tensorShape({1, welfordTileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
         tensorShape, xDataTypeSize, WELFORD_B32_SIZE, false, true, maxValue, minValue);
     welfordUpdateApiTempSize = minValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = minValue;
-    AscendC::GetNormalizeMaxMinTmpSize(
-        tensorShape, GammaBetaTypeSize, xDataTypeSize, true, true, false, maxValue, minValue);
-    normalizeApiTempSize = minValue;
-    apiTempSize = normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+    apiTempSize = welfordUpdateApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
     // total size
     int64_t totalSize =
-        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize;
+        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize;
     return (totalSize <= static_cast<int64_t>(aicoreParams_.ubSize));
 }
 

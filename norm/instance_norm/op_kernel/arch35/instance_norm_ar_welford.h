@@ -132,6 +132,7 @@ public:
 
         pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
         pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
+        pipe_.InitBuffer(countTbuf, a0Inner_ * sizeof(int32_t));
     }
 
     __aicore__ inline void Process()
@@ -146,6 +147,8 @@ public:
         variance_ = mean_[welfordTileLength_];
         rstdTensor = variance_[welfordTileLength_];
         shared_ = apiTempBuffer_.Get<uint8_t>();
+        counts_ = countTbuf.Get<int32_t>();
+        CaculateCountBuf(counts_);
 
         for (int64_t i = 0; i < processTileNum_; ++i) {
             uint64_t aOffsetNow = aOffsetStart_ + i; 
@@ -190,7 +193,7 @@ public:
                 para.tailCountLength = welfordTileLengthCorrect - welfordUpdateTail_;
                 para.abRec = 1.0f / static_cast<float>(welfordTileLengthCorrect);
                 para.rRec = 1.0f / static_cast<float>(r_);
-                WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, shared_, para);
+                WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, counts_, shared_, para);
 
                 CalculateBatchRstd(j);
                 // Normalize
@@ -211,6 +214,49 @@ public:
     }
 
 private:
+    __aicore__ inline void CaculateCountBuf(LocalTensor<int32_t>& tCountTensor)
+    {
+        __local_mem__ int32_t* tmpCountLocal = (__local_mem__ int32_t*)tCountTensor.GetPhyAddr();
+
+        int64_t tailcoreProcessNum = welfordUpdateTimes_;
+        int64_t formercoreProcessNum = welfordUpdateTimes_;
+        uint32_t firstNum = welfordTileLength_;
+        uint32_t secondNum = welfordTileLength_;
+        if (welfordUpdateTail_ > 0) {
+            tailcoreProcessNum = welfordUpdateTimes_;
+            formercoreProcessNum = welfordUpdateTimes_ + 1;
+            firstNum = welfordTileLength_;
+            secondNum = welfordTileLength_ - welfordUpdateTail_;
+        }
+
+        int32_t tailCoreAddCount = static_cast<int32_t>(tailcoreProcessNum);
+        int32_t formerCoreAddCount = static_cast<int32_t>(formercoreProcessNum);
+
+        uint16_t fisrstLoopCount = CEIL_DIV(firstNum, VL_F32);
+        uint16_t secondLoopCount = CEIL_DIV(secondNum, VL_F32);
+
+        __VEC_SCOPE__
+        {
+            RegTensor<int32_t> tmpCount;
+            MaskReg pregMain = CreateMask<int32_t, MaskPattern::ALL>();
+            MaskReg pregLoop;
+
+            uint32_t sreg3 = firstNum;
+            Duplicate(tmpCount, tailCoreAddCount, pregMain);
+            for (uint16_t i = 0; i < fisrstLoopCount; i++) {
+                pregLoop = AscendC::MicroAPI::UpdateMask<int32_t>(sreg3);
+                DataCopy(((__local_mem__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            }
+            uint32_t sreg4 = secondNum;
+            Duplicate(tmpCount, formerCoreAddCount, pregMain);
+            for (uint16_t i = 0; i < secondLoopCount; i++) {
+                pregLoop = AscendC::MicroAPI::UpdateMask<int32_t>(sreg4);
+                DataCopy(((__local_mem__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            }
+
+        }
+    }
+
     __aicore__ inline void InitMeanVarianceLocal()
     {
         // ResetCache
@@ -543,6 +589,7 @@ private:
     LocalTensor<float> mean_;
     LocalTensor<float> variance_;
     LocalTensor<uint8_t> shared_;
+    LocalTensor<int32_t> counts_;
 
     // TQue
     TQue<QuePosition::VECIN, 1> inQueueX_;
@@ -555,6 +602,7 @@ private:
 
     TBuf<TPosition::VECCALC> welfordTempBuffer_;
     TBuf<TPosition::VECCALC> apiTempBuffer_;
+    TBuf<TPosition::VECCALC> countTbuf;
 
     // Tiling data
     uint64_t r_{0};
