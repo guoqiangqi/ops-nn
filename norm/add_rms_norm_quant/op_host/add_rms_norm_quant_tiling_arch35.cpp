@@ -31,6 +31,12 @@ constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t ZERO_POINTS1_BIN_OFFSET = 2;
 constexpr uint32_t SCALES2_BIN_OFFSET = 1;
+constexpr uint32_t FULL_LOAD_R_MAX = 16384;
+constexpr uint32_t ALIGN_SPACE = 1 * 1024;  //TODO:能否换成更小的？
+constexpr uint32_t DOUBLE_BUFFER = 2;
+constexpr uint32_t CONST_ZERO = 0;
+constexpr uint32_t CONST_ONE = 1;
+constexpr uint32_t CONST_TWO = 2;
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::CheckDtypeVaild(
     ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName)
@@ -330,6 +336,16 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
     tilingParams.quantDtypeAlignNum = BLOCK_SIZE / tilingParams.quantDtypeSize;
     tilingParams.vecLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
+    if(tilingParams.hasZeroPoints1){
+        auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
+        tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
+        tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE / tilingParams.zeroPointDtypeSize;
+    }
+    else if(tilingParams.hasZeroPoints2){
+        auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
+        tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
+        tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE / tilingParams.zeroPointDtypeSize;
+    }
 
     // Set input attr
     auto attrs = context_->GetAttrs();
@@ -431,22 +447,59 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     return totalSize;
 }
 
+int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower)
+{
+    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));  
+    uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
+    tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
+    tilingParams.powerSplit = std::pow(LOG_2, tmpPower);   //二分折叠点
+    int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(static_cast<int64_t>(tilingParams.powerSplit), static_cast<int64_t>(tilingParams.vecLength)), static_cast<int64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+    int64_t scalesNum      = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
+    int64_t zeroPointsNum  = (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO)
+                            + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
+    int64_t yNum           = tilingParams.hasY2 ? CONST_TWO : CONST_ONE;
+    int64_t yDtypeSize = ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
+    int64_t LastUbSize =
+        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize -   // gamma
+        scalesNum * baseNDtypeAlign * tilingParams.quantDtypeSize -            // scale
+        zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -    // zeropoints
+        ALIGN_SPACE;                                                           // align space
+
+    int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
+                         DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
+                         sizeof(float) +                                                       // rstd
+                         firstVcaddLength * sizeof(float);                                     // binaryAddTmp
+
+    int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
+    // uint64_t usedUbSize =
+    //     CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, tmpPower, firstVcaddLength);
+    // while (usedUbSize > tilingParams.maxUbSize && fullLoadBaseM > 0) {
+    //     fullLoadBaseM--;
+    //     usedUbSize =
+    //         CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, tmpPower, firstVcaddLength);
+    // }
+    return fullLoadBaseM;
+}
+
+// Todo：CalUsedSize是否需要？？
 ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling SetTilingParams.");
     uint64_t tmpUBSize;
     tilingParams.powerLoop = 1;
 
-    // 1. No cut
-    tmpUBSize = CalUBTotalSize(tilingParams.numM, tilingParams.numN);
-    if (tmpUBSize < tilingParams.maxUbSize) {
-        tilingParams.baseM = tilingParams.numM;
+    // 1. 全载模板修改
+    int64_t tmpPower = 0;
+    int64_t fullLoadBaseM = CalFullLoadBaseM(tilingParams.numN, tmpPower);
+    if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
         tilingParams.baseN = tilingParams.numN;
-        tilingParams.tilingType = TILING_TYPE_NORMAL;
+        tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
+        tilingParams.powerSplit = tmpPower;
+        tilingParams.tilingType = TILING_TYPE_PERF;
         return ge::GRAPH_SUCCESS;
     }
 
-    // 2. Cut m
+    // 2. 全载性能模版未覆盖到的部分走原来的模版
     tmpUBSize = CalUBTotalSize(1, tilingParams.numN);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         tilingParams.baseN = tilingParams.numN;
