@@ -185,7 +185,7 @@ private:
         int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor; // R的循环
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
             // int64_t copyXOffset = rLoopIdx * this->rFactor * this->a0 + aOffset;
-            int64_t copyXOffset = curA1Idx * this->r + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
+            int64_t copyXOffset = curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
@@ -780,7 +780,7 @@ private:
                 Select(rstd, scalarZero, rstd, cmpRegZero);
                 CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
                 Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(((__local_mem__ float*)batchVarInUbAddr + a * VL_F32), rstd, pregLoop);
+                DataCopy(((__local_mem__ float*)rstdLocal + a * VL_F32), rstd, pregLoop);
             }
         }
     }
@@ -795,7 +795,7 @@ private:
         __local_mem__ T_BETA* gammaInUbAddr = (__local_mem__ T_BETA*)gammaInUb.GetPhyAddr();
         int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor;
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
-            int64_t copyXOffset = curA1Idx * this->r + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
+            int64_t copyXOffset = curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
@@ -881,18 +881,18 @@ private:
             RegTensor<float> input_mean;
             RegTensor<float> input_rstd;
             RegTensor<T_MEAN> output_mean;
-            RegTensor<T_MEAN> output_rstd;
+            RegTensor<T_MEAN> output_var;
             MicroAPI::MaskReg pregLoop;
             for (uint16_t i = 0; i < castLoops; i++) {
                 pregLoop = MicroAPI::UpdateMask<float>(castCount);
                 MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_rstd, batchVarInAddr + VL_F32 * i);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_var, batchVarInAddr + VL_F32 * i);
                 Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-                Cast<T_MEAN, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
+                Cast<T_MEAN, float, castTraitB322B16>(output_var, input_var, pregLoop);
                 DataCopy<T_MEAN, StoreDist::DIST_PACK_B32>(
                     ((__local_mem__ T_MEAN*)batchMeanOutAddr + i * VL_MEAN), output_mean, pregLoop);
                 DataCopy<T_MEAN, StoreDist::DIST_PACK_B32>(
-                    ((__local_mem__ T_MEAN*)batchVarOutAddr + i * VL_MEAN), output_rstd, pregLoop);
+                    ((__local_mem__ T_MEAN*)batchVarOutAddr + i * VL_MEAN), output_var, pregLoop);
             }
         }
     }
