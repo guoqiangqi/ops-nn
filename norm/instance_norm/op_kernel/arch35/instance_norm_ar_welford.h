@@ -132,7 +132,7 @@ public:
 
         pipe_.InitBuffer(welfordTempBuffer_, welfordTempSize_);
         pipe_.InitBuffer(apiTempBuffer_, apiTempBufferSize_);
-        pipe_.InitBuffer(countTbuf, a0Inner_ * sizeof(int32_t));
+        pipe_.InitBuffer(countTbuf, welfordTileLength_ * sizeof(int32_t));
     }
 
     __aicore__ inline void Process()

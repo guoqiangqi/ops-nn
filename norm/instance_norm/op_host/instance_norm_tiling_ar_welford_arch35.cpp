@@ -121,7 +121,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
     welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
-    cntBufSize = td_.get_a0Inner() * WELFORD_B32_SIZE;
+    cntBufSize = welfordTileLength * WELFORD_B32_SIZE;
 
     // gamma beta size
     gammaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
