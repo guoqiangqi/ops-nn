@@ -93,44 +93,44 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
-// {
-//     const gert::Shape gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
-//     const gert::Shape xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
-//     size_t xDimNum = xShape.GetDimNum();
-//     auto attrs = context_->GetAttrs();
-//     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-//     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
-//     std::string data_formatStr = data_format;
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
+{
+    const gert::Shape gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
+    const gert::Shape xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
+    size_t xDimNum = xShape.GetDimNum();
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
+    std::string data_formatStr = data_format;
 
-//     uint32_t cPosIdx = xDimNum - C_DIM_OFFSET; 
-//     uint32_t dPosIdx = xDimNum - D_DIM_OFFSET; 
-//     uint32_t hPosIdx = xDimNum - H_DIM_OFFSET; 
-//     uint32_t wPosIdx = xDimNum - W_DIM_OFFSET; 
+    uint32_t cPosIdx = xDimNum - C_DIM_OFFSET; 
+    uint32_t dPosIdx = xDimNum - D_DIM_OFFSET; 
+    uint32_t hPosIdx = xDimNum - H_DIM_OFFSET; 
+    uint32_t wPosIdx = xDimNum - W_DIM_OFFSET; 
     
-//     inputData.inputFormat = ge::Format::FORMAT_NCDHW;
+    inputData.inputFormat = ge::Format::FORMAT_NCDHW;
 
-//     if (data_formatStr == "NDHWC") {
-//         inputData.inputFormat = ge::Format::FORMAT_NDHWC;
-//         dPosIdx = dPosIdx - 1; 
-//         hPosIdx = hPosIdx - 1;
-//         wPosIdx = wPosIdx - 1;
-//         cPosIdx = xDimNum - 1;
-//     }
+    if (data_formatStr == "NDHWC") {
+        inputData.inputFormat = ge::Format::FORMAT_NDHWC;
+        dPosIdx = dPosIdx - 1; 
+        hPosIdx = hPosIdx - 1;
+        wPosIdx = wPosIdx - 1;
+        cPosIdx = xDimNum - 1;
+    }
 
-//     inputData.nX = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape.GetDim(0);
-//     inputData.cX = xShape.GetDim(cPosIdx);
-//     inputData.dX = xShape.GetDim(dPosIdx);
-//     inputData.hX = xShape.GetDim(hPosIdx);
-//     inputData.wX = xShape.GetDim(wPosIdx);
-//     inputData.nGrad = (xDimNum == CDHW_DIM_NUM) ? 1 : gradShape.GetDim(0);
-//     inputData.cGrad = gradShape.GetDim(cPosIdx);
-//     inputData.dGrad = gradShape.GetDim(dPosIdx);
-//     inputData.hGrad = gradShape.GetDim(hPosIdx);
-//     inputData.wGrad = gradShape.GetDim(wPosIdx);
-//     inputData.gradShapeSize = gradShape.GetShapeSize();
-//     return ge::GRAPH_SUCCESS;
-// }
+    inputData.nX = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape.GetDim(0);
+    inputData.cX = xShape.GetDim(cPosIdx);
+    inputData.dX = xShape.GetDim(dPosIdx);
+    inputData.hX = xShape.GetDim(hPosIdx);
+    inputData.wX = xShape.GetDim(wPosIdx);
+    inputData.nGrad = (xDimNum == CDHW_DIM_NUM) ? 1 : gradShape.GetDim(0);
+    inputData.cGrad = gradShape.GetDim(cPosIdx);
+    inputData.dGrad = gradShape.GetDim(dPosIdx);
+    inputData.hGrad = gradShape.GetDim(hPosIdx);
+    inputData.wGrad = gradShape.GetDim(wPosIdx);
+    inputData.gradShapeSize = gradShape.GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
 
 // static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3DGradInputInfo& inputData)
 // {
