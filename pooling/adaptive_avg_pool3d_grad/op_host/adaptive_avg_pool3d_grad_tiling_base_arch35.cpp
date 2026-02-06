@@ -13,23 +13,23 @@
  * \brief
  */
 
-// #include "error_util.h"
-// #include "adaptive_avg_pool3d_grad_tiling_arch35.h"
-// #include "adaptive_avg_pool3d_grad_tiling.h"
+#include "error_util.h"
+#include "adaptive_avg_pool3d_grad_tiling_arch35.h"
+#include "adaptive_avg_pool3d_grad_tiling.h"
 
-// namespace optiling {
+namespace optiling {
 
-// constexpr size_t CDHW_DIM_NUM = 4U;
-// constexpr uint64_t GRAD_INDEX = 0;   
-// constexpr uint64_t X_INDEX = 1;
-// constexpr size_t DATA_FORMAT_ATTR_INDEX = 0U;
-// constexpr uint64_t NCDHW_DIM_NUM = 5;
-// constexpr size_t NC_DIM_NUM = 2;
-// constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
-// constexpr size_t D_DIM_OFFSET = 3;
-// constexpr size_t H_DIM_OFFSET = 2;
-// constexpr size_t W_DIM_OFFSET = 1;
-// constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
+constexpr size_t CDHW_DIM_NUM = 4U;
+constexpr uint64_t GRAD_INDEX = 0;   
+constexpr uint64_t X_INDEX = 1;
+constexpr size_t DATA_FORMAT_ATTR_INDEX = 0U;
+constexpr uint64_t NCDHW_DIM_NUM = 5;
+constexpr size_t NC_DIM_NUM = 2;
+constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
+constexpr size_t D_DIM_OFFSET = 3;
+constexpr size_t H_DIM_OFFSET = 2;
+constexpr size_t W_DIM_OFFSET = 1;
+constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 // bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
 // {
@@ -223,4 +223,4 @@
 // {
 //     return 0;
 // }
-// } // namespace optiling
+} // namespace optiling
