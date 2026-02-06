@@ -15,6 +15,7 @@
 
 #include "error_util.h"
 #include "adaptive_avg_pool3d_grad_tiling_arch35.h"
+#include "adaptive_avg_pool3d_grad_tiling.h"
 
 namespace optiling {
 
@@ -28,6 +29,7 @@ constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
+constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
 {
@@ -52,8 +54,8 @@ bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
     OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
                 ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
                 OP_LOGE(context_->GetNodeName(),
-                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
-                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum, argmaxDimNum),
+                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
+                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
                 return false);
     for (uint32_t i = 0; i < xDimNum; i++) {
         OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
@@ -130,7 +132,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
     return ge::GRAPH_SUCCESS;
 }
 
-static inline bool IsGreaterThanInt32Max(const MaxPool3DGradWithArgmaxInputInfo& inputData)
+static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3DGradInputInfo& inputData)
 {
     if (inputData.indexDtype == ge::DataType::DT_INT32) {
         return false;
@@ -142,9 +144,7 @@ static inline bool IsGreaterThanInt32Max(const MaxPool3DGradWithArgmaxInputInfo&
 
 void AdaptiveAvgPool3DGradTilingBaseV35::SetOtherInputParams()
 {
-    auto xDataType = context_->GetInputDesc(X_INDEX)->GetDataType();
-    uint64_t xDtypeSize = GetSizeByDataType(xDataType);
-    inputData.inputDtype = xDtypeSize;
+    inputData.inputDtype = context_->GetInputDesc(X_INDEX)->GetDataType();
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
@@ -191,11 +191,11 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::GetPlatformInfo()
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
         auto compileInfoPtr =
-            reinterpret_cast<const Tiling4MaxPool3DGradWithArgmaxCompileInfo*>(context_->GetCompileInfo());
+            reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
                     return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->totalCoreNum;
-        ubSize_ = compileInfoPtr->maxUbSize;
+        coreNum_ = compileInfoPtr->coreNum;
+        ubSize_ = compileInfoPtr->ubSizePlatForm;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
