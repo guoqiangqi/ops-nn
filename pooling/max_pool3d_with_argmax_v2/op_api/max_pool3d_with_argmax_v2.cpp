@@ -45,7 +45,7 @@ static const std::initializer_list<DataType> GetDtypeSupportListBySocVersion()
     if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return SELF_DTYPE_SUPPORT_LIST;
     } else {
-        return NULL_SUPPORT_LIST;
+        return NULL_SUPPORT_LIST
     }
 }
 
