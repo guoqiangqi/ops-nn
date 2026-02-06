@@ -48,7 +48,7 @@ extern "C" __global__ __aicore__ void segment_sum(GM_ADDR x, GM_ADDR segment_ids
         GET_TILING_DATA_WITH_STRUCT(SegmentSumSimtTilingData, simtTilingData, tiling);
         const SegmentSumSimtTilingData* __restrict tilingData = &simtTilingData; 
         SegmentSumSimt<DTYPE_X, DTYPE_SEGMENT_IDS> op(tilingData, &pipe);
-        op.Init(x, segment_ids, output);
+        op.Init(x, segment_ids, output, workspace);
         op.Process();
     } else if (TILING_KEY_IS(SIMD_ATOMIC_SUPPORT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SegmentSumSimdTilingData, tilingData, tiling);
