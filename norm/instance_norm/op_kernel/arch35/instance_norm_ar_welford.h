@@ -62,7 +62,6 @@ public:
         return (y != 0) ? (x + y - 1) / y : 0;
     }
     
-
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
         // printf("tilingData->a1:%d \n", tilingData->a1);
@@ -142,7 +141,7 @@ public:
             return;
         }
 
-        ResetCache();
+        InitMeanVarianceLocal();
         mean_ = welfordTempBuffer_.Get<float>();
         variance_ = mean_[welfordTileLength_];
         rstdTensor = variance_[welfordTileLength_];
@@ -180,15 +179,18 @@ public:
                     int64_t offset = xyGmOffset + welfordUpdateTimes_ * welfordTileLength_;
                     ProcessWelfordUpdate(offset, welfordUpdateTail_);
                 }
-
+                int64_t welfordTileLengthCorrect = welfordTileLength_;
+                if (welfordUpdateTimes_ == 0) {
+                    welfordTileLengthCorrect = welfordUpdateTail_;
+                }
                 WelfordFinalizePara para;
                 para.rnLength = welfordCount_;
-                para.abLength = welfordTileLength_;
+                para.abLength = welfordTileLengthCorrect;
                 para.headCount = welfordCount_;
                 para.headCountLength = welfordUpdateTail_;
                 para.tailCount = welfordCount_ - (welfordUpdateTail_ > 0);
-                para.tailCountLength = welfordTileLength_ - welfordUpdateTail_;
-                para.abRec = 1.0f / static_cast<float>(welfordTileLength_);
+                para.tailCountLength = welfordTileLengthCorrect - welfordUpdateTail_;
+                para.abRec = 1.0f / static_cast<float>(welfordTileLengthCorrect);
                 para.rRec = 1.0f / static_cast<float>(r_);
                 WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, shared_, para);
 
@@ -205,13 +207,13 @@ public:
 
                 xyGmOffset += r_;
             }
-            RefreshCache(a0ProcessNum);
-            ResetCache();
+            CopyoutMeanVarience(a0ProcessNum);
+            InitMeanVarianceLocal();
         }
     }
 
 private:
-    __aicore__ inline void ResetCache()
+    __aicore__ inline void InitMeanVarianceLocal()
     {
         // ResetCache
         meanTensor = outQueueMean_.template AllocTensor<float>();
@@ -246,7 +248,7 @@ private:
       }
     }
 
-    __aicore__ inline void RefreshCache(const int64_t elemCnt) 
+    __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt) 
     {
       if constexpr(!IsSameType<T_MEAN, float>::value) {
         // float to bfloat16 or float16, input continue and output each repeat have only half value
