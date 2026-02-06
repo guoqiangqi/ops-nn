@@ -67,7 +67,7 @@ static void ExecuteTestCase(
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
                           })";
@@ -158,7 +158,7 @@ TEST_F(SegmentSumTiling, simt) {
     ge::DataType dtype = ge::DT_FLOAT;
     ge::DataType segment_ids_dtype = ge::DT_INT32;
     uint64_t except_tilingkey = 1000;
-    std::string expect = "4 2 0 8 0 27640 1 1 0 0 0 4";
+    std::string expect = "4 2 0 8 0 27640 0 1 0 0 0 4";
     ExecuteTestCase(
         data_shape, segment_ids_shape, y_shape, 
         dtype, segment_ids_dtype, except_tilingkey, expect);
