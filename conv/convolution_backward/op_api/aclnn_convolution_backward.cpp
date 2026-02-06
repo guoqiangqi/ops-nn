@@ -1771,21 +1771,20 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
-    mmDwOutputND = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
-      mmDwOutputND->GetViewOffset());
-    CHECK_RET(mmDwOutputND != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    mmDwOutputND->SetDataType(gradWeight->GetDataType());
-
     int64_t reduceAxis = 0; // 0 : reduce_sum的axis参数， 表示在第0维进行reduce求和
     const int64_t dim[] = {reduceAxis};
     // 2: dim 分配的空间大小
     aclIntArray *pdim = executor->AllocIntArray(dim, 1);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    mmDwOutput = l0op::ReduceSumOp(mmDwOutputND, pdim, false, executor);
-    OP_CHECK(mmDwOutput != nullptr,
+    mmDwOutput2d = l0op::ReduceSumOp(mmDwOutput2d, pdim, false, executor);
+    OP_CHECK(mmDwOutput2d != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with mmDwOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
+    auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
+      mmDwOutputND->GetViewOffset());
+    CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    mmDwOutput->SetDataType(gradWeight->GetDataType());
   }
     
   return ACLNN_SUCCESS;
