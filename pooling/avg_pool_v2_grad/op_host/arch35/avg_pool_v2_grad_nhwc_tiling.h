@@ -24,6 +24,7 @@
 #include "avg_pool_v2_grad_tiling_base.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_data.h"
 #include "../op_kernel/arch35/avg_pool_v2_grad_tiling_key.h"
+#include "tiling_base/tiling_templates_registry.h"
 
 namespace optiling
 {
