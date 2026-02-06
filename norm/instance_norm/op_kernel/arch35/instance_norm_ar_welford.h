@@ -146,7 +146,6 @@ public:
         variance_ = mean_[welfordTileLength_];
         rstdTensor = variance_[welfordTileLength_];
         shared_ = apiTempBuffer_.Get<uint8_t>();
-        bool has_GammaBetta = false;
 
         for (int64_t i = 0; i < processTileNum_; ++i) {
             uint64_t aOffsetNow = aOffsetStart_ + i; 
@@ -159,13 +158,12 @@ public:
 
             uint64_t a0ProcessNum = ((aOffsetNow / a1_) == a0Outer_ - 1) ? a0Tail_ : a0Inner_;
 
-            if (i == 0 || a1Offest == 0 || !has_GammaBetta) {
-                if (has_GammaBetta) {
+            if (i == 0 || a1Offest == 0) {
+                if (i != 0) {
                     inQueueGamma_.FreeTensor(gammaTensor);
                     inQueueBeta_.FreeTensor(betaTensor);
                 }
                 CopyInGammaBetta(gammaGmOffset, a0ProcessNum);
-                has_GammaBetta = true;
             }
 
             for (int64_t j = 0; j < a0ProcessNum; j++) {
