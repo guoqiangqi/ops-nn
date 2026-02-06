@@ -2003,8 +2003,9 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
       conv3DBp2MatmulMask[0] = true;
     }
   }
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 当前dw的实现仅支持FM等于Kernel场景
-  if ((*params.outputMask)[1] && conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL) {
+  if ((*params.outputMask)[1] && (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL || (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL && curArch == NpuArch::DAV_2201))) {
     auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, conv2MmMode);
     CHECK_RET(status == ACLNN_SUCCESS, status);
     conv3DBp2MatmulMask[1] = true;
