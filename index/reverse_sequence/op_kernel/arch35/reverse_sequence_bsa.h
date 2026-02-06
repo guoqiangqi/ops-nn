@@ -579,7 +579,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     uint32_t repeatNum = platform::GetVRegSize() / sizeof(U);
-    uint16_t loop = (totalNum + repeatNum - 1) / repeatNum;
+    uint32_t gatherNum = totalNum;
+    uint16_t loop = (gatherNum + repeatNum - 1) / repeatNum;
     auto srcAddr1 = srcAddr;
     auto dstAddr1 = dstAddr;
     __VEC_SCOPE__
@@ -587,7 +588,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(
         using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                       MicroAPI::RegTensor<T>>::type;
         using gatherType = typename GetGatherType<T>::type;
-        uint32_t updateNum = totalNum;
+        uint32_t updateNum = gatherNum;
         MicroAPI::RegTensor<U> v0;
         MicroAPI::RegTensor<gatherType> vd0;
         RegDstT vd1;
