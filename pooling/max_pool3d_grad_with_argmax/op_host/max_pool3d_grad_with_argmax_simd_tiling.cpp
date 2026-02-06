@@ -339,7 +339,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
+    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);  //这一维实际长度/这一维实际进UB的长度
     int64_t tempWOutputTail = inputData.wX % splitData.wOutputInner; 
     splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail; 
 

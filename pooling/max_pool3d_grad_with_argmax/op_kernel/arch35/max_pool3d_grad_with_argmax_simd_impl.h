@@ -26,7 +26,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     if (blockIdx_ >= usedCoreNum_) {
         return;
     }
-    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
+    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {        //每个核处理curCoreProcessNum_块，实际内部可能包含多个kernel
         ScalarCompute(loopNum);
         ProcessPerLoop();
     }
