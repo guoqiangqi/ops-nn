@@ -47,7 +47,7 @@ uint64_t FusedMatMulIterBatchApiTiling::GetTilingKey() const
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL)
-        .SetL0C2Out(BatchMatMulV3IterBatchBasicApiTiling::l0C2Out_)
+        .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
