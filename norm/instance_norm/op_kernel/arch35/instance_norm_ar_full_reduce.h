@@ -39,54 +39,38 @@ class InstanceNormARFullReduce {
 public:
     __aicore__ inline InstanceNormARFullReduce(const InstanceNormARFullReduceTilingData* tilingData)
     {
-        // blockNum_ = tilingData->blockNum;   // 用tiling传进来的blockNum值，可以兼容a较小的情况
-        // r_ = tilingData->r;
-        // a1_ = tilingData->a1;
-        // aFactor_ = tilingData->aFactor;
-        // aBlockFactor_ = tilingData->aBlockFactor;
-        // binaryAddQuotient_ = tilingData->binaryAddQuotient;
-        // binaryAddK_ = tilingData->binaryAddK;
-        // binaryAddLast_ = tilingData->binaryAddLast;
-        // powerOfTwoForR_ = tilingData->powerOfTwoForR;
-        // epsilon_ = tilingData->epsilon;
-        // avgFactor_ = (r_ == 0U) ? 0.0f : 1.0f / static_cast<float>(r_);
-
-        // // 修正尾核要处理的A数据行数
-        // aBlockFactor_ = (blockIdx_ < blockNum_ - 1) ? aBlockFactor_ : a1_ - (blockNum_ - 1) * aBlockFactor_;
-        // rAlign_ = tilingData->rAlign;
-
-        // numN_ = 1;
-        // numC_ = 512;
-        // aBlockFactor_ = 512;
-        // aFactor_ = 512;
-        // blockIdx_ = GetBlockIdx();
-        // blockNum_ = GetBlockNum();
-        // a1_ = numN_ * numC_;
-        // r_ = 512 * 4;
-
-        // rAlign_ = r_; // 32B 对齐
-        // avgFactor_ = (r_ == 0U) ? 1.0f : 1.0f / static_cast<float>(r_);
-
-        // curAFactor_ = (blockIdx_ < blockNum_ - 1) ? aBlockFactor_ : a1_ - (blockNum_ - 1) * aBlockFactor_;
-        // binaryAddQuotient_ = 512;
-
-
         blockIdx_ = GetBlockIdx();
-        // blockNum_ = GetBlockNum();
-        blockNum_ = 1;
-        
-        cInner_ = 8;
-        cOuter_ = 2;
-        cTail_ = 8;
-        numN_ = 1;
-        numC_ = 16;
-        numR_ = 128;
-        rAlign_ = 128;
-        binaryAddQuotient_ = 64;
+        blockNum_ = GetBlockNum();
 
-        perCoreCnt_ = 8;
-        epsilon_ = 0;
-        avgFactor_ = 1.0 / 128;
+        cInner_ = tilingData->cInner;
+        cOuter_ = tilingData->cOuter;
+        cTail_ = tilingData->cTail;
+        numN_ = tilingData->numN;
+        numC_ = tilingData->numC;
+        numR_ = tilingData->numR;
+        rAlign_ = tilingData->rAlign;
+        binaryAddQuotient_ = tilingData->binaryAddQuotient;
+        perCoreCnt_ = tilingData->perCoreCnt;
+        epsilon_ = tilingData->epsilon;
+        avgFactor_ = tilingData->avgFactor;
+
+        /////////////////////////////////////////////////////////////////////////
+        // blockIdx_ = GetBlockIdx();
+        // // blockNum_ = GetBlockNum();
+        // blockNum_ = 1;
+
+        // cInner_ = 8;
+        // cOuter_ = 2;
+        // cTail_ = 8;
+        // numN_ = 1;
+        // numC_ = 16;
+        // numR_ = 128;
+        // rAlign_ = 128;
+        // binaryAddQuotient_ = 64;
+
+        // perCoreCnt_ = 8;
+        // epsilon_ = 0;
+        // avgFactor_ = 1.0 / 128;
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance)
@@ -103,29 +87,41 @@ public:
         meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean, meanLen);
         varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance, meanLen);
 
-        uint64_t rstdUbSizeAlignSize = ops::CeilAlign(static_cast<uint64_t>(cInner_), static_cast<uint64_t>(VL_FP32)) * sizeof(float);
+        uint64_t rstdUbSizeAlignSize =
+            ops::CeilAlign(static_cast<uint64_t>(cInner_), static_cast<uint64_t>(VL_FP32)) * sizeof(float);
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient_ + VL_FP32 - 1) / VL_FP32;
-        uint32_t binaryAddBufLen =
-            (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32 * sizeof(float) * cInner_;
+        uint32_t binaryAddBufLen = (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32 * sizeof(float) * cInner_;
 
         // 输入输出：
-        // inQueueX_:       cInner_ * rAlign_ * sizeof(T_X)
-        // inQueueGamma_:   cInner_ * sizeof(T_BETA)
+        // inQueueX_:       rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
+        // inQueueGamma_:   cInner_ * sizeof(T_BETA)                # 
         // inQueueBeta_:    cInner_ * sizeof(T_BETA)
-        // outQueueY_:      rAlign_ * cInner_ * sizeof(T_X)
+        // outQueueY_:      rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
         // outQueueMean_:   cInner_ * sizeof(T_MEAN)
         // outQueueVariance_:   cInner_ * sizeof(T_MEAN)
         // 缓存:
-        // rstdBuf_:        cInner_ * sizeof(float)
-        // meanFp32Buff_:   cInner_ * sizeof(float)
-        // binaryAddBuf_:   VL_FP32 * 2 * sizeof(float)
-        pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM, ops::CeilAlign(rAlign_ * cInner_ * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(inQueueGamma_, DOUBLE_BUFFER_NUM, ops::CeilAlign(cInner_ * sizeof(T_BETA), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(inQueueBeta_, DOUBLE_BUFFER_NUM, ops::CeilAlign(cInner_ * sizeof(T_BETA), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER_NUM, ops::CeilAlign(rAlign_ * cInner_ * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(outQueueMean_, DOUBLE_BUFFER_NUM, ops::CeilAlign(cInner_ * sizeof(T_MEAN), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(outQueueVariance_, DOUBLE_BUFFER_NUM, ops::CeilAlign(cInner_ * sizeof(T_MEAN), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(rstdBuf_, rstdUbSizeAlignSize);        // TODO: cInner_ * sizeof(float)   32B 对齐
+        // rstdBuf_:        
+        // meanFp32Buff_:   
+        // binaryAddBuf_:   
+        pipe_.InitBuffer(
+            inQueueX_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(rAlign_ * cInner_ * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(
+            inQueueGamma_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(cInner_ * sizeof(T_BETA), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(
+            inQueueBeta_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(cInner_ * sizeof(T_BETA), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(
+            outQueueY_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(rAlign_ * cInner_ * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(
+            outQueueMean_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(cInner_ * sizeof(T_MEAN), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(
+            outQueueVariance_, DOUBLE_BUFFER_NUM,
+            ops::CeilAlign(cInner_ * sizeof(T_MEAN), static_cast<uint64_t>(BLOCK_SIZE)));
+        pipe_.InitBuffer(rstdBuf_, rstdUbSizeAlignSize); // TODO: cInner_ * sizeof(float)   32B 对齐
         pipe_.InitBuffer(meanFp32Buff_, ops::CeilAlign(cInner_ * sizeof(float), static_cast<uint64_t>(BLOCK_SIZE)));
         pipe_.InitBuffer(binaryAddBuf_, binaryAddBufLen);
     }
@@ -138,19 +134,18 @@ public:
         int64_t totalCnt = numN_ * cOuter_;
         int64_t startIndex = blockIdx_ * perCoreCnt_;
         int64_t endIndex = ((blockIdx_ + 1) * perCoreCnt_ > totalCnt) ? totalCnt : (blockIdx_ + 1) * perCoreCnt_;
-        uint32_t cIdxPre = -1;
+        uint64_t cIdxPre = -1;
         LocalTensor<T_BETA> gammaLocal;
         LocalTensor<T_BETA> betaLocal;
         for (uint64_t i = startIndex; i < endIndex; ++i) {
-            uint32_t nIdx = i % numN_;
-            uint32_t cIdx = i / numN_;
+            uint64_t nIdx = i % numN_;
+            uint64_t cIdx = i / numN_;
             uint64_t cOffset = cIdx * cInner_;
             uint32_t curCLen = (cIdx == cOuter_ - 1) ? cInner_ : cTail_;
             if (cIdxPre != cIdx) {
                 CopyInGammaBeta(cOffset, curCLen); // 拷贝输入gamma、beta到UB
                 gammaLocal = inQueueGamma_.DeQue<T_BETA>();
                 betaLocal = inQueueBeta_.DeQue<T_BETA>();
-                cIdxPre = cIdx;
             }
             uint64_t offset = numC_ * nIdx + cOffset;
             CopyInX(offset * numR_, curCLen, numR_, rAlign_); // 拷贝输入x到UB
@@ -169,12 +164,14 @@ public:
             // 计算 y
             LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
             CalculateY(xLocal, gammaLocal, betaLocal, yLocal, meanFp32Local, rstdLocal, cInner_, rAlign_, numR_);
+            inQueueX_.FreeTensor(xLocal);
             outQueueY_.EnQue<T_X>(yLocal);
             CopyOutY(offset * numR_, curCLen, numR_, rAlign_);
 
             if (cIdxPre != cIdx) {
                 inQueueGamma_.FreeTensor(gammaLocal);
                 inQueueBeta_.FreeTensor(betaLocal);
+                cIdxPre = cIdx;
             }
         }
     }
@@ -205,17 +202,17 @@ private:
         LocalTensor<T_BETA> gammaLocal = inQueueGamma_.AllocTensor<T_BETA>();
         LocalTensor<T_BETA> betaLocal = inQueueBeta_.AllocTensor<T_BETA>();
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(1),                         // blockCount
+            static_cast<uint16_t>(1),                        // blockCount
             static_cast<uint32_t>(tileLen * sizeof(T_BETA)), // blockLen
-            static_cast<uint32_t>(0),                         // srcStride
-            static_cast<uint32_t>(0),                         // dstStride
-            0                                                 // rsv
+            static_cast<uint32_t>(0),                        // srcStride
+            static_cast<uint32_t>(0),                        // dstStride
+            0                                                // rsv
         };
         DataCopyPadExtParams<T_BETA> padParams{
             false,                   // isPad
             static_cast<uint8_t>(0), // leftPadding
             static_cast<uint8_t>(0), // rightPadding
-            static_cast<T_BETA>(0)  // paddingValue
+            static_cast<T_BETA>(0)   // paddingValue
         };
         DataCopyPad(gammaLocal, gammaGm_[cOffset], copyParams, padParams);
         DataCopyPad(betaLocal, betaGm_[cOffset], copyParams, padParams);
@@ -298,10 +295,6 @@ private:
         }
     }
 
-    // xFp32Local：过程中的Float32的x
-    // xReduceLocal：variance
-    // curRows：当前UB一次处理多少行
-    // numColAlign：r_，要不要对齐？和什么对齐？
     __aicore__ inline void CalculateSquareReduceSum(
         LocalTensor<T_X>& xLocal, LocalTensor<T_MEAN>& meanLocal, LocalTensor<T_MEAN>& varLocal,
         LocalTensor<float>& meanFp32Local, LocalTensor<float>& varFp32Local, uint32_t curRows, uint32_t numColAlign,
@@ -645,10 +638,6 @@ private:
         }
     }
 
-    // xReduceLocal：输入的当次UB上要处理的var值
-    // curRows：当前UB一次处理多少行
-    // epsilon：计算rstd时用的分母极小值
-    // rstdLocal：输出的当次UB处理完的rstd值
     __aicore__ inline void CalculateRstd(
         LocalTensor<float>& varLocal, uint32_t curRows, float epsilon, LocalTensor<float>& rstdLocal)
     {
@@ -744,8 +733,8 @@ private:
     int64_t numN_;
     int64_t numC_;
     int64_t numR_;
-    uint64_t rAlign_;           // r 对齐
-    uint32_t binaryAddQuotient_;   // 二分累加折叠点
+    uint64_t rAlign_;            // r 对齐
+    uint32_t binaryAddQuotient_; // 二分累加折叠点
 
     uint32_t perCoreCnt_;
     float epsilon_{0};

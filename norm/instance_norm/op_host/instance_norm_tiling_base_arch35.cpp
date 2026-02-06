@@ -57,8 +57,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetPlatformInfo()
     auto compileInfoPtr = reinterpret_cast<const InstanceNormCompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_IF(
         compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"), return ge::GRAPH_FAILED);
-    vl = compileInfoPtr->vectorLength / sizeof(float);
-    blockSize = compileInfoPtr->blockSize;
+    vlfp32 = compileInfoPtr->vectorLength / sizeof(float);
+    ubBlockSize = compileInfoPtr->ubBlockSize;
     vectorLength = compileInfoPtr->vectorLength;
 
     if (platformInfo != nullptr) {
@@ -99,10 +99,13 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     }
     auto xDesc = context_->GetInputDesc(INPUT_X_INDEX);
     auto gammaDesc = context_->GetInputDesc(INPUT_GAMMA_INDEX);
+    auto meanDesc = context_->GetOutputDesc(OUTPUT_MEAN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
     dataType = xDesc->GetDataType();
     gammaDataType = gammaDesc->GetDataType();
+    meanDataType = meanDesc->GetDataType();
     format = xDesc->GetFormat().GetStorageFormat();
     if (format == FORMAT_NCHW) {
         OP_CHECK_IF(

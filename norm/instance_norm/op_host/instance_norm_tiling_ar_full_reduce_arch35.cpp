@@ -20,7 +20,7 @@ using namespace ge;
 
 namespace optiling {
 constexpr int64_t TILINGKEY_AR_FULL_REDUCE = 200000;
-
+constexpr int64_t RESERVER_FOR_ALIGN = 512;
 constexpr int64_t SMALL_BUFFER_NUM_T = 2;
 constexpr int64_t SMALL_BUFFER_NUM_FP32 = 6;
 constexpr int64_t LARGE_BUFFER_NUM = 2;
@@ -29,19 +29,21 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t AR_BINARY_ADD_THRESHOLD = 8;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
-
 constexpr int64_t FP32_BYTE = 4;
 constexpr int64_t FP16_BYTE = 2;
+constexpr uint32_t ULONG_BIT_LEN = 64;
+
+constexpr uint32_t NUM_2 = 2;
 
 bool InstanceNormARFullReduceTiling::IsCapable()
 {
     // ARA当a0=1的特例纳入此场景
     if (format != FORMAT_NCHW && format != FORMAT_NCDHW) {
-        // NHWC和NHDWC场景中，如果a0是1，也放在AR模版处理
         if (a0 != 1) {
             return false;
         }
     }
+    uint64_t ubfp32 = ubBlockSize / sizeof(float);
     // 数据类型的元素宽度
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
@@ -51,83 +53,59 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
         gammaElemSize = FP16_BYTE;
     }
-
-    // 判断r是否可全载
-    int64_t ubCanUseSize = (((aicoreParams_.ubSize / DOUBLE_BUFFER) / blockSize) * blockSize);          // blockSize为32B，用于UB对齐，是在GetPlatformInfo()中获得
-    int64_t ubSizePerA =
-        (LARGE_BUFFER_NUM * r + 1) * elemSize + SMALL_BUFFER_NUM_T * gammaElemSize + SMALL_BUFFER_NUM_FP32 * FP32_BYTE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        ubSizePerA = LARGE_BUFFER_NUM * r * elemSize + (r + 1) * FP32_BYTE + SMALL_BUFFER_NUM_T * elemSize +
-                         SMALL_BUFFER_NUM_FP32 * FP32_BYTE;
-    }          // 问：为何按照dataType如此区分？
-    int64_t aFactor = ubCanUseSize / ubSizePerA;
-    int64_t aFactorAlign = (((aFactor * elemSize) / blockSize) * blockSize) / elemSize; // UB能装的这种尺寸的r的行数，实际是对r的判断
-    if (aFactorAlign >= 1) {    // 说明UB至少能装满一整行A，说明可全载
-        td_.set_aFactor(aFactorAlign);
-        return true;
+    int64_t meanElemSize = FP32_BYTE;
+    if (meanDataType == ge::DT_FLOAT16 || meanDataType == ge::DT_BF16) {
+        meanElemSize = FP16_BYTE;
     }
-    return false;
+
+    uint64_t rAlign = Ops::Base::CeilAlign(r * elemSize, ubBlockSize) / elemSize;
+    // 计算 二分累加 分界点
+    uint64_t binAddQuotient = rAlign == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(rAlign)));
+    binAddQuotient = (binAddQuotient == rAlign) ? binAddQuotient / NUM_2 : binAddQuotient;
+    uint64_t binAddBufferOneline = Ops::Base::CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32);
+
+    // 输入输出：
+    // inQueueX_:       rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
+    // inQueueGamma_:   cInner_ * sizeof(T_BETA)       # 32B 对齐 
+    // inQueueBeta_:    cInner_ * sizeof(T_BETA)       # 32B 对齐
+    // outQueueY_:      rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
+    // outQueueMean_:   cInner_ * sizeof(T_MEAN)        # 32B 对齐
+    // outQueueVariance_:   cInner_ * sizeof(T_MEAN)    # 32B 对齐
+    // 缓存:
+    // rstdBuf_:        (cInner_ + VL_FP32 - 1) / VL_FP32 * sizeof(float)  # VlSize 对齐
+    // meanFp32Buff_:   cInner_ * sizeof(float)   # 32B 对齐
+    // binaryAddBuf_:   cInner_ * binAddBufferOneline
+    // 计算可全载的行数
+    uint64_t cInner = (aicoreParams_.ubSize - RESERVER_FOR_ALIGN) /
+        ((rAlign * elemSize * NUM_2 + gammaElemSize * NUM_2 + meanElemSize * NUM_2) * NUM_2 + sizeof(float) +
+         binAddBufferOneline);
+    if (cInner < 1) {
+        return false;
+    }
+    uint64_t cOuter = (a0 + cInner - 1) / cInner;
+    uint64_t cTail = a0 - (cOuter - 1) * cInner;
+    uint64_t totalTileCnt = cOuter * a1;
+    uint64_t perCoreCnt = Ops::Base::CeilDiv(totalTileCnt, aicoreParams_.blockDim);
+    blockNum_ = Ops::Base::CeilDiv(totalTileCnt, perCoreCnt);
+
+    td_.set_numN(a1);
+    td_.set_numC(a0);
+    td_.set_numR(r);
+    td_.set_rAlign(rAlign);
+    td_.set_cInner(cInner);
+    td_.set_cOuter(cOuter);
+    td_.set_cTail(cTail);
+    td_.set_binaryAddQuotient(binAddQuotient);
+    td_.set_perCoreCnt(perCoreCnt);
+    td_.set_epsilon(epsilon);
+    td_.set_avgFactor(1.0 / r);
+    return true;
 }
 
-ge::graphStatus InstanceNormARFullReduceTiling::BinaryAddTiling()
-{
-    int64_t binaryQuotient = AR_BINARY_ADD_THRESHOLD;
-    while (binaryQuotient < r) {
-        binaryQuotient *= BINARY_ADD_COEF;
-    }
-    binaryQuotient /= BINARY_ADD_COEF;
-    td_.set_binaryAddQuotient(binaryQuotient);
-    int64_t binaryAddNum = binaryQuotient / AR_BINARY_ADD_THRESHOLD;
-    int64_t binaryAddK = 0;
-    int64_t curBinaryAddNum = 1;
-    while (curBinaryAddNum < binaryAddNum) {
-        binaryAddK++;
-        curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
-    }
-    if (curBinaryAddNum == binaryAddNum) {
-        td_.set_binaryAddK(binaryAddK);
-        td_.set_binaryAddLast(0);
-    } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
-        td_.set_binaryAddK(binaryAddK - 1);
-        td_.set_binaryAddLast(1);
-    } else {
-        OP_LOGE(context_->GetNodeName(), "Binary add calculate error.");
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 ge::graphStatus InstanceNormARFullReduceTiling::DoOpTiling()
 {
-    // dim
-    td_.set_r(r);
-    td_.set_a1(a1);
-    int64_t powerOfTwoForR = 1;
-    while (powerOfTwoForR < r) {
-        powerOfTwoForR *= BINARY_ADD_COEF;
-    }
-    td_.set_powerOfTwoForR(powerOfTwoForR);  // 小于r的最大的2的幂次
-    // attr
-    td_.set_epsilon(epsilon);
-    // core num
-    int64_t elemSize = FP32_BYTE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        elemSize = FP16_BYTE;
-    }
-    int64_t theLeastAPerCore = blockSize / elemSize;
-    int64_t blockFactor = (a1 + aicoreParams_.blockDim - 1) / aicoreParams_.blockDim;
-    if (blockFactor < theLeastAPerCore) {
-        blockFactor = theLeastAPerCore;
-    }
-    blockNum_ = (a1 + blockFactor - 1) / blockFactor;
-    td_.set_aBlockFactor(blockFactor);
-    td_.set_blockNum(blockNum_);
-    int64_t rAlign = (r + blockSize / elemSize - 1) / (blockSize / elemSize);
-    td_.set_rAlign(rAlign);
-    if (r <= AR_BINARY_ADD_THRESHOLD) {  // r的尺寸小于8时，不用二分累加
-        return ge::GRAPH_SUCCESS;
-    }
-    return BinaryAddTiling();
+    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t InstanceNormARFullReduceTiling::GetTilingKey() const
