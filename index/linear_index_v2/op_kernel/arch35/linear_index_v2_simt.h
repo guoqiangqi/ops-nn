@@ -65,8 +65,8 @@ public:
 private:
     __aicore__ inline void ProcessMain(int loopIdx, uint64_t calcNum)
     {
-        __gm__ int* strideAddr = (__gm__ int*)strideGm_.GetPhyAddr();
-        __gm__ int* valueSizeAddr = (__gm__ int*)valueSizeGm_.GetPhyAddr();
+        __gm__ int* strideAddr = (__gm__ T*)strideGm_.GetPhyAddr();
+        __gm__ int* valueSizeAddr = (__gm__ T*)valueSizeGm_.GetPhyAddr();
         LocalTensor<T> outputUbBuf = outputUb_.Get<T>();
         Duplicate(outputUbBuf, static_cast<T>(0), ubThres_);
         PipeBarrier<PIPE_V>();
