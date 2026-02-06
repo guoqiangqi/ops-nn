@@ -23,7 +23,7 @@
 #include <fcntl.h>
 
 #include "acl/acl.h"
-#include "aclnn_scatter_list.h"
+#include "aclnnop/aclnnInner_scatter_list.h"
 
 #define SUCCESS 0
 #define FAILED 1
