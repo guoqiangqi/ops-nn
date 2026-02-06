@@ -75,23 +75,23 @@ bool AdaptiveAvgPool3DGradTilingBaseV35::CheckInputShape()
     return true;
 }
 
-// ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::CheckInputDtype()
-// {
-//     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(GRAD_INDEX));
-//     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X_INDEX));
-//     auto gradDataType = context_->GetInputDesc(GRAD_INDEX)->GetDataType();
-//     auto xDataType = context_->GetInputDesc(X_INDEX)->GetDataType();
+ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::CheckInputDtype()
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(GRAD_INDEX));
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X_INDEX));
+    auto gradDataType = context_->GetInputDesc(GRAD_INDEX)->GetDataType();
+    auto xDataType = context_->GetInputDesc(X_INDEX)->GetDataType();
     
-//     OP_CHECK_IF(
-//         xDataType != gradDataType,
-//         OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
-//         return ge::GRAPH_FAILED);
-//     OP_CHECK_IF(
-//         (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
-//         OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
-//         return ge::GRAPH_FAILED);
-//     return ge::GRAPH_SUCCESS;
-// }
+    OP_CHECK_IF(
+        xDataType != gradDataType,
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
 // ge::graphStatus AdaptiveAvgPool3DGradTilingBaseV35::SetInputParams()
 // {
