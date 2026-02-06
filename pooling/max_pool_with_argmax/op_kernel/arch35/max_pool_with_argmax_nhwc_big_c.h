@@ -33,7 +33,7 @@ constexpr int64_t THREE_DIM = 3;
 constexpr int64_t DIGIT_1 = 1;
 constexpr int64_t DIGIT_2 = 2;
 
-template <typename T1, typename T2, uint32_t IS_PAD = 0, uint32_t NANPROP = 0>
+template <typename T1, typename T2, uint32_t IS_PAD = 0>
 class MaxPoolWithArgmaxNhwCKernel
 {
 public:
@@ -170,8 +170,8 @@ public:
     int64_t xLocalUbOffset = 0;
 };
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::ParseTilingData(
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::ParseTilingData(
     const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData& tilingData)
 {
     cInput_ = tilingData.cInput;
@@ -213,8 +213,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Par
     wKernelOuter_ = tilingData.wKernelOuter;
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax)
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax)
 {
     ParseTilingData(*tilingData_);
     blockIdx_ = GetBlockIdx();
@@ -232,8 +232,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Ini
     pipe_->InitBuffer(helperTBuf_, HELPER_BUFFER_SIZE);
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::ScalarCompute(int64_t loopNum)
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::ScalarCompute(int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
     int64_t hwc = hOutputOuter_ * wOutputOuter_ * cOutputOuter_;
@@ -305,8 +305,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Sca
     indexWHplanOffset_ = (hInputAxisOffset_ + wInputAxisOffset_) / cInput_;
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::InitHelpBuf()
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::InitHelpBuf()
 {
     __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
     __local_mem__ T2* argmaxHelp =
@@ -325,8 +325,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Ini
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyResultToUb(__local_mem__ T1* maxValueLocal,
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::CopyResultToUb(__local_mem__ T1* maxValueLocal,
                                                                                      __local_mem__ T2* argmaxLocal)
 {
     __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
@@ -346,8 +346,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Cop
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Process()
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::Process()
 {
     if (blockIdx_ >= usedCoreNum_) {
         return;
@@ -385,8 +385,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Pro
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Compute(__local_mem__ T1* maxValueLocal,
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::Compute(__local_mem__ T1* maxValueLocal,
                                                                               __local_mem__ T2* argmaxLocal)
 {
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
@@ -408,9 +408,9 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Com
     inputQue_.FreeTensor(xLocal);
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
+template <typename T1, typename T2, uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::MaxPoolAndArgmaxVF(
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxVF(
     __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
 {
     __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
@@ -450,6 +450,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
                 AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
                 AscendC::MicroAPI::RegTensor<T2> argmaxResVreg;
                 AscendC::MicroAPI::MaskReg neMask;
+                AscendC::MicroAPI::MaskReg neMaskT2;
+                AscendC::MicroAPI::MaskReg neMaskT4;
                 AscendC::MicroAPI::MaskReg gtMask;
                 AscendC::MicroAPI::MaskReg gtMaskT2;
                 AscendC::MicroAPI::MaskReg gtMaskT4;
@@ -477,7 +479,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
                             AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
                             AscendC::MicroAPI::DataCopy(argmaxResVreg, argmaxHelp);
                         } else {
-                            DuplicateLowestReg(vreg0);
+                            AscendC::MicroAPI::DataCopy(vreg0, xLocal + startInUb);
                             AscendC::MicroAPI::Duplicate(argmaxResVreg, T2(-1));
                         }
 
@@ -486,15 +488,21 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
                                 AscendC::MicroAPI::DataCopy(
                                     vreg1,
                                     xLocal + startInUb + (hKernelIdx * wInputActual + wKernelIdx) * cOutputActualAlign);
-                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, scopeHWCOffset + (hKernelIdx * wInput + wKernelIdx) * cInput_);
 
-                                if constexpr (NANPROP == 1) {
-                                    AscendC::MicroAPI::Compare<T1, CMPMODE::LE>(gtMask, vreg1, vreg0, computeMaskT1);
-                                    AscendC::MicroAPI::MaskNot(gtMask, gtMask, computeMaskT1);
+                                AscendC::MicroAPI::CompareScalar<T2, CMPMODE::EQ>(neMask, argmaxResVreg, T2(-1), computeMaskT2);
+                                AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
+                                    AscendC::MicroAPI::MaskPack(neMaskT2, neMask);
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT2, computeMaskT1);
                                 } else {
-                                    AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                    AscendC::MicroAPI::MaskPack(neMaskT2, neMask);
+                                    AscendC::MicroAPI::MaskPack(neMaskT4, neMaskT2);
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT4, computeMaskT1);
                                 }
 
+                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, scopeHWCOffset + (hKernelIdx * wInput + wKernelIdx) * cInput_);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
@@ -524,9 +532,9 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
+template <typename T1, typename T2, uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::MaxPoolAndArgmaxVFForPad(
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxVFForPad(
     __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
 {
     __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
@@ -614,6 +622,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
                         AscendC::MicroAPI::MaskReg computeMaskT1 = AscendC::MicroAPI::UpdateMask<T1>(computeLoopVL);
                         AscendC::MicroAPI::MaskReg computeMaskT2 = AscendC::MicroAPI::UpdateMask<T2>(computeLoopVLT2);
                         AscendC::MicroAPI::MaskReg neMask;
+                        AscendC::MicroAPI::MaskReg neMaskT2;
+                        AscendC::MicroAPI::MaskReg neMaskT4;
                         AscendC::MicroAPI::MaskReg gtMask;
                         AscendC::MicroAPI::MaskReg gtMaskT2;
                         AscendC::MicroAPI::MaskReg gtMaskT4;
@@ -633,15 +643,21 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
                                 AscendC::MicroAPI::DataCopy(
                                     vreg1, xLocal + startInUb +
                                                (hKernelIdx * wInputActualPad + wKernelIdx) * cOutputActualAlign);
-                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, (hKernelIdx * wInput + wKernelIdx) * cInput_ + kernelStartArgmaxOffset);
 
-                                if constexpr (NANPROP == 1) {
-                                    AscendC::MicroAPI::Compare<T1, CMPMODE::LE>(gtMask, vreg1, vreg0, computeMaskT1);
-                                    AscendC::MicroAPI::MaskNot(gtMask, gtMask, computeMaskT1);
+                                AscendC::MicroAPI::CompareScalar<T2, CMPMODE::EQ>(neMask, argmaxResVreg, T2(-1), computeMaskT2);
+                                AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
+                                    AscendC::MicroAPI::MaskPack(neMaskT2, neMask);
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT2, computeMaskT1);
                                 } else {
-                                    AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                    AscendC::MicroAPI::MaskPack(neMaskT2, neMask);
+                                    AscendC::MicroAPI::MaskPack(neMaskT4, neMaskT2);
+                                    AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT4, computeMaskT1);
                                 }
 
+                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, (hKernelIdx * wInput + wKernelIdx) * cInput_ + kernelStartArgmaxOffset);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
@@ -671,8 +687,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyOut()
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::CopyOut()
 {
     LocalTensor<T1> maxValueLocal = maxValueQue_.DeQue<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
@@ -701,8 +717,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Cop
     argmaxQue_.FreeTensor(argmaxLocal);
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::FillPadNegVF(__local_mem__ T1* xLocalAddr)
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::FillPadNegVF(__local_mem__ T1* xLocalAddr)
 {
     int32_t top = baseBlockTopOffsetInOcean_;
     int32_t left = baseBlockLeftOffsetInOcean_;
@@ -775,8 +791,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Fil
     }
 }
 
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyIn()
+template <typename T1, typename T2, uint32_t IS_PAD>
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::CopyIn()
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
     __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();

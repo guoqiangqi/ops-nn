@@ -120,13 +120,6 @@ TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800001) {
     ExcuteTestCase({17, 14, 8, 11}, {17, 4, 1, 11}, "float32", "int32", "test_case_nhwc_bigc_800001", 800001UL, tiling);
 }
 
-TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800011) {
-    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData tiling = {
-        2, 2, 2, 1, 1, 2, 2, 8303, 2, 0, 0, 5, 4, 69, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2, 1, 35, 640, 160, 320, 0, 0, 0, 0, 0, 0, 0
-    };
-    ExcuteTestCase({344, 2, 2, 2}, {344, 1, 1, 2}, "float32", "int32", "test_case_nhwc_bigc_800011", 800011UL, tiling);
-}
-
 TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800002) {
     MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData tiling = {
         19, 5, 7, 2, 7, 4, 2, 4, 1, 0, 1, 1, 1, 17, 1, 1, 2, 6, 1, 2, 19, 19, 1, 2, 2, 34, 1792, 384, 1536, 1, 0, 0, 0, 0, 0, 0
@@ -134,25 +127,11 @@ TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800002) {
     ExcuteTestCase({17, 5, 7, 19}, {17, 2, 7, 19}, "float32", "int64", "test_case_nhwc_bigc_800002", 800002UL, tiling);
 }
 
-TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800012) {
-    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData tiling = {
-        79828, 2, 1, 1, 1, 2, 2, 2, 2, 0, 0, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2560, 468, 32, 1, 1, 64, 20480, 5120, 20480, 1, 0, 0, 0, 0, 0, 0
-    };
-    ExcuteTestCase({2, 2, 1, 79828}, {2, 1, 1, 79828}, "float32", "int64", "test_case_nhwc_bigc_800012", 800012UL, tiling);
-}
-
 TEST_F(max_pool_with_argmax_test, test_case_nhwc_smallc_700001) {
     MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData tiling = {
         3, 7, 5871, 3, 587, 2, 2, 2, 10, 0, 0, 1, 1, 3, 1, 1, 3, 83, 6, 8, 3, 3, 1, 2, 2, 36, 52608, 2656, 10624, 0, 0, 0, 0, 0, 0, 0
     };
     ExcuteTestCase({3, 7, 5871, 3}, {3, 3, 587, 3}, "float32", "int64", "test_case_nhwc_smallc_700001", 700001UL, tiling);
-}
-
-TEST_F(max_pool_with_argmax_test, test_case_nhwc_smallc_700011) {
-    MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData tiling = {
-        15, 2218, 4, 1109, 1, 2, 2, 2, 1068, 0, 0, 1, 1, 4, 73, 14, 16, 1, 1, 1, 15, 15, 1, 1, 1, 64, 9344, 2336, 4672, 0, 0, 0, 0, 0, 0, 0
-    };
-    ExcuteTestCase({4, 2218, 4, 15}, {4, 1109, 1, 15}, "float32", "int32", "test_case_nhwc_smallc_700011", 700011UL, tiling);
 }
 
 TEST_F(max_pool_with_argmax_test, test_case_nchw_simt_50101) {
