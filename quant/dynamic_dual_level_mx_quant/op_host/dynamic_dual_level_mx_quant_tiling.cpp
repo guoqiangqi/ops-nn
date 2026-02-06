@@ -99,7 +99,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype() const
+ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype()
 {
     auto inputXPtr = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
@@ -111,6 +111,26 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype() const
             "Input x's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please check.",
             Ops::Base::ToString(xDtype).c_str()),
         return ge::GRAPH_FAILED);
+
+    auto inputsmoothScalePtr = context_->GetOptionalInputDesc(1);
+    if (inputsmoothScalePtr != nullptr) {
+        auto smoothScaleDtype = inputsmoothScalePtr->GetDataType();
+        OP_CHECK_IF(
+            INPUT_SUPPORT_DTYPE_SET.count(smoothScaleDtype) == 0,
+            OP_LOGE(
+                context_->GetNodeName(),
+                "Input smooth_scale's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please "
+                "check.",
+                Ops::Base::ToString(smoothScaleDtype).c_str()),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            xDtype != smoothScaleDtype,
+            OP_LOGE(
+                context_->GetNodeName(), "x[%s] ans smooth_scale[%s] dtype is not equal, please check.",
+                Ops::Base::ToString(xDtype).c_str(), Ops::Base::ToString(smoothScaleDtype).c_str()),
+            return ge::GRAPH_FAILED)
+        hasSmooth = 1;
+    }
 
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
@@ -148,7 +168,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype() const
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicDualLevelMxQuantTiling::CheckShape() const
+ge::graphStatus DynamicDualLevelMxQuantTiling::CheckShape()
 {
     auto xShapePtr = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
@@ -161,6 +181,18 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckShape() const
             "When output y's data type is FLOAT4_E2M1, the x last axis should be even, please check."),
         return ge::GRAPH_FAILED);
 
+    auto smoothScaleShapePtr = context_->GetOptionalInputShape(1);
+    if (smoothScaleShapePtr != nullptr) {
+        auto smoothScaleShape = smoothScaleShapePtr->GetStorageShape();
+        OP_CHECK_IF(
+            smoothScaleShape.GetDimNum() != 1 || xShape.GetDim(xShape.GetDimNum() - 1) != smoothScaleShape.GetDim(0),
+            OP_LOGE(
+                context_->GetNodeName(),
+                "The shape of smooth_scale :%s, must be 1 dimension and equal with the last axis of x, please check.",
+                Shape2String(smoothScaleShape).c_str()),
+            return ge::GRAPH_FAILED);
+    }
+
     auto yShapePtr = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
@@ -168,8 +200,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckShape() const
     OP_CHECK_IF(
         xShape != yShape,
         OP_LOGE(
-            context_->GetNodeName(), 
-            "The shape of output y:%s must be same with shape of input x:%s, please check.",
+            context_->GetNodeName(), "The shape of output y:%s must be same with shape of input x:%s, please check.",
             Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -324,6 +355,10 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::AutoTiling()
 void DynamicDualLevelMxQuantTiling::SplitCore()
 {
     // 计算ub能处理多少个基本块
+    uint64_t smoothScaleUbSize = 0;
+    if (hasSmooth == 1) {
+        smoothScaleUbSize = BLOCK_SIZE * BYTES_OF_INPUT_TYPE * N_BUFFER;
+    }
     uint64_t xUbSize = BLOCK_SIZE * BYTES_OF_INPUT_TYPE * N_BUFFER;
     uint64_t yUbSize = BLOCK_SIZE / DIGIT_TWO * N_BUFFER;
     uint64_t tempXUbSize = BLOCK_SIZE * BYTES_OF_INPUT_TYPE;
@@ -333,9 +368,9 @@ void DynamicDualLevelMxQuantTiling::SplitCore()
     uint64_t level1ScaleUbSize = DIGIT_32 * N_BUFFER;
     // ceilAlign(2*512/32,32)
     uint64_t level1ScaleReciprocalUbSize = DIGIT_32;
-    tilingParams.ubFactor =
-        (tilingParams.ubSize - RESERVED_UB_SIZE) /
-        (xUbSize + yUbSize + tempXUbSize + level0ScaleUbSize + level1ScaleUbSize + level1ScaleReciprocalUbSize);
+    tilingParams.ubFactor = (tilingParams.ubSize - RESERVED_UB_SIZE) /
+                            (xUbSize + yUbSize + tempXUbSize + level0ScaleUbSize + level1ScaleUbSize +
+                             level1ScaleReciprocalUbSize + smoothScaleUbSize);
 }
 
 ge::graphStatus DynamicDualLevelMxQuantTiling::SetTilingParams()

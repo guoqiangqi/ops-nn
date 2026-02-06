@@ -113,8 +113,8 @@ public:
 
 private:
     ge::graphStatus GetAttr();
-    ge::graphStatus CheckDtype() const;
-    ge::graphStatus CheckShape() const;
+    ge::graphStatus CheckDtype();
+    ge::graphStatus CheckShape();
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus MergeAxis();
     ge::graphStatus SetTilingParams();
@@ -129,6 +129,7 @@ private:
 
 private:
     uint64_t roundMode_ = 0;
+    uint64_t hasSmooth = 0;
     gert::TilingContext* context_ = nullptr;
     DynamicDualLevelMxQuantTilingData tilingData;
     DynamicDualLevelMxQuantTilingParam tilingParams;
