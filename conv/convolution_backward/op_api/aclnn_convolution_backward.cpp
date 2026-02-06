@@ -1757,10 +1757,8 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
     CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
-    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
-      mmDwOutputND->GetViewOffset());
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),mmDwOutputND->GetViewOffset());
     CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput->SetDataType(gradWeight->GetDataType());
   } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
@@ -1777,12 +1775,9 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
     aclIntArray *pdim = executor->AllocIntArray(dim, 1);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput2d = l0op::ReduceSumOp(mmDwOutput2d, pdim, false, executor);
-    OP_CHECK(mmDwOutput2d != nullptr,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with mmDwOutput failed."),
-            return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(mmDwOutput2d != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with mmDwOutput failed."), return ACLNN_ERR_INNER_NULLPTR);
     auto mmDwOutputND = l0op::ReFormat(mmDwOutput2d, op::Format::FORMAT_ND);
-    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(),
-      mmDwOutputND->GetViewOffset());
+    mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(), mmDwOutputND->GetViewOffset());
     CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput->SetDataType(gradWeight->GetDataType());
   }
