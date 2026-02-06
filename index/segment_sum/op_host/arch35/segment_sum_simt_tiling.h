@@ -37,7 +37,6 @@ private:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetTilingKey() const override;
-    ge::graphStatus GetWorkspaceSize() override;
     void DumpTilingInfo() override;
     void SetTilingData() override;
 

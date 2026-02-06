@@ -22,7 +22,7 @@ static constexpr uint64_t TEMPLATE_SIMT = 1000;
 static constexpr uint64_t TEMPLATE_SIMT_DETERMINSTIC = 1001;
 static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t ROWS_IN_WORKSPACE = 128;
-static const std::set<ge::DataType> determinsiticType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BFLOAT16};
+static const std::set<ge::DataType> determinsiticType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 bool SegmentSumSimtTiling::IsCapable()
 {
@@ -44,10 +44,10 @@ ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
     maxSegIdsInUb = (ubSize_ / DOUBLE - ubBlockSize_) / idTypeBytes_;
     segIdsPerLoop_ = maxSegIdsInUb > segIdsPerCore_ ? segIdsPerCore_ : maxSegIdsInUb;
     segIdsPerLoopTailCore_ = maxSegIdsInUb > segIdsTailCore_ ? segIdsTailCore_ : maxSegIdsInUb;
-    loopTimes_ = Ops::Base::CeilDiv(segIdsPerCore_, segIdsPerLoop);
-    loopTimesTailCore_ = Ops::Base::CeilDiv(segIdsTailCore_, segIdsPerLoopTailCore);
-    segIdsTailLoop_ = segIdsPerCore_ - (loopTimes - 1) * segIdsPerLoop;
-    segIdsTailLoopTailCore_ = segIdsTailCore_ - (loopTimesTailCore - 1) * segIdsPerLoopTailCore;
+    loopTimes_ = Ops::Base::CeilDiv(segIdsPerCore_, segIdsPerLoop_);
+    loopTimesTailCore_ = Ops::Base::CeilDiv(segIdsTailCore_, segIdsPerLoopTailCore_);
+    segIdsTailLoop_ = segIdsPerCore_ - (loopTimes_ - 1) * segIdsPerLoop_;
+    segIdsTailLoopTailCore_ = segIdsTailCore_ - (loopTimesTailCore_ - 1) * segIdsPerLoopTailCore_;
 
     SetTilingData();
     return ge::GRAPH_SUCCESS;
