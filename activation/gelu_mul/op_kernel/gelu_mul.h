@@ -330,6 +330,7 @@ __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32
 
     Div(castFp32, castFp32, tempRes, calCount);
     PipeBarrier<PIPE_V>();
+#endif
 }
 #endif
 
