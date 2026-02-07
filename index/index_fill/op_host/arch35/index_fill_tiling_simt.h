@@ -15,12 +15,12 @@
  */
 
 /* !
- * \file index_fill_simt_tiling.h
+ * \file index_fill_tiling_simt.h
  * \brief
  */
 
-#ifndef INDEX_FILL_TILING_COMMON_H_
-#define INDEX_FILL_TILING_COMMON_H_
+#ifndef INDEX_FILL_TILING_SIMT_H_
+#define INDEX_FILL_TILING_SIMT_H_
 
 #include "index_fill_tiling_common.h"
 
@@ -35,9 +35,20 @@ public:
     ~IndexFillSimtTiling() override
     {
     }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    void SetTilingData() override;
+    uint64_t GetTilingKey() const override;
+    void DumpTilingInfo() override;
+
+private:
+    void CalcUsedCoreNum();
 };
 
 ge::graphStatus Tiling4IndexFillSupportSimt(gert::TilingContext* context);
 
 }  // namespace optiling
-#endif  // INDEX_FILL_TILING_COMMON_H_
+#endif  // INDEX_FILL_TILING_SIMT_H_

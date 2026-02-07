@@ -48,6 +48,7 @@ option(ENABLE_EXPERIMENTAL "Enable experimental module" OFF)
 option(ENABLE_COVERAGE "Enable coverage" OFF)
 option(ENABLE_MSSANITIZER "Enable mssanitizer mode" OFF)
 option(ENABLE_OOM "Enable oom mode" OFF)
+option(ENABLE_DUMP_CCE "Enable dump_cce mode" OFF)
 option(OP_HOST_UT "Enable ophost ut" OFF)
 option(OP_API_UT "Enable opapi ut" OFF)
 option(OP_GRAPH_UT "Enable graph ut" OFF)
@@ -74,7 +75,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
