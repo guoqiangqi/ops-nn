@@ -26,7 +26,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dot.h"
 #include "level0/fill.h"
-#include "matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -224,6 +224,22 @@ inline static aclnnStatus CheckParam(
     return ACLNN_SUCCESS;
 }
 
+static bool CheckFormat(const aclTensor* selfTensor, const aclTensor* mat2Tensor, const aclTensor* outTensor)
+{
+    auto selfFormat = selfTensor->GetStorageFormat();
+    auto outTensorFormat = outTensor->GetStorageFormat();
+    bool noSupportFormat =
+        ((selfFormat == Format::FORMAT_FRACTAL_NZ) || (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
+    if (noSupportFormat) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            " The 'self' or 'out' tensor currently not supports NZ format"
+            "format");
+        return false;
+    }
+    return true;
+}
+
 inline static aclnnStatus CheckInputParams(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
@@ -241,6 +257,9 @@ inline static aclnnStatus CheckInputParams(
 
     // 3. 检查Shape是否支持
     CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查self和mat2的format是否符合要求
+    CHECK_RET(CheckFormat(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -927,7 +946,7 @@ aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
 
     // 构建matmul计算图
     auto matmulOut = BuildMatMulWeightNzGraph(self, mat2, out, cubeMathType, uniqueExecutor.get());
-    CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(matmulOut != nullptr, ACLNN_ERR_PARAM_INVALID);
     if (matmulOut->IsEmpty()) {
         // 当输出为空tensor的场景，空tensor处理
         *workspaceSize = 0;

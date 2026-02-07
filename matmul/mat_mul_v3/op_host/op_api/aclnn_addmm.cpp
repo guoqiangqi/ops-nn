@@ -14,7 +14,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "level0/muls.h"
@@ -81,7 +81,7 @@ static inline bool CheckDtypeValid(
     auto dtypeList = bf16flag ? dtypeSupportList : dtypeSupportListWithoutBf16;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat1, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false); 
     OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat1->GetDataType() == op::DataType::DT_BF16 ||
                       mat2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
@@ -391,13 +391,21 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         return false;
     }
 
+    if ((mat2->GetViewShape())[0] == 1 || (mat2->GetViewShape())[1] == 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        return false;
+    }
+
     return true;
 }
 
 static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    bool isSupportSocVersion = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
+    bool isSupportSocVersion =
+        (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+         socVersion == SocVersion::ASCEND950);
+
     if (!isSupportSocVersion) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
