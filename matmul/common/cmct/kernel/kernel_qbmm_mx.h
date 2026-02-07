@@ -150,13 +150,14 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
 
     if (params.problemShape.b == 1) {
         ProcessSingleBatch(params, bs, 0, true);
+        if constexpr (isAtomicAdd) {
+            AscendC::SetAtomicNone();
+        }
         return;
     }
 
     ProcessWithBatch(params, bs);
-    if constexpr (isAtomicAdd) {
-        AscendC::SetAtomicNone();
-    }
+
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
@@ -294,8 +295,14 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx),
             Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
-
         AddBatchOffset(params);
+        AscendC::printf("=================================================================================================");
+        AscendC::printf("Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_));
+        AscendC::printf("Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_));
+        AscendC::printf("Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_));
+        AscendC::printf("Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_));
+        AscendC::printf("Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_));
+        AscendC::printf("Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_): %d", Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_));
         mmadOp_(
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
