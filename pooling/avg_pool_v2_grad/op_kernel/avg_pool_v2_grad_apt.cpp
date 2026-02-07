@@ -13,6 +13,7 @@
  * \brief
  */
 #include "arch35/avg_pool_v2_grad_simt.h"
+#include "arch35/avg_pool_v2_grad_nhwc_kernel.h"
 #include "arch35/avg_pool_v2_grad_tiling_data.h"
 #include "arch35/avg_pool_v2_grad_tiling_key.h"
 using namespace AscendC;
