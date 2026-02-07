@@ -130,6 +130,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     // apiTemp size
     int64_t welfordUpdateApiTempSize = 0;
     int64_t welfordFinalizeApiTempSize = 0;
+    int64_t normalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
     ge::Shape tensorShape({1, welfordTileLength});
@@ -138,8 +139,10 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     welfordUpdateApiTempSize = minValue;
     AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
     welfordFinalizeApiTempSize = minValue;
-
-    apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+    AscendC::GetNormalizeMaxMinTmpSize(
+        tensorShape, GammaBetaTypeSize, xDataTypeSize, true, true, false, maxValue, minValue);
+    normalizeApiTempSize = minValue;
+    apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize + normalizeApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
     // total size
