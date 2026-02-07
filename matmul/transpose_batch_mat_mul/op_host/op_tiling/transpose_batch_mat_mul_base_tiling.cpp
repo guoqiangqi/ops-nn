@@ -234,9 +234,8 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo &runInfo,
 
 void TransposeBatchMatMulBaseTiling::ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN)
 {
-    uint64_t baseKAlignNum = (!args_.isATrans && args_.isBTrans) ?
-                                GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
-                                GetAlignNumWithDataType(DEFAULT_SIZE, args_.aType);
+    uint64_t baseKAlignNum =
+        (!args_.isATrans && args_.isBTrans) ? GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) : BLOCK_CUBE;
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
     uint64_t maxBaseK =
         GetAlignNumWithDataType(compileInfo_.l0ASize / NUM_TWO, args_.aType) / std::max(tempBaseM, tempBaseN);
