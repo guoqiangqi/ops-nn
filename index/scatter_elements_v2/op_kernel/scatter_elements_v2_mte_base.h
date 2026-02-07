@@ -266,7 +266,7 @@ public:
         PipeBarrier<PIPE_V>();
         CreateVecIndex(offsetLocal, 0, rows);
         PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, colsAligned * sizeof(int32_t), rows);
+        Muls(offsetLocal, offsetLocal, (int32_t)(colsAligned * sizeof(int32_t)), rows);
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < cols; i++) {
             Add(offsetLocal[i * rows], offsetLocal[i * rows], offsetLocal, rows);
