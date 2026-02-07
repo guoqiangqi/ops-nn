@@ -93,6 +93,43 @@ public:
             AscendC::MicroAPI::RegTensor<INDEX>& gradInputHWValueConstReg,
             AscendC::MicroAPI::RegTensor<INDEX>& gradInputWValueConstReg,
             AscendC::MicroAPI::MaskReg& allMaskIndex);
+    __aicore__ inline void CalAndCopyGradInputStAndEdSingle(
+
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
+        __local_mem__ INDEX* gmStAddr,
+        __local_mem__ INDEX* gmEdAddr,
+        INDEX idxOutput_,
+        INDEX idxGradInput_,
+        INDEX idxAxisIndex_,
+        INDEX idxOutputActual_,
+        AscendC::MicroAPI::MaskReg& allMaskIndex
+    );
+    __aicore__ inline void CalAndCopyGradInputStAndEdDHW(
+
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputD,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputW,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
+        __local_mem__ INDEX* gmStDAddr,
+        __local_mem__ INDEX* gmEdDAddr,
+        __local_mem__ INDEX* gmStHAddr,
+        __local_mem__ INDEX* gmEdHAddr,
+        __local_mem__ INDEX* gmStWAddr,
+        __local_mem__ INDEX* gmEdWAddr,
+        __local_mem__ INDEX* gmKernelSizeAddr,
+        AscendC::MicroAPI::MaskReg& allMaskIndex
+    );
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
@@ -427,7 +464,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
         AscendC::MicroAPI::RegTensor<INDEX>& gradInputDHWValueConstReg,
         AscendC::MicroAPI::RegTensor<INDEX>& gradInputHWValueConstReg,
         AscendC::MicroAPI::RegTensor<INDEX>& gradInputWValueConstReg,
-        AscendC::MicroAPI::MaskReg& allMaskIndex)
+        AscendC::MicroAPI::MaskReg& allMaskIndex
+)
 {
     AscendC::MicroAPI::RegTensor<INDEX> gradInputUbCalTemp;
 
@@ -457,6 +495,93 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
     AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hStLeftCornerIdx), allMaskIndex);
     // 算w
     AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wStLeftCornerIdx), allMaskIndex);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdSingle(
+
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
+    __local_mem__ INDEX* gmStAddr,
+    __local_mem__ INDEX* gmEdAddr,
+    INDEX idxOutput_,
+    INDEX idxGradInput_,
+    INDEX idxAxisIndex_,
+    INDEX idxOutputActual_,
+    AscendC::MicroAPI::MaskReg& allMaskIndex
+)
+{
+    // 计算std edd
+    AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, idxOutput_);
+    AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, idxGradInput_);
+    // 乘以大的除以小的反算 分别算st和ed
+    AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputIdxValue, gradKernelRegConstBig, allMaskIndex);
+    AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskIndex);
+    AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputIdxValue, INDEX(1), allMaskIndex);
+    AscendC::MicroAPI::Mul(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstBig, allMaskIndex);
+    AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskIndex);
+    AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskIndex);
+    AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskIndex);
+    // 把窗口乘回去
+    AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskIndex);
+    AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskIndex);
+
+    // 根据gm output 大小再计算 gmRealStd gmRealEdd
+    AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, idxAxisIndex_, allMaskIndex);
+    AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, idxAxisIndex_ + idxOutputActual_, allMaskIndex);
+    AscendC::MicroAPI::DataCopy(gmStAddr, gradKernelKernelStIdx, allMaskIndex);
+    AscendC::MicroAPI::DataCopy(gmEdAddr, gradKernelKernelEdIdx, allMaskIndex);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdDHW(
+
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputD,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputW,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
+    __local_mem__ INDEX* gmStDAddr,
+    __local_mem__ INDEX* gmEdDAddr,
+    __local_mem__ INDEX* gmStHAddr,
+    __local_mem__ INDEX* gmEdHAddr,
+    __local_mem__ INDEX* gmStWAddr,
+    __local_mem__ INDEX* gmEdWAddr,
+    __local_mem__ INDEX* gmKernelSizeAddr,
+    AscendC::MicroAPI::MaskReg& allMaskIndex
+)
+{
+    CalAndCopyGradInputStAndEdSingle(
+        gradKernelRegConstBig, gradKernelRegConstSmall, gradKernelKernelStIdx,
+        gradKernelKernelEdIdx, gradInputD, gradKernelKernelMulTemp, gradKernelSize,
+        gmStDAddr, gmEdDAddr, INDEX(dOutput_), INDEX(dGradInput_),
+        INDEX(dAxisIndex_), INDEX(dOutputActual_),
+        allMaskIndex
+    );
+    CalAndCopyGradInputStAndEdSingle(
+        gradKernelRegConstBig, gradKernelRegConstSmall, gradKernelKernelStIdx,
+        gradKernelKernelEdIdx, gradInputD, gradKernelKernelMulTemp, gradKernelSize,
+        gmStHAddr, gmEdHAddr, INDEX(hOutput_), INDEX(hGradInput_),
+        INDEX(hAxisIndex_), INDEX(hOutputActual_),
+        allMaskIndex
+    );
+    CalAndCopyGradInputStAndEdSingle(
+        gradKernelRegConstBig, gradKernelRegConstSmall, gradKernelKernelStIdx,
+        gradKernelKernelEdIdx, gradInputD, gradKernelKernelMulTemp, gradKernelSize,
+        gmStWAddr, gmEdWAddr, INDEX(wOutput_), INDEX(wGradInput_),
+        INDEX(wAxisIndex_), INDEX(wOutputActual_),
+        allMaskIndex
+    );
+    AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
 }
 
 template <typename T, typename INDEX>
@@ -585,24 +710,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelRegConstBig;
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelRegConstSmall;
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelMulTemp;
-            // 计算std edd
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(dOutput_));
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, INDEX(dGradInput_));
-            // 乘以大的除以小的反算 分别算st和ed
-            AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputD, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputD, INDEX(1), allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            // 把窗口乘回去
-            AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
 
-            AscendC::MicroAPI::DataCopy(yAddr, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(yAddr + 16, gradKernelKernelEdIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(yAddr + 32, gradKernelSize, allMaskU32);
+            CalAndCopyGradInputStAndEdDHW(
+                gradKernelRegConstBig, gradKernelRegConstSmall, gradKernelKernelStIdx,
+                gradKernelKernelEdIdx, gradInputD, gradInputH, gradInputW,
+                gradKernelKernelMulTemp, gradKernelSize,
+                gmStDAddr, gmEdDAddr,
+                gmStHAddr, gmEdHAddr,
+                gmStWAddr, gmEdWAddr,
+                gmKernelSizeAddr, allMaskU32
+            );
             // 保存std edd sth edh stw edw kernelsize(这东西是不能直接除回去?) high这个也要保存
             // 这里两种思路了 一种我直接搞一波min max 直接限制到ub的窗口 我认为这个好一些 也有保存的意义了
         }
@@ -753,70 +870,17 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelRegConstBig;
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelRegConstSmall;
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelMulTemp;
-            // 计算std edd
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(dOutput_));
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, INDEX(dGradInput_));
-            // 乘以大的除以小的反算 分别算st和ed
-            AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputD, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputD, INDEX(1), allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            // 把窗口乘回去
-            AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
 
-            // 根据gm output 大小再计算 gmRealStd gmRealEdd
-            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(dAxisIndex_), allMaskU32);
-            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(dAxisIndex_ + dOutputActual_), allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmStDAddr, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmEdDAddr, gradKernelKernelEdIdx, allMaskU32);
+            CalAndCopyGradInputStAndEdDHW(
+                gradKernelRegConstBig, gradKernelRegConstSmall, gradKernelKernelStIdx,
+                gradKernelKernelEdIdx, gradInputD, gradInputH, gradInputW,
+                gradKernelKernelMulTemp, gradKernelSize,
+                gmStDAddr, gmEdDAddr,
+                gmStHAddr, gmEdHAddr,
+                gmStWAddr, gmEdWAddr,
+                gmKernelSizeAddr, allMaskU32
+            );
 
-            // 计算sth edh
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(hOutput_));
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, INDEX(hGradInput_));
-            // 乘以大的除以小的反算 分别算st和ed
-            AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputH, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputH, INDEX(1), allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            // 把窗口乘回去
-            AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
-
-            // 根据gm output 大小再计算 gmRealSth gmRealEdh
-            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(hAxisIndex_), allMaskU32);
-            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(hAxisIndex_ + hOutputActual_), allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmStHAddr, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmEdHAddr, gradKernelKernelEdIdx, allMaskU32);
-
-            // 计算stw edw
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(wOutput_));
-            AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, INDEX(wGradInput_));
-            // 乘以大的除以小的反算 分别算st和ed
-            AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputW, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputW, INDEX(1), allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstBig, allMaskU32);
-            AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskU32);
-            AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskU32);
-            // 把窗口乘回去
-            AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
-
-            // 根据gm output 大小再计算 gmRealSth gmRealEdh
-            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(wAxisIndex_), allMaskU32);
-            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(wAxisIndex_ + wOutputActual_), allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmStWAddr, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmEdWAddr, gradKernelKernelEdIdx, allMaskU32);
-
-            AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskU32);
             // AscendC::MicroAPI::DataCopy(yAddr, gradKernelKernelStIdx, allMaskU32);
             // AscendC::MicroAPI::DataCopy(yAddr + 16, gradKernelKernelEdIdx, allMaskU32);
             // AscendC::MicroAPI::DataCopy(yAddr + 32, gradKernelSize, allMaskU32);
