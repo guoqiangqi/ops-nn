@@ -134,7 +134,6 @@ inline static bool CheckDtypeValid(
         self->GetDataType() == op::DataType::DT_FLOAT) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[DT_FLOAT] should be same with output's dtype[DT_FLOAT16].");
-            
         return false;
     }
     return CheckWeightNzDtype(self, mat2);
