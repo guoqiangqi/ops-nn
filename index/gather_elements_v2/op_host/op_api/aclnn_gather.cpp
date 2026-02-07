@@ -91,7 +91,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
     bool is950SocVersion = (Ops::NN::AclnnUtil::IsRegbase());
-    const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST;
+    std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST;
     if (is910bSocVersion) {
         CURRENT_DTYPE_SUPPORT_LIST = DTYPE_SUPPORT_910B_LIST;
     } else if (is950SocVersion) {
