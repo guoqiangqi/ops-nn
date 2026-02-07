@@ -100,6 +100,7 @@ public:
     TBuf<QuePosition::VECCALC> helpBuf_;
     
     // 256B * 6 = 1536 其实还好
+    TBuf<QuePosition::VECCALC> gmKernelSize;
     TBuf<QuePosition::VECCALC> gmhighIdx;
     TBuf<QuePosition::VECCALC> gmStD;
     TBuf<QuePosition::VECCALC> gmEdD;
@@ -246,6 +247,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Init(
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradInputQue_, BUFFER_NUM, gradInputBufferSize_);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
+
+    pipe_.InitBuffer(gmhighIdx, platform::GetVRegSize());
+    pipe_.InitBuffer(gmKernelSize, platform::GetVRegSize());
+    pipe_.InitBuffer(gmStD, platform::GetVRegSize());
+    pipe_.InitBuffer(gmEdD, platform::GetVRegSize());
+    pipe_.InitBuffer(gmStH, platform::GetVRegSize());
+    pipe_.InitBuffer(gmEdH, platform::GetVRegSize());
+    pipe_.InitBuffer(gmStW, platform::GetVRegSize());
+    pipe_.InitBuffer(gmEdW, platform::GetVRegSize());
 }
 
 template <typename T, typename INDEX>
@@ -470,11 +480,29 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     uint32_t calCount = outputBufferSize_ / sizeof(T);
     Duplicate(yLocal, T(0), calCount);
     LocalTensor<T> gradLocal = gradInputQue_.DeQue<T>();
+
+    LocalTensor<INDEX> gmhighIdxLocal = gmhighIdx.DeQue<INDEX>();
+    LocalTensor<INDEX> gmKernelSizeLocal = gmKernelSize.DeQue<INDEX>();
+    LocalTensor<INDEX> gmStDLocal = gmStD.DeQue<INDEX>();
+    LocalTensor<INDEX> gmEdDLocal = gmEdD.DeQue<INDEX>();
+    LocalTensor<INDEX> gmStHLocal = gmStH.DeQue<INDEX>();
+    LocalTensor<INDEX> gmEdHLocal = gmEdH.DeQue<INDEX>();
+    LocalTensor<INDEX> gmStWLocal = gmStW.DeQue<INDEX>();
+    LocalTensor<INDEX> gmEdWLocal = gmEdW.DeQue<INDEX>();
     //UB
     // __local_mem__ T* yAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
     __local_mem__ int32_t* yAddr = (__local_mem__ int32_t*)yLocal.GetPhyAddr();
 
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+
+    __local_mem__ INDEX* gmhighIdxAddr = (__local_mem__ INDEX*)gmhighIdxLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmKernelSizeAddr = (__local_mem__ INDEX*)gmKernelSizeLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmStDAddr = (__local_mem__ INDEX*)gmStDLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmEdDAddr = (__local_mem__ INDEX*)gmEdDLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmStHAddr = (__local_mem__ INDEX*)gmStHLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmEdHAddr = (__local_mem__ INDEX*)gmEdHLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmStWAddr = (__local_mem__ INDEX*)gmStWLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmEdWAddr = (__local_mem__ INDEX*)gmEdWLocal.GetPhyAddr();
 
     // for debug
     for (int32_t i = 0;i < 20;i++) {
@@ -715,6 +743,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
                             gradInputH, gradInputW, gradInputDHWValueConstReg,
                             gradInputHWValueConstReg, gradInputWValueConstReg,
                             allMaskIndex);
+            AscendC::MicroAPI::DataCopy(gmhighIdxAddr, gradInputHigh, allMaskU32);
 
             // 计算std edd sth edh stw edw
             AscendC::MicroAPI::RegTensor<INDEX> gradKernelSize;
@@ -739,6 +768,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
             AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
             AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
 
+            // 根据gm output 大小再计算 gmRealStd gmRealEdd
+            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(dAxisIndex_), allMaskU32);
+            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(dAxisIndex_ + dOutputActual_), allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmStDAddr, gradKernelKernelStIdx, allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmEdDAddr, gradKernelKernelEdIdx, allMaskU32);
+
             // 计算sth edh
             AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(hOutput_));
             AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, INDEX(hGradInput_));
@@ -753,6 +788,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
             // 把窗口乘回去
             AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
             AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
+
+            // 根据gm output 大小再计算 gmRealSth gmRealEdh
+            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(hAxisIndex_), allMaskU32);
+            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(hAxisIndex_ + hOutputActual_), allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmStHAddr, gradKernelKernelStIdx, allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmEdHAddr, gradKernelKernelEdIdx, allMaskU32);
 
             // 计算stw edw
             AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, INDEX(wOutput_));
@@ -769,15 +810,46 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
             AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskU32);
             AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskU32);
 
-            AscendC::MicroAPI::DataCopy(yAddr, gradKernelKernelStIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(yAddr + 16, gradKernelKernelEdIdx, allMaskU32);
-            AscendC::MicroAPI::DataCopy(yAddr + 32, gradKernelSize, allMaskU32);
+            // 根据gm output 大小再计算 gmRealSth gmRealEdh
+            AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, INDEX(wAxisIndex_), allMaskU32);
+            AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(wAxisIndex_ + wOutputActual_), allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmStWAddr, gradKernelKernelStIdx, allMaskU32);
+            AscendC::MicroAPI::DataCopy(gmEdWAddr, gradKernelKernelEdIdx, allMaskU32);
+
+            AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskU32);
+            // AscendC::MicroAPI::DataCopy(yAddr, gradKernelKernelStIdx, allMaskU32);
+            // AscendC::MicroAPI::DataCopy(yAddr + 16, gradKernelKernelEdIdx, allMaskU32);
+            // AscendC::MicroAPI::DataCopy(yAddr + 32, gradKernelSize, allMaskU32);
             // 保存std edd sth edh stw edw kernelsize(这东西是不能直接除回去?) high这个也要保存
             // 这里两种思路了 一种我直接搞一波min max 直接限制到ub的窗口 我认为这个好一些 也有保存的意义了
         }
         // for debug
         for (int32_t i = 0;i < 48;i++) {
             printf("yAddr[%d]:%d", i, yAddr[i]);
+        }
+        for (int32_t i = 0;i < 16;i++) {
+            printf("gmhighIdxAddr[%d]:%d", i, gmhighIdxAddr[i]);
+        }
+        for (int32_t i = 0;i < 16;i++) {
+            printf("gmKernelSizeAddr[%d]:%d", i, gmKernelSizeAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmStDAddr[%d]:%d", i, gmStDAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmEdDAddr[%d]:%d", i, gmEdDAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmStHAddr[%d]:%d", i, gmStHAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmEdHAddr[%d]:%d", i, gmEdHAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmStWAddr[%d]:%d", i, gmStWAddr[i]);
+        }
+        for (int32_t i = 0;i < 48;i++) {
+            printf("gmEdDAddr[%d]:%d", i, gmEdDAddr[i]);
         }
     }
     outputQue_.EnQue(yLocal);
