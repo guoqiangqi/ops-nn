@@ -266,6 +266,7 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
     adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
     IsAFullLoad();
+    std::cout << "isAFullLoad_ is : " << isAFullLoad_ << std::endl;
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad();
