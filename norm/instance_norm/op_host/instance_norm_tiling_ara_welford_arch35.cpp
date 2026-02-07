@@ -31,7 +31,6 @@ constexpr int64_t MEAN_VAR_BUFFER_NUM = 2;
 constexpr int64_t BETA_GAMMA_BUFFER_NUM = 2;
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t A0_UB_FACTOR_COEF = 2;
-
 } // namespace
 
 namespace optiling {
@@ -59,23 +58,23 @@ bool InstanceNormARAWelfordTiling::IsCapable()
 ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len)
 {
     // rFactor
-    int64_t saveMeanVarianceSize = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM; // meanQue 和 rstdQueue(先存var后转rstd)
+    int64_t saveMeanVarianceSize = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
+    int64_t tmpRstdSize = tileA0Len * static_cast<int64_t>(sizeof(float));
     int64_t betaGammaSize = tileA0Len * gammaElemSize * BETA_GAMMA_BUFFER_NUM;
     int64_t xSizePerR = tileA0Len * elemSize * DOUBLE_BUFFER_NUM;
     int64_t ySizePerR = tileA0Len * elemSize * DOUBLE_BUFFER_NUM;
-    int64_t tmpMeanM2PerR = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM; // welford中tmpMean 和 tmpVar
+    int64_t tmpMeanM2PerR = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
     int64_t tmpCountPerR = sizeof(float);
 
-    int64_t ubSizeCanUse = aicoreParams_.ubSize - saveMeanVarianceSize - betaGammaSize;
+    int64_t ubSizeCanUse = aicoreParams_.ubSize - tmpRstdSize - saveMeanVarianceSize - betaGammaSize;
     OP_CHECK_IF(
         ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
         return ge::GRAPH_PARAM_INVALID);
     int64_t rFactor = ubSizeCanUse / (xSizePerR + ySizePerR + tmpMeanM2PerR + tmpCountPerR);
-    // rFactor是Welford算法的迭代段长度
-    rFactor = Ops::Base::FloorAlign(rFactor, ARA_BINARY_ADD_THRESHOLD); // 这里为什么向下取整对齐到4的倍数
+    rFactor = Ops::Base::FloorAlign(rFactor, ARA_BINARY_ADD_THRESHOLD);
     OP_CHECK_IF(rFactor == 0, OP_LOGE(context_->GetNodeName(), "rfactor is 0."), return ge::GRAPH_FAILED);
     int64_t rFactorAlign =
-        Ops::Base::CeilAlign(static_cast<int64_t>(rFactor * sizeof(float)), ubBlockSize) / sizeof(float); // rFactor 32B 对齐
+        Ops::Base::CeilAlign(static_cast<int64_t>(rFactor * sizeof(float)), blockSize) / sizeof(float);
     if ((rFactor != rFactorAlign) &&
         ((rFactor * (xSizePerR + ySizePerR + tmpMeanM2PerR) + rFactorAlign * tmpCountPerR) > ubSizeCanUse)) {
         rFactor -= ARA_BINARY_ADD_THRESHOLD;
@@ -90,7 +89,7 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
         binaryQuotient *= BINARY_ADD_COEF;
     }
     binaryQuotient /= BINARY_ADD_COEF;
-    td_.set_binaryAddQuotient(binaryQuotient); // R轴做二分时，前半部分的大小，例如R=100，该值为64
+    td_.set_binaryAddQuotient(binaryQuotient);
     int64_t binaryAddNum = binaryQuotient / ARA_BINARY_ADD_THRESHOLD;
     int64_t binaryAddK = 0;
     int64_t curBinaryAddNum = 1;
@@ -99,8 +98,8 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
         curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
     }
     if (curBinaryAddNum == binaryAddNum) {
-        td_.set_binaryAddK(binaryAddK); // R轴经过vcadd第一次缩放后，在ub上进行四折一的论述
-        td_.set_binaryAddLast(0); // R轴经过多次四折一后，是否需要一次二折一
+        td_.set_binaryAddK(binaryAddK);
+        td_.set_binaryAddLast(0);
     } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
         td_.set_binaryAddK(binaryAddK - 1);
         td_.set_binaryAddLast(1);
@@ -129,18 +128,15 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
         gammaElemSize = FP16_BYTE;
     }
-    // 先考虑A0大的场景
-    // 对于A0，每次切tileA0Len长度
 
-    int64_t vlLength = vectorLength / sizeof(float); // 64 VL长度
+    int64_t vlLength = vectorLength / sizeof(float);
 
-    int64_t tileA0Len = vlLength * A0_UB_FACTOR_COEF; // 目前没有考虑A0长度小于固定长度
-    // 切核：A1 * ceil(A0, tileA0Len) 
-    int64_t a0Outer = CeilDiv(a0, tileA0Len); // 此时是a0向上对齐tileA0Len
+    int64_t tileA0Len = vlLength * A0_UB_FACTOR_COEF;
+    int64_t a0Outer = CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
     int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim)); // 每核处理的tileA0Len数量
-    blockNum_ = CeilDiv(totalTiles, tilesPerCore); // 实际使用核数
+    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
+    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
     
     td_.set_a0Outer(a0Outer);
     td_.set_tileA0Tail(tileA0Tail);
@@ -153,7 +149,7 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     while (powerOfTwoForR < r) {
         powerOfTwoForR *= BINARY_ADD_COEF;
     }
-    td_.set_powerOfTwoForR(powerOfTwoForR); // 比R轴大，但最接近R轴的2的幂次方
+    td_.set_powerOfTwoForR(powerOfTwoForR);
 
     return BinaryAddTiling(elemSize, gammaElemSize, tileA0Len);
 }
