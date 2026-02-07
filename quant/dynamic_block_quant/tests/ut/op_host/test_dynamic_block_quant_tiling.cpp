@@ -284,7 +284,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     string roundMode = "rint";
     int64_t rowBlockSize = 128;
     int64_t colBlockSize = 128;
-    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
+    string expectTilingData = "1200 64 253952 256 0 1 35 128 128 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
