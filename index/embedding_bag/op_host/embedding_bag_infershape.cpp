@@ -180,24 +180,18 @@ inline ge::graphStatus InferShape4OutputSupport(
         } else {
             output_shape->SetDim(BATCH_DIM, batch);
         }
-
-        if (is_unknown_weight) {
-            output_shape->SetDim(EMBEDDING_DIM_IDX, -1);
-        } else {
-            output_shape->SetDim(EMBEDDING_DIM_IDX, embedding_dim);
-        }
     } else {
         if (is_unknown_indices) {
             output_shape->SetDim(BATCH_DIM, -1);
         } else {
             output_shape->SetDim(BATCH_DIM, batch);
         }
+    }
 
-        if (is_unknown_weight) {
-            output_shape->SetDim(EMBEDDING_DIM_IDX, -1);
-        } else {
-            output_shape->SetDim(EMBEDDING_DIM_IDX, embedding_dim);
-        }
+    if (is_unknown_weight) {
+        output_shape->SetDim(EMBEDDING_DIM_IDX, -1);
+    } else {
+        output_shape->SetDim(EMBEDDING_DIM_IDX, embedding_dim);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -267,24 +261,17 @@ inline ge::graphStatus InferShape4MaxIndicesSupport(
             } else {
                 max_indices_shape->SetDim(MAX_INDICES_ZERO_DIM, batch);
             }
-
-            if (is_unknown_weight) {
-                max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, -1);
-            } else {
-                max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, embedding_dim);
-            }
         } else {
             if (is_unknown_indices) {
                 max_indices_shape->SetDim(MAX_INDICES_ZERO_DIM, -1);
             } else {
                 max_indices_shape->SetDim(MAX_INDICES_ZERO_DIM, batch);
             }
-
-            if (is_unknown_weight) {
-                max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, -1);
-            } else {
-                max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, embedding_dim);
-            }
+        }
+        if (is_unknown_weight) {
+            max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, -1);
+        } else {
+            max_indices_shape->SetDim(MAX_INDICES_ONE_DIM, embedding_dim);
         }
     } else {
         max_indices_shape->SetDimNum(MAX_INDICES_DIM);
@@ -293,7 +280,16 @@ inline ge::graphStatus InferShape4MaxIndicesSupport(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
+static ge::graphStatus CheckIsUnknown(const gert::Shape* check_shape){
+    bool is_unknown_rank = Ops::Base::IsUnknownRank(*check_shape);
+    bool is_unknown_shape = Ops::Base::IsUnknownShape(*check_shape);
+    if (is_unknown_rank || is_unknown_shape) {
+        return true;
+    }
+    return false;
+}
+
+static bool InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "runtime2.0 EmbeddingBagSupport infershape running.");
     auto const offsets_shape = context->GetInputShape(OFFSETS_IDX);
@@ -324,26 +320,9 @@ static ge::graphStatus InferShapeForEmbeddingBagSupport(gert::InferShapeContext*
         dimension = DIM_NUM_TWO;
     }
 
-    bool is_unknown_weight = false;
-    bool is_unknown_rank_weight = Ops::Base::IsUnknownRank(*weight_shape);
-    bool is_unknown_shape_weight = Ops::Base::IsUnknownShape(*weight_shape);
-    if (is_unknown_rank_weight || is_unknown_shape_weight) {
-        is_unknown_weight = true;
-    }
-    
-    bool is_unknown_indices = false;
-    bool is_unknown_rank_indices = Ops::Base::IsUnknownRank(*indices_shape);
-    bool is_unknown_shape_indices = Ops::Base::IsUnknownShape(*indices_shape);
-    if (is_unknown_rank_indices || is_unknown_shape_indices) {
-        is_unknown_indices = true;
-    }
-
-    bool is_unknown_offsets = false;
-    bool is_unknown_rank_offsets = Ops::Base::IsUnknownRank(*offsets_shape);
-    bool is_unknown_shape_offsets = Ops::Base::IsUnknownShape(*offsets_shape);
-    if (is_unknown_rank_offsets || is_unknown_shape_offsets) {
-        is_unknown_offsets = true;
-    }
+    bool is_unknown_weight = CheckIsUnknown(*weight_shape);
+    bool is_unknown_indices = CheckIsUnknown(*indices_shape);
+    bool is_unknown_offsets = CheckIsUnknown(*offsets_shape);
 
     OP_CHECK_IF(
         InferShape4OutputSupport(context, batch, embedding_dim, dimension, is_unknown_weight, is_unknown_indices, is_unknown_offsets) !=
