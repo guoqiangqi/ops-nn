@@ -738,7 +738,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAddmmWeightNz, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
-    
+
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
 
     auto ret = AddmmCheckWeightNzParam(addmmTensor, cubeMathType);
