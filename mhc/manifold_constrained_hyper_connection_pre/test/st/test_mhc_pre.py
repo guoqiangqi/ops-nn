@@ -1,9 +1,7 @@
 import torch
 import torch_npu
 import numpy as np
-import omni_training_custom_ops
-import pytest
-from torch_npu.testing.testcase import TestCase, run_tests
+# import pytest
 
 def verify_result(output, golden, tol = 1e-3):
     output = output.reshape(-1)
@@ -64,7 +62,7 @@ def manifold_constrained_hyper_connection_pre_golden_TND(
 
     return h_in, H_post, H_comb_before, inv_rms, H_mix, H_pre
 
-@pytest.mark.resources(device="npu:910B", npus_per_node=1)
+# @pytest.mark.resources(device="npu:910B", npus_per_node=1)
 def test_mhc_pre_case():
     T=1024
     n=8
@@ -95,3 +93,6 @@ def test_mhc_pre_case():
         assert True
     else:
         assert False
+
+if __name__ == "__main__":
+    test_mhc_pre_case()

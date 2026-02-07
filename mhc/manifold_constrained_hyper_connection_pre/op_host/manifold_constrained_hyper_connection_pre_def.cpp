@@ -82,9 +82,9 @@ public:
                 .DynamicFormatFlag(false)
                 .DynamicRankSupportFlag(true)
                 .DynamicShapeSupportFlag(true)
-                .NeedCheckSupportFlag(false);
-        this->AICore().AddConfig("ascend910b", aicConfig);
-        this->AICore().AddConfig("ascend910_93", aicConfig);
+                .NeedCheckSupportFlag(false)
+                .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
+        this->AICore().AddConfig("ascend950", aicConfig);
 
         this->Attr("out_flag").AttrType(OPTIONAL).Int(0);
         this->Attr("norm_eps").AttrType(OPTIONAL).Float(0.0);
