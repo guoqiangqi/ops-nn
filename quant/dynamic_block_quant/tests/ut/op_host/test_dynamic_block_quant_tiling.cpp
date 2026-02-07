@@ -509,7 +509,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_1) {
     string roundMode = "rint";
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
-    string expectTilingData = "10 48 196352 0 0 1 2 1 128 40 256 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
 
     ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -521,7 +521,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1) {
     string roundMode = "rint";
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
-    string expectTilingData = "0 48 196352 0 0 1 2 1 128 40 256 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "0 48 196352 0 0 1 2 1 128 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
 
     ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -533,7 +533,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     string roundMode = "rint";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "1102 64 253952 256 0 1 35 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "1102 64 253952 256 0 1 35 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -545,7 +545,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     string roundMode = "rint";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "1112 64 253952 256 0 1 36 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "1112 64 253952 256 0 1 36 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -557,7 +557,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     string roundMode = "round";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "4122 64 253952 256 0 4 34 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "4122 64 253952 256 0 4 34 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -569,7 +569,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     string roundMode = "rint";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "1202 64 253952 256 0 1 35 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "1202 64 253952 256 0 1 35 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -581,7 +581,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     string roundMode = "rint";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "1212 64 253952 256 0 1 36 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "1212 64 253952 256 0 1 36 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
@@ -593,7 +593,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     string roundMode = "round";
     int64_t rowBlockSize = 256;
     int64_t colBlockSize = 192;
-    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 851 312 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
+    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
