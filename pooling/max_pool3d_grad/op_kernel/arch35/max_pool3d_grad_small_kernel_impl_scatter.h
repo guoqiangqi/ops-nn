@@ -20,7 +20,7 @@
 
 namespace MaxPool3DSmallKernelNameSpace {
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
@@ -31,7 +31,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Pro
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::multipleLineProcessVF2(
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::multipleLineProcessVF2(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;

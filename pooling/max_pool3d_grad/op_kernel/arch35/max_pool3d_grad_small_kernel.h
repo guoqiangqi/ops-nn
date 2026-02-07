@@ -249,7 +249,6 @@ public:
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 }
 
-
 template <typename TYPE_ORIG_X, typename TYPE_ORIG_Y, typename TYPE_GRADS, typename TYPE_Y>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::Init(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y)
@@ -312,22 +311,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRAD
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-    if (wOutputReal_ * RATIO > vlT2_) {
-        SingleRowGather(computeAddr, argmaxAddr);
-    } else if (hOutputReal_ * wOutputReal_ * RATIO > vlT2_) {
-        MultiRowGather(computeAddr, argmaxAddr);
-    } else if( dOutputReal_ * hOutputReal_ * wOutputReal_ * RATIO > vlT2_) {
-        MultiDepGather(computeAddr, argmaxAddr);
-    }else {
-        MultiNcGather(computeAddr, argmaxAddr);
-    }
-
-    inputQue_.FreeTensor(inputLocal);
-    argmaxQue_.EnQue(argmaxLocal);
-    return;
-
-// scatter
-     uint32_t calCount = outputBufferSize_ / sizeof(computeType);
+// scatter 
+    uint32_t calCount = outputBufferSize_ / sizeof(computeType);
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
@@ -339,21 +324,34 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRAD
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
-    if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else {
+
+
+// 组合
+    if (wOutputReal_ * RATIO > vlT2_ && wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
+        SingleRowGather(computeAddr, argmaxAddr);
+        singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
+    } else if (hOutputReal_ * wOutputReal_ * RATIO > vlT2_ && wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
+        MultiRowGather(computeAddr, argmaxAddr);
+        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
+    } else if( dOutputReal_ * hOutputReal_ * wOutputReal_ * RATIO > vlT2_ && wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
+        MultiDepGather(computeAddr, argmaxAddr);
+        multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
+    }else {
+        MultiNcGather(computeAddr, argmaxAddr);
         LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
         __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
     }
+
+// gather
+    inputQue_.FreeTensor(inputLocal);
+    argmaxQue_.EnQue(argmaxLocal);
+    return;
+
+// scatter
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
-
     outputQue_.EnQue(yLocal);
     gradQue_.FreeTensor(gradLocal);
     argmaxQue_.FreeTensor(argmaxLocal);

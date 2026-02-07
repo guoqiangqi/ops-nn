@@ -676,7 +676,7 @@ __aicore__ inline void Gen4DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::ParseTilingData(
     const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData)
 {
     dArgmax_ = tilingData.dArgmax; 
@@ -736,7 +736,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Par
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ScalarComputeScatter(int64_t loopNum)
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::ScalarComputeScatter(int64_t loopNum)
 {   
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
@@ -824,7 +824,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Sca
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyInScatter()
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::CopyInScatter()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
@@ -911,7 +911,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Cop
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyOut()
+__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ORIG_Y, TYPE_GRADS, TYPE_Y>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
     int64_t outputPlaneSize = hOutput_ * wOutput_;
