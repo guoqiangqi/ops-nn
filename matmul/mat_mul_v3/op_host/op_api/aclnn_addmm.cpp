@@ -396,7 +396,6 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of mat1 and mat2 should be 2.");
         return false;
     }
-
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
         return false;
