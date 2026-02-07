@@ -18,6 +18,7 @@
 #include "arch35/instance_norm_ar_full_reduce.h"
 #include "arch35/instance_norm_ar_welford.h"
 #include "arch35/instance_norm_ara_full_reduce.h"
+#include "arch35/instance_norm_ara_welford.h"
 
 using namespace AscendC;
 using namespace InstanceNormOps;

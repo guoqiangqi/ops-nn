@@ -45,6 +45,7 @@ public:
     __aicore__ inline InstanceNormARAWelford(const InstanceNormARAWelfordTilingData* tilingData)
     {
         this->r = tilingData->r;
+        this->a0 = tilingData->a0;
         this->a0Outer = tilingData->a0Outer;
         this->totalTiles = tilingData->totalTiles;
         this->tileA0Tail = tilingData->tileA0Tail;
@@ -877,7 +878,7 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> input_mean;
-            RegTensor<float> input_rstd;
+            RegTensor<float> input_var;
             RegTensor<T_MEAN> output_mean;
             RegTensor<T_MEAN> output_var;
             MicroAPI::MaskReg pregLoop;
