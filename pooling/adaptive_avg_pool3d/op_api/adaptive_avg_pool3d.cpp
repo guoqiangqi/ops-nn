@@ -21,6 +21,9 @@ OP_TYPE_REGISTER(AdaptiveAvgPool3d);
 static constexpr size_t DIM_D = 0;
 static constexpr size_t DIM_H = 1;
 static constexpr size_t DIM_W = 2;
+static constexpr size_t SUB_DIM_D = -2;
+static constexpr size_t SUB_DIM_H = -1;
+static constexpr size_t SUB_DIM_W = 0;
 
 static const aclTensor* AdaptiveAvgPool3dAiCore(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
@@ -38,10 +41,16 @@ const aclTensor* AdaptiveAvgPool3d(const aclTensor* self, const aclIntArray* out
 {
     L0_DFX(AdaptiveAvgPool3d, self, outputSize);
     op::Shape outShape = self->GetViewShape();
-    outShape.SetDim(DIM_D + 1, (*outputSize)[DIM_D]);
-    outShape.SetDim(DIM_H + 1, (*outputSize)[DIM_H]);
-    outShape.SetDim(DIM_W + 1, (*outputSize)[DIM_W]);
-
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        uint64_t size = outShape->Size();
+        outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
+        outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
+        outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
+    }else {
+        outShape.SetDim(DIM_D + 1, (*outputSize)[DIM_D]);
+        outShape.SetDim(DIM_H + 1, (*outputSize)[DIM_H]);
+        outShape.SetDim(DIM_W + 1, (*outputSize)[DIM_W]);
+    }
     auto out = executor->AllocTensor(outShape, self->GetDataType(), self->GetStorageFormat());
     if (out == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
