@@ -62,7 +62,7 @@ private:
     ge::DataType outputDtype;
     ge::DataType inputXDtype;
     ge::DataType inputYDtype;
-    const char *reducationStr = "";
+    const char *reductionStr = "";
     BinaryCrossEntropyTilingKey bceTilingKey;
 };
 }  // namespace optiling
