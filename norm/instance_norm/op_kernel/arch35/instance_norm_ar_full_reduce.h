@@ -53,31 +53,10 @@ public:
         perCoreCnt_ = tilingData->perCoreCnt;
         epsilon_ = tilingData->epsilon;
         avgFactor_ = tilingData->avgFactor;
-
-        /////////////////////////////////////////////////////////////////////////
-        // blockIdx_ = GetBlockIdx();
-        // // blockNum_ = GetBlockNum();
-        // blockNum_ = 1;
-
-        // cInner_ = 8;
-        // cOuter_ = 2;
-        // cTail_ = 8;
-        // numN_ = 1;
-        // numC_ = 16;
-        // numR_ = 128;
-        // rAlign_ = 128;
-        // binaryAddQuotient_ = 64;
-
-        // perCoreCnt_ = 8;
-        // epsilon_ = 0;
-        // avgFactor_ = 1.0 / 128;
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance)
     {
-        if (blockIdx_ >= blockNum_) { // 核编号大于实际需要的核数时，问：其他算子是怎么判断的？
-            return;
-        }
         uint64_t gmLen = numN_ * numC_ * numR_;
         uint16_t meanLen = numN_ * numC_;
         xGm_.SetGlobalBuffer((__gm__ T_X*)x, gmLen);
@@ -92,17 +71,6 @@ public:
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient_ + VL_FP32 - 1) / VL_FP32;
         uint32_t binaryAddBufLen = (binaryAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32 * sizeof(float) * cInner_;
 
-        // 输入输出：
-        // inQueueX_:       rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
-        // inQueueGamma_:   cInner_ * sizeof(T_BETA)                # 
-        // inQueueBeta_:    cInner_ * sizeof(T_BETA)
-        // outQueueY_:      rAlign_ * cInner_ * sizeof(T_X)         # rAlign_ * sizeof(T_X) 已经32B对齐
-        // outQueueMean_:   cInner_ * sizeof(T_MEAN)
-        // outQueueVariance_:   cInner_ * sizeof(T_MEAN)
-        // 缓存:
-        // rstdBuf_:        
-        // meanFp32Buff_:   
-        // binaryAddBuf_:   
         pipe_.InitBuffer(
             inQueueX_, DOUBLE_BUFFER_NUM,
             ops::CeilAlign(rAlign_ * cInner_ * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
@@ -121,16 +89,13 @@ public:
         pipe_.InitBuffer(
             outQueueVariance_, DOUBLE_BUFFER_NUM,
             ops::CeilAlign(cInner_ * sizeof(T_MEAN), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(rstdBuf_, rstdUbSizeAlignSize); // TODO: cInner_ * sizeof(float)   32B 对齐
+        pipe_.InitBuffer(rstdBuf_, rstdUbSizeAlignSize);
         pipe_.InitBuffer(meanFp32Buff_, ops::CeilAlign(cInner_ * sizeof(float), static_cast<uint64_t>(BLOCK_SIZE)));
         pipe_.InitBuffer(binaryAddBuf_, binaryAddBufLen);
     }
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= blockNum_) { // 核编号大于实际需要的核数时，问：其他算子是怎么判断的？
-            return;
-        }
         int64_t totalCnt = numN_ * cOuter_;
         int64_t startIndex = blockIdx_ * perCoreCnt_;
         int64_t endIndex = ((blockIdx_ + 1) * perCoreCnt_ > totalCnt) ? totalCnt : (blockIdx_ + 1) * perCoreCnt_;
