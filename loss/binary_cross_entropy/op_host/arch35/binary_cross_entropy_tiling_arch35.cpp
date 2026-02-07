@@ -294,4 +294,32 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
     }
     return SetTilingData();
 }
+
+bool IsInAxis(std::vector<int64_t>& input, int64_t value)
+{
+    for (size_t i = 0; i < input.size(); i++) {
+        if (input[i] == value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+ge::graphStatus Tiling4BinaryCrossEntropy(gert::TilingContext* context)
+{
+    auto compileInfo = static_cast<const BinaryCrossEntropyCompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    BinaryCrossEntropyTiling baseOpTiling(context);
+    return baseOpTiling.RunTiling(compileInfo);
+}
+
+ge::graphStatus TilingPrepare4BinaryCrossEntropy(gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+// register tiling interface of the BinaryCrossEntropy op.
+IMPL_OP_OPTILING(BinaryCrossEntropy)
+    .Tiling(Tiling4BinaryCrossEntropy)
+    .TilingParse<BinaryCrossEntropyCompileInfo>(TilingPrepare4BinaryCrossEntropy);
 }  // namespace optiling
