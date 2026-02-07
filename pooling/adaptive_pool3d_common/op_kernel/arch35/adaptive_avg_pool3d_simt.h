@@ -62,7 +62,7 @@ __aicore__ __attribute__((always_inline)) inline static void AdaptiveAvgPool3DNc
 {
     DIV_T outputSize = tilingData->nDim * tilingData->cDim * tilingData->dOutDim * tilingData->hOutDim * tilingData->wOutDim;
     for (DIV_T idxOut = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); idxOut < outputSize;
-        index += Simt::GetBlockNum() * Simt::GetThreadNum()) {
+        idxOut += Simt::GetBlockNum() * Simt::GetThreadNum()) {
         DIV_T divW = Simt::UintDiv<DIV_T>(idxOut, uintDivData[IDX0], uintDivData[IDX1]);
         DIV_T divH = Simt::UintDiv<DIV_T>(divW, uintDivData[IDX2], uintDivData[IDX3]);
         DIV_T divD = Simt::UintDiv<DIV_T>(divH, uintDivData[IDX4], uintDivData[IDX5]);
@@ -98,7 +98,7 @@ __aicore__ __attribute__((always_inline)) inline static void AdaptiveAvgPool3DNd
 {
     DIV_T outputSize = tilingData->nDim * tilingData->cDim * tilingData->dOutDim * tilingData->hOutDim * tilingData->wOutDim;
     for (DIV_T idxOut = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); idxOut < outputSize;
-        index += Simt::GetBlockNum() * Simt::GetThreadNum()) {
+        idxOut += Simt::GetBlockNum() * Simt::GetThreadNum()) {
         DIV_T divC = Simt::UintDiv<DIV_T>(idxOut, uintDivData[IDX6], uintDivData[IDX7]);
         DIV_T divW = Simt::UintDiv<DIV_T>(divC, uintDivData[IDX0], uintDivData[IDX1]);
         DIV_T divH = Simt::UintDiv<DIV_T>(divW, uintDivData[IDX2], uintDivData[IDX3]);
