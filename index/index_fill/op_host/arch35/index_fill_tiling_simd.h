@@ -35,6 +35,17 @@ public:
     ~IndexFillSimtTiling() override
     {
     }
+private:
+    bool splitQ_ = false;
+    int64_t perCorePreBlockNum_;
+    int64_t tailBlockNum_;
+    int64_t usedCoreNumQ_;
+    int64_t maskTileNum_;
+    int64_t maskUbFactor_;
+    int64_t maskUbTail_;
+    int64_t qTileNum_;
+    int64_t qUbFactor_;
+    int64_t qUbTail_;
 };
 
 }  // namespace optiling
