@@ -60,7 +60,7 @@ TEST_F(binary_cross_entropy, binary_cross_entropy_infershape_diff_test)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    gert::Shape expectedOutputShape = {16, 8, 375};
+    gert::Shape expectedOutputShape = {};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
 
@@ -85,7 +85,7 @@ TEST_F(binary_cross_entropy, binary_cross_entropy_infershape_diff_test_none)
                       .IrInstanceNum({1, 1, 1}, {1})
                       .InputShapes({&xShape, &yShape, &weightShape})
                       .OutputShapes({&outputShape})
-                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>("none")}})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
