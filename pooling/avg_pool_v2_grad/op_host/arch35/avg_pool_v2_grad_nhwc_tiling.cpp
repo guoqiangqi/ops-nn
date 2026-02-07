@@ -21,6 +21,7 @@ using namespace AvgPoolV2Grad;
 
 static constexpr uint64_t TILING_KEY_NHWC = 2;
 static constexpr uint64_t FORMAT_NHWC = 1;
+static constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;
@@ -95,9 +96,8 @@ uint64_t AvgPoolV2GradCommonNHWCTiling::GetTilingKey() const
     uint64_t format = FORMAT_NHWC;
     uint64_t countIncludePad = inputData.countIncludePad;
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
-        static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor),
-        schMode
+        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
+        static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor)
     );
 
     return tilingKey;
@@ -470,6 +470,9 @@ void AvgPoolV2GradCommonNHWCTiling::SetTilingData()
     tilingData->padLeft = inputData.pad[LEFT_PAD_INDEX];
     tilingData->padBottom = inputData.pad[BOTTOM_PAD_INDEX];
     tilingData->padRight = inputData.pad[RIGHT_PAD_INDEX];
+    tilingData->countIncludePad = inputData.countIncludePad;
+    tilingData->divisorOverride = inputData.divisorOverride;
+
     tilingData->nOutputInner = splitData.nOutputInner;
     tilingData->nOutputTail = splitData.nOutputTail;
     tilingData->nOutputOuter = splitData.nOutputOuter;
@@ -507,6 +510,21 @@ ge::graphStatus AvgPoolV2GradCommonNHWCTiling::PostTiling()
 {
     AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     context_->SetBlockDim(tilingData->usedCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AvgPoolV2GradCommonNHWCTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AvgPoolV2GradCommonNHWCTiling::GetWorkspaceSize()
+{
+    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sysWorkspace;
+
     return ge::GRAPH_SUCCESS;
 }
 

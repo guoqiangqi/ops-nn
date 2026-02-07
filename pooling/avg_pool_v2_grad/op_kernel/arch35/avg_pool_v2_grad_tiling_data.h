@@ -68,9 +68,10 @@ public:
     int64_t usedCoreNum = 0;
     int64_t outputBufferSize = 0;
     int64_t inputGradBufferSize = 0;
-    int64_t shapeBufferSize = 0;
     int64_t hProBatchSize = 0;
     int64_t wProBatchSize = 0;
+    int64_t divisorOverride = 0;
+    int64_t countIncludePad = 0;
     int64_t tilingKey = 0;
 };
 class AvgPoolV2GradSimtTilingData {
