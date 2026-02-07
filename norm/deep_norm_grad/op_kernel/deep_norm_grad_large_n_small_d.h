@@ -64,7 +64,7 @@ public:
         pipe.InitBuffer(tmpNDBuf, sizeNDFp32);
         pipe.InitBuffer(brcbNDBuf1, brcbNDFp32);
         pipe.InitBuffer(brcbNDBuf2, brcbNDFp32 * USE_INT_TOW);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -121,7 +121,7 @@ public:
         outputPdGammaQue.FreeTensor(temp_local_tensor);
         // avoid muti cal in UB
         oneDivD = (float)-1.0 / dDimNum;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         SyncAll();
 #else
         uint32_t each_core_handle_num = BLOCK_ALIGN_SIZE / sizeof(int32_t);
@@ -149,7 +149,7 @@ public:
         // init atomic Tensor
         Duplicate(dbeta, 0.0f, elemWithDInUBFp32);
         Duplicate(dgamma, 0.0f, elemWithDInUBFp32);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
         if constexpr (is_same<T, half>::value) {
@@ -203,7 +203,7 @@ private:
     {
         LocalTensor<T> gammaLocal = gammaQue.AllocTensor<T>();
         uint32_t offsetD = 0;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // gamma
         DataCopyParams dataCopyParamsD{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};
         uint8_t rightPadElemD = this->BlockAlign(processElem, blockElem) - processElem;
@@ -268,7 +268,7 @@ private:
 
         uint32_t offsetND = processID * mergeNCountUpdatePer * dDimNum;
         uint32_t offsetN = processID * mergeNCountUpdatePer;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         // dy&x&gx
         DataCopyParams dataCopyParamsND{(uint16_t)processNCount, (uint16_t)(processElem * sizeof(T)), 0, 0};
         uint8_t rightPadElemND = this->BlockAlign(processElem, blockElem) - processElem;
