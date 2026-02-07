@@ -20,11 +20,15 @@
 using namespace AscendC;
 using namespace matmul;
 
-template <int TPL_ATRANS, int TPL_BTRANS, int TPL_KERNEL_TYPE>
+template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNEL_TYPE>
 __global__ __aicore__ void quant_batch_matmul_inplace_add(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x2_scale, GM_ADDR yIn, GM_ADDR x1_scale, GM_ADDR y, GM_ADDR workspace,
     GM_ADDR tiling)
 {
+    AscendC::printf("ATRANS: %d", TPL_ATRANS);
+    AscendC::printf("BTRANS: %d", TPL_BTRANS);
+    AscendC::printf("TPL_BIASMODE: %d", TPL_BIASMODE);
+    AscendC::printf("TPL_KERNEL_TYPE: %d", TPL_KERNEL_TYPE);
     TPipe tPipe;
     REGISTER_TILING_DEFAULT(QMMIA::QuantBatchMatmulInplaceAddTilingData);
     GET_TILING_DATA(tilingData, tiling);

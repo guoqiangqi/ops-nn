@@ -282,6 +282,8 @@ public:
             Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
         }
         roundIdx_++;
+        AscendC::printf("roundIdx_: %d", roundIdx_);
+        AscendC::printf("round_: %d", round_);
         return true;
     }
 };
