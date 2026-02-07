@@ -26,7 +26,7 @@ namespace MaxPool3DWithArgmaxV2WithBigKernelRegbase
 {
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;  // -inf 0xFF800000
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
