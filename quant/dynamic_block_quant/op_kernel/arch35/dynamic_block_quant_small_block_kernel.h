@@ -188,9 +188,9 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     xRowGmOffset = preBatch_ * rowNum_ * colNum_ + preSingleBatchBlock_ * blockSizeRow_ * colNum_;
     scaleGmRowOffset = preRowBlockNum_;
 
-    int64_t endBath = endRowBlockNum_ / singleBatchRowBlockLoopNum_;
     int64_t endRowBlockNum_ = preRowBlockNum_ + rowCoreTileNum_;
     int64_t endSingleBatchBlock = endRowBlockNum_ % singleBatchRowBlockLoopNum_;
+    int64_t endBath = endRowBlockNum_ / singleBatchRowBlockLoopNum_;
     coreRowNum_ = (endBath - preBatch_) * rowNum_ + (endSingleBatchBlock - preSingleBatchBlock_) * blockSizeRow_;
 
     if (isColTailCore_) {
