@@ -172,7 +172,7 @@ public:
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
                 problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetSliceParams());
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
-                blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(
+                blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB, BlockScheduler::FULL_LOAD_MODE>(
                     bGlobal_, Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_));
                 blockMmadOp.CopyInC1(biasGlobal_, Get<MNK_N>(problemShape_));
             } else if constexpr (BlockScheduler::FULL_LOAD_MODE == A_FULL_LOAD_MODE) {

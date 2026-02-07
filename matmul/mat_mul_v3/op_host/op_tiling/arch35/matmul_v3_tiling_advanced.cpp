@@ -99,7 +99,6 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     }
 }
 
-
 ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
                              ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
 {
