@@ -253,12 +253,23 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext *context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
     compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(compileInfo->coreNum <= 0,
-        OP_LOGE(context->GetNodeName(), "FlatQuantTiling GetHardwareInfo Failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(compileInfo->aivNum < (compileInfo->coreNum * NUM_TWO),
-        OP_LOGE(context->GetNodeName(), "FlatQuantTiling is not supported for this aivCorenum"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetSocVersion(context, compileInfo->socVersion) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT("FlatQuant", "fail to get soc version"), return false);
+    OP_LOGI(
+        "FlatQuant", "parse compile info success soc:%d, aicNum:%lu, aivNum:%lu",
+        static_cast<int>(compileInfo->socVersion), compileInfo->coreNum, compileInfo->aivNum);
+
+    if (compileInfo->socVersion == platform_ascendc::SocVersion::ASCEND950) {
+        OP_CHECK_IF(
+            compileInfo->coreNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            compileInfo->aivNum < (compileInfo->coreNum * 2), // aivNum must be >= aicNum*2
+            OP_LOGE(context->GetNodeName(), "FlatQuantTiling is not supported for aivNum < aicNum*2 "),
+            return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
