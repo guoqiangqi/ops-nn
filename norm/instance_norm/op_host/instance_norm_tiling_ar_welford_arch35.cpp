@@ -29,6 +29,7 @@ constexpr static int64_t WELFORD_AGGREGATION_COUNT = 256;
 constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t WELFORD_B32_SIZE = 4;
 constexpr static int64_t WELFORD_B16_SIZE = 2;
+constexpr static int64_t FIRST_VCADD_RESULT_MAX_NUM = 128;
 
 void InstanceNormARWelfordTiling::Reset(gert::TilingContext* context)
 {
@@ -103,6 +104,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     int64_t betaSize = 0;
     int64_t apiTempSize = 0;
     int64_t cntBufSize = 0;
+    int64_t tmpBufSize = 0;
 
     // tensor size
     int64_t xDataTypeSize = WELFORD_B32_SIZE;
@@ -122,6 +124,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
     cntBufSize = welfordTileLength * WELFORD_B32_SIZE;
+    tmpBufSize = FIRST_VCADD_RESULT_MAX_NUM * WELFORD_B32_SIZE;
 
     // gamma beta size
     gammaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
@@ -129,21 +132,18 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
 
     // apiTemp size
     int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
     ge::Shape tensorShape({1, welfordTileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
         tensorShape, xDataTypeSize, WELFORD_B32_SIZE, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = maxValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = maxValue;
-    apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+    welfordUpdateApiTempSize = minValue;
+    apiTempSize = welfordUpdateApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
     // total size
     int64_t totalSize =
-        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize;
+        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize + tmpBufSize;
     return (totalSize <= static_cast<int64_t>(aicoreParams_.ubSize));
 }
 
