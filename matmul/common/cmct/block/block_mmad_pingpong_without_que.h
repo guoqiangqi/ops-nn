@@ -210,17 +210,17 @@ public:
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
     }
 
-    template <CubeFormat LayoutB = CubeFormat::ND>
+    template <CubeFormat LayoutB = CubeFormat::ND, uint64_t fullLoadMode = NONE_FULL_LOAD_MODE>
     __aicore__ inline void CopyInB1(
         const AscendC::GlobalTensor<B_T>& bGlobal, const AscendC::LocalTensor<B_T>& bl1Local, uint64_t curNL1,
         uint64_t curKL1)
     {
+        uint64_t nDim = BType::isTrans ? curNL1 : curKL1;
+        uint64_t dDim = BType::isTrans ? curKL1 : curNL1;
+
         if constexpr (LayoutB == CubeFormat::ND) {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
-            uint64_t nDim = BType::isTrans ? curNL1 : curKL1;
-            uint64_t dDim = BType::isTrans ? curKL1 : curNL1;
-
             nd2nzParams.nValue = nDim;
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 1;
@@ -231,31 +231,53 @@ public:
             AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
         } else {
             AscendC::DataCopyExtParams dataCopyParams;
-            uint64_t nDim = BType::isTrans ? curNL1 : curKL1;
-            uint64_t dDim = BType::isTrans ? curKL1 : curNL1;
-            uint64_t nkDim = BType::isTrans ? n_ : k_;
-            dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilAlign(dDim, C0_SIZE), C0_SIZE);
-            dataCopyParams.blockLen = Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE) * BLOCK_BYTE_SIZE;
-            dataCopyParams.srcStride =
-                (Cmct::Gemm::CeilAlign(nkDim, AscendC::BLOCK_CUBE) - Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE)) *
-                BLOCK_BYTE_SIZE;
-            dataCopyParams.dstStride = 0;
-            AscendC::DataCopyPadExtParams<B_T> padParams{false, 0, 0, 0};
-            AscendC::DataCopyPad(bl1Local, bGlobal, dataCopyParams, padParams);
+            if (fullLoadMode == B_FULL_LOAD_MODE) {
+                if (BType::isTrans) {
+                    dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilAlign(k_, C0_SIZE), baseK_);
+                    dataCopyParams.blockLen =
+                        baseK_ * Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE) * sizeof(B_T) / BLOCK_BYTE_SIZE;
+                    dataCopyParams.srcStride = baseK_ *
+                                               (Cmct::Gemm::CeilAlign(n_, AscendC::BLOCK_CUBE) -
+                                                Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE)) *
+                                               *sizeof(B_T) / BLOCK_BYTE_SIZE;
+                    dataCopyParams.dstStride = 0;
+                    AscendC::DataCopyPadExtParams<B_T> padParams{false, 0, 0, 0};
+                    AscendC::DataCopyPad(bl1Local, bGlobal, dataCopyParams, padParams);
+                } else {
+                    dataCopyParams.blockCount = 1;
+                    dataCopyParams.blockLen = Cmct::Gemm::CeilAlign(k_, AscendC::BLOCK_CUBE) *
+                                              Cmct::Gemm::CeilAlign(dDim, AscendC::BLOCK_CUBE) * sizeof(B_T) /
+                                              BLOCK_BYTE_SIZE;
+                    dataCopyParams.srcStride = 0;
+                    dataCopyParams.dstStride = 0;
+                    AscendC::DataCopyPadExtParams<B_T> padParams{false, 0, 0, 0};
+                    AscendC::DataCopyPad(bl1Local, bGlobal, dataCopyParams, padParams);
+                }
+            } else {
+                uint64_t nkDim = BType::isTrans ? n_ : k_;
+                dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilAlign(dDim, C0_SIZE), C0_SIZE);
+                dataCopyParams.blockLen = Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE) * BLOCK_BYTE_SIZE;
+                dataCopyParams.srcStride = (Cmct::Gemm::CeilAlign(nkDim, AscendC::BLOCK_CUBE) -
+                                            Cmct::Gemm::CeilAlign(nDim, AscendC::BLOCK_CUBE)) *
+                                           BLOCK_BYTE_SIZE;
+                dataCopyParams.dstStride = 0;
+                AscendC::DataCopyPadExtParams<B_T> padParams{false, 0, 0, 0};
+                AscendC::DataCopyPad(bl1Local, bGlobal, dataCopyParams, padParams);
+            }
         }
     }
 
     // 重载函数，适用于A全载场景
-    __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<B_T> &aGlobal, uint64_t curML1, uint64_t curKL1)
+    __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<B_T>& aGlobal, uint64_t curML1, uint64_t curKL1)
     {
         CopyInA1(aGlobal, l1Local_[biasL1Offset_], curML1, curKL1);
     }
 
     // 重载函数，适用于B全载场景
-    template <CubeFormat LayoutB = CubeFormat::ND>
+    template <CubeFormat LayoutB = CubeFormat::ND, uint64_t fullLoadMode = NONE_FULL_LOAD_MODE>
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<B_T>& bGlobal, uint64_t curNL1, uint64_t curKL1)
     {
-        CopyInB1<LayoutB>(bGlobal, l1Local_[bL1Init_], curNL1, curKL1);
+        CopyInB1<LayoutB, fullLoadMode>(bGlobal, l1Local_[bL1Init_], curNL1, curKL1);
     }
 
     __aicore__ inline void CopyInC1(const AscendC::GlobalTensor<Bias_T> &biasGlobal, uint64_t curNL1)
@@ -599,7 +621,7 @@ public:
         }
     }
 
-    template <typename T, CubeFormat LayoutB>
+    template <typename T, CubeFormat LayoutB, uint64_t fullLoadMode>
     __aicore__ inline void DoBFullLoadOrAswt(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset, bool isFirstTile)
@@ -666,7 +688,7 @@ public:
                         offsetB = kL1OffsetLength * C0_SIZE;
                     }
                 }
-                CopyInB1<LayoutB>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
+                CopyInB1<LayoutB, fullLoadMode>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
                 kbL1Size = curKL1;
             } else {
                 bl1Local = l1Local_[bL1Init_];
@@ -729,7 +751,7 @@ public:
     }
 
     // A全载mmad
-    template <typename T, CubeFormat LayoutB>
+    template <typename T, CubeFormat LayoutB, uint64_t fullLoadMode>
     __aicore__ inline void DoAFullLoad(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mL1Offset)
@@ -769,7 +791,7 @@ public:
                     offsetB = iter0 * kL1_ * C0_SIZE;
                 }
             }
-            CopyInB1<LayoutB>(bGlobal[offsetB], l1Local_[offsetBl1], curNL1, curKL1);
+            CopyInB1<LayoutB, fullLoadMode>(bGlobal[offsetB], l1Local_[offsetBl1], curNL1, curKL1);
 
             if (isBias_ && iter0 == 0) {
                 biasL1Local = biasL1LocalInit[nL1_ * l1BufId];
