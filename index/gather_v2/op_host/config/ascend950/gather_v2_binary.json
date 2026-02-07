@@ -3782,12 +3782,12 @@
         ]
       },
       {
-        "bin_filename": "GatherV2_74199979fe986869a79038ec4108ad91",
+        "bin_filename": "GatherV2_7419979fe986869a79038ec4108ad91",
         "inputs": [
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3822,7 +3822,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3845,12 +3845,12 @@
         ]
       },
       {
-        "bin_filename": "GatherV2_f4ec607b1e1efd35b648bd61bad9075",
+        "bin_filename": "GatherV2_f4ec6d07b1e1efd35b648bd61bad9075",
         "inputs": [
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3885,7 +3885,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3913,7 +3913,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3948,7 +3948,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -3976,7 +3976,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4011,7 +4011,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e5m2",
+            "dtype": "float8_e5m2",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4039,7 +4039,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4074,7 +4074,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4102,7 +4102,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4137,7 +4137,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4165,7 +4165,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4200,7 +4200,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4228,7 +4228,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4263,7 +4263,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e4m3fn",
+            "dtype": "float8_e4m3fn",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4291,7 +4291,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4326,7 +4326,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4349,12 +4349,12 @@
         ]
       },
       {
-        "bin_filename": "GatherV2_f4ec607b1e1efd35b648bd65a0c986e",
+        "bin_filename": "GatherV2_f4ec6d07b1e1efd35b648bd65a0c986e",
         "inputs": [
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4389,7 +4389,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4417,7 +4417,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4452,7 +4452,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4480,7 +4480,7 @@
           {
             "name": "x",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -4515,7 +4515,7 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float_e8m0",
+            "dtype": "float8_e8m0",
             "format": "ND",
             "paramType": "required",
             "shape": [
