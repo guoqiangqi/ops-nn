@@ -431,9 +431,9 @@ __aicore__ inline void InitTque(Intf *self)
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
-        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, baseMN * sizeof(typename Intf::L0cT));
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, baseMN * sizeof(typename Intf::L0cT));
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
