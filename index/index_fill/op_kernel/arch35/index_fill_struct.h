@@ -36,22 +36,20 @@ public:
 
 class IndexFillSimdTilingData {
 public:
-    int64_t tilingKey;
     int64_t p;
     int64_t n;
     int64_t q;
-    int64_t indicesNum;
-    int64_t coreNum;
-    int64_t ubSize;
-    int64_t frontCoreNumTaskIndices;  // 需要多执行一个任务的core数量（前段core数）
-    int64_t tailCoreNumTaskIndices;   // 正常执行较少任务的core数量（后段core数）
-    int64_t frontCoreDataTaskIndices; // 前段每个core分配的任务数 dataNums/coreNum + 1
-    int64_t tailCoreDataTaskIndices;  // 后段每个core分配的任务数
-    bool splitQ;                      //是否切分Q
-    
-    // 新增
-    int64_t xLocalUbSize;      // x每批次占用ub空间大小，单位为元素个数.
-    int64_t indiceLocalUbSize; // indexLocal需要占用的ub空间大小，可能是indexLocal全部或者部分加载到ub中, 单位为元素个数.
+    bool splitQ;
+    int64_t usedCoreNum;
+    int64_t perCorePreBlockNum;
+    int64_t tailBlockNum;
+    int64_t usedCoreNumQ;
+    int64_t maskTileNum;
+    int64_t maskUbFactor;
+    int64_t maskUbTail;
+    int64_t qTileNum;
+    int64_t qUbFactor;
+    int64_t qUbTail;
 };
 
 } // namespace IndexFill
