@@ -295,16 +295,6 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
     return SetTilingData();
 }
 
-bool IsInAxis(std::vector<int64_t>& input, int64_t value)
-{
-    for (size_t i = 0; i < input.size(); i++) {
-        if (input[i] == value) {
-            return true;
-        }
-    }
-    return false;
-}
-
 ge::graphStatus Tiling4BinaryCrossEntropy(gert::TilingContext* context)
 {
     auto compileInfo = static_cast<const BinaryCrossEntropyCompileInfo*>(context->GetCompileInfo());
