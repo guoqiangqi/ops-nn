@@ -324,8 +324,8 @@ private:
           copyInParamsTail.blockLen = tailSize * sizeof(T_MEAN);
           copyInParamsTail.srcStride = 0;
           copyInParamsTail.dstStride = 0;
-          DataCopyPad(meanGm_[meanGmOffset + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
-          DataCopyPad(varianceGm_[meanGmOffset + castDmaLoops * VL_F32], varianceTensor[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+          DataCopyPad(meanGm_[meanGmOffset + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+          DataCopyPad(varianceGm_[meanGmOffset + castDmaLoops * VL_F32], varianceTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
         }
         outQueueMean_.FreeTensor(meanTensor);
         outQueueVariance_.FreeTensor(varianceTensor);
