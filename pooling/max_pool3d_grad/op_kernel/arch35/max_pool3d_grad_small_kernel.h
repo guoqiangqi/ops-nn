@@ -33,11 +33,15 @@ using T2 = int64_t;
 template <typename TYPE_ORIG_X, typename TYPE_ORIG_Y, typename TYPE_GRADS, typename TYPE_Y>
 class Pool3DGradSmallKernel {
 public:
-// ==== gather
+// 公共函数
     __aicore__ inline Pool3DGradSmallKernel(TPipe& pipeIn, const Pool3DGradNCDHWTilingData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData)
     {}
-    __aicore__ inline void ScalarCompute(int64_t loopNum);
+    Process();
+    ScalarCompute();
+    Compute();
+
+// ==== gather
     __aicore__ inline void ProcessEachLoop();
     __aicore__ inline void CopyInGather();
 
@@ -118,9 +122,7 @@ public:
 
 
 // ==== scatter
-    __aicore__ inline MaxPool3DGradNCDHWKernel(void){};
     __aicore__ inline void ParseTilingData(const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData);
-    __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ProcessPerLoop();
     __aicore__ inline void CopyInScatter();
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
