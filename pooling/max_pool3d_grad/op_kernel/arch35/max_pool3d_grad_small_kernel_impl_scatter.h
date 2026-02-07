@@ -9,43 +9,16 @@
  */
 
 /*!
- * \file max_pool_3d_grad_scatter_impl.h
+ * \file max_pool3d_grad_small_kernel_impl_scatter.h
  * \brief
  */
 
-#ifndef MAX_POOL_3D_GRAD_SCATTER_IMPL_H_
-#define MAX_POOL_3D_GRAD_SCATTER_IMPL_H_
+#ifndef MAX_POOL3D_GRAD_SMALL_KERNEL_IMPL_SCATTER_H
+#define MAX_POOL3D_GRAD_SMALL_KERNEL_IMPL_SCATTER_H
 
-#include "max_pool_3d_grad_scatter.h"
+#include "max_pool3d_grad_small_kernel_scatter.h"
 
-namespace MaxPool3DGradNCDHWNameSpace
-{
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Process()
-{
-    if (blockIdx_ >= usedCoreNum_) {
-        return;
-    }
-    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {        //每个核处理curCoreProcessNum_块，实际内部可能包含多个kernel
-        ScalarCompute(loopNum);
-        ProcessPerLoop();
-    }
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ProcessPerLoop()
-{
-    if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0 || dArgmaxActual_ <= 0) {
-        ProcessNoArgmaxBlock();
-        return;
-    }
-    CopyIn();
-    Compute();
-    CopyOut();
-}
-
-
+namespace MaxPool3DSmallKernelNameSpace {
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
@@ -55,41 +28,6 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Pro
     outputQue_.EnQue(yLocal);
     CopyOut();
     return;
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Compute()
-{
-    uint32_t calCount = outputBufferSize_ / sizeof(computeType);
-    LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
-    Duplicate(yLocal, computeType(0), calCount);
-    LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
-    LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
-    //UB
-    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
-    uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
-    uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
-    uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
-    if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-        // multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else {
-        LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
-        __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
-        multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
-    }
-    if constexpr (std::negation<std::is_same<T1, float>>::value) {
-        Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
-    }
-
-    outputQue_.EnQue(yLocal);
-    gradQue_.FreeTensor(gradLocal);
-    argmaxQue_.FreeTensor(argmaxLocal);
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -701,3 +639,4 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::mul
     }
 }
 }
+#endif // MAX_POOL3D_GRAD_SMALL_KERNEL_IMPL_SCATTER_H

@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file max_pool_3d_grad_scatter.h
+ * \file max_pool3d_grad_small_kernel_scatter.h
  * \brief
  */
 
-#ifndef MAX_POOL_3D_GRAD_SCATTER_H_
-#define MAX_POOL_3D_GRAD_SCATTER_H_
+#ifndef MAX_POOL3D_GRAD_SMALL_KERNEL_SCATTER_H
+#define MAX_POOL3D_GRAD_SMALL_KERNEL_SCATTER_H
 
+namespace MaxPool3DSmallKernelNameSpace {
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "max_pool_3d_grad_struct.h"
 
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
@@ -127,8 +127,6 @@ __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<T3>& argmaxReg, Mi
     }
 }
 
-namespace MaxPool3DGradNCDHWNameSpace
-{
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {   
     if(stride == 0) {
@@ -678,145 +676,6 @@ __aicore__ inline void Gen4DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-class MaxPool3DGradNCDHWKernel
-{
-public:
-    __aicore__ inline MaxPool3DGradNCDHWKernel(void){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-                                const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData);
-    __aicore__ inline void ParseTilingData(const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData);
-    __aicore__ inline void Process();
-    __aicore__ inline void ScalarCompute(int64_t loopNum);
-    __aicore__ inline void ProcessPerLoop();
-    __aicore__ inline void CopyIn();
-    __aicore__ inline void Compute();
-    // __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-    //                                            __local_mem__ T2* argmaxAddr);
-    __aicore__ inline void multipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                                  __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
-    // __aicore__ inline void multipleLineHwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-    //                                            __local_mem__ T2* argmaxAddr);
-    // __aicore__ inline void multipleLineDhwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-    //                                               __local_mem__ T2* argmaxAddr);
-    __aicore__ inline void ProcessNoArgmaxBlock();
-    __aicore__ inline void CopyOut();
-
-    TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
-    //TQue<QuePosition::VECIN, BUFFER_NUM> argmaxQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
-    TBuf<QuePosition::VECCALC> helpBuf_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-
-    GlobalTensor<T1> gradGm_;
-    GlobalTensor<T1> yGm_;
-    GlobalTensor<T2> argmaxGm_;
-
-    uint32_t blockIdx_ = 0;
-
-    int64_t dArgmax_ = 1;
-    int64_t hArgmax_ = 1;
-    int64_t wArgmax_ = 1;
-
-    int64_t dOutput_ = 1;
-    int64_t hOutput_ = 1;
-    int64_t wOutput_ = 1;
-
-    int64_t kernelD_ = 1;
-    int64_t kernelH_ = 1;
-    int64_t kernelW_ = 1;
-
-    int64_t strideD_ = 1;
-    int64_t strideH_ = 1;
-    int64_t strideW_ = 1;
-
-    int64_t padD_ = 0;
-    int64_t padH_ = 0;
-    int64_t padW_ = 0;
-
-    int64_t dilationD_ = 1;
-    int64_t dilationH_ = 1;
-    int64_t dilationW_ = 1;
-
-    int64_t highAxisInner_ = 1;
-    int64_t highAxisTail_ = 1;
-    int64_t highAxisOuter_ = 1;
-    int64_t highAxisActual_ = 1;
-
-    int64_t dOutputInner_ = 1;
-    int64_t dOutputTail_ = 1;
-    int64_t dOutputOuter_ = 1;
-    int64_t dOutputActual_ = 1;
-
-    int64_t hOutputInner_ = 1;
-    int64_t hOutputTail_ = 1;
-    int64_t hOutputOuter_ = 1;
-    int64_t hOutputActual_ = 1;
-
-    int64_t wOutputInner_ = 1;
-    int64_t wOutputTail_ = 1;
-    int64_t wOutputOuter_ = 1;
-    int64_t wOutputActual_ = 1;
-    int64_t wOutputAligned_ = 1;
-
-    int64_t normalCoreProcessNum_ = 1;
-    int64_t tailCoreProcessNum_ = 1;
-    int64_t curCoreProcessNum_ = 1;
-    int64_t usedCoreNum_ = 1;
-
-    int64_t outputBufferSize_ = 1;
-    int64_t gradBufferSize_ = 1;
-    int64_t argmaxBufferSize_ = 1;
-
-    int64_t highAxisIndex_ = 0;
-    int64_t hAxisIndex_ = 0;
-    int64_t wAxisIndex_ = 0;
-    int64_t dAxisIndex_ = 0;
-
-    int64_t hArgmaxActual_ = 0;
-    int64_t dArgmaxActual_ = 0;
-    int64_t wArgmaxActual_ = 0;
-    int64_t wArgmaxAligned_ = 0;
-
-    int64_t highAxisArgmaxOffset_ = 0;
-    int64_t hAxisArgmaxOffset_ = 0;
-    int64_t dAxisArgmaxOffset_ = 0;
-    int64_t wAxisArgmaxOffset_ = 0;
-
-    int64_t argmaxPlaneSize_ = 1;
-
-    int64_t dProBatchSize_ = 1;
-    int64_t hProBatchSize_ = 1;
-    int64_t wProBatchSize_ = 1;
-    int64_t curDProBatchSize_ = 1;
-    int64_t curHProBatchSize_ = 1;
-    int64_t curWProBatchSize_ = 1;
-
-    int64_t dInputActualPad_ = 0;
-    int64_t hInputActualPad_ = 0;
-    int64_t wInputActualPad_ = 0;
-    int64_t wInputActualAlignedPad_ = 0;
-    int64_t frontOffsetToInputFront_ = 0;
-    int64_t backOffsetToInputBack_ = 0;
-    int64_t leftOffsetToInputLeft_ = 0;
-    int64_t rightOffsetToInputRight_ = 0;
-    int64_t topOffsetToInputTop_ = 0;
-    int64_t downOffsetToInputDown_ = 0;
-
-    int64_t highInputOffset_ = 0;
-    int64_t dInputOffset_ = 0;
-    int64_t hInputOffset_ = 0;
-    int64_t wInputOffset_ = 0;
-    bool isPad = false;
-    constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
-    constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
-
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK =
-        BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ? BLOCK_SIZE / sizeof(T1) : BLOCK_SIZE / sizeof(T2);
-    constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
-};
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ParseTilingData(
     const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData)
 {
@@ -877,33 +736,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Par
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Init(
-    GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
-    const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData)
-{
-    ParseTilingData(tilingData);
-
-    blockIdx_ = GetBlockIdx();
-    argmaxPlaneSize_ = dArgmax_ * hArgmax_ * wArgmax_;
-    if (blockIdx_ >= usedCoreNum_) {
-        return;
-    }
-
-    curCoreProcessNum_ = (blockIdx_ + 1 == usedCoreNum_) ? tailCoreProcessNum_ : normalCoreProcessNum_;
-    gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
-    argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
-    yGm_.SetGlobalBuffer((__gm__ T1*)y);
-
-    pipe_ = pipeIn;
-    pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
-    pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
-    //pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, argmaxBufferSize_);
-    pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);   //初始化长度待修改
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
+__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ScalarComputeScatter(int64_t loopNum)
 {   
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
@@ -991,7 +824,7 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Sca
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyIn()
+__aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::CopyInScatter()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
@@ -1107,5 +940,5 @@ __aicore__ inline void MaxPool3DGradNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::Cop
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
-}  // namespace MaxPool3DGradNCDHWNameSpace
-#endif  // MAX_POOL_GRAD_WITH_ARGMAX_SIMD_H_
+} 
+#endif  // MAX_POOL3D_GRAD_SMALL_KERNEL_SCATTER_H
