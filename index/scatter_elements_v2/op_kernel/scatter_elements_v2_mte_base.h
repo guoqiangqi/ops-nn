@@ -177,9 +177,8 @@ public:
                 uint64_t rowsAligned = ((rows + 8 - 1) / 8) * 8;
                 for (uint64_t i = 0; i < cols; i++) {
                     auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
-                    auto xGmAddress = reinterpret_cast<__gm__ T*>(this->xGm.GetPhyAddr(0));
                     for (uint64_t j = 0; j < rows; j++) {
-                        uint64_t indexValue = this->indicesLocalTensor.GetValue(i * rowsAligned + j);
+                        uint64_t indexValue = *(indicesUbAddress + (i * rowsAligned + j));
                         uint64_t src = j * updatesStride + i * aligned;
                         uint64_t xRowId = startRow + j;
                         uint64_t dst = xRowId * this->xDimValue + indexValue;
@@ -296,7 +295,7 @@ public:
         }
         this->GetCoreTasks(indicesRows);
         // 第一层 一次处理N行索引:
-        this->tasksBlockSize = 16; // xDimValue > 32000
+        this->tasksBlockSize = 16; // xDimValue > 4096
         this->tasksBlocks = this->coreTasks / this->tasksBlockSize;
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
