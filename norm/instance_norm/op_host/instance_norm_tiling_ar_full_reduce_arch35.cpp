@@ -34,6 +34,7 @@ constexpr int64_t FP16_BYTE = 2;
 constexpr uint32_t ULONG_BIT_LEN = 64;
 
 constexpr uint32_t NUM_2 = 2;
+constexpr int64_t R_MAX_VALUE = 16384;
 
 bool InstanceNormARFullReduceTiling::IsCapable()
 {
@@ -43,6 +44,9 @@ bool InstanceNormARFullReduceTiling::IsCapable()
             return false;
         }
     }
+    OP_CHECK_IF(r > R_MAX_VALUE,
+        OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. actual r is %ld, larger than %ld", r, R_MAX_VALUE),
+        return false);
     uint64_t ubfp32 = ubBlockSize / sizeof(float);
     // 数据类型的元素宽度
     int64_t elemSize = FP32_BYTE;
@@ -82,6 +86,7 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     if (cInner < 1) {
         return false;
     }
+    // 计算可以全载的行数
     cInner = std::min(cInner, static_cast<uint64_t>(a0));
     uint64_t cOuter = (a0 + cInner - 1) / cInner;
     uint64_t cTail = a0 - (cOuter - 1) * cInner;
