@@ -180,13 +180,18 @@ public:
                     int64_t offset = xyGmOffset + welfordUpdateTimes_ * welfordTileLength_;
                     ProcessWelfordUpdate(offset, welfordUpdateTail_);
                 }
+                int64_t tailCountNum = welfordCount_ - (welfordUpdateTail_ > 0);
+                int64_t tailCountLengthNum = welfordTileLength_ - welfordUpdateTail_;
+                if (tailCountNum == 0) {
+                    tailCountLengthNum = 0;
+                }
                 WelfordFinalizePara para;
                 para.rnLength = welfordCount_;
                 para.abLength = welfordTileLength_;
                 para.headCount = welfordCount_;
                 para.headCountLength = welfordUpdateTail_;
-                para.tailCount = welfordCount_ - (welfordUpdateTail_ > 0);
-                para.tailCountLength = welfordTileLength_ - welfordUpdateTail_;
+                para.tailCount = tailCountNum;
+                para.tailCountLength = tailCountLengthNum;
                 para.abRec = 1.0f / static_cast<float>(welfordTileLength_);
                 para.rRec = 1.0f / static_cast<float>(r_);
                 WelfordFinalize<true>(meanTensor[j], varianceTensor[j], mean_, variance_, counts_, shared_, para);
@@ -222,7 +227,7 @@ private:
             tailcoreProcessNum = welfordUpdateTimes_;
             formercoreProcessNum = welfordUpdateTimes_ + 1;
             firstNum = welfordTileLength_;
-            secondNum = welfordTileLength_ - welfordUpdateTail_;
+            secondNum = welfordUpdateTail_;
         }
 
         int32_t tailCoreAddCount = static_cast<int32_t>(tailcoreProcessNum);
