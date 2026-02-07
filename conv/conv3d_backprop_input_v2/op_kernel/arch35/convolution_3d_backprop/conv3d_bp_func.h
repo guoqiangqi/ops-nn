@@ -431,13 +431,9 @@ __aicore__ inline void InitTque(Intf *self)
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
 
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
-            if (self->ctx.tiling_->cl0Pbuffer > 1) {
-                self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
-            }
-        } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.outQueL0C_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, baseMN * sizeof(typename Intf::L0cT));
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, baseMN * sizeof(typename Intf::L0cT));
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -491,14 +487,10 @@ static __aicore__ inline void ComputeStart(Intf *self, LocalTensor<typename Intf
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            if (self->ctx.l0cPingPongFlag_) {
-                l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-            } else {
-                l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-            }
+        if (self->ctx.l0cPingPongFlag_) {
+            l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
         } else {
-            l0c = self->ctx.outQueL0C_.template AllocTensor<typename Intf::L0cT>();
+            l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
         }
     }
 
@@ -509,14 +501,10 @@ template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::L0cT> &l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            if (self->ctx.l0cPingPongFlag_) {
-                self->ctx.l0cPing_.EnQue(l0c);
-            } else {
-                self->ctx.l0cPong_.EnQue(l0c);
-            }
+        if (self->ctx.l0cPingPongFlag_) {
+            self->ctx.l0cPing_.EnQue(l0c);
         } else {
-            self->ctx.outQueL0C_.EnQue(l0c);
+            self->ctx.l0cPong_.EnQue(l0c);
         }
     }
 
@@ -1043,13 +1031,9 @@ struct End {
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
         
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            self->ctx.l0cPing_.FreeAllEvent();
-            if (self->ctx.tiling_->cl0Pbuffer > 1) {
-                self->ctx.l0cPong_.FreeAllEvent();
-            }
-        } else {
-            self->ctx.outQueL0C_.FreeAllEvent();
+        self->ctx.l0cPing_.FreeAllEvent();
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            self->ctx.l0cPong_.FreeAllEvent();
         }
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
