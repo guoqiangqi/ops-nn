@@ -97,21 +97,21 @@ const static std::map<platform_ascendc::SocVersion, CheckStreamKSKTilingFunc> Ch
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//
-MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args & /* args */)
+MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */)
 {
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
-MatMulV3L0C2Out GetL0C2OutFlag91095(const MatMulV3Args &args)
+MatMulV3L0C2Out GetL0C2OutFlag91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args)
 {
     if (args.nValue > BASIC_BLOCK_SIZE_64 && args.nValue % BASIC_BLOCK_SIZE_16 != 0 && args.mValue > NUM_TWO &&
-        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256) {
+        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256 && (compileInfo.aivNum >= (compileInfo.aicNum * NUM_TWO))) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
-using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatMulV3Args &);
+using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
 
 const static std::map<platform_ascendc::SocVersion, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
     {platform_ascendc::SocVersion::ASCEND950, GetL0C2OutFlag91095},
@@ -145,7 +145,7 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
     auto iter = (GetL0C2OutFlagFuncMap.find(compileInfo_.socVersion) == GetL0C2OutFlagFuncMap.end())
                     ? GetL0C2OutFlagDefault
                     : GetL0C2OutFlagFuncMap.at(compileInfo_.socVersion);
-    return iter(args_);
+    return iter(compileInfo_, args_);
 }
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
@@ -156,6 +156,10 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
     }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+        return false;
+    }
+    if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
+        OP_LOGD(args_.opName, "streamk only support aivNum >= aicNum * 2");
         return false;
     }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();

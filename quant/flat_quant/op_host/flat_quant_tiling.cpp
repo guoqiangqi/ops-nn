@@ -15,6 +15,7 @@
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "error_util.h"
 #include "tiling_base/tiling_base.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
@@ -246,16 +247,34 @@ static ge::graphStatus Tiling4FlatQuantTiling(gert::TilingContext *context)
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext *context)
+static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
 {
-    auto compileInfo =context->GetCompiledInfo<FlatQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
+    OP_TILING_CHECK(context == nullptr, "FlatQuant context is null", return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, "FlatQuant platformInfoPtr is null", return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
-    OP_CHECK_IF(compileInfo->coreNum <= 0,
-        OP_LOGE(context->GetNodeName(), "FlatQuanrtTiling GetHardwareInfo Failed"),
-        return ge::GRAPH_FAILED);
+    auto compileInfo = context->GetCompiledInfo<FlatQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
+    compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfo->socVersion = ascendcPlatform.GetSocVersion();
+
+    OP_LOGI(
+        "FlatQuant", "parse compile info success soc:%d, aicNum:%lu, aivNum:%lu",
+        static_cast<int>(compileInfo->socVersion), compileInfo->coreNum, compileInfo->aivNum);
+
+    if (compileInfo->socVersion == platform_ascendc::SocVersion::ASCEND950) {
+        OP_CHECK_IF(
+            compileInfo->coreNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            compileInfo->aivNum < (compileInfo->coreNum * 2), // aivNum must be >= aicNum*2
+            OP_LOGE(context->GetNodeName(), "FlatQuantTiling is not supported for aivNum < aicNum*2 "),
+            return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
