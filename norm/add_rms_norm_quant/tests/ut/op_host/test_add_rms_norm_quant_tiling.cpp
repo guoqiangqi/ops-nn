@@ -41,7 +41,8 @@ protected:
 struct AddRmsNormQuantCompileInfo {
     uint32_t totalCoreNum = 40;
     uint64_t totalUbSize = 196608;
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND950;
+    // platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     // NpuArch curSocVersion = NpuArch::DAV_3510;  //TODO
 };
 

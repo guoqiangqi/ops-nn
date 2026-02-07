@@ -128,7 +128,8 @@ constexpr uint64_t EPS_ATTR_INDEX = 1;
 constexpr uint64_t DIV_MODE_ATTR_INDEX = 2;
 
 struct AddRmsNormQuantCompileInfo {
-    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
+    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND950;
+    // platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
     // NpuArch curSocVersion = NpuArch::DAV_3510;
     uint64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
