@@ -15,7 +15,7 @@
  */
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include "./arch35/max_pool3d_grad_small_kernel_gather.h"
+#include "arch35/max_pool3d_grad_small_kernel_gather.h"
 #define SMALL_KERNEL_GATHER 1111
 #endif
 
