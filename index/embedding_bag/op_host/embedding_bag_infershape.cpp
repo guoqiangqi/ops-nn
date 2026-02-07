@@ -320,9 +320,9 @@ static bool InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
         dimension = DIM_NUM_TWO;
     }
 
-    bool is_unknown_weight = CheckIsUnknown(*weight_shape);
-    bool is_unknown_indices = CheckIsUnknown(*indices_shape);
-    bool is_unknown_offsets = CheckIsUnknown(*offsets_shape);
+    bool is_unknown_weight = CheckIsUnknown(weight_shape);
+    bool is_unknown_indices = CheckIsUnknown(indices_shape);
+    bool is_unknown_offsets = CheckIsUnknown(offsets_shape);
 
     OP_CHECK_IF(
         InferShape4OutputSupport(context, batch, embedding_dim, dimension, is_unknown_weight, is_unknown_indices, is_unknown_offsets) !=
