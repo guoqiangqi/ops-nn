@@ -9,18 +9,17 @@
  */
 
 /*!
- * \file aclnn_mv.cpp
+ * \file aclnn_adaptive_max_pool2d.cpp
  * \brief
  */
 
 #include "aclnn_kernels/contiguous.h"
-#include "pooling/adaptive_avg_pool3d/op_api/shape_op.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "adaptive_max_pool2d.h"
-#include "adaptive_max_pool3d.h"
 #include "level0/max_pool3d_with_argmax_v2.h"
+#include "../../adaptive_max_pool3d/op_api/adaptive_max_pool3d.h"
 #include "aclnn_adaptive_max_pool2d.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/reshape.h"
@@ -73,6 +72,15 @@ static bool IsSocVersion910B()
 {
     if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND910B &&
         op::GetCurrentPlatformInfo().GetSocVersion() <= op::SocVersion::ASCEND910E) {
+        return true;
+    }
+    return false;
+}
+
+static bool IsSocVersion910D()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return true;
     }
     return false;
@@ -187,6 +195,80 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
+static inline const aclTensor* View3Das5D(const aclTensor* input, aclOpExecutor* executor)
+{
+    // CHW -> unsqueeze -> reformat -> NCDHW
+    // unsqueeze input into 4D
+    const aclTensor* unsqueezedInput = l0op::UnsqueezeNd(input, 1, executor);
+    CHECK_RET(unsqueezedInput != nullptr, nullptr);
+    // unsqueeze input into 5D
+    auto unsqueezedInput5D = l0op::UnsqueezeNd(unsqueezedInput, static_cast<int64_t>(0), executor);
+    CHECK_RET(unsqueezedInput5D != nullptr, nullptr);
+    // reformat to NCDHW
+    auto reformatInput = l0op::ReFormat(unsqueezedInput5D, op::Format::FORMAT_NCDHW);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
+static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
+{
+    // NCHW -> unsqueeze -> reformat -> NCDHW
+    // unsqueeze input into 5D
+    auto unsqueezedInput = l0op::UnsqueezeNd(input, 2, executor);
+    CHECK_RET(unsqueezedInput != nullptr, nullptr);
+    // reformat to NCDHW
+    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
+static inline const aclTensor* View5Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
+{
+    // NCDHW -> squeeze -> reformat -> CHW
+    // squeeze out into 4D
+    const aclTensor* squeezedInput = l0op::SqueezeNd(input, 2, executor);
+    CHECK_RET(squeezedInput != nullptr, nullptr);
+    // squeeze out into 3D
+    auto squeezedInput3D = l0op::SqueezeNd(squeezedInput, static_cast<int64_t>(0), executor);
+    CHECK_RET(squeezedInput != nullptr, nullptr);
+    // reformat to NCL
+    auto reformatInput = l0op::ReFormat(squeezedInput3D, format);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
+static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
+{
+    // NCDHW -> squeeze -> reformat -> NCHW
+    // squeeze out into 3D
+    auto squeezedInput = l0op::SqueezeNd(input, 2, executor);
+    CHECK_RET(squeezedInput != nullptr, nullptr);
+    // reformat to NCHW
+    auto reformatInput = l0op::ReFormat(squeezedInput, format);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
+static const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor)
+{
+    // NCL -> unsqueeze -> reformat -> NCHW
+    // unsqueeze input into 4D
+    const int64_t appendDim[] = {0};
+    aclIntArray* dimUnsqueeze = executor->AllocIntArray(appendDim, 1);
+    CHECK_RET(dimUnsqueeze != nullptr, nullptr);
+    auto unsqueezedInput = l0op::UnsqueezeNd(input, dimUnsqueeze, executor);
+    CHECK_RET(unsqueezedInput != nullptr, nullptr);
+    // reformat to NCHW
+    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
 aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -201,6 +283,127 @@ aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(
 
     if (self->IsEmpty()) {
         *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    if (IsSocVersion910D() && !(IsSelfDtypeDouble(self))) {
+        // 将2d参数转换为3d可以使用的参数
+        // vector<int64_t> newOutputSizeData{(*outputSize)[0], (*outputSize)[1]};
+        // int64_t newOutputSizeData[] = {(*outputSize)[0], (*outputSize)[1]};
+        // aclIntArray* newOutputSize = uniqueExecutor.get()->AllocIntArray(newOutputSizeData, 2);
+
+        auto inputContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // NHWC -> NCHW
+        if (self->GetViewFormat() == op::Format::FORMAT_NHWC) {
+            std::vector<int64_t> valuePerm{INDEX_DIM0, INDEX_DIM3, INDEX_DIM1, INDEX_DIM2};
+            auto perm = uniqueExecutor.get()->AllocIntArray(valuePerm.data(), NCHW_DIM_NUM);
+            CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            inputContiguous = l0op::Transpose(inputContiguous, perm, uniqueExecutor.get());
+            CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+
+        // reshape NCHW/NCL -> NCDHW
+        op::Shape inputContiguousShape = inputContiguous->GetViewShape();
+        int64_t inputDimNum = static_cast<int64_t>(inputContiguousShape.GetDimNum());
+        int64_t hiValue = inputDimNum == 3 ? inputContiguous->GetViewShape()[1] : inputContiguous->GetViewShape()[2];
+        int64_t wiValue = inputDimNum == 3 ? inputContiguous->GetViewShape()[2] : inputContiguous->GetViewShape()[3];
+
+        int64_t hValueRemainder = hiValue % (*outputSize)[0];
+        int64_t wValueRemainder = wiValue % (*outputSize)[1];
+        bool ifTranMaxPool3D = hValueRemainder == 0 && wValueRemainder == 0;
+        const aclTensor* inputContiguousReshape = inputContiguous;
+        OP_LOGI("calculate here!!!!!\n");
+        if (inputDimNum == 3 && !ifTranMaxPool3D) { // 转ada 2d
+            inputContiguousReshape = View3Das4D(inputContiguous, uniqueExecutor.get());
+        } else if (ifTranMaxPool3D) { // 转max3d
+            inputContiguousReshape = inputDimNum == 3 ? View3Das5D(inputContiguous, uniqueExecutor.get()) : View4Das5D(inputContiguous, uniqueExecutor.get());
+        }
+        OP_LOGI("ifTranMaxPool3D is %ld \n", ifTranMaxPool3D);
+
+        if (ifTranMaxPool3D) {
+            size_t kernelDSize = 1;
+            size_t kernelHSize = inputContiguousReshape->GetViewShape()[INDEX_DIM3] / (*outputSize)[INDEX_DIM0];
+            size_t kernelWSize = inputContiguousReshape->GetViewShape()[INDEX_DIM4] / (*outputSize)[INDEX_DIM1];
+            std::vector<int64_t> kernelSizeArr = {};
+            kernelSizeArr.push_back(kernelDSize);
+            kernelSizeArr.push_back(kernelHSize);
+            kernelSizeArr.push_back(kernelWSize);
+            const aclIntArray* kernelSize = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+            const aclIntArray* stride = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+            std::vector<int64_t> paddingArr = {0, 0, 0};
+            const aclIntArray* padding = aclCreateIntArray(paddingArr.data(), paddingArr.size());
+            std::vector<int64_t> dilationArr = {1, 1, 1};
+            const aclIntArray* dilation = aclCreateIntArray(dilationArr.data(), dilationArr.size());
+            bool ceilMode = false;
+            std::string dataFormat = "NCDHW";
+
+            inputContiguousReshape =
+                l0op::ReFormat(inputContiguousReshape, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
+            CHECK_RET(inputContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto [outResult, indicesResult] = l0op::MaxPool3DWithArgmaxV2Ncdhw(
+                inputContiguousReshape, kernelSize, stride, padding, dilation, ceilMode, dataFormat,
+                uniqueExecutor.get());
+            CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto indicesResultCast = l0op::Cast(indicesResult, op::DataType::DT_INT64, uniqueExecutor.get());
+            CHECK_RET(indicesResultCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto resShapeVector = op::ToShapeVector(outputOut->GetViewShape());
+            aclIntArray* resShapeArray =
+                uniqueExecutor.get()->AllocIntArray(resShapeVector.data(), resShapeVector.size());
+            CHECK_RET(resShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto resTranReshapeOut = l0op::Reshape(outResult, resShapeArray, uniqueExecutor.get());
+            CHECK_RET(resTranReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            resTranReshapeOut = l0op::ReFormat(resTranReshapeOut, outputOut->GetStorageFormat(), uniqueExecutor.get());
+            CHECK_RET(resTranReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto viewCopyResultOut = l0op::ViewCopy(resTranReshapeOut, outputOut, uniqueExecutor.get());
+            CHECK_RET(viewCopyResultOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto resTranReshapeIndices = l0op::Reshape(indicesResultCast, resShapeArray, uniqueExecutor.get());
+            CHECK_RET(resTranReshapeIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            resTranReshapeIndices =
+                l0op::ReFormat(resTranReshapeIndices, indicesOut->GetStorageFormat(), uniqueExecutor.get());
+            CHECK_RET(resTranReshapeIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto viewCopyResultIndices = l0op::ViewCopy(resTranReshapeIndices, indicesOut, uniqueExecutor.get());
+            CHECK_RET(viewCopyResultIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // 释放资源
+            aclDestroyIntArray(kernelSize);
+            aclDestroyIntArray(stride);
+            aclDestroyIntArray(padding);
+            aclDestroyIntArray(dilation);
+        } else {
+            auto [outResult, indicesResult] =
+                l0op::AdaptiveMaxPool2d(inputContiguousReshape, outputSize, uniqueExecutor.get());
+            CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto indicesResultCast = l0op::Cast(indicesResult, op::DataType::DT_INT64, uniqueExecutor.get());
+            CHECK_RET(indicesResultCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto resShapeVector = op::ToShapeVector(outputOut->GetViewShape());
+            aclIntArray* resShapeArray =
+                uniqueExecutor.get()->AllocIntArray(resShapeVector.data(), resShapeVector.size());
+            CHECK_RET(resShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto resTranReshapeOut = l0op::Reshape(outResult, resShapeArray, uniqueExecutor.get());
+            CHECK_RET(resTranReshapeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyResultOut = l0op::ViewCopy(resTranReshapeOut, outputOut, uniqueExecutor.get());
+            CHECK_RET(viewCopyResultOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            auto resTranReshapeIndices = l0op::Reshape(indicesResultCast, resShapeArray, uniqueExecutor.get());
+            CHECK_RET(resTranReshapeIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyResultIndices = l0op::ViewCopy(resTranReshapeIndices, indicesOut, uniqueExecutor.get());
+            CHECK_RET(viewCopyResultIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+
+        // 固定写法，获取计算过程中需要使用的workspace大小
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
@@ -325,6 +528,7 @@ aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
+
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
