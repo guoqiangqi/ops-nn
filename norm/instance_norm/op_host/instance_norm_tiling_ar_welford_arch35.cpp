@@ -135,9 +135,9 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     ge::Shape tensorShape({1, welfordTileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
         tensorShape, xDataTypeSize, WELFORD_B32_SIZE, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = maxValue;
+    welfordUpdateApiTempSize = minValue;
     AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = maxValue;
+    welfordFinalizeApiTempSize = minValue;
     apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
