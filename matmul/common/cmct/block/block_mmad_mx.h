@@ -610,6 +610,7 @@ public:
         uint64_t kL1Offset = l1Iter * kL1_;
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
             if (l1Iter % (scaleKL1_ / kL1_) == 0) {
+                AscendC::printf("==============1==================");
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
                 CopyInScaleA(scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId]], tileL1L0Param.curM,
                              scaleKL1_, kL1Offset);
@@ -618,11 +619,13 @@ public:
             }
         } else {
             if (l1Iter % (scaleKL1_ / kL1_) == 0) {
+                AscendC::printf("==============2==================");
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
                 CopyInScaleB(scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,
                              kL1Offset);
             }
             if (abL1LoopCnt_ == 0) {
+                AscendC::printf("==============3==================");
                 CopyInScaleA(scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[0]], tileL1L0Param.curM, k_, kL1Offset);
             }
         }
@@ -717,8 +720,11 @@ public:
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
             uint64_t offsetA = transA ? iter0 * kL1_ * m_ : iter0 * kL1_;
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
+            AscendC::printf("test1test1test1test1test1test1test1test1test1");
+            // 这条指令报错MTE越界
             CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+            AscendC::printf("test2test2test2test2test2test2test2test2test2");
             biasBufId_ = abL1LoopCnt_ & 1;
             UpdateKL1(tileL1L0Param, iter0);
             CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);

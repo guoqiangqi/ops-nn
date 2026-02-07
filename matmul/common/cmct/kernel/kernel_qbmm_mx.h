@@ -138,6 +138,7 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const Params& params)
 {
     if constexpr (isAtomicAdd) {
+        AscendC::printf("11111111111111111111111");
         AscendC::SetAtomicAdd<float>();
     }
     Init(params);
@@ -186,6 +187,7 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWithBatch(
     const Params& params, BlockSchedulerOp& bs)
 {
+    AscendC::printf("ProcessWithBatchProcessWithBatchProcessWithBatch");
     uint64_t batchC3C4 = static_cast<uint64_t>(params.qbmmParams.batchC3) * params.qbmmParams.batchC4;
     uint64_t batchC2C3C4 = params.qbmmParams.batchC2 * batchC3C4;
     uint64_t batchB3B4 = static_cast<uint64_t>(params.qbmmParams.batchB3) * params.qbmmParams.batchB4;
@@ -269,6 +271,7 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
+    AscendC::printf("ProcessSingleBatchProcessSingleBatchProcessSingleBatchProcessSingleBatch");
     CoordClass coord(
         params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
         params.qbmmParams.baseN, params.qbmmParams.baseK);
@@ -283,6 +286,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
     while (bs.GetTileIdx(blockIdx)) {
+        AscendC::printf("22222222222222");
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
                                       QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, FormatB>(blockIdx);
@@ -294,8 +298,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx),
             Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
-
+        AscendC::printf("3333333333333333");
         AddBatchOffset(params);
+        AscendC::printf("44444444444444444");
         mmadOp_(
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
@@ -303,6 +308,10 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             x2scaleGlobal_[Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)],
             biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
             cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
+        AscendC::printf("55555555555555555555");
+        if constexpr (isAtomicAdd) {
+            AscendC::SetAtomicNone();
+        }
     }
     bs.UpdateNextBatchBlockRoundParams();
 }
