@@ -274,7 +274,8 @@ public:
         }
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < cols; i++) {
-            Adds(offsetLocal[i * rows], offsetLocal[i * rows], (int32_t)i, rows);
+            Adds(offsetLocal[i * rows], offsetLocal[i * rows], (int32_t)(i * sizeof(int32_t)), rows);
+            PipeBarrier<PIPE_V>();
         }
         PipeBarrier<PIPE_V>();
         auto offsetLocalUint32 = offsetLocal.template ReinterpretCast<uint32_t>();
