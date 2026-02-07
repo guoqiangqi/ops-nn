@@ -153,18 +153,18 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     int64_t scaleGmColOffset = 0;
     int64_t scaleGmOffset = 0;
 
+    if constexpr (IsSameType<T, half>::value) {
+        infValue_ = FP16_INF_VALUE;    
+    } else {
+        infValue_ = BF16_INF_VALUE;
+    }
+
     if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
         fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
     } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
     } else if constexpr (IsSameType<U, hifloat8_t>::value) {
         fp8MaxValue_ = HIFP8_MAX_VALUE;
-    }
-
-    if constexpr (IsSameType<T, half>::value) {
-        infValue_ = FP16_INF_VALUE;    
-    } else {
-        infValue_ = BF16_INF_VALUE;
     }
 
     tailBlockSizeRow_ = rowNum_ % blockSizeRow_;
@@ -188,8 +188,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Init(
     xRowGmOffset = preBatch_ * rowNum_ * colNum_ + preSingleBatchBlock_ * blockSizeRow_ * colNum_;
     scaleGmRowOffset = preRowBlockNum_;
 
-    int64_t endRowBlockNum_ = preRowBlockNum_ + rowCoreTileNum_;
     int64_t endBath = endRowBlockNum_ / singleBatchRowBlockLoopNum_;
+    int64_t endRowBlockNum_ = preRowBlockNum_ + rowCoreTileNum_;
     int64_t endSingleBatchBlock = endRowBlockNum_ % singleBatchRowBlockLoopNum_;
     coreRowNum_ = (endBath - preBatch_) * rowNum_ + (endSingleBatchBlock - preSingleBatchBlock_) * blockSizeRow_;
 
