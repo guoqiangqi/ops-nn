@@ -348,7 +348,7 @@ public:
         GlobalTensor<float> outputPdGammaGm, GlobalTensor<float> outputPdBetaGm, const uint32_t dDimNum,
         LocalTensor<float> dbeta, uint32_t elemWithDInUBFp32)
     {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         if (GetBlockIdx() == 0) {
             InitOutput<float>(outputPdGammaGm, dDimNum, 0);
             InitOutput<float>(outputPdBetaGm, dDimNum, 0);
