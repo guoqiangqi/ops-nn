@@ -17,6 +17,7 @@
 
 #include "tiling/tiling_api.h"
 #include "foreach_reduce_tiling_def.h"
+#include "tiling_base/tiling_util.h"
 
 namespace optiling {
 class ForeachReduceRegbaseTiling : public ForeachBaseClass
@@ -34,10 +35,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
-            return false;
-        }
-        return true;
+        return Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     }
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData
@@ -50,7 +48,7 @@ protected:
 
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType scalarDtype_ = ge::DT_UNDEFINED;
-    int64_t blockDim_ = 0;
+    int64_t numBlocks_ = 0;
     uint64_t tensorDataCountList_[MAX_TENSOR_CONT_910D] = {0};
     uint16_t tensorStartList_[MAX_CORE_CONT_910D] = {0};
     uint16_t tensorEndList_[MAX_CORE_CONT_910D] = {0};
