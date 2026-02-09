@@ -78,7 +78,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::Init(
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
 
-    // 先分核在分UB
+    // 先分核再分UB
     int64_t indicesIndex = blockIdx_ % tilingData_->indicesOuter;
     indicesGmOffset_ = indicesIndex * tilingData_->normalCoreIndicesNum;
     curCoreIndicesNum_ = (indicesIndex + 1 == tilingData_->indicesOuter) ? tilingData_->tailCoreIndicesNum : tilingData_->normalCoreIndicesNum;
