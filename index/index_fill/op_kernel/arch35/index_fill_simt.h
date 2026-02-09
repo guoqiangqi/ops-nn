@@ -49,9 +49,9 @@ private:
 private:
     TPipe *pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
-    AscendC::GlobalTensor<T> x_;
-    AscendC::GlobalTensor<T> y_;
-    AscendC::GlobalTensor<V> value_;
+    AscendC::GlobalTensor<T> xGm_;
+    AscendC::GlobalTensor<T> yGm_;
+    AscendC::GlobalTensor<V> valueGm_;
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
     const IndexFill::IndexFillSimtTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
@@ -69,11 +69,11 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, V>::Init(GM_ADDR x, GM_A
         offset_ = (tilingData->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
     }
 
-    x_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
-    y_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
-    value_.SetGlobalBuffer((__gm__ T*)(value));
+    xGm_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
+    yGm_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
+    valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    fillValue = value_.GetValue(0);
+    fillValue = valueGm_.GetValue(0);
 }
 
 template <typename T>
