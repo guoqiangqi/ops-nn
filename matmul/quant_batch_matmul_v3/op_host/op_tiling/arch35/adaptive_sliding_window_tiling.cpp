@@ -169,6 +169,18 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
+bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
+{
+    auto aicNum = compileInfo_.aicNum;
+    auto aivNum = compileInfo_.aivNum;
+    bool isScaleVecPostProcess = inputParams_.isPerChannel &&
+                                 !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+    if ((isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock) && aivNum != 2 * aicNum) {
+        OP_LOGE(inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
+        return false;
+    }
+    return true;
+}
 
 ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
 {
@@ -188,6 +200,10 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
         CalcUbTiling();
     }
     SetTilingData();
+    if (!CheckCoreNum()) {
+        OP_LOGE(inputParams_.opName, "CheckCoreNum fail");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
