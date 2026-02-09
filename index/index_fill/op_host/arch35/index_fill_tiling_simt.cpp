@@ -65,7 +65,8 @@ void IndexFillSimtTiling::DoUBTiling()
         int64_t ubFactor = numel_per_core;
         while (ubFactor > maxUbAvailable) {
             // 如果一个批次搬运的数据量numel_per_core大于ub最大可承载元素数，则需要进一步进行ub切分
-            int64_t halfUbFactor = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ubFactor, 2), oneBlockNum);
+            int64_t halfFactor = 2;
+            int64_t halfUbFactor = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ubFactor, halfFactor), oneBlockNum);
             if (halfUbFactor <= BLOCK_SPLIT_THREHOLD) {
                 break;
             }
