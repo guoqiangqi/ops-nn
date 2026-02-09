@@ -32,6 +32,7 @@ Docker安装环境以Atlas A2产品（910B）为例。
 *   **操作步骤**：
     1.  以root用户登录宿主机。
     2.  执行拉取命令（请根据你的宿主机架构选择）：
+    
         * ARM架构：
         ```bash
         docker pull --platform=arm64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
