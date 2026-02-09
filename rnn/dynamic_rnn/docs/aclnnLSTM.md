@@ -52,6 +52,8 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     bool bidirectional,        
     bool batch_first,
     aclTensor *output,
+    aclTensor *hy,
+    aclTensor *cy,
     aclTensorList *iOut,  
     aclTensorList *jOut, 
     aclTensorList *fOut,
@@ -208,6 +210,26 @@ aclnnStatus aclnnLSTM(
       <td>3</td>
       <td>√</td>
     </tr>
+    <tr>
+      <td>hy</td>
+      <td>输出</td>
+      <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
+      <td><ul><li>shape支持三维（D * num_layers, batch_size, hidden_size）</li></ul></td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>cy</td>
+      <td>输出</td>
+      <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
+      <td><ul><li>shape支持三维（D * num_layers, batch_size, hidden_size）</li></ul></td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
       <tr>
       <td>iOut</td>
       <td>输出</td>
@@ -252,7 +274,7 @@ aclnnStatus aclnnLSTM(
       <td>hOut</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层的隐藏层（公式（7）的输出）。</td>
-      <td>列表长度为 D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，不保存每个时间步的结果，只保存最后一个时间步的结果，故而列表中每个shape支持两维（batch_size, hidden_size），列表长度为 D * num_layers。</td>
+      <td>列表长度为 D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>/</td>
@@ -262,7 +284,7 @@ aclnnStatus aclnnLSTM(
       <td>cOut</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层的最终Cell状态（公式（5）的输出）。</td>
-      <td>列表长度为 D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，不保存每个时间步的结果，只保存最后一个时间步的结果，故而列表中每个shape支持两维（batch_size, hidden_size），列表长度为 D * num_layers。</td>
+      <td>列表长度为 D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>/</td>
