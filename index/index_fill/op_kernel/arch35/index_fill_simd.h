@@ -37,7 +37,7 @@ public:
 
 private:
     __aicore__ inline void ProcessMaskInit();
-    static __simt_vf__ __aicore__ inline void IndexFillSimtFillOne(
+    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(
         COMP_T numValues, COMP_T numDims, COMP_T sparseUsedCoreNum, COMP_T sparseBlockOffset, COMP_T sparseDataNum,
         __gm__ IDX_T* indices, __gm__ IDX_T* outputShape, __gm__ Y_T* values, __gm__ Y_T* y);
 
@@ -50,7 +50,6 @@ private:
 
     //TQueBind<TPosition::VECIN, TPosition::GM, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> maskQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
@@ -65,34 +64,27 @@ __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Init(GM_ADDR x, GM
     xGm_.SetGlobalBuffer((__gm__ T*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ INDICES_TYPE*)(indices));
     varGm_.SetGlobalBuffer((__gm__ V*)(value));
-    YGm_.SetGlobalBuffer((__gm__ T*)(y));
+    yGm_.SetGlobalBuffer((__gm__ T*)(y));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
 
-    pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.n * sizeof(T));
-    pipe_.InitBuffer(maskQueue_, DOUBLE_BUFFER, tilingData_.n * sizeof(int8_t));
-    pipe_.InitBuffer(valueQueue_, tilingData_.q * sizeof(V));
+    AscendC::Fill(maskGm_, tilingData_.n, static_cast<int8_t>(0));
+    pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.qUbFactor * sizeof(T));
+    pipe_.InitBuffer(valueQueue_, tilingData_.qUbFactor * sizeof(V));
+    pipe_.InitBuffer(maskQueue_, tilingData_.maskUbFactor * sizeof(int8_t));
+    SyncAll();
 }
 
 template<typename T, typename INDICES_TYPE, typename V>
-__aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::ProcessMaskInit()
-{
-    LocalTensor<int8_t> maskLocal = maskQueue_.AllocTensor<int8_t>();     
-    int8_t maskValue = static_cast<int8_t>(0);
-    Duplicate(maskLocal, maskValue, tilingData_.n);
-    maskQueue_.EnQue<int8_t>(maskLocal);
-}
-
-template<typename T, typename INDICES_TYPE, typename V>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtFill(
-    ADDR_T totalCol, ADDR_T indicesSize, ADDR_T varFirstDimSize, ADDR_T magic, ADDR_T shift, __gm__ int8_t* maskGm_,
-    __gm__ INDICES_TYPE* indices, __gm__ VAR_T* updates, __gm__ CAST_T* varWorkspaceGm, ADDR_T blockIdx, ADDR_T blockNum)
-{
-    for (INDICES_TYPE idx = Simt::GetThreadIdx() + GetBlockIdx() * THREAD_NUM; idx < tilingData_.n; idx += (block_num * THREAD_NUM)) {
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(__gm__ INDICES_TYPE* indices, __gm__ int8_t* mask)
+{   
+    for (INDICES_TYPE idx = Simt::GetThreadIdx() + GetBlockIdx() * Simt::GetThreadNum(); idx < tilingData_.n; 
+        idx += (GetBlockNum() * Simt::GetThreadNum())) {
         INDICES_TYPE indices_value = indices[idx];
-        if indices_value < 0:
-            indices_value = indices_value + tilingData_.n
+        if indices_value < 0 {
+            indices_value = indices_value + tiingData_.n;
+        }
         if ((0 <= indices_value) && (indices_value < tilingData_.n)) {
-            maskGm_[indices_value] = static_cast<int8_t>(1);
+            mask[indices_value] = static_cast<int8_t>(1);
         }
     }
 }
@@ -103,12 +95,10 @@ __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Process()
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
     }
-    ProcessMaskInit();
+
+    AscendC::Simt::VF_CALL<IndexFillSimdImpl<T, INDICES_TYPE, V>::IndexFillSimtMaskFill>(
+        AscendC::Simt::Dim3(USED_THREAD), (__gm__ INDICES_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()));
     SyncAll();
-    AscendC::Simt::VF_CALL<IndexFillSimdImpl<T, INDICES_TYPE, V>::IndexFillSimtFill>(
-        AscendC::Simt::Dim3(USED_THREAD), numValues, numDims, sparseUsedCoreNum, sparseBlockOffset, sparseDataNum,
-        (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ IDX_T*)(outputShape_.GetPhyAddr()),
-        (__gm__ Y_T*)(values_.GetPhyAddr()), (__gm__ Y_T*)(y_.GetPhyAddr()));
 }
 }
 #endif  // INDEX_FILL_SIMD_IMPL_H
