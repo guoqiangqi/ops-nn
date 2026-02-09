@@ -20,7 +20,7 @@
  */
 
 #include "common/runtime2_util.h"
-#include "op_kernel/platform_util.h"
+#include "op_kernel/platform.h"
 #include "util/math_util.h"
 #include "op_util.h"
 #include "log/log.h"
@@ -59,7 +59,7 @@ void IndexFillSimtTiling::DoUBTiling()
 
     } else {
         // 判断numel_per_core是否超过ub大小，进行ub切分
-        int64_t oneBlockNum = Ops::Base::GetUbBlockSize() / inputData.dtypeSize;
+        int64_t oneBlockNum = platform::GetUbBlockSize() / inputData.dtypeSize;
         // maxUbAvailable表示ub最大能承载的元素数
         int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ - UB_RESVERVED_SIZE) / inputData.dtypeSize, oneBlockNum);
         int64_t ubFactor = numel_per_core;
