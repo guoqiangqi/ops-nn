@@ -14,8 +14,11 @@
  * \brief
  */
 
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include "arch35/max_pool3d_grad_small_kernel.h"
+#include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
+#include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 #define SMALL_KERNEL_GATHER 1111
 #endif
 
@@ -37,7 +40,7 @@ extern "C" __global__ __aicore__ void max_pool3d_grad(
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1111", Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
-        Pool3DGradSmallKernel<DTYPE_ORIG_X, DTYPE_ORIG_Y, DTYPE_GRADS, DTYPE_Y> op(pipe, tilingData);
+        Pool3DGradSmallKernel<DTYPE_ORIG_X, DTYPE_ORIG_Y, int64_t, true> op(pipe, tilingData);
         op.Init(orig_x, orig_y, grads, y);
         op.Process();
     }
