@@ -28,6 +28,7 @@ using namespace op;
 
 namespace l0op {
 OP_TYPE_REGISTER(MaskedScatter);
+OP_TYPE_REGISTER(MaskedScatterV2);
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
     op::DataType::DT_INT32, op::DataType::DT_INT16,   op::DataType::DT_INT64, op::DataType::DT_BF16};
@@ -50,7 +51,7 @@ static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* mask)
                            AICORE_DTYPE_SUPPORT_LIST;
     bool result = CheckType(self->GetDataType(), supportList);
     result = result && (mask->GetDataType() == op::DataType::DT_BOOL);
-    result = result && CheckShapeLimit(self, mask);
+    // result = result && CheckShapeLimit(self, mask);
     return result;
 }
 
@@ -60,7 +61,8 @@ static const aclTensor* MaskedScatterAiCore(
 {
     L0_DFX(MaskedScatterAiCore, self, mask, source, output);
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
+    std::cout << "MaskedScatterV2" << std::endl;
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatterV2, OP_INPUT(self, mask, source), OP_OUTPUT(output));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
