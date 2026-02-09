@@ -13,11 +13,8 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include <cstdint>
-#include "kernel_tiling/kernel_tiling.h"
-#include "ascendc/host_api/tiling/template_argument.h"
-#include "arch35/adaptive_avg_pool3d_grad_simt.h"
-//#include "arch35/adaptive_avg_pool3d_grad_struct.h"
+//#include "arch35/adaptive_avg_pool3d_grad_simt.h"
+#include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
 #include "adaptive_avg_pool3d_grad_cast.h"
@@ -34,7 +31,7 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
         return;
     }
-    TPipe pipe;
+    //TPipe pipe;
     // if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 1) {
     //     REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
     //     GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);

@@ -21,8 +21,8 @@
 
 namespace AdaptiveAvgPool3dGradOp {
 
-// #define TPL_INT32 1
-// #define TPL_INT64 2
+#define TPL_INT32 1
+#define TPL_INT64 2
 
 // ASCENDC_TPL_ARGS_DECL(AdaptiveAvgPool3dGrad,
 //     ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
