@@ -42,7 +42,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,
     op::DataType::DT_BF16, op::DataType::DT_INT64, op::DataType::DT_INT8,
-    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E8M0, op::DataType::DT_FLOAT8_E4M3FN};
+    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E8M0};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
@@ -55,7 +55,7 @@ static bool CheckNotNull(aclTensor *varRef, const aclTensor *indices, const aclT
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) {
     return ASCEND950_DTYPE_DTYPE_SUPPORT_LIST;
   }
   if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
