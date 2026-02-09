@@ -46,7 +46,6 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
         index_fill_tail_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else {
         // simt为全功能模板，保底模板
-        KERNEL_TASK_TYPE(INDEX_FILL_SIMT_TILING_KEY, KERNEL_TYPE_AIV_ONLY);
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimt::IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES> op(&tilingData, &tpipe);
