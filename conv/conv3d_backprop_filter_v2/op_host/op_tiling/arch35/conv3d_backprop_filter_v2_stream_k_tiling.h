@@ -45,7 +45,7 @@ private:
 
     void AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt);
     
- 	void AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t actualCoreNum, uint64_t mBlockCnt, uint64_t nBlockCnt);
+    void AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t actualCoreNum, uint64_t mBlockCnt, uint64_t nBlockCnt);
 
     void AdjustSmallCaseBaseBlock();
 
