@@ -22,6 +22,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/platform.h"
+#include "index/masked_scatter_v2/op_host/op_api/masked_scatter_v2.h"
 
 using namespace op;
 
@@ -59,7 +60,8 @@ static const aclTensor* MaskedScatterAiCore(
 {
     L0_DFX(MaskedScatterAiCore, self, mask, source, output);
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatter, OP_INPUT(self, mask, source), OP_OUTPUT(output));
+    std::cout << "MaskedScatterV2" << std::endl;
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaskedScatterV2, OP_INPUT(self, mask, source), OP_OUTPUT(output));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaskedScatterAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
