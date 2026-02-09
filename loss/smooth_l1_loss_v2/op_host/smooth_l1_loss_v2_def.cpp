@@ -15,7 +15,7 @@
 
 #include <cstdint>
 #include "register/op_def_registry.h"
-
+ 
 namespace ops {
 class SmoothL1LossV2 : public OpDef {
 public:
