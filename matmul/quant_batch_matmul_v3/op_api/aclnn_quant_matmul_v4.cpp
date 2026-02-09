@@ -62,8 +62,9 @@ static const int NZ_K1_INDEX = 3;
 static const int NZ_K1_INDEX_TRANS = 4;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 static const int NZ_STORAGE_LAST_DIM = 32;
-static const int64_t NZ_K0_VALUE_INT8 = 16;
+static const int64_t NZ_K0_VALUE_BMM_BLOCK_NUM = 16;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
+static const int64_t NZ_K0_VALUE_INT4_TRANS = 64;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 static const int64_t LAST_AXIS_LIMIT = 65535;
 static const int X2_FIXED_DIM_NUM_A4W4 = 2;
@@ -83,6 +84,8 @@ static const size_t MAX_DIM_VALUE = 2;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
+static const size_t MX_SCALE_MAX_DIM = 3;
+static const size_t MX_SCALE_DIM_NUM = 3;
 
 static const std::initializer_list<op::DataType> IN_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                          op::DataType::DT_INT8};
@@ -104,6 +107,12 @@ static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 {
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
            (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
+}
+
+static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale)
+{
+    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN
+     && scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
@@ -348,12 +357,12 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
 static inline bool CheckFormatInt4(const aclTensor *x1, const aclTensor *x2) {
     if (x1->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 only support ND format in a4w4 scenario, but now is %s.",
-                op::ToString(x1->GetStorageFormat()).GetString());
+            op::ToString(x1->GetStorageFormat()).GetString());
         return false;
     }
-    if (x2->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 only support ND in a4w4 scenario, but now is %s.",
-                op::ToString(x2->GetStorageFormat()).GetString());
+    if (x2->GetStorageFormat() != op::Format::FORMAT_ND && x2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 only support ND/NZ in a4w4 scenario, but now is %s.",
+            op::ToString(x2->GetStorageFormat()).GetString());
         return false;
     }
     return true;
@@ -396,7 +405,8 @@ static inline bool CheckDimRange(const aclTensor *x1, const aclTensor *x2, const
     OP_CHECK_MIN_DIM(out, MIN_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
-    OP_CHECK_WRONG_DIMENSION(scale, 1, return false);
+    int64_t expectScaleDim = isMxfp8Nz(x1, x2, scale) ? MX_SCALE_DIM_NUM : 1;
+    OP_CHECK_WRONG_DIMENSION(scale, expectScaleDim, return false);
     OP_LOGD("QuantMatmul check dim-num range success");
     return true;
 }
@@ -557,12 +567,13 @@ static inline bool CheckShapeForWeightNz(const aclTensor *x1, const aclTensor *x
     auto x2DimNum = x2->GetStorageShape().GetDimNum();
     int64_t x1KDim = transposeX1 ? x1Shape[x1DimNum - PENULTIMATE_DIM] : x1Shape[x1DimNum - 1];
     int64_t x2K1Dim = transposeX2 ? x2Shape[x2DimNum - NZ_K1_INDEX_TRANS] : x2Shape[x2DimNum - NZ_K1_INDEX];
-    int64_t aligneValue = transposeX2 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT8;
-    int64_t alignedX1K = ((x1KDim + aligneValue - 1) / aligneValue) * aligneValue;
-    if (alignedX1K != x2K1Dim * aligneValue) {
+    int64_t nz_k0_value_trans = x1->GetDataType() == op::DataType::DT_INT8 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
+    int64_t roundValue = transposeX2 ? nz_k0_value_trans : NZ_K0_VALUE_BMM_BLOCK_NUM;
+    int64_t x1KDimRound = ((x1KDim + roundValue - 1) / roundValue) * roundValue;
+    if (x1KDimRound != x2K1Dim * roundValue) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "AlignedK1 value %ld is not matched with k1 value times aligneValue, which is %ld.",
-                alignedX1K, x2K1Dim * aligneValue);
+            "AlignedK1 value %ld is not matched with k1 value times roundValue, which is %ld.",
+            x1KDimRound, x2K1Dim * roundValue);
         return false;
     }
     return true;
@@ -582,10 +593,7 @@ static inline bool IsAligned(T num, T factor)
 static inline bool CheckShapeInt4(const aclTensor *x1, const aclTensor *x2, bool transposeX1, bool transposeX2,
                                   const aclTensor *bias)
 {
-    int64_t x1KDim;
-    int64_t x1MDim;
-    int64_t x2KDim;
-    int64_t x2NDim;
+    int64_t x1KDim, x1MDim, x2KDim, x2NDim;
     std::tie(x1KDim, x1MDim, x2KDim, x2NDim) = GetX1X2DimValue(x1, x2, transposeX1, transposeX2);
     if (!IsAligned<int64_t>(x1KDim, INT4_NUMS_IN_INT8)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -875,7 +883,7 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleTensor &mandatoryTenso
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams950(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
+static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
                                      const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);                                    
@@ -885,14 +893,28 @@ static aclnnStatus CheckParams950(TupleTensor mandatoryTensors, TupleOptional op
     const TupleInput inputTensors = std::tie(std::get<0>(mandatoryTensors), std::get<1>(mandatoryTensors));
     const aclTensor *yScale = nullptr;
     const aclTensor *x1Offset = nullptr;
-    const int64_t groupSize = 0;
-    // 4 represents the aclnnQuantMatmulV4 interface
-    const int64_t interfaceType = 4;
+    const int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_OPTIONAL_TUPLE>(optionalTensors);
+    // 5 represents the aclnnQuantMatmulV5 interface
+    const int64_t interfaceType = 5;
     const TupleQuant quantTensors =
         std::tie(std::get<1>(optionalTensors), std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors), yScale,
                     x1Offset, std::get<0>(optionalTensors), x1Offset,
                     std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSize, interfaceType);
-    QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
+
+    int64_t groupSizeReal = groupSize;
+    auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    if (isMxfp8Nz(x1, x2, scale)) {
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
+        qmmV3Checker.Init();
+        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
+    }
+    const TupleQuant quantTuples =
+        std::tie(std::get<1>(optionalTensors), std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors), yScale,
+                    x1Offset, std::get<0>(optionalTensors), x1Offset,
+                    std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSizeReal, interfaceType);
+
+    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out);
     qmmV3Checker.Init();
     return qmmV3Checker.CheckParams();
 }
@@ -903,9 +925,9 @@ static bool IsFormatNZ(const aclTensor* tensor) {
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
 }
 
-static aclnnStatus CheckWeightNzParams950(const aclTensor *x1, const aclTensor *x2, const aclTensor *out)
+static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTensor *x2, const aclTensor *out)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return ACLNN_SUCCESS;
     }
 
@@ -937,19 +959,23 @@ static aclnnStatus CheckWeightNzParams950(const aclTensor *x1, const aclTensor *
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    if (x1->GetDataType() != op::DataType::DT_INT8 || x2->GetDataType() != op::DataType::DT_INT8) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Data type of x1 and x2 must be int8, actual is %s and %s.",
-                op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
+    // 对于torch的场景，NZ情况两维某一维度为1的场景无法正确判断是否转置，资料呈现不支持此种输入
+    int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
+    int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of x2 must be FRACTAL_NZ, actual is %s.",
+                op::ToString(x2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
+
     OP_LOGD("QuantMatmulWeightNz check params success.");
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
                                bool isA4W4, const aclTensor *out) {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        return CheckParams950(mandatoryTensors, optionalTensors, boolsTrans, out);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
         CHECK_RET(CheckDtypeValid(mandatoryTensors, optionalTensors, out, isA4W4), ACLNN_ERR_PARAM_INVALID);
@@ -981,11 +1007,6 @@ static bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int6
 static bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose, bool checkSpecialCase = true) {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
-    // 对于torch的场景，NZ情况两维某一维度为1的场景无法正确判断是否转置，资料呈现不支持非连续，代码默认连续
-    if (static_cast<ge::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ &&
-        (tensor->GetViewShape().GetDim(dim2) == 1 || tensor->GetViewShape().GetDim(dim1) == 1)) {
-        return transpose;
-    }
     // check if tensor is contiguous layout
     if (tensor->GetViewStrides()[dim2] == 1 && (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
         OP_LOGD("QuantMatmul GetTransposeAttrValue, find tensor is not contiguous.");
@@ -1106,11 +1127,11 @@ static aclnnStatus SpecialOutputProcess(const aclTensor *x1, const aclTensor *x2
 
 static aclnnStatus CheckSupportSocVersion(bool isA4W4) {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (isA4W4) {
         // a4w4 support 910B 910_93，其余暂不支持
-        switch (socVersion) {
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
+        switch (npuArch) {
+            case NpuArch::DAV_2201:
                 break;
             default: {
                 OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
@@ -1120,11 +1141,10 @@ static aclnnStatus CheckSupportSocVersion(bool isA4W4) {
             }
         }
     } else {
-        switch (socVersion) {
-            case SocVersion::ASCEND910B:
-            case SocVersion::ASCEND910_93:
-            case SocVersion::ASCEND950:
-            case SocVersion::ASCEND310P:
+        switch (npuArch) {
+            case NpuArch::DAV_2201:
+            case NpuArch::DAV_3510:
+            case NpuArch::DAV_2002:
                 break;
             default: {
                 OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
@@ -1176,9 +1196,9 @@ static aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, 
     bool isNotOneDim = viewShapeDim >= PENULTIMATE_DIM && viewShape[viewShapeDim - 1] != 1 &&
                        viewShape[viewShapeDim - PENULTIMATE_DIM] != 1;
     auto formatX2 = static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat()));
-    // if plateform is not 950 and weight is already in nz format, no need to set contiguous
+    // if plateform is not DAV3510 and weight is already in nz format, no need to set contiguous
     if (formatX2 != op::Format::FORMAT_FRACTAL_NZ ||
-        (isNotOneDim && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950)) {
+        (isNotOneDim && op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510)) {
         CHECK_RET(TensorContiguousProcess(x2, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
     }
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ) {
@@ -1293,20 +1313,69 @@ static inline bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const 
     return true;
 }
 
+static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
+{
+    if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
+        OP_LOGD("MX scale no need to do contiguous process.");
+        return true;
+    }
+    auto transposeFlag = false;
+    int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
+    int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
+    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3); // 3: 倒数第3维
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3： 倒数第3维
+        mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
+        int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
+        transposeFlag = true;
+        // 4：batch维度从倒数第4维起
+        for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
+            if (mxScaleTensor->GetViewStrides()[batchDim] != tmpNxD) {
+                transposeFlag = false;
+                break;
+            }
+            tmpNxD *= mxScaleTensor->GetViewShape().GetDim(batchDim);
+        }
+        if (lastSecondDim == 1 && lastThirdDim == 1) {
+            transposeFlag = false;
+        }
+    }
+    if (transposeFlag) {
+        op::Shape swapedShape = mxScaleTensor->GetViewShape();
+        swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
+        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
+        mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
+    } else {
+        mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
+    }
+    CHECK_RET(mxScaleTensor != nullptr, false);
+    return true;
+}
+
 static aclnnStatus PreMatmulCalcProcess(TupleTensor &mandatoryTensors, TupleOptional &optionalTensors,
                                         TupleAttr &boolsTrans, bool &isA4W4, const aclTensor *out,
                                         aclOpExecutor *executor) {
     auto &x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto &perTokenScale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
     bool &transposeX1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(boolsTrans);
     bool &transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     CHECK_RET(CheckNotNull(std::tie(x1, x2, scale), out), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    if (perTokenScale != nullptr) {
+ 	    if (IsMicroScaling(perTokenScale, scale)) {
+ 	        CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
+ 	        CHECK_RET(MxScaleContiguousProcess(perTokenScale, executor), ACLNN_ERR_INNER_NULLPTR);
+ 	    }
+ 	}
     auto ret = WeightNZCaseProcess(x2, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (isA8W4Float(x1, x2)) {
+        bool tempTransposeValue = false;
+        CHECK_RET(TensorContiguousProcess(perTokenScale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(TensorContiguousProcess(scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(
             CheckInputAttrExistence(boolsTrans, mandatoryTensors, optionalTensors),
             ACLNN_ERR_PARAM_INVALID);
@@ -1376,7 +1445,7 @@ static bool IsX1Transdata(const aclTensor *x1, const aclTensor *x2, int64_t dtyp
 }
 
 static void A8W4ProcessYScaleTensor(const aclTensor *x1Scale, const aclTensor *yScale) {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         // A8W4场景输入的INT64转为UINT64
         if (x1Scale == nullptr && yScale != nullptr && yScale->GetDataType() == op::DataType::DT_INT64) {
             auto castYScale = const_cast<aclTensor*>(yScale);
@@ -1495,15 +1564,16 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    const aclTensor* reformatedScale = GetNDFormat(scale);
     const aclTensor* reformatedpertokenScaleOptional = GetNDFormat(pertokenScaleOptional);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
 
-    ret = CheckParams(std::tie(reformatedX1, reformatedX2, scale),
+    ret = CheckParams(std::tie(reformatedX1, reformatedX2, reformatedScale),
                       std::tie(offset, reformatedpertokenScaleOptional, reformatedBias, reformatedYScale, groupSize),
                       std::tie(transposeX1, transposeX2), isA4W4, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    auto castedScale = ProcessScaleTensor(scale);
+    auto castedScale = ProcessScaleTensor(reformatedScale);
     int64_t dtype = 0;
     GetDtypeAndTranspose(std::tie(reformatedX1, reformatedX2, out), dtype, transposeX1, transposeX2);
     bool isX1TransdataFlag = IsX1Transdata(reformatedX1, reformatedX2, dtype, transposeX1, transposeX2);
@@ -1570,12 +1640,14 @@ static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
 {
     size_t viewDimNum = input->GetViewShape().GetDimNum();
     int64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - 1)
-                           : input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
+        : input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
     int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX)
-                           : input->GetViewShape().GetDim(viewDimNum - 1);
+        : input->GetViewShape().GetDim(viewDimNum - 1);
 
-    int64_t k1 = transpose ? CeilDiv(k, NZ_K0_VALUE_INT8_TRANS) : CeilDiv(k, NZ_K0_VALUE_INT8);
-    int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_INT8) : CeilDiv(n, NZ_K0_VALUE_INT8_TRANS);
+    int64_t nz_k0_value_trans =
+        input->GetDataType() == op::DataType::DT_INT8 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
+    int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
+    int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
     op::Shape weightNzShape;
     for (size_t i = 0; i < viewDimNum - LAST_SECOND_DIM_INDEX; i++) {
@@ -1589,7 +1661,7 @@ static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
         weightNzShape.AppendDim(k1);
     }
     weightNzShape.AppendDim(NZ_STORAGE_PENULTIMATE_DIM);
-    weightNzShape.AppendDim(NZ_STORAGE_LAST_DIM);
+    weightNzShape.AppendDim(nz_k0_value_trans);
     return weightNzShape;
 }
 
@@ -1625,6 +1697,7 @@ bool checkNotSupportParam(
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
 
     if (x1Offset != nullptr && x1Offset->GetViewShape().GetShapeSize() != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support x1Offset.");
@@ -1636,7 +1709,7 @@ bool checkNotSupportParam(
         return false;
     }
 
-    if (!isA8W4Float(x1, x2)) {
+    if (!(isA8W4Float(x1, x2) || isMxfp8Nz(x1, x2, scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yScale.");
             return false;
@@ -1762,7 +1835,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
     if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    auto ret = CheckWeightNzParams950(x1, x2, out);
+    auto ret = CheckWeightNzParamsDAV3510(x1, x2, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (x2 == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantMatmul WeightNz do not support x2 is nullptr.");

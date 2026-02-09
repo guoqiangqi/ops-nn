@@ -91,6 +91,7 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       set(${cache_key} "" CACHE INTERNAL "")
       return()
     endif()
+    message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with def config.")
   endif()
   
   set(is_valid TRUE)
@@ -140,13 +141,22 @@ function(add_ops_impl_target)
       endif()
 
       set(cur_op_pairs ${${compute_unit_op_cache}})
-      add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
-        COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
-      )
+      if(ENABLE_EXPERIMENTAL)
+        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
+          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
+        )
+      else()
+        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
+          COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
+          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
+        )
+      endif()
       add_custom_target(gen_compile_options_${compute_unit} ALL
         DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp)
       add_dependencies(${OPIMPL_TARGET} gen_compile_options_${compute_unit})
@@ -343,7 +353,7 @@ function(prepare_compile_from_config)
     COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_opc.sh
             ${CONFCMP_OP_TYPE}
             ${CONFCMP_COMPUTE_UNIT}
-            ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM}
+            ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM} ${ENABLE_DUMP_CCE}
     WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
     DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
             ascendc_kernel_src_copy
@@ -404,7 +414,7 @@ function(compile_from_config)
     set(_BUILD_COMMAND)
     List(APPEND _BUILD_COMMAND export TILINGKEY_PAR_COMPILE=1 &&)
     List(APPEND _BUILD_COMMAND export BIN_FILENAME_HASHED=1 &&)
-    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe.sh ${CONFCMP_OUT_DIR}/bin ${idx})
+    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task.sh ${CONFCMP_OUT_DIR}/bin ${idx})
     List(APPEND _BUILD_COMMAND && echo $(MAKE))
     add_custom_target(exe_compile_${CONFCMP_COMPUTE_UNIT}_${idx}
       COMMAND ${_BUILD_COMMAND}
