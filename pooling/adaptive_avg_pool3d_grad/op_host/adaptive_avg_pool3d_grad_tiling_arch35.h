@@ -95,7 +95,7 @@ public:
     ~AdaptiveAvgPool3DGradTilingBaseV35() override
     {}
 
-    const std::string nodeName = "AdaptiveAvgPool3DGrad";
+    const std::string nodeName = "AdaptiveAvgPool3dGrad";
     //71TilingData
     AdaptiveAvgPool3DGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3DGradTilingDataV35>();
     AdaptiveAvgPool3DGradInputInfo inputData;
@@ -120,7 +120,6 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
-//simt
 class AdaptiveAvgPool3DGradTilingSimt : public AdaptiveAvgPool3DGradTilingBaseV35 {
 public:
     explicit AdaptiveAvgPool3DGradTilingSimt(gert::TilingContext* context)
