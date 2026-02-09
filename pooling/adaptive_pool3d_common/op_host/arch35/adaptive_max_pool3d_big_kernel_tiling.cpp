@@ -17,7 +17,7 @@
 
 namespace optiling {
 
-static constexpr int64_t ADAPTIVE_MAX_POOL3D_BIG_KERNEL_THERSHOLD = 128;
+static constexpr int64_t ADAPTIVE_MAX_POOL3D_BIG_KERNEL_THERSHOLD = 128;  
 static constexpr int64_t BIG_KERNEL_B2_MAX_COUNT = 32640;                 // FloorAlign(max_int16, VRegSize/sizeof(int16_t) int16最大值对)向下对齐
 static constexpr int64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 static constexpr int64_t BIG_KERNEL_TILING_KEY = 2000;
@@ -69,8 +69,8 @@ int64_t AdaptiveMaxPool3dBigKernelTiling::CalKernelMax(int64_t inSize, int64_t o
         return (inSize + outSize - 1) / outSize + 1; // 防止计算时间过长
     }
     for (int64_t i = 0; i < outSize; i++) {
-        auto kernelLeft = (i * inSize) / outSize;
-        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+        auto kernelLeft = (i * inSize) / outSize; 
+        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize; 
         auto kernelCurrent = kernelRight - kernelLeft;
         kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
     }
@@ -97,7 +97,7 @@ void AdaptiveMaxPool3dBigKernelTiling::DoBlockTiling()
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto idxDtypeSize = ge::GetSizeByDataType(bigKernelInfo.indicesDtype);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTPES : FLOAT16_BYTPES;
-    int64_t ubAvailable = input_.ubSize - (xDtypeSize + idxDtypeSize) * UB_MAX_INDICES_USE_COUNT;
+    int64_t ubAvailable = input_.ubSize - (xDtypeSize + idxDtypeSize) * UB_MAX_INDICES_USE_COUNT; 
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     bigKernelInfo.maxCount = input_.xDtype == ge::DT_FLOAT16 ? std::min(defaultMaxSize / FLOAT16_BYTPES, BIG_KERNEL_B2_MAX_COUNT) : 
                                 defaultMaxSize / FLOAT32_BYTPES;

@@ -302,10 +302,10 @@ template <int32_t SPLIT_MODE, typename U, typename UINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(
     LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount, int64_t curOffset)
 {
-    LocalTensor<T> maxLocal = this->maxUB_.template Get<T>();
+    LocalTensor<T> outputLocal = this->maxUB_.template Get<T>();
     LocalTensor<TINDEX> indicesLocal = indicesUB_.Get<TINDEX>();
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxLocal.GetPhyAddr();
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
     __local_mem__ TINDEX* indicesLocalAddr = (__local_mem__ TINDEX*)indicesLocal.GetPhyAddr();
     
     T minValue = this->minValue_;
