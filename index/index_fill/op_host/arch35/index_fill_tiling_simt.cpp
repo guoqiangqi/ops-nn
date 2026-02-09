@@ -20,6 +20,7 @@
  */
 
 #include "common/runtime2_util.h"
+#include "op_kernel/platform_util.h"
 #include "util/math_util.h"
 #include "op_util.h"
 #include "log/log.h"
