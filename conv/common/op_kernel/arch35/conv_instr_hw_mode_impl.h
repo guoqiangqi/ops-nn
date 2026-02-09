@@ -189,7 +189,7 @@ public:
     __aicore__ inline void SetParams(Intf *self)
     {
         self_ = self;
-        valueHoWo_ = self_->ctx.orgHo * self_->ctx.orgWo;
+        valueHoWo_ = self_->ctx.convTiling->orgHo * self_->ctx.convTiling->orgWo;
     }
 
     __aicore__ inline void SetMN(uint64_t m, uint64_t n)
@@ -236,7 +236,7 @@ public:
             intriParams.mSize = self_->ctx.currentWoL0;
             intriParams.params.srcNdStride = AlignB(self_->ctx.currentWoL0, BLOCK_L0_M);
             intriParams.params.ndNum = self_->ctx.currentHoL0;
-            intriParams.params.dstNdStride = self_->ctx.singleCoreWo * self_->ctx.orgCo;
+            intriParams.params.dstNdStride = self_->ctx.singleCoreWo * self_->ctx.convTiling->orgCo;
         } else if (likely(self_->ctx.convTiling->woL0 >= self_->ctx.singleCoreWo)) {
             intriParams.mSize = currentML0_;
             intriParams.params.srcNdStride = 0;
@@ -246,10 +246,10 @@ public:
             intriParams.mSize = self_->ctx.currentWoL0;
             intriParams.params.srcNdStride = self_->ctx.currentWoL0;
             intriParams.params.ndNum = self_->ctx.currentHoL0;
-            intriParams.params.dstNdStride = self_->ctx.singleCoreWo * self_->ctx.orgCo;
+            intriParams.params.dstNdStride = self_->ctx.singleCoreWo * self_->ctx.convTiling->orgCo;
         }
 
-        intriParams.dstStride = self_->ctx.orgCo;
+        intriParams.dstStride = self_->ctx.convTiling->orgCo;
         intriParams.srcStride = AlignB(currentML0_, BLOCK_L0_M);
         intriParams.nSize = currentNL0_;
         SetBaseParams<CO2Layout::ROW_MAJOR>(intriParams);
@@ -348,7 +348,7 @@ public:
 
     __aicore__ inline uint64_t CalcFixpipeOffset()
     {
-        uint64_t offset = self_->ctx.batchIter * self_->ctx.outputOneBatchSize;
+        uint64_t offset = self_->ctx.batchIter * self_->ctx.convTiling->outputOneBatchSize;
         uint64_t offsetH = self_->ctx.hoAL1Iter * self_->ctx.convTiling->hoL1 +
                            self_->ctx.hoL0Iter * self_->ctx.convTiling->hoL0;
         uint64_t offsetW;
@@ -369,14 +369,14 @@ public:
                               self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
             offset += offsetCout * self_->ctx.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ +
-                offsetH * self_->ctx.orgWo + offsetW;
+                offsetH * self_->ctx.convTiling->orgWo + offsetW;
         } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC) {
-            offset += self_->ctx.dOutIter * valueHoWo_ * self_->ctx.orgCo + offsetH * self_->ctx.orgWo *
-                self_->ctx.orgCo + offsetW * self_->ctx.orgCo + offsetCout;
+            offset += self_->ctx.dOutIter * valueHoWo_ * self_->ctx.convTiling->orgCo + offsetH * self_->ctx.convTiling->orgWo *
+                self_->ctx.convTiling->orgCo + offsetW * self_->ctx.convTiling->orgCo + offsetCout;
         } else if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
-            offset += offsetCout * valueHoWo_ + offsetH * self_->ctx.orgWo + offsetW;
+            offset += offsetCout * valueHoWo_ + offsetH * self_->ctx.convTiling->orgWo + offsetW;
         } else {
-            offset += offsetH * self_->ctx.orgWo * self_->ctx.orgCo + offsetW * self_->ctx.orgCo + offsetCout;
+            offset += offsetH * self_->ctx.convTiling->orgWo * self_->ctx.convTiling->orgCo + offsetW * self_->ctx.convTiling->orgCo + offsetCout;
         }
 
         return offset;

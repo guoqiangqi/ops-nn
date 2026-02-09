@@ -202,9 +202,7 @@ __aicore__ inline void DmaVecInit(Intf *self)
 {
     self->ctx.vecId = GetSubBlockIdx();
 
-    self->ctx.orgCi = self->ctx.convTiling->orgCi;
-    self->ctx.orgHi = self->ctx.convTiling->orgHi;
-    self->ctx.orgWi = self->ctx.convTiling->orgWi;
+    // Use convTiling-> directly, no need to copy read-only values
     self->ctx.singleCoreCi = self->ctx.convTiling->singleCoreCi;
     self->ctx.singleCoreCo = self->ctx.convTiling->singleCoreCo;
     self->ctx.singleCoreHo = self->ctx.convTiling->singleCoreHo;
@@ -222,7 +220,7 @@ __aicore__ inline void DmaVecInit(Intf *self)
     self->ctx.maxCinAL1Iter = self->ctx.cinAL1LoopTimes - 1;
 
     // Use pre-computed value from tiling (computed in host)
-    self->ctx.fmapOneBatchSize = self->ctx.convTiling->fmapOneBatchSize;
+    // Use convTiling-> directly, no need to copy read-only values
 
     DmaInitBuf<Intf>(self);
     DmaInitKValue<Intf>(self);

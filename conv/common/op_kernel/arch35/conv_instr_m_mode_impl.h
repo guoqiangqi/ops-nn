@@ -52,7 +52,7 @@ public:
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
             uint64_t hiLoadL1 = (self_->ctx.convTiling->orgHo - 1) * self_->ctx.convTiling->strideH +
-                                self_->ctx.dilatedKernelH;
+                                self_->ctx.convTiling->dilatedKernelH;
             hiLoadL1 = hiLoadL1 > self_->ctx.convTiling->orgHi ? self_->ctx.convTiling->orgHi : hiLoadL1;
             realHixWi = hiLoadL1 * self_->ctx.convTiling->orgWi;
         }
@@ -93,7 +93,7 @@ public:
         uint64_t posK = self_->ctx.posK;
         if (isFirst) {
             uint64_t posM = self_->ctx.mL0Iter * self_->ctx.mL0 +
-                            (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) % self_->ctx.orgWo;
+                            (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) % self_->ctx.convTiling->orgWo;
             // Use union for struct field access
             Load3DConfig0Union xmtmpUnion;
             xmtmpUnion.value = 0;

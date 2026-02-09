@@ -34,18 +34,18 @@ public:
 
     __aicore__ inline void UpdatePaddingHiWiAL1()
     {
-        paddingHiAL1 = (self_->ctx.currentHoL1 - 1) * self_->ctx.convTiling->strideH + self_->ctx.dilatedKernelH;
+        paddingHiAL1 = (self_->ctx.currentHoL1 - 1) * self_->ctx.convTiling->strideH + self_->ctx.convTiling->dilatedKernelH;
         if constexpr (Intf::c04Flag) {
             if (self_->ctx.convTiling->orgWo <= self_->ctx.convTiling->woL1) {
                 paddingWiAL1 = self_->ctx.convTiling->orgWi + self_->ctx.convTiling->padLeft +
                                self_->ctx.convTiling->padRight;
             } else {
                 paddingWiAL1 = (self_->ctx.currentWoL1 - 1) * self_->ctx.convTiling->strideW +
-                               self_->ctx.dilatedKernelW;
+                               self_->ctx.convTiling->dilatedKernelW;
             }
         } else {
             paddingWiAL1 = (self_->ctx.currentWoL1 - 1) * self_->ctx.convTiling->strideW +
-                            self_->ctx.dilatedKernelW;
+                            self_->ctx.convTiling->dilatedKernelW;
         }
     }
 
@@ -71,10 +71,10 @@ public:
         // Calculate AL1 pads
         padTopL1 = hiTopPadIdx < 0 ? (0 - hiTopPadIdx) : 0;
         hiBottomPadIdx = self_->ctx.hiStartPos > 0 ? hiBottomPadIdx + self_->ctx.hiStartPos : hiBottomPadIdx;
-        padBottomL1 = hiBottomPadIdx > self_->ctx.orgHi ? hiBottomPadIdx - self_->ctx.orgHi : 0;
+        padBottomL1 = hiBottomPadIdx > self_->ctx.convTiling->orgHi ? hiBottomPadIdx - self_->ctx.convTiling->orgHi : 0;
         padLeftL1 = wiLeftPadIdx < 0 ? (0 - wiLeftPadIdx) : 0;
         wiRightPadIdx = self_->ctx.wiStartPos > 0 ? wiRightPadIdx + self_->ctx.wiStartPos : wiRightPadIdx;
-        padRightL1 = wiRightPadIdx > self_->ctx.orgWi ? (wiRightPadIdx - self_->ctx.orgWi) : 0;
+        padRightL1 = wiRightPadIdx > self_->ctx.convTiling->orgWi ? (wiRightPadIdx - self_->ctx.convTiling->orgWi) : 0;
         if (padTopL1 >= paddingHiAL1 || padBottomL1 >= paddingHiAL1 ||
             padLeftL1 >= paddingWiAL1 || padRightL1 >= paddingWiAL1) {
             this->allPadFlag = true;
@@ -82,13 +82,13 @@ public:
         }
         // Calculate hiAL1, wiAL1
         hiLoadL1 = paddingHiAL1 - padTopL1 - padBottomL1;
-        hiLoadL1 = hiLoadL1 > self_->ctx.orgHi ? self_->ctx.orgHi : hiLoadL1;
+        hiLoadL1 = hiLoadL1 > self_->ctx.convTiling->orgHi ? self_->ctx.convTiling->orgHi : hiLoadL1;
         wiLoadL1 = paddingWiAL1 - padLeftL1 - padRightL1;
     }
 
     __aicore__ inline void SetDn2NzIntriParams(Dn2NzParams &intriParams, uint64_t kAL1Iter)
     {
-        if (likely(wiLoadL1 == self_->ctx.orgWi)) {
+        if (likely(wiLoadL1 == self_->ctx.convTiling->orgWi)) {
             intriParams.dnNum = 1;
             intriParams.nValue = hiLoadL1 * wiLoadL1;
             intriParams.srcDnMatrixStride = 0;
@@ -96,7 +96,7 @@ public:
         } else {
             intriParams.dnNum = hiLoadL1;
             intriParams.nValue = wiLoadL1;
-            intriParams.srcDnMatrixStride = self_->ctx.orgWi;
+            intriParams.srcDnMatrixStride = self_->ctx.convTiling->orgWi;
             intriParams.dstNzMatrixStride = wiLoadL1 * Intf::k0;
         }
 
@@ -138,8 +138,8 @@ public:
         intriParams.nValue = wiLoadL1;
         intriParams.dValue = kAL1Iter == self_->ctx.maxKAL1Iter ?
             self_->ctx.convTiling->cinATailInCore : self_->ctx.convTiling->cinAInCore;
-        intriParams.srcNdMatrixStride = self_->ctx.orgWi * self_->ctx.orgCi;
-        intriParams.srcDValue = self_->ctx.orgCi;
+        intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi;
         intriParams.dstNzC0Stride = hiLoadL1 * wiLoadL1;
         intriParams.dstNzNStride = 1;
         intriParams.dstNzMatrixStride = wiLoadL1 * Intf::k0;
@@ -151,8 +151,8 @@ public:
         intriParams.nValue = wiLoadL1;
         intriParams.dValue = kAL1Iter == self_->ctx.maxKAL1Iter ?
             self_->ctx.convTiling->cinATailInCore : self_->ctx.convTiling->cinAInCore;
-        intriParams.srcNdMatrixStride = self_->ctx.orgWi * self_->ctx.orgCi * self_->ctx.orgBatch;
-        intriParams.srcDValue = self_->ctx.orgCi * self_->ctx.orgBatch;
+        intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi * self_->ctx.orgBatch;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi * self_->ctx.orgBatch;
         intriParams.dstNzC0Stride = hiLoadL1 * wiLoadL1;
         intriParams.dstNzNStride = 1;
         intriParams.dstNzMatrixStride = wiLoadL1 * Intf::k0;
@@ -162,8 +162,8 @@ public:
     {
         intriParams.ndNum = 1;
         intriParams.nValue = hiLoadL1 * wiLoadL1;
-        intriParams.dValue = self_->ctx.orgCi;
-        intriParams.srcDValue = self_->ctx.orgCi * self_->ctx.orgBatch;
+        intriParams.dValue = self_->ctx.convTiling->orgCi;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi * self_->ctx.orgBatch;
     }
 
     __aicore__ inline void LoadAl1Data(uint64_t kAL1Iter, uint64_t batchIter)
@@ -172,8 +172,8 @@ public:
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
         int64_t aL1GmOffset = kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +
-                              realHiTopGmIdx * self_->ctx.orgWi + realWiTopGmIdx +
-                              batchIter * self_->ctx.fmapOneBatchSize;
+                              realHiTopGmIdx * self_->ctx.convTiling->orgWi + realWiTopGmIdx +
+                              batchIter * self_->ctx.convTiling->fmapOneBatchSize;
 
         Dn2NzParams intriParams;
         if constexpr (Intf::c04Flag) {
@@ -190,9 +190,9 @@ public:
         // Calculate aL1GmOffset
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
-        int64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
-                              realHiTopGmIdx * self_->ctx.orgWi * self_->ctx.orgCi +
-                              realWiTopGmIdx * self_->ctx.orgCi +
+        int64_t aL1GmOffset = batchIter * self_->ctx.convTiling->fmapOneBatchSize +
+                              realHiTopGmIdx * self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi +
+                              realWiTopGmIdx * self_->ctx.convTiling->orgCi +
                               kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
         Nd2NzParams intriParams;
@@ -209,9 +209,9 @@ public:
     {
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
-        int64_t aL1GmOffset = realHiTopGmIdx * self_->ctx.orgWi * self_->ctx.orgBatch * self_->ctx.orgCi +
-                              realWiTopGmIdx * self_->ctx.orgBatch * self_->ctx.orgCi +
-                              batchIter * self_->ctx.orgCi + kAL1Iter * self_->ctx.convTiling->cinAInCore;
+        int64_t aL1GmOffset = realHiTopGmIdx * self_->ctx.convTiling->orgWi * self_->ctx.orgBatch * self_->ctx.convTiling->orgCi +
+                              realWiTopGmIdx * self_->ctx.orgBatch * self_->ctx.convTiling->orgCi +
+                              batchIter * self_->ctx.convTiling->orgCi + kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
         Nd2NzParams intriParams;
         if constexpr (Intf::c04Flag) {
@@ -288,7 +288,7 @@ public:
         if (unlikely(self_->ctx.mAL1UpdateFlag)) {
             CalcHiL1Pad(mAL1Iter);
             this->SetLoad3dFMatrix(self_->ctx.convTiling->padLeft, self_->ctx.convTiling->padRight, padTopL1,
-                                   hiLoadL1, self_->ctx.orgWi);
+                                   hiLoadL1, self_->ctx.convTiling->orgWi);
             self_->ctx.mAL1UpdateFlag = false;
         }
 
@@ -300,9 +300,9 @@ public:
         if constexpr (Intf::disContinuousFlag) {
             LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
+            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +
-                                   hiIdx * self_->ctx.orgWi;
+                                   hiIdx * self_->ctx.convTiling->orgWi;
 
             Dn2NzParams intriParams;
 
@@ -313,8 +313,8 @@ public:
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             }
         } else {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
-                                   hiIdx * self_->ctx.orgWi * self_->ctx.orgCi + 
+            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->fmapOneBatchSize +
+                                   hiIdx * self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi + 
                                    kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
             Nd2NzParams intriParams;
@@ -330,8 +330,8 @@ public:
 
     __aicore__ inline void LoadAL1InputHWNC(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
     {
-        uint64_t aL1GmOffset = hiIdx * self_->ctx.orgWi * self_->ctx.orgBatch * self_->ctx.orgCi +
-                               batchIter * self_->ctx.orgCi + kAL1Iter * self_->ctx.convTiling->cinAInCore;
+        uint64_t aL1GmOffset = hiIdx * self_->ctx.convTiling->orgWi * self_->ctx.orgBatch * self_->ctx.convTiling->orgCi +
+                               batchIter * self_->ctx.convTiling->orgCi + kAL1Iter * self_->ctx.convTiling->cinAInCore;
         Nd2NzParams intriParams;
         if constexpr (Intf::c04Flag) {
             SetNd2NzIntriParamsC04InputHWNC(intriParams);
@@ -350,16 +350,16 @@ private:
 
         uint64_t currentM = self_->ctx.mStartPos + mAL1Iter * self_->ctx.mAL1;
         uint64_t currentML1 = IsMAL1Tail(mAL1Iter) ? self_->ctx.mAL1Tail : self_->ctx.mAL1;
-        uint64_t hoStartIdx = currentM / self_->ctx.orgWo;
-        uint64_t hoEndIdx = CeilDiv(currentM + currentML1, self_->ctx.orgWo);
-        hiLoadL1 = ((hoEndIdx - hoStartIdx) - 1) * self_->ctx.convTiling->strideH + self_->ctx.dilatedKernelH;
+        uint64_t hoStartIdx = currentM / self_->ctx.convTiling->orgWo;
+        uint64_t hoEndIdx = CeilDiv(currentM + currentML1, self_->ctx.convTiling->orgWo);
+        hiLoadL1 = ((hoEndIdx - hoStartIdx) - 1) * self_->ctx.convTiling->strideH + self_->ctx.convTiling->dilatedKernelH;
 
         uint64_t hiStartIdxWithPad = hoStartIdx * self_->ctx.convTiling->strideH;
         uint64_t hiEndIdxWithPad = hiStartIdxWithPad + hiLoadL1;
         hiIdx = hiStartIdxWithPad - self_->ctx.convTiling->padTop;
 
         if (hiEndIdxWithPad <= self_->ctx.convTiling->padTop ||
-            hiStartIdxWithPad >= self_->ctx.orgHi + self_->ctx.convTiling->padTop) {
+            hiStartIdxWithPad >= self_->ctx.convTiling->orgHi + self_->ctx.convTiling->padTop) {
             this->allPadFlag = true;
             return;
         }
@@ -370,31 +370,31 @@ private:
             hiLoadL1 -= padTopL1;
         }
 
-        if (hiEndIdxWithPad > self_->ctx.orgHi + self_->ctx.convTiling->padTop) {
-            padBottomL1 = hiEndIdxWithPad - (self_->ctx.orgHi + self_->ctx.convTiling->padTop);
+        if (hiEndIdxWithPad > self_->ctx.convTiling->orgHi + self_->ctx.convTiling->padTop) {
+            padBottomL1 = hiEndIdxWithPad - (self_->ctx.convTiling->orgHi + self_->ctx.convTiling->padTop);
             hiLoadL1 -= padBottomL1;
         }
     }
 
     __aicore__ inline void LoadAL1DataC04(Dn2NzParams &intriParams, uint64_t aL1GmOffset)
     {
-        uint64_t aL1Mi = hiLoadL1 * self_->ctx.orgWi;
+        uint64_t aL1Mi = hiLoadL1 * self_->ctx.convTiling->orgWi;
         if (aL1Mi > N_VALUE_MAX) {
-            uint64_t hiLoadPerStep = N_VALUE_MAX / self_->ctx.orgWi;
+            uint64_t hiLoadPerStep = N_VALUE_MAX / self_->ctx.convTiling->orgWi;
             uint64_t step = CeilDiv(hiLoadL1, hiLoadPerStep);
             uint64_t hiLoadTail = hiLoadL1 % hiLoadPerStep;
             if (hiLoadTail == 0) {
-                SetDn2NzIntriParamsC04(intriParams, step, hiLoadPerStep * self_->ctx.orgWi);
+                SetDn2NzIntriParamsC04(intriParams, step, hiLoadPerStep * self_->ctx.convTiling->orgWi);
                 DataCopy<typename Intf::FmapT, true>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             } else {
-                SetDn2NzIntriParamsC04(intriParams, step - 1, hiLoadPerStep * self_->ctx.orgWi);
+                SetDn2NzIntriParamsC04(intriParams, step - 1, hiLoadPerStep * self_->ctx.convTiling->orgWi);
                 DataCopy<typename Intf::FmapT, true>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
 
                 // hiLoadTail
-                uint64_t offset = (hiLoadL1 - hiLoadTail) * self_->ctx.orgWi;
+                uint64_t offset = (hiLoadL1 - hiLoadTail) * self_->ctx.convTiling->orgWi;
                 uint64_t aL1Offset = offset * C04_CIN_SIZE;
                 aL1GmOffset += offset;
-                SetDn2NzIntriParamsC04(intriParams, 1, hiLoadTail * self_->ctx.orgWi);
+                SetDn2NzIntriParamsC04(intriParams, 1, hiLoadTail * self_->ctx.convTiling->orgWi);
                 DataCopy<typename Intf::FmapT, true>(
                     self_->ctx.al1[aL1Offset], self_->ctx.agm[aL1GmOffset], intriParams);
             }
@@ -406,7 +406,7 @@ private:
 
     __aicore__ inline void SetDn2NzIntriParams(Dn2NzParams &intriParams, uint64_t kAL1Iter)
     {
-        uint64_t aL1Mi = hiLoadL1 * self_->ctx.orgWi;
+        uint64_t aL1Mi = hiLoadL1 * self_->ctx.convTiling->orgWi;
         intriParams.dnNum = 1;
         intriParams.nValue = aL1Mi;
         if constexpr (Intf::groupOptFlag) {
@@ -433,14 +433,14 @@ private:
     __aicore__ inline void SetNd2NzIntriParamsC04(Nd2NzParams &intriParams)
     {
         intriParams.ndNum = 1;
-        intriParams.nValue = hiLoadL1 * self_->ctx.orgWi;
+        intriParams.nValue = hiLoadL1 * self_->ctx.convTiling->orgWi;
         intriParams.dValue = self_->ctx.convTiling->singleCoreCi;
         intriParams.srcDValue = self_->ctx.convTiling->singleCoreCi;
     }
 
     __aicore__ inline void SetNd2NzIntriParams(Nd2NzParams &intriParams, uint64_t kAL1Iter)
     {
-        uint64_t aL1Mi = hiLoadL1 * self_->ctx.orgWi;
+        uint64_t aL1Mi = hiLoadL1 * self_->ctx.convTiling->orgWi;
         intriParams.ndNum = 1;
         intriParams.nValue = aL1Mi;
         intriParams.dValue = IsKAL1Tail(kAL1Iter) ?
@@ -452,7 +452,7 @@ private:
 
     __aicore__ inline void SetNd2NzIntriParamsInputHWNC(Nd2NzParams &intriParams, uint64_t kAL1Iter)
     {
-        uint64_t aL1Mi = hiLoadL1 * self_->ctx.orgWi;
+        uint64_t aL1Mi = hiLoadL1 * self_->ctx.convTiling->orgWi;
         intriParams.ndNum = 1;
         intriParams.nValue = aL1Mi;
         intriParams.dValue = IsKAL1Tail(kAL1Iter) ?
@@ -465,7 +465,7 @@ private:
     __aicore__ inline void SetNd2NzIntriParamsC04InputHWNC(Nd2NzParams &intriParams)
     {
         intriParams.ndNum = 1;
-        intriParams.nValue = hiLoadL1 * self_->ctx.orgWi;
+        intriParams.nValue = hiLoadL1 * self_->ctx.convTiling->orgWi;
         intriParams.dValue = self_->ctx.convTiling->singleCoreCi;
         intriParams.srcDValue = self_->ctx.convTiling->singleCoreCi * self_->ctx.orgBatch;
     }

@@ -300,59 +300,59 @@ public:
 
         // Used in m_mode
         uint64_t mStartPos = 0;
-        uint64_t singleCoreM = 0;
-        uint64_t mAL1Iter = 0;
-        uint64_t mL0Iter = 0;
-        uint64_t maxMAL1Iter = 0;
-        uint64_t maxML0Iter = 0;
-        uint64_t ddr2l1LoopM = 0;
-        uint64_t l12l0LoopM = 0;
-        uint64_t mAL1 = 0;
-        uint64_t mAL1Tail = 0;
-        uint64_t mL0 = 0;
-        uint64_t mAL0Tail = 0;
+        uint32_t singleCoreM = 0;
+        uint16_t mAL1Iter = 0;
+        uint16_t mL0Iter = 0;
+        uint16_t maxMAL1Iter = 0;
+        uint16_t maxML0Iter = 0;
+        uint16_t ddr2l1LoopM = 0;
+        uint16_t l12l0LoopM = 0;
+        uint32_t mAL1 = 0;
+        uint32_t mAL1Tail = 0;
+        uint32_t mL0 = 0;
+        uint32_t mAL0Tail = 0;
         uint8_t mAL1UpdateFlag = true;
 
         // Used in hw_mode
         int64_t hiStartPos = -1;
         int64_t wiStartPos = 0;
-        uint64_t singleCoreHo = 0; // 单核上处理的Ho大小
-        uint64_t singleCoreWo = 0; // 单核上处理的Wo大小
-        uint64_t hoAL1Iter = 0;  // AL1上ho方向迭代器
-        uint64_t woAL1Iter = 0;  // AL1上wo方向迭代器
-        uint64_t hoL0Iter = 0; // L0A上ho方向迭代器
-        uint64_t woL0Iter = 0; // L0A上wo方向迭代器
-        uint64_t maxHoL1Iter = 0;
-        uint64_t maxWoL1Iter = 0;
-        uint64_t maxHoL0Iter = 0;
-        uint64_t maxWoL0Iter = 0;
+        uint32_t singleCoreHo = 0; // 单核上处理的Ho大小
+        uint32_t singleCoreWo = 0; // 单核上处理的Wo大小
+        uint16_t hoAL1Iter = 0;  // AL1上ho方向迭代器
+        uint16_t woAL1Iter = 0;  // AL1上wo方向迭代器
+        uint16_t hoL0Iter = 0; // L0A上ho方向迭代器
+        uint16_t woL0Iter = 0; // L0A上wo方向迭代器
+        uint16_t maxHoL1Iter = 0;
+        uint16_t maxWoL1Iter = 0;
+        uint16_t maxHoL0Iter = 0;
+        uint16_t maxWoL0Iter = 0;
 
-        uint64_t ddr2l1LoopH = 0;
-        uint64_t ddr2l1LoopW = 0;
-        uint64_t l12l0LoopH = 0;
-        uint64_t l12l0LoopW = 0;
+        uint16_t ddr2l1LoopH = 0;
+        uint16_t ddr2l1LoopW = 0;
+        uint16_t l12l0LoopH = 0;
+        uint16_t l12l0LoopW = 0;
 
-        uint64_t hoAL1Tail = 0; // AL1上ho方向的尾块大小
-        uint64_t woAL1Tail = 0; // AL1上wo方向的尾块大小
-        uint64_t woL1SmallTail = 0; // wo方向16不对齐场景会存在小尾块
-        uint64_t hoL0Tail = 0;
-        uint64_t woL0Tail = 0;
+        uint32_t hoAL1Tail = 0; // AL1上ho方向的尾块大小
+        uint32_t woAL1Tail = 0; // AL1上wo方向的尾块大小
+        uint32_t woL1SmallTail = 0; // wo方向16不对齐场景会存在小尾块
+        uint32_t hoL0Tail = 0;
+        uint32_t woL0Tail = 0;
         // Cached direction variable calculations to avoid repeated CeilDiv/modulo
-        uint64_t cachedCurrentWoL1 = 0; // Last currentWoL1 value used for caching
-        uint64_t cachedMaxWoL0Iter = 0; // Cached maxWoL0Iter
-        uint64_t cachedL12l0LoopW = 0; // Cached l12l0LoopW
-        uint64_t cachedCurrentHoL1 = 0; // Last currentHoL1 value used for caching
-        uint64_t cachedMaxHoL0Iter = 0; // Cached maxHoL0Iter
-        uint64_t cachedL12l0LoopH = 0; // Cached l12l0LoopH
-        uint64_t cachedNBL1Iter = UINT64_MAX; // Last nBL1Iter value used for caching (use max to force first calculation)
-        uint64_t cachedNBL1Tail = UINT64_MAX; // Last nBL1Tail value used for caching
-        uint64_t cachedMaxNL0Iter = 0; // Cached maxNL0Iter
-        uint64_t cachedL12l0LoopN = 0; // Cached l12l0LoopN
+        uint32_t cachedCurrentWoL1 = 0; // Last currentWoL1 value used for caching
+        uint16_t cachedMaxWoL0Iter = 0; // Cached maxWoL0Iter
+        uint16_t cachedL12l0LoopW = 0; // Cached l12l0LoopW
+        uint32_t cachedCurrentHoL1 = 0; // Last currentHoL1 value used for caching
+        uint16_t cachedMaxHoL0Iter = 0; // Cached maxHoL0Iter
+        uint16_t cachedL12l0LoopH = 0; // Cached l12l0LoopH
+        uint16_t cachedNBL1Iter = UINT16_MAX; // Last nBL1Iter value used for caching (use max to force first calculation)
+        uint32_t cachedNBL1Tail = UINT32_MAX; // Last nBL1Tail value used for caching
+        uint16_t cachedMaxNL0Iter = 0; // Cached maxNL0Iter
+        uint16_t cachedL12l0LoopN = 0; // Cached l12l0LoopN
 
-        uint64_t currentHoL1 = 0;
-        uint64_t currentWoL1 = 0;
-        uint64_t currentHoL0 = 0;
-        uint64_t currentWoL0 = 0;
+        uint32_t currentHoL1 = 0;
+        uint32_t currentWoL1 = 0;
+        uint32_t currentHoL0 = 0;
+        uint32_t currentWoL0 = 0;
 
         // Used in opt group mode(groups > 1) and c04 mode
         TBuf<TPosition::VECIN> ndUbBuf;
@@ -392,8 +392,8 @@ public:
 
         int64_t ciStartPos = 0;
         int64_t coStartPos = 0;
-        uint64_t singleCoreCi = 0; // 单核上处理的Cin大小
-        uint64_t singleCoreCo = 0; // 单核上处理的Co大小
+        uint32_t singleCoreCi = 0; // 单核上处理的Cin大小
+        uint32_t singleCoreCo = 0; // 单核上处理的Co大小
 
         // Iterate Var
         uint8_t isFirstIterate = true; // 是否第一次Iterate
@@ -406,44 +406,44 @@ public:
 
         uint64_t kIter = 0; // k方向迭代器，从DDR到L0
         uint64_t batchIter = 0; // batch方向迭代器
-        uint64_t kAL1Iter = 0;    // AL1上k方向迭代器
-        uint64_t kBL1Iter = 0;    // BL1上k方向迭代器
-        uint64_t nBL1Iter = 0;   // BL1上n方向迭代器
-        uint64_t kAL0Iter = 0; // L1A 到L0方向的迭代器
-        uint64_t kBL0Iter = 0; // L1B 到L0方向的迭代器
-        uint64_t posK = 0; // Pre-computed posK = kAL0Iter * kL0 to avoid repeated multiplication
-        uint64_t nL0Iter = 0; // BL0上n方向迭代器
+        uint16_t kAL1Iter = 0;    // AL1上k方向迭代器
+        uint16_t kBL1Iter = 0;    // BL1上k方向迭代器
+        uint16_t nBL1Iter = 0;   // BL1上n方向迭代器
+        uint16_t kAL0Iter = 0; // L1A 到L0方向的迭代器
+        uint16_t kBL0Iter = 0; // L1B 到L0方向的迭代器
+        uint32_t posK = 0; // Pre-computed posK = kAL0Iter * kL0 to avoid repeated multiplication
+        uint16_t nL0Iter = 0; // BL0上n方向迭代器
 
-        uint64_t maxBatchIter = 0;
-        uint64_t multiKAL1 = 1;
-        uint64_t multiKBL1 = 1;
-        uint64_t maxKAL1Iter = 0;
-        uint64_t maxKBL1Iter = 0;
-        uint64_t maxNBL1Iter = 0;
-        uint64_t maxKL0Iter = 0;
-        uint64_t maxNL0Iter = 0;
+        uint32_t maxBatchIter = 0;
+        uint16_t multiKAL1 = 1;
+        uint16_t multiKBL1 = 1;
+        uint16_t maxKAL1Iter = 0;
+        uint16_t maxKBL1Iter = 0;
+        uint16_t maxNBL1Iter = 0;
+        uint32_t maxKL0Iter = 0;
+        uint16_t maxNL0Iter = 0;
 
-        uint64_t ddr2l1LoopBatch = 0;
-        uint64_t ddr2l1LoopN = 0;
-        uint64_t ddr2l0LoopK = 0;
-        uint64_t l12l0LoopN = 0;
+        uint32_t ddr2l1LoopBatch = 0;
+        uint16_t ddr2l1LoopN = 0;
+        uint32_t ddr2l0LoopK = 0;
+        uint16_t l12l0LoopN = 0;
 
-        uint64_t singleCoreBatch = 0;
-        uint64_t innerBatch = 0;
-        uint64_t innerBatchTail = 0;
-        uint64_t kAL1Tail = 0;  // AL1上k方向的尾块大小
-        uint64_t kAL1AlignK0Tail = 0; // AL1对齐k0后上k方向的尾块大小
-        uint64_t kBL1Tail = 0; // BL1上k方向的尾块大小
-        uint64_t kBL1AlignK0Tail = 0; // BL1上对齐k0后上k方向的尾块大小
-        uint64_t nBL1Tail = 0; // BL1上N方向的尾块大小
-        uint64_t kL0Tail = 0;
-        uint64_t nL0Tail = 0; // BL0上n方向的对齐后尾块大小
-        uint64_t kAL0Tail = 0; // AL0上k方向的尾块大小
+        uint32_t singleCoreBatch = 0;
+        uint32_t innerBatch = 0;
+        uint32_t innerBatchTail = 0;
+        uint32_t kAL1Tail = 0;  // AL1上k方向的尾块大小
+        uint32_t kAL1AlignK0Tail = 0; // AL1对齐k0后上k方向的尾块大小
+        uint32_t kBL1Tail = 0; // BL1上k方向的尾块大小
+        uint32_t kBL1AlignK0Tail = 0; // BL1上对齐k0后上k方向的尾块大小
+        uint32_t nBL1Tail = 0; // BL1上N方向的尾块大小
+        uint32_t kL0Tail = 0;
+        uint32_t nL0Tail = 0; // BL0上n方向的对齐后尾块大小
+        uint32_t kAL0Tail = 0; // AL0上k方向的尾块大小
 
-        uint64_t currentNBL1 = 0;
-        uint64_t currentNBL1Align = 0;
-        uint64_t currentNL0Align = 0;
-        uint64_t currentML0Align = 0;
+        uint32_t currentNBL1 = 0;
+        uint32_t currentNBL1Align = 0;
+        uint32_t currentNL0Align = 0;
+        uint32_t currentML0Align = 0;
 
         uint64_t lastLoopKAL1StartPos = 0;
         uint64_t lastLoopKBL1StartPos = 0;

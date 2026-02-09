@@ -173,26 +173,16 @@ struct Init {
 
     static __aicore__ inline void InitBaseValue(Intf *self)
     {
-        self->ctx.orgCi = self->ctx.convTiling->orgCi;
-        self->ctx.orgHi = self->ctx.convTiling->orgHi;
-        self->ctx.orgWi = self->ctx.convTiling->orgWi;
-        self->ctx.orgCo = self->ctx.convTiling->orgCo;
-        self->ctx.orgHo = self->ctx.convTiling->orgHo;
-        self->ctx.orgWo = self->ctx.convTiling->orgWo;
-        self->ctx.kernelH = self->ctx.convTiling->kernelH;
-        self->ctx.kernelW = self->ctx.convTiling->kernelW;
-        // Use pre-computed values from tiling (computed in host)
-        self->ctx.dilatedKernelH = self->ctx.convTiling->dilatedKernelH;
-        self->ctx.dilatedKernelW = self->ctx.convTiling->dilatedKernelW;
-        self->ctx.singleCoreCi = self->ctx.convTiling->singleCoreCi; // Cin Size in Single Core
+        // Remove redundant copies for read-only values - use convTiling-> directly
+        // These values are never modified, so direct access is safe and reduces memory writes
+        // orgCi, orgHi, orgWi, orgCo, orgHo, orgWo, kernelH, kernelW are accessed via convTiling->
+        // dilatedKernelH, dilatedKernelW, fmapOneBatchSize, outputOneBatchSize are pre-computed, accessed via convTiling->
+        self->ctx.singleCoreCi = self->ctx.convTiling->singleCoreCi; // Cin Size in Single Core (used in calculations)
         uint64_t alignCinKhKw =
             AlignB(self->ctx.convTiling->singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelW;
         self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTiling->kAL1;
         self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTiling->kBL1;
-        self->ctx.singleCoreCo = self->ctx.convTiling->singleCoreCo; // Cout Size in Single Core
-        // Use pre-computed values from tiling (computed in host)
-        self->ctx.fmapOneBatchSize = self->ctx.convTiling->fmapOneBatchSize;
-        self->ctx.outputOneBatchSize = self->ctx.convTiling->outputOneBatchSize;
+        self->ctx.singleCoreCo = self->ctx.convTiling->singleCoreCo; // Cout Size in Single Core (used in calculations)
     }
 
     static __aicore__ inline void InitValueMMode(Intf *self)
