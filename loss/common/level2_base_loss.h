@@ -24,7 +24,7 @@ extern "C" {
 
 namespace op
 {
-// 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充
+// 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充一下
 static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
 {
     FVector<int64_t> tmp = {1};
