@@ -27,6 +27,7 @@ using namespace Pool3DGradNameSpace;
 
 // ==== gather
 constexpr uint32_t BUFFER_NUM = 2;
+constexpr int64_t RATIO = 2;
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 class Pool3DGradSmallKernel {
@@ -36,6 +37,10 @@ public:
         : pipe_(pipeIn), tilingData_(tilingData)
     {}
 // ==== gather
+    __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
+    __aicore__ inline void CopyOut();
+    __aicore__ inline void CopyIn();
+    __aicore__ inline void Compute()
     __aicore__ inline void ConvertIndexWithoutPadAlign(
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset);
@@ -64,8 +69,7 @@ public:
         __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr);
 
     __aicore__ inline void ScalarCompute(int64_t loopNum);
-    __aicore__ inline void ParseTilingData(const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData);
-    __aicore__ inline void CopyIn();
+    __aicore__ inline void ParseTilingData(const Pool3DGradNCDHWTilingData& tilingData);
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                                __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void multipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
@@ -75,7 +79,6 @@ public:
     __aicore__ inline void multipleLineDhwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                                   __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void ProcessNoArgmaxBlock();
-    __aicore__ inline void CopyOut();
 
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
@@ -187,6 +190,11 @@ public:
     int64_t hInputOffset_ = 0;
     int64_t wInputOffset_ = 0;
 
+    int64_t dInputActualNoPad_ = 0;
+    int64_t hInputActualNoPad_ = 0;
+    int64_t wInputActualNoPad_ = 0;
+    int64_t wOutputActualAligned_ = 0;
+
     bool IS_PAD = false;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -202,7 +210,7 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Init(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y)
 {
-    ParseTilingData(tilingData);
+    ParseTilingData(tilingData_);
     blockIdx_ = GetBlockIdx();
     argmaxPlaneSize_ = dArgmax_ * hArgmax_ * wArgmax_;
     if (blockIdx_ >= usedCoreNum_) {
@@ -283,7 +291,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ParseTilingData(
-    const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData)
+    const Pool3DGradNCDHWTilingData& tilingData)
 {
     dArgmax_ = tilingData.dArgmax; 
     hArgmax_ = tilingData.hArgmax;
