@@ -473,14 +473,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ProcessPer
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInputGMDHW(
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputUbIdx,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputHigh,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputD,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputW,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputDHWValueConstReg,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputHWValueConstReg,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradInputWValueConstReg,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputUbIdx, AscendC::MicroAPI::RegTensor<INDEX>& gradInputHigh,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputD, AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputW, AscendC::MicroAPI::RegTensor<INDEX>& gradInputDHWValueConstReg,
+        AscendC::MicroAPI::RegTensor<INDEX>& gradInputHWValueConstReg, AscendC::MicroAPI::RegTensor<INDEX>& gradInputWValueConstReg,
         AscendC::MicroAPI::MaskReg& allMaskIndex
 )
 {
@@ -516,21 +512,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdSingle(
-
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
-    __local_mem__ INDEX* gmStAddr,
-    __local_mem__ INDEX* gmEdAddr,
-    INDEX idxOutput_,
-    INDEX idxGradInput_,
-    INDEX idxAxisIndex_,
-    INDEX idxOutputActual_,
-    AscendC::MicroAPI::MaskReg& allMaskIndex
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize, __local_mem__ INDEX* gmStAddr,
+    __local_mem__ INDEX* gmEdAddr, INDEX idxOutput_, INDEX idxGradInput_,
+    INDEX idxAxisIndex_, INDEX idxOutputActual_, AscendC::MicroAPI::MaskReg& allMaskIndex
 )
 {
     // 计算std edd
@@ -557,23 +544,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdDHW(
-
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradInputD,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradInputW,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
-    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
-    __local_mem__ INDEX* gmStDAddr,
-    __local_mem__ INDEX* gmEdDAddr,
-    __local_mem__ INDEX* gmStHAddr,
-    __local_mem__ INDEX* gmEdHAddr,
-    __local_mem__ INDEX* gmStWAddr,
-    __local_mem__ INDEX* gmEdWAddr,
-    __local_mem__ INDEX* gmKernelSizeAddr,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelRegConstSmall,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputD, AscendC::MicroAPI::RegTensor<INDEX>& gradInputH,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradInputW, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
+    AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize, __local_mem__ INDEX* gmStDAddr,
+    __local_mem__ INDEX* gmEdDAddr, __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+    __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr, __local_mem__ INDEX* gmKernelSizeAddr,
     AscendC::MicroAPI::MaskReg& allMaskIndex
 )
 {
@@ -623,6 +600,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     Duplicate(yLocal, float(0), calCount);
     LocalTensor<T> gradLocal = gradInputQue_.DeQue<T>();
 
+    // TODO：拆到Que 并且修改tiling
     LocalTensor<INDEX> gmhighIdxLocal = gmhighIdx.DeQue<INDEX>();
     LocalTensor<INDEX> gmKernelSizeLocal = gmKernelSize.DeQue<INDEX>();
     LocalTensor<INDEX> gmStDLocal = gmStD.DeQue<INDEX>();
