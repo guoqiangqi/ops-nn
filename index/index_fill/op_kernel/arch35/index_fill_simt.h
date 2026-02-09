@@ -24,7 +24,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
-namespace IndexFillSimt {
+namespace IndexFillNS {
 using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
 constexpr int64_t DB_BUFFER = 2;
@@ -160,6 +160,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute
     }
 }
 
-} // namespace IndexFillSimt
+} // namespace IndexFillNS
 
 #endif // CANN_INDEX_FILL_SIMT_H

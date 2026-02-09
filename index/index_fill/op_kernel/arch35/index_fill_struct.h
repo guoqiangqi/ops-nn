@@ -22,7 +22,7 @@
 #ifndef INDEX_FILL_STRUCT_H
 #define INDEX_FILL_STRUCT_H
 
-namespace IndexFill {
+namespace IndexFillNS {
 class IndexFillTilingData {
 public:
     uint32_t coreNum = 0;
@@ -73,6 +73,6 @@ public:
     }
 };
 
-} // namespace AvgPool
+} // namespace IndexFillNS
 
-#endif //AVG_POOL_STRUCT_H
+#endif //INDEX_FILL_STRUCT_H
