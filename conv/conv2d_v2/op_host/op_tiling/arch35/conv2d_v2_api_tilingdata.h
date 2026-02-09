@@ -41,14 +41,14 @@ struct ConvTilingFlags {
     uint32_t reserved              : 10; // bits 22-31
 };
 BEGIN_TILING_DATA_DEF(TConv2DTiling)
-TILING_DATA_FIELD_DEF(uint64_t, orgHi);
-TILING_DATA_FIELD_DEF(uint64_t, orgWi);
-TILING_DATA_FIELD_DEF(uint64_t, orgHo);
-TILING_DATA_FIELD_DEF(uint64_t, orgWo);
-TILING_DATA_FIELD_DEF(uint64_t, orgHixWi);
-TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
-TILING_DATA_FIELD_DEF(uint64_t, singleCoreHo);
-TILING_DATA_FIELD_DEF(uint64_t, singleCoreWo);
+TILING_DATA_FIELD_DEF(uint32_t, orgHi);
+TILING_DATA_FIELD_DEF(uint32_t, orgWi);
+TILING_DATA_FIELD_DEF(uint32_t, orgHo);
+TILING_DATA_FIELD_DEF(uint32_t, orgWo);
+TILING_DATA_FIELD_DEF(uint32_t, orgHixWi);
+TILING_DATA_FIELD_DEF(uint32_t, singleCoreBatch);
+TILING_DATA_FIELD_DEF(uint32_t, singleCoreHo);
+TILING_DATA_FIELD_DEF(uint32_t, singleCoreWo);
 TILING_DATA_FIELD_DEF(uint32_t, orgCi);
 TILING_DATA_FIELD_DEF(uint32_t, orgCo);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreCi);

@@ -57,13 +57,14 @@ struct Conv2DRunInfo {
 };
 
 struct TConv2DTiling {
-    uint64_t orgHi = 0;
-    uint64_t orgWi = 0;
-    uint64_t orgHo = 0;
-    uint64_t orgWo = 0;
-    uint64_t singleCoreBatch = 0;
-    uint64_t singleCoreHo = 0;
-    uint64_t singleCoreWo = 0;
+    uint32_t orgHi = 0;
+    uint32_t orgWi = 0;
+    uint32_t orgHo = 0;
+    uint32_t orgWo = 0;
+    uint32_t orgHixWi = 0;
+    uint32_t singleCoreBatch = 0;
+    uint32_t singleCoreHo = 0;
+    uint32_t singleCoreWo = 0;
     uint32_t orgCi = 0;
     uint32_t orgCo = 0;
     uint32_t singleCoreCi = 0;

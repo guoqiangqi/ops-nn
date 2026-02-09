@@ -337,6 +337,17 @@ public:
         uint64_t woL1SmallTail = 0; // wo方向16不对齐场景会存在小尾块
         uint64_t hoL0Tail = 0;
         uint64_t woL0Tail = 0;
+        // Cached direction variable calculations to avoid repeated CeilDiv/modulo
+        uint64_t cachedCurrentWoL1 = 0; // Last currentWoL1 value used for caching
+        uint64_t cachedMaxWoL0Iter = 0; // Cached maxWoL0Iter
+        uint64_t cachedL12l0LoopW = 0; // Cached l12l0LoopW
+        uint64_t cachedCurrentHoL1 = 0; // Last currentHoL1 value used for caching
+        uint64_t cachedMaxHoL0Iter = 0; // Cached maxHoL0Iter
+        uint64_t cachedL12l0LoopH = 0; // Cached l12l0LoopH
+        uint64_t cachedNBL1Iter = UINT64_MAX; // Last nBL1Iter value used for caching (use max to force first calculation)
+        uint64_t cachedNBL1Tail = UINT64_MAX; // Last nBL1Tail value used for caching
+        uint64_t cachedMaxNL0Iter = 0; // Cached maxNL0Iter
+        uint64_t cachedL12l0LoopN = 0; // Cached l12l0LoopN
 
         uint64_t currentHoL1 = 0;
         uint64_t currentWoL1 = 0;
@@ -400,6 +411,7 @@ public:
         uint64_t nBL1Iter = 0;   // BL1上n方向迭代器
         uint64_t kAL0Iter = 0; // L1A 到L0方向的迭代器
         uint64_t kBL0Iter = 0; // L1B 到L0方向的迭代器
+        uint64_t posK = 0; // Pre-computed posK = kAL0Iter * kL0 to avoid repeated multiplication
         uint64_t nL0Iter = 0; // BL0上n方向迭代器
 
         uint64_t maxBatchIter = 0;

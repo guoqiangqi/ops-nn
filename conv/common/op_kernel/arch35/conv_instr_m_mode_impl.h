@@ -89,7 +89,8 @@ public:
             currentKL0 = IsKL0Tail() ? self_->ctx.kAL0Tail : self_->ctx.convTiling->kL0;
         }
 
-        uint64_t posK = self_->ctx.kAL0Iter * self_->ctx.convTiling->kL0;
+        // Use pre-computed posK from ctx (updated when kAL0Iter changes)
+        uint64_t posK = self_->ctx.posK;
         if (isFirst) {
             uint64_t posM = self_->ctx.mL0Iter * self_->ctx.mL0 +
                             (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) % self_->ctx.orgWo;

@@ -278,7 +278,7 @@ void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
     kBL1Tail = kBL1Tail == 0 ? tiling.get_kBL1() : kBL1Tail;
     uint32_t cinATailInCore = kAL1Tail / kernelValueInKSize;
     uint32_t cinBTailInCore = kBL1Tail / kernelValueInKSize;
-    uint64_t orgHixWi = tiling.get_orgHi() * tiling.get_orgWi();
+    uint32_t orgHixWi = static_cast<uint32_t>(static_cast<uint64_t>(tiling.get_orgHi()) * static_cast<uint64_t>(tiling.get_orgWi()));
     uint32_t cinOffsetBlockInGM = tiling.get_kAL1() / kernelValueInKSize * orgHixWi;
     uint32_t mStep = 0;
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
@@ -370,12 +370,12 @@ void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
 void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
-        tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleM));
+        tiling.set_singleCoreHo(static_cast<uint32_t>(shapeInfo.singleM));
         tiling.set_hoL1(static_cast<uint32_t>(l1TilingInfo.mAL1));
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.mL0));
     } else {
-        tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleHo));
-        tiling.set_singleCoreWo(static_cast<uint64_t>(shapeInfo.singleWo));
+        tiling.set_singleCoreHo(static_cast<uint32_t>(shapeInfo.singleHo));
+        tiling.set_singleCoreWo(static_cast<uint32_t>(shapeInfo.singleWo));
         tiling.set_hoL1(static_cast<uint32_t>(l1TilingInfo.hoAL1));
         tiling.set_woL1(static_cast<uint32_t>(l1TilingInfo.woAL1));
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.hoL0));
@@ -390,11 +390,11 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     tiling.set_kL0(static_cast<uint32_t>(l0TilingInfo.kL0));
     tiling.set_nL0(static_cast<uint32_t>(l0TilingInfo.nL0));
 
-    tiling.set_orgHi(static_cast<uint64_t>(shapeInfo.orgHi));
-    tiling.set_orgWi(static_cast<uint64_t>(shapeInfo.orgWi));
-    tiling.set_orgHo(static_cast<uint64_t>(shapeInfo.orgHo));
-    tiling.set_orgWo(static_cast<uint64_t>(shapeInfo.orgWo));
-    tiling.set_singleCoreBatch(static_cast<uint64_t>(shapeInfo.singleBatch));
+    tiling.set_orgHi(static_cast<uint32_t>(shapeInfo.orgHi));
+    tiling.set_orgWi(static_cast<uint32_t>(shapeInfo.orgWi));
+    tiling.set_orgHo(static_cast<uint32_t>(shapeInfo.orgHo));
+    tiling.set_orgWo(static_cast<uint32_t>(shapeInfo.orgWo));
+    tiling.set_singleCoreBatch(static_cast<uint32_t>(shapeInfo.singleBatch));
 
     tiling.set_orgCi(static_cast<uint32_t>(shapeInfo.orgCi));
     tiling.set_orgCo(static_cast<uint32_t>(shapeInfo.orgCo));

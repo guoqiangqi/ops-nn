@@ -121,7 +121,8 @@ __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByFmap(Intf *self, TempIters
         tempIters.mAL1Iter = self->ctx.mAL1Iter;
     }
     tempIters.batchIter = self->ctx.batchIter;
-    self->ctx.kAL1Iter = self->ctx.kIter / self->ctx.multiKAL1 + 1;
+    // kAL1Iter is maintained by incrementing counter when kAL0Iter wraps in LoadL0Moudle
+    // No division needed, just use the current value
     tempIters.kAL1Iter = self->ctx.kAL1Iter;
     if (tempIters.kAL1Iter <= self->ctx.maxKAL1Iter) {
         return false;
@@ -140,7 +141,8 @@ template <class Intf, uint32_t ImplType>
 __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByWeight(Intf *self, TempIters& tempIters, bool updateIterByFmapTag)
 {
     tempIters.nBL1Iter = self->ctx.nBL1Iter;
-    self->ctx.kBL1Iter = self->ctx.kIter / self->ctx.multiKBL1 + 1;
+    // kBL1Iter is maintained by incrementing counter when kBL0Iter wraps in LoadL0Moudle
+    // No division needed, just use the current value
     tempIters.kBL1Iter = self->ctx.kBL1Iter;
     if (tempIters.kBL1Iter <= self->ctx.maxKBL1Iter) {
         return false;
@@ -159,8 +161,8 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf *self, TempIters& tempIters,
                                                                 bool updateIterByFmapTag)
 {
-    if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
-        if (self->ctx.kIter % self->ctx.multiKAL1 == 0 && self->ctx.kIter < self->ctx.lastLoopKAL1StartPos) {
+        if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
+        if (self->ctx.kAL0Iter == 0 && self->ctx.kIter < self->ctx.lastLoopKAL1StartPos) {
             if (self->ctx.kIter != 0) {
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
             }
@@ -174,7 +176,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf *self, Temp
             self->ctx.kIter == self->ctx.lastLoopKAL1StartPosTail)) {
             self->ctx.queueAL1.FreeTensor(self->ctx.al1); // last iter of multiKAL1 only Free AL1 Tensor
         }
-        if (self->ctx.kIter % self->ctx.multiKAL1 == 0) {
+        if (self->ctx.kAL0Iter == 0) {
             self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
             self->ctx.loadAL0Flag = true;
         }
@@ -185,8 +187,8 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf *self, TempIters& tempIters,
                                                                   bool updateIterByFmapTag)
 {
-    if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
-        if (self->ctx.kIter % self->ctx.multiKBL1 == 0 && self->ctx.kIter < self->ctx.lastLoopKBL1StartPos) {
+        if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
+        if (self->ctx.kBL0Iter == 0 && self->ctx.kIter < self->ctx.lastLoopKBL1StartPos) {
             if (self->ctx.kIter != 0) {
                 self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
             }
@@ -200,7 +202,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf *self, Te
             self->ctx.kIter == self->ctx.lastLoopKBL1StartPosTail)) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1); // last iter of multiKBL1 only Free BL1 Tensor
         }
-        if (self->ctx.kIter % self->ctx.multiKBL1 == 0) {
+        if (self->ctx.kBL0Iter == 0) {
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
             self->ctx.loadBL0Flag = true;
         }
@@ -272,10 +274,16 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self)
     uint16_t bl0PingPongFlag = 0;
     bool isFirst = true;
     TempIters tempIters;
+    // Initialize counters to avoid modulo operations
+    self->ctx.kAL0Iter = 0;
+    self->ctx.kBL0Iter = 0;
+    self->ctx.kAL1Iter = 0; // Initialize kAL1Iter (increments when kAL0Iter wraps)
+    self->ctx.kBL1Iter = 0; // Initialize kBL1Iter (increments when kBL0Iter wraps)
+    self->ctx.posK = 0; // Initialize posK = kAL0Iter * kL0
     while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
         ReduceKPreloadFmapIter(self, tempIters, updateIterByFmapTag);
 
-        if (self->ctx.loadBL1Flag || self->ctx.kIter % self->ctx.multiKBL1 == 0) {
+        if (self->ctx.loadBL1Flag || self->ctx.kBL0Iter == 0) {
             LoadBL1Moudle<Intf>(self);
             self->ctx.loadBL0Flag = true;
         }
@@ -292,9 +300,12 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
     uint16_t al0PingPongFlag = 0;
     uint16_t bl0PingPongFlag = 0;
     bool isFirst = true;
+    // Initialize counters to avoid modulo operations
+    self->ctx.kAL0Iter = 0;
+    self->ctx.kBL0Iter = 0;
 
     while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
-        if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload && self->ctx.kIter % self->ctx.multiKAL1 == 0)) {
+        if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload && self->ctx.kAL0Iter == 0)) {
             if (self->ctx.kIter != 0) {
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
             }
@@ -303,12 +314,12 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
             self->ctx.loadAL0Flag = true;
         }
         if constexpr (Intf::weightUbTrans) {
-            if (self->ctx.loadBL1Flag || self->ctx.kIter % self->ctx.multiKBL1 == 0) {
+            if (self->ctx.loadBL1Flag || self->ctx.kBL0Iter == 0) {
                 LoadBL1Moudle<Intf>(self);
                 self->ctx.loadBL0Flag = true;
             }
         } else {
-            if (self->ctx.loadBL1Flag || (!self->ctx.kBL1fullload && self->ctx.kIter % self->ctx.multiKBL1 == 0)) {
+            if (self->ctx.loadBL1Flag || (!self->ctx.kBL1fullload && self->ctx.kBL0Iter == 0)) {
                 if (self->ctx.kIter != 0) {
                     self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
                 }
@@ -320,6 +331,17 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
 
         LoadL0Moudle<Intf>(self, al0PingPongFlag, bl0PingPongFlag, isFirst);
         isFirst = false;
+
+        // Increment counters and reset at boundaries (replaces modulo operations)
+        self->ctx.kAL0Iter++;
+        if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+            self->ctx.kAL0Iter = 0;
+        }
+        self->ctx.kBL0Iter++;
+        if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+            self->ctx.kBL0Iter = 0;
+        }
+        self->ctx.kIter++;
     }
 }
 

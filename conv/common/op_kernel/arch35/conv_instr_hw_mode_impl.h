@@ -112,7 +112,8 @@ public:
                     currentKL0 = IsKL0Tail() ? self_->ctx.kAL0Tail : self_->ctx.convTiling->kL0;
                 }
             }
-            uint64_t posK = self_->ctx.kAL0Iter * self_->ctx.convTiling->kL0;
+            // Use pre-computed posK from ctx (updated when kAL0Iter changes)
+            uint64_t posK = self_->ctx.posK;
             if (isFirst) {
                 // Use union for struct field access
                 Load3DConfig0Union xmtmpUnion;
@@ -149,7 +150,7 @@ private:
         uint64_t currentKL0 = IsKL0Tail() ? self_->ctx.kL0Tail : self_->ctx.convTiling->kL0;
 
         LoadData2DParamsV2 loadParams;
-        loadParams.kStartPosition = self_->ctx.kAL0Iter * self_->ctx.convTiling->kL0 / Intf::k0;
+        loadParams.kStartPosition = self_->ctx.posK / Intf::k0; // Use pre-computed posK
         loadParams.mStep = CeilDiv(self_->ctx.currentWoL0, BLOCK_L0_M);
         loadParams.kStep = currentKL0 / Intf::k0;
         loadParams.srcStride = self_->ctx.currentHoL1 * currentWoL1Align / BLOCK_L0_M;
