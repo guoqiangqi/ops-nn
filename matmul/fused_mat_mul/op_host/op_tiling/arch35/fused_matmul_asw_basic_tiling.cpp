@@ -38,19 +38,24 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
     return true;
 }
 
-ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
-{
-    OP_TILING_CHECK((MatMulV3BasicAswtTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
-                    return ge::GRAPH_FAILED);
-    uint64_t remainSizeForAL1BL1 = args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) :
-                                                   compileInfo_.l1Size;
-    runInfo_.stepKa = remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) /
-                      args_.aDtypeSize;
-    runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
-    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
-    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
-    return ge::GRAPH_SUCCESS;
+ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType == "add" && opType == "mul") {
+        OP_TILING_CHECK(
+            (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
+            CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
+        uint64_t remainSizeForAL1BL1 =
+            args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+        runInfo_.stepKa =
+            remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
+        runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
+        runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
+        runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
+        return ge::GRAPH_SUCCESS;
+    }
+    return MatMulV3BasicAswtTiling::DoOpTiling();
 }
 
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
