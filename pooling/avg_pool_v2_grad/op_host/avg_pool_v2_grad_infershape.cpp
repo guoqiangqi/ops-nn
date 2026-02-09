@@ -169,7 +169,9 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
     OutShape->SetDimNum(inputDimNum);
 
     for (size_t idx = 0; idx < inputDimNum; ++idx) {
-        OutShape->SetDim(idx, inputShape0[idx].GetShape().GetDim(0));
+        const gert::Shape& shape = inputShape0[idx].GetShape();
+        int64_t dimValue = shape.GetDim(0);
+        OutShape->SetDim(idx, dimValue);
     }
 
     OP_LOGD(context->GetNodeName(), "runtime2.0 end AvgPoolV2Grad infershape");
