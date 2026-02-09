@@ -259,6 +259,9 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic
                                 inputAddr, segmentIdsAddr, outputAddr, xWsAddr, segmentIdsWsAddr, tilingData_->innerDim,
                                 uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
                                 baseOffset, segmentIdsNum);
+    if (uniqueIdNum == 1) {
+        tmpIdWs[coreId * TMP_ROWS_PER_CORE + 1] = static_cast<Index>(-1);
+    }
     SyncAll();
     asc_vf_call<ComputeInWs<TX, Index>>(xWsAddr, segmentIdsWsAddr, outputAddr, tilingData_->innerDim);  
 }
