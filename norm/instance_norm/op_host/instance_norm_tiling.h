@@ -232,7 +232,8 @@ protected:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling();
     ge::graphStatus PostTiling() override;
-    bool IsValidTileLength(int64_t tileLength);
+    bool IsValidwelfordTileLength(int64_t welfordTileLength);
+    int64_t GammaBetaTypeSize = 1;
 private:
     InstanceNormARWelfordTilingData td_;
 };
