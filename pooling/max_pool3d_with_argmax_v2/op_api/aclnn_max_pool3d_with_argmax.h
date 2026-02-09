@@ -33,7 +33,7 @@ extern "C" {
  * rounding down.
  * @param [in] out: aclTensor on the NPU device. the data type can be float32/float16/bfloat16. The data format supports
  * ND.
- * @param [in] indices: aclTensor on the NPU device. the data type can be int32. The data format supports ND.
+ * @param [in] indices: aclTensor on the NPU device. the data type can be int32/int64. The data format supports ND.
  * @param [out] workspaceSize: Returns the workspace size that the user needs to apply for on the npu device side.
  * @param [out] executor: Return the op executor, including the operator calculation process.
  * @return aclnnStatus: Return the status code.
