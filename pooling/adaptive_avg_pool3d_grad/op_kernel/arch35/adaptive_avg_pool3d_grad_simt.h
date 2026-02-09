@@ -24,7 +24,7 @@
 
 using namespace AscendC;
 
-namespace AdaptiveAvgPool3DGradOp {
+namespace AdaptiveAvgPool3dGradOp {
 constexpr static uint32_t THREAD_DIM = 1024;
 constexpr static uint32_t TILING_DATA_NUM = 8;
 constexpr static uint32_t SIMT_PARAMS_NUM = 32;
@@ -40,10 +40,10 @@ constexpr static uint32_t MAGIC_OSIZE_H_IDX = 16;
 constexpr static uint32_t MAGIC_OSIZE_W_IDX = 18;
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-class AdaptiveAvgPool3DGradSimt {
+class AdaptiveAvgPool3dGradSimt {
 public:
-    __aicore__ inline AdaptiveAvgPool3DGradSimt(TPipe *pipe,
-                                                  const AdaptiveAvgPool3DGradTilingDataV35 *__restrict__ tilingData)
+    __aicore__ inline AdaptiveAvgPool3dGradSimt(TPipe *pipe,
+                                                  const AdaptiveAvgPool3dGradTilingDataV35 *__restrict__ tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {
     }
@@ -56,7 +56,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> yGrad_;
     AscendC::GlobalTensor<VALUE_T> x_;
     AscendC::GlobalTensor<VALUE_T> xGrad_;
-    const AdaptiveAvgPool3DGradTilingDataV35 *tilingData_;
+    const AdaptiveAvgPool3dGradTilingDataV35 *tilingData_;
     TBuf<TPosition::VECCALC> simtTilingDataBuf_;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
@@ -102,7 +102,7 @@ private:
 // }
 
 // template <typename VALUE_T, typename OFFSET_T>
-// __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3DGradNcdhw(
+// __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhw(
 //     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
 //     const int64_t inD, const int64_t inH, const int64_t inW,
 //     const int64_t outD, const int64_t outH, const int64_t outW,
@@ -178,7 +178,7 @@ private:
 // }
 
 // template <typename VALUE_T, typename OFFSET_T>
-// __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3DGradNdhwc(
+// __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNdhwc(
 //     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
 //     const int64_t inD, const int64_t inH, const int64_t inW,
 //     const int64_t outD, const int64_t outH, const int64_t outW,
@@ -255,7 +255,7 @@ private:
 
 
 // template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-// __aicore__ inline void AdaptiveAvgPool3DGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
+// __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
 // {
 //     yGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(yGrad));
 //     x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
@@ -265,7 +265,7 @@ private:
 // }
 
 // template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-// __aicore__ inline void AdaptiveAvgPool3DGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
+// __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
 // {
 //     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
 //     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
@@ -329,12 +329,12 @@ private:
 //     auto outputData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
 
 //     if constexpr (CHANNEL_LAST == 1) {
-//         Simt::VF_CALL<AdaptiveAvgPool3DGradNdhwc<VALUE_T, OFFSET_T>>(
+//         Simt::VF_CALL<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(
 //             Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
 //             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
 //             simtTilingData(6), simtTilingData(7), outputData);
 //     } else {
-//         Simt::VF_CALL<AdaptiveAvgPool3DGradNcdhw<VALUE_T, OFFSET_T>>(
+//         Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
 //             Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
 //             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
 //             simtTilingData(6), simtTilingData(7), outputData);

@@ -9,27 +9,27 @@
  */
 
 /* !
- * \file adaptive_avg_pool3D_grad_simt_tiling_arch35.cpp
+ * \file adaptive_avg_pool3d_grad_simt_tiling_arch35.cpp
  * \brief
  */
 #include <iostream>
 #include "adaptive_avg_pool3d_grad_tiling_arch35.h"
 
-using namespace AdaptiveAvgPool3DGradOp;
+using namespace AdaptiveAvgPool3dGradOp;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
 const int64_t MAX_INT32 = 2147483647;
 
-bool AdaptiveAvgPool3DGradTilingSimt::IsCapable()
+bool AdaptiveAvgPool3dGradTilingSimt::IsCapable()
 {
     return true;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::DoOpTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingSimt DoOpTiling.");
+    OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingSimt DoOpTiling.");
     tilingData_->nDim = inputData.nX;
     tilingData_->cDim = inputData.cX;
     tilingData_->dInDim = inputData.dX;
@@ -41,7 +41,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::PostTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
@@ -52,7 +52,7 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveAvgPool3DGradTilingSimt::GetTilingKey() const
+uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
@@ -62,5 +62,5 @@ uint64_t AdaptiveAvgPool3DGradTilingSimt::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
 }
 
-REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3DGradTilingSimt, 50);
+REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3dGradTilingSimt, 50);
 }  // namespace optiling

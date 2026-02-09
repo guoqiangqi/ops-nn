@@ -23,12 +23,12 @@
 #include "util/math_util.h"
 #include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
-using namespace AdaptiveAvgPool3DGradOp;
+using namespace AdaptiveAvgPool3dGradOp;
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-struct AdaptiveAvgPool3DGradInputInfo {
+struct AdaptiveAvgPool3dGradInputInfo {
     int64_t nX{1};
     int64_t cX{1};
     int64_t dX{1};
@@ -45,7 +45,7 @@ struct AdaptiveAvgPool3DGradInputInfo {
     int64_t isInt32Meet{1};
 };
 
-struct AdaptiveAvgPool3DGradNCDHWBaseInfo {
+struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
     int64_t availableUb{0};
@@ -56,7 +56,7 @@ struct AdaptiveAvgPool3DGradNCDHWBaseInfo {
     int64_t proDataNumInOneBeatT2{0};
 };
 
-struct AdaptiveAvgPool3DGradNCDHWSplitInfo {
+struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     // DoUBTiling
     int64_t isCheckRange{0};
 
@@ -88,17 +88,17 @@ struct AdaptiveAvgPool3DGradNCDHWSplitInfo {
     int64_t totalBufferSize{0};
 };
 
-class AdaptiveAvgPool3DGradTilingBaseV35 : public TilingBaseClass {
+class AdaptiveAvgPool3dGradTilingBaseV35 : public TilingBaseClass {
 public:
-    explicit AdaptiveAvgPool3DGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
     {}
-    ~AdaptiveAvgPool3DGradTilingBaseV35() override
+    ~AdaptiveAvgPool3dGradTilingBaseV35() override
     {}
 
     const std::string nodeName = "AdaptiveAvgPool3dGrad";
     //71TilingData
-    AdaptiveAvgPool3DGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3DGradTilingDataV35>();
-    AdaptiveAvgPool3DGradInputInfo inputData;
+    AdaptiveAvgPool3dGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3dGradTilingDataV35>();
+    AdaptiveAvgPool3dGradInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 
@@ -120,12 +120,12 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
-class AdaptiveAvgPool3DGradTilingSimt : public AdaptiveAvgPool3DGradTilingBaseV35 {
+class AdaptiveAvgPool3dGradTilingSimt : public AdaptiveAvgPool3dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool3DGradTilingSimt(gert::TilingContext* context)
-        : AdaptiveAvgPool3DGradTilingBaseV35(context)
+    explicit AdaptiveAvgPool3dGradTilingSimt(gert::TilingContext* context)
+        : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
-    ~AdaptiveAvgPool3DGradTilingSimt() override
+    ~AdaptiveAvgPool3dGradTilingSimt() override
     {}
 
 protected:
