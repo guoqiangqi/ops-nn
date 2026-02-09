@@ -30,7 +30,7 @@ const uint32_t INPUT_POS_WEIGHT_INDEX = 3;
 const uint32_t REDUCTION_INDEX = 0;
 
 const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-const map<std::string, uint32_t> REDUCTION_MODE_KEY = {{"none", 0}};
+const map<std::string, uint32_t> REDUCTION_MODE_KEY = {{"none", 0}, {"sum", 1}, {"mean", 2}};;
 const map<ge::DataType, uint32_t> DTYPE_KEY = {{ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
 
 ge::graphStatus SigmoidCEWithLogitsV2TilingClass::GetShapeAttrsInfo()
@@ -90,7 +90,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::DoOpTiling()
     auto iter = REDUCTION_MODE_KEY.find(reduction);
     OP_CHECK_IF(iter == REDUCTION_MODE_KEY.end(),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                    "reduction only supports none, sum or mean is support in aclnn."),
+                    "reduction only supports none, sum or mean."),
                     return ge::GRAPH_FAILED);
     // 算子本身仅实现reduction = none的情况，其他情况会在接口层面调用其他算子融合实现
     this->reduction = 0;
