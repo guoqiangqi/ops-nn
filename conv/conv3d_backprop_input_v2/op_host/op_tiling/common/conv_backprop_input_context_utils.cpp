@@ -918,15 +918,12 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
     int32_t pad_left = static_cast<int32_t>((static_cast<uint32_t>(pad_w) >> 1U));
     int32_t pad_right = pad_w - pad_left;
 
-    int32_t padHDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.d - 1));
-    int32_t padUDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.h - 1));
-    int32_t padLDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.w - 1));
-    runInfoV2.pad_h = pad_head > padHDimUp ? padHDimUp : pad_head;
-    runInfoV2.pad_t = pad_tail > padHDimUp ? padHDimUp : pad_tail;
-    runInfoV2.pad_u = pad_up > padUDimUp ? padUDimUp : pad_up;
-    runInfoV2.pad_d = pad_down > padUDimUp ? padUDimUp : pad_down;
-    runInfoV2.pad_l = pad_left > padLDimUp ? padLDimUp : pad_left;
-    runInfoV2.pad_r = pad_right > padLDimUp ? padLDimUp : pad_right;
+    runInfoV2.pad_h = pad_head;
+    runInfoV2.pad_t = pad_tail;
+    runInfoV2.pad_u = pad_up;
+    runInfoV2.pad_d = pad_down;
+    runInfoV2.pad_l = pad_left;
+    runInfoV2.pad_r = pad_right;
   }
 
   if (op_type == optiling::OpTypeV2::kConv3DTransposeV2) {
@@ -1087,9 +1084,9 @@ static bool CalModifyBackpropPadHW(gert::TilingContext *context, Conv3dBpInputV2
   int64_t shape_down_modify = (pad_down_after - abs(pad_down_after)) / kNumTwo;
   int64_t shape_right_modify = (pad_right_after - abs(pad_right_after)) / kNumTwo;
 
-  otherParams.pad_left_before = (otherParams.pad_left_before + abs(otherParams.pad_left_before)) / kNumTwo;
-  pad_down_after = (pad_down_after + abs(pad_down_after)) / kNumTwo;
-  pad_right_after = (pad_right_after + abs(pad_right_after)) / kNumTwo;
+  // otherParams.pad_left_before = (otherParams.pad_left_before + abs(otherParams.pad_left_before)) / kNumTwo;
+  // pad_down_after = (pad_down_after + abs(pad_down_after)) / kNumTwo;
+  // pad_right_after = (pad_right_after + abs(pad_right_after)) / kNumTwo;
 
   otherParams.pad_right_after = pad_right_after;
   otherParams.pad_down_after = pad_down_after;
