@@ -218,6 +218,9 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                                 "L0B_SIZE" : 65536,
                                 "L0C_SIZE" : 262144,
                                 "CORE_NUM" : 32,
+                                "cube_core_cnt": 32,
+                                "vector_core_cnt": 64,
+                                "core_type_list": "CubeCore,VectorCore",
                                 "socVersion" : "Ascend950",
                                 "NpuArch" : "3510"
                             }})";
