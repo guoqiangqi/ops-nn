@@ -14,9 +14,9 @@
  */
 #include <iostream>
 #include "adaptive_avg_pool3d_grad_tiling_arch35.h"
+#include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
 using namespace AdaptiveAvgPool3dGradOp;
-
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
@@ -30,26 +30,6 @@ bool AdaptiveAvgPool3dGradTilingSimt::IsCapable()
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingSimt DoOpTiling.");
-    tilingData_->nDim = inputData.nX;
-    tilingData_->cDim = inputData.cX;
-    tilingData_->dInDim = inputData.dX;
-    tilingData_->hInDim = inputData.hX;
-    tilingData_->wInDim = inputData.wX;
-    tilingData_->dOutDim = inputData.dGrad;
-    tilingData_->hOutDim = inputData.hGrad;
-    tilingData_->wOutDim = inputData.wGrad;
-    tilingData_->kSizeD = inputData.dKernel;
-    tilingData_->kSizeH = inputData.hKernel;
-    tilingData_->kSizeW = inputData.wKernel;
-    tilingData_->strideD = inputData.dStride;
-    tilingData_->strideH = inputData.hStride;
-    tilingData_->strideW = inputData.wStride;
-    tilingData_->padD = inputData.dPad;
-    tilingData_->padH = inputData.hPad;
-    tilingData_->padW = inputData.wPad;
-    tilingData_->dilationD = inputData.dDilation;
-    tilingData_->dilationH = inputData.hDilation;
-    tilingData_->dilationW = inputData.wDilation;
     return ge::GRAPH_SUCCESS;
 }
 
