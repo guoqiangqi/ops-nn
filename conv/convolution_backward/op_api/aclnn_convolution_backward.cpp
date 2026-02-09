@@ -1717,7 +1717,7 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
     auto mmInputExtendND = l0op::Reshape(input, shapeArray, executor);
     CHECK_RET(mmInputExtendND != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    Fvector<int64_t> newShapeDims = {0, 2, 4, 6, 1, 3, 5, 7}; 
+    FVector<int64_t> newShapeDims = {0, 2, 4, 6, 1, 3, 5, 7}; 
     auto perm = executor->AllocIntArray(newShapeDims.data(), newShapeDims.size());
     CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputND = l0op::Transpose(mmInputExtendND, perm, executor);
@@ -1756,7 +1756,7 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutput,
     mmDwOutput = executor->CreateView(mmDwOutputND, mmDwOutputND->GetViewShape(), mmDwOutputND->GetViewOffset());
     CHECK_RET(mmDwOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     mmDwOutput->SetDataType(gradWeight->GetDataType());
-  } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
+  } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201){
     op::Shape mmDwOutShape2d = op::Shape({input->GetViewShape()[0], gradWeight->GetViewShape()[0], CalcCountByAxisVec(gradWeight->GetViewShape(), {1, 2, 3, 4})});
     auto mmDwOutput2d = ViewWithShape(gradWeight, mmDwOutShape2d, executor);
     CHECK_RET(mmDwOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1793,7 +1793,7 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
   OP_CHECK(gradWeightNND != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 3ddw return nullptr."),
             return ACLNN_ERR_INNER_NULLPTR);
-  if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL)
+  if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201)
   {
     int64_t reduceAxis = 0; // 0 : reduce_sum的axis参数， 表示在第0维进行reduce求和
     const int64_t dim[] = {reduceAxis};
