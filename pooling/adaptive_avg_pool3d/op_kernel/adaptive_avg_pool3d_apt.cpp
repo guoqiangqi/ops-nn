@@ -20,7 +20,7 @@
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t MULTI_MODE, uint64_t FORMAT_MODE>
 __global__ __aicore__ void adaptive_avg_pool3d(
-    GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     using namespace AdaptivePool3DTiling;
     AscendC::TPipe pipeBase;

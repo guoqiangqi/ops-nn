@@ -153,7 +153,7 @@ private:
 };
 
 template <typename X_T, typename DIV_T, uint64_t FORMAT_TYPE>
-__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
+__aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Init(GM_ADDR x, GM_ADDR y)
 {
     x_.SetGlobalBuffer((__gm__ X_T*)(x));
     y_.SetGlobalBuffer((__gm__ X_T*)(y));
