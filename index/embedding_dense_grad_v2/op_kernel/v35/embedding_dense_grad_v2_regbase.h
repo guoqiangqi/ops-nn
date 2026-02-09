@@ -256,6 +256,10 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 
     // 不做padding过滤，直接拷贝。否则，scalar过多导致性能下降。
     for (uint32_t i = 0; i < indicesNumber; i++) {
+        if (posIdxTensor(i) < 0 || posIdxTensor > tiling_.numWeights) {
+            printf("the i=%u posIdxTensor is %d, numWeights is %ld", i, posIdxTensor(i), tiling_.numWeights);
+            posIdxTensor(i) = 0;
+        }
         uint64_t gmOffset = posIdxTensor(i) * tiling_.elewiseDimSize + colOffset;
         uint32_t gradOffset = elewiseAligned_ * i;
         DataCopyPad(gradTensor[gradOffset], gradGm_[gmOffset], copyParam, padParams);
