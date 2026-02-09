@@ -66,9 +66,9 @@ __aicore__ inline static OFFSET_T StartIndexIn2Out(int64_t inIdx, int64_t isize,
                                          OFFSET_T magicIsize, OFFSET_T shiftIsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T num = static_case<DIV_T>(inIdx) * static_cast<DIV_T>(osize);
-    OFFSET_T phStart = Simt::UintDiv<DIV_T>(num, static_case<DIV_T>(magicIsize), static_case<DIV_T>(shiftIsize));
-    return phStart;
+    DIV_T num = static_cast<DIV_T>(inIdx) * static_cast<DIV_T>(osize);
+    DIV_T phStart = Simt::UintDiv<DIV_T>(num, static_cast<DIV_T>(magicIsize), static_cast<DIV_T>(shiftIsize));
+    return static_cast<OFFSET_T>(phStart);
 }
 
 template <typename OFFSET_T>
@@ -76,9 +76,9 @@ __aicore__ inline static OFFSET_T EndIndexIn2Out(int64_t inIdx, int64_t isize, i
                                        OFFSET_T shiftIsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T num = (static_case<DIV_T>(inIdx) + 1) * static_cast<DIV_T>(osize) + static_cast<DIV_T>(isize) - 1;
-    DIV_T phEnd = Simt::UintDiv<DIV_T>(num, static_case<DIV_T>(magicIsize), static_case<DIV_T>(shiftIsize));
-    return static_case<DIV_T>(phEnd);
+    DIV_T num = (static_cast<DIV_T>(inIdx) + 1) * static_cast<DIV_T>(osize) + static_cast<DIV_T>(isize) - 1;
+    DIV_T phEnd = Simt::UintDiv<DIV_T>(num, static_cast<DIV_T>(magicIsize), static_cast<DIV_T>(shiftIsize));
+    return static_cast<OFFSET_T>(phEnd);
 }
 
 template <typename OFFSET_T>
@@ -86,9 +86,9 @@ __aicore__ inline static OFFSET_T StartIndexOut2In(int64_t outIdx, int64_t osize
                                          OFFSET_T magicOsize, OFFSET_T shiftOsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T num = static_case<DIV_T>(outIdx) * static_cast<DIV_T>(isize);
-    OFFSET_T phStart = Simt::UintDiv<DIV_T>(num, static_case<DIV_T>(magicOsize), static_case<DIV_T>(shiftOsize));
-    return phStart;
+    DIV_T num = static_cast<DIV_T>(outIdx) * static_cast<DIV_T>(isize);
+    DIV_T phStart = Simt::UintDiv<DIV_T>(num, static_cast<DIV_T>(magicOsize), static_cast<DIV_T>(shiftOsize));
+    return static_cast<OFFSET_T>(phStart);
 }
 
 template <typename OFFSET_T>
@@ -96,9 +96,9 @@ __aicore__ inline static OFFSET_T EndIndexOut2In(int64_t outIdx, int64_t osize, 
                                          OFFSET_T magicOsize, OFFSET_T shiftOsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T num = (static_case<DIV_T>(outIdx) + 1) * static_cast<DIV_T>(isize) + static_cast<DIV_T>(osize) - 1;
-    DIV_T phEnd = Simt::UintDiv<DIV_T>(num, static_case<DIV_T>(magicOsize), static_case<DIV_T>(shiftOsize));
-    return static_case<DIV_T>(phEnd);
+    DIV_T num = (static_cast<DIV_T>(outIdx) + 1) * static_cast<DIV_T>(isize) + static_cast<DIV_T>(osize) - 1;
+    DIV_T phEnd = Simt::UintDiv<DIV_T>(num, static_cast<DIV_T>(magicOsize), static_cast<DIV_T>(shiftOsize));
+    return static_cast<OFFSET_T>(phEnd);
 }
 
 template <typename VALUE_T, typename OFFSET_T>
@@ -177,7 +177,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3DGra
     }
 }
 
-template <typename VALUE_T, typename INDICES_T, typename OFFSET_T>
+template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3DGradNdhwc(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
     const int64_t inD, const int64_t inH, const int64_t inW,
@@ -255,7 +255,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3DGra
 
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-__aicore__ inline void AdaptiveAvgPool3DGrad<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
+__aicore__ inline void AdaptiveAvgPool3DGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
 {
     yGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(yGrad));
     x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
@@ -265,7 +265,7 @@ __aicore__ inline void AdaptiveAvgPool3DGrad<VALUE_T, OFFSET_T, CHANNEL_LAST>::I
 }
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-__aicore__ inline void AdaptiveAvgPool3DGrad<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
+__aicore__ inline void AdaptiveAvgPool3DGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
 {
     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
@@ -332,7 +332,7 @@ __aicore__ inline void AdaptiveAvgPool3DGrad<VALUE_T, OFFSET_T, CHANNEL_LAST>::P
         Simt::VF_CALL<AdaptiveAvgPool3DGradNdhwc<VALUE_T, OFFSET_T>>(
             Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
-            simtTilingData(6), simtTilingData(7) outputData);
+            simtTilingData(6), simtTilingData(7), outputData);
     } else {
         Simt::VF_CALL<AdaptiveAvgPool3DGradNcdhw<VALUE_T, OFFSET_T>>(
             Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
