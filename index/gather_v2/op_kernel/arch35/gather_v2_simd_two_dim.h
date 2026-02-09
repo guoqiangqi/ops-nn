@@ -51,6 +51,10 @@
 
    int64_t indicesOffsetBase_ = 0;
    int64_t curIndexSize_ = 0;
+   
+   int32_t indicesCoreIdx_ = 0;
+   int32_t innerCoreIdx_ = 0;
+   int64_t curInnerSize_ = 0;
  };
  
  template <typename INDICES_T>
@@ -58,11 +62,14 @@
                                                                      GM_ADDR y, const GatherV2TilingDataSimdTwoDim* tilingData) {
    tilingData_ = tilingData;
 
-
-   xGm_.SetGlobalBuffer((__gm__ int8_t*)x);
+   indicesCoreIdx_ = GetBlockIdx() / tilingData_->colCoreNum;
+   innerCoreIdx_ = GetBlockIdx() % tilingData_->colCoreNum;
+   curInnerSize_ = (innerCoreIdx_ == tilingData_->colCoreNum - 1) ? tilingData_->tailColCoreInners : tilingData_->normalColCoreInners;
+   
+   xGm_.SetGlobalBuffer((__gm__ int8_t*)x + innerCoreIdx_ * tilingData_->normalColCoreInners * tilingData_->dtypeSize);
  
    indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)indices);
-   yGm_.SetGlobalBuffer((__gm__ int8_t*)y);
+   yGm_.SetGlobalBuffer((__gm__ int8_t*)y + innerCoreIdx_ * tilingData_->normalColCoreInners * tilingData_->dtypeSize);
    pipe_->InitBuffer(inQueue_, BUFFER_NUM_SIMD_TWO_DIM, tilingData_->maxElement * tilingData_->dtypeSize);
    pipe_->InitBuffer(indexBuf_, tilingData_->indiceFactor * sizeof(INDICES_T));
  }
@@ -125,11 +132,11 @@
  __aicore__ inline void Gatherv2SimdTwoDim<INDICES_T>::NoSplitColProcess(int64_t colsAlign) {
     int64_t yStart = 0;
     int64_t yEnd = 0;
-    if (GetBlockIdx() < tilingData_->tailBlockFactor) {
-        yStart = (tilingData_->blockFactor + 1) * GetBlockIdx();
+    if (indicesCoreIdx_ < tilingData_->tailBlockFactor) {
+        yStart = (tilingData_->blockFactor + 1) * indicesCoreIdx_;
         yEnd = yStart + tilingData_->blockFactor + 1;
     } else {
-        yStart = tilingData_->blockFactor * GetBlockIdx() + tilingData_->tailBlockFactor;
+        yStart = tilingData_->blockFactor * indicesCoreIdx_ + tilingData_->tailBlockFactor;
         yEnd = yStart + tilingData_->blockFactor;
     }
    int64_t currentCoreElements = yEnd - yStart;
@@ -139,7 +146,7 @@
    int64_t indiceEndIdx = yEnd;
    for (int64_t i = 0; i < loopNum; i++) {
       int64_t rows = (i == loopNum - 1) ? (currentCoreElements - i * onceMaxRows) : onceMaxRows;
-      int64_t cols = tilingData_->innerSize;
+      int64_t cols = curInnerSize_;
       LocalTensor<int8_t> xLocal = inQueue_.AllocTensor<int8_t>();
       event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
       SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
@@ -165,9 +172,9 @@
                 SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
                 int32_t backStep = (xIndex == preIdx0) ? backOffset0 : (xIndex == preIdx1) ? backOffset1 : backOffset2;
-                Copy(xLocal[j * colsAlign], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
+                Copy(xLocal[j * colsAlign], xLocal[backStep], curInnerSize_ * tilingData_->dtypeSize);
             } else {
-                CopyIn(xLocal[j * colsAlign], xGm_, offset, 1, tilingData_->innerSize * tilingData_->dtypeSize);
+                CopyIn(xLocal[j * colsAlign], xGm_, offset, 1, curInnerSize_ * tilingData_->dtypeSize);
                 preIdx2 = preIdx1;
                 preIdx1 = preIdx0;
                 preIdx0 = xIndex;
@@ -176,7 +183,7 @@
                 backOffset0 = j * colsAlign;
             }
         } else {
-            Duplicate<int8_t>(xLocal[j * colsAlign], 0, tilingData_->innerSize * tilingData_->dtypeSize);
+            Duplicate<int8_t>(xLocal[j * colsAlign], 0, curInnerSize_ * tilingData_->dtypeSize);
         }
       }
      inQueue_.EnQue<int8_t>(xLocal);
@@ -192,15 +199,15 @@
   // output -> g, i
   int64_t yStart = 0;
   int64_t yEnd = 0;
-  if (GetBlockIdx() < tilingData_->tailBlockFactor) {
-      yStart = (tilingData_->blockFactor + 1) * GetBlockIdx();
+  if (indicesCoreIdx_ < tilingData_->tailBlockFactor) {
+      yStart = (tilingData_->blockFactor + 1) * indicesCoreIdx_;
       yEnd = yStart + tilingData_->blockFactor + 1;
   } else {
-          yStart = tilingData_->blockFactor * GetBlockIdx() + tilingData_->tailBlockFactor;
+          yStart = tilingData_->blockFactor * indicesCoreIdx_ + tilingData_->tailBlockFactor;
           yEnd = yStart + tilingData_->blockFactor;
   }
    int64_t indiceEndIdx = yEnd;
-   int64_t loopSize = (tilingData_->innerSize + tilingData_->maxElement - 1) / tilingData_->maxElement;
+   int64_t loopSize = (curInnerSize_ + tilingData_->maxElement - 1) / tilingData_->maxElement;
    for (int64_t i = yStart; i < yEnd; i++) {
      INDICES_T index = GetIndex(i, indiceEndIdx);
      if (tilingData_->negativeIndexSupport != 0) {
@@ -209,7 +216,7 @@
      int64_t xIndex = index * tilingData_->innerSize;
      int64_t yIndex = i * tilingData_->innerSize;
      for (int64_t j = 0; j < loopSize; j++) {
-       int64_t cols = (j == loopSize - 1) ? (tilingData_->innerSize - j * tilingData_->maxElement) : tilingData_->maxElement;
+       int64_t cols = (j == loopSize - 1) ? (curInnerSize_ - j * tilingData_->maxElement) : tilingData_->maxElement;
        LocalTensor<int8_t> xLocal = inQueue_.AllocTensor<int8_t>();
        int64_t offset = (xIndex + j * tilingData_->maxElement) * tilingData_->dtypeSize;
        if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
@@ -233,7 +240,7 @@
       return;
    }
    int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
-   int64_t colsAlign = (tilingData_->innerSize * tilingData_->dtypeSize + ubBlockSize - 1) / ubBlockSize * ubBlockSize;
+   int64_t colsAlign = (curInnerSize_ * tilingData_->dtypeSize + ubBlockSize - 1) / ubBlockSize * ubBlockSize;
 
    if (colsAlign <= tilingData_->maxElement * tilingData_->dtypeSize) {
       NoSplitColProcess(colsAlign);
