@@ -148,7 +148,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute
 {
     int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
-    int64_t totalNum = tilingData->indicesNum * tilingData->p * tilingData->q;
+    int64_t totalNum = tilingData->indices_num * tilingData->p * tilingData->q;
     for (int32_t i = threadIdx; i < totalNum; i += threadNum) {
         int32_t sliceId = i / (tilingData->p * tilingData->q);
         int32_t innerId = i % (tilingData->p * tilingData->q);

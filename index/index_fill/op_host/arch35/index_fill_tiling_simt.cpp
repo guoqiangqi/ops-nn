@@ -129,11 +129,11 @@ void IndexFillSimtTiling::SetTilingData()
     tilingData->indices_num = static_cast<int64_t>(inputData.indicesNum);
     tilingData->core_num = static_cast<int64_t>(coreNum_);
     tilingData->used_core_num = static_cast<int64_t>(usedCoreNum_);
-    tilingData->front_core_num = static_cast<int64_t>(inputData.front_core_num);
-    tilingData->block_size = static_cast<int64_t>(inputData.block_size);
-    tilingData->tail_block_size = static_cast<int64_t>(inputData.tail_block_size);
-    tilingData->loops_per_front_core = static_cast<int64_t>(inputData.loops_per_front_core);
-    tilingData->loops_per_tail_core = static_cast<int64_t>(inputData.loops_per_tail_core);
+    tilingData->front_core_num = inputData.front_core_num;
+    tilingData->block_size = inputData.block_size;
+    tilingData->tail_block_size = inputData.tail_block_size;
+    tilingData->loops_per_front_core = inputData.loops_per_front_core;
+    tilingData->loops_per_tail_core = inputData.loops_per_tail_core;
     tilingData->tilingKey = GetTilingKey();
 }
 
