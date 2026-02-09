@@ -13,7 +13,7 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include "arch35/adaptive_avg_pool3d_grad_simt.h"
+// #include "arch35/adaptive_avg_pool3d_grad_simt.h"
 // #include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
