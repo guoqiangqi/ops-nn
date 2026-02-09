@@ -917,12 +917,16 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
                              0L);
     int32_t pad_left = static_cast<int32_t>((static_cast<uint32_t>(pad_w) >> 1U));
     int32_t pad_right = pad_w - pad_left;
-    runInfoV2.pad_h = pad_head;
-    runInfoV2.pad_t = pad_tail;
-    runInfoV2.pad_u = pad_up;
-    runInfoV2.pad_d = pad_down;
-    runInfoV2.pad_l = pad_left;
-    runInfoV2.pad_r = pad_right;
+
+    int32_t padHDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.d - 1));
+    int32_t padUDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.h - 1));
+    int32_t padLDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.w - 1));
+    runInfoV2.pad_h = runInfoV2.pad_h > padHDimUp ? padHDimUp : pad_head;
+    runInfoV2.pad_t = runInfoV2.pad_d > padHDimUp ? padHDimUp : pad_tail;
+    runInfoV2.pad_u = runInfoV2.pad_u > padUDimUp ? padUDimUp : pad_up;
+    runInfoV2.pad_d = runInfoV2.pad_d > padUDimUp ? padUDimUp : pad_down;
+    runInfoV2.pad_l = runInfoV2.pad_l > padLDimUp ? padLDimUp : pad_left;
+    runInfoV2.pad_r = runInfoV2.pad_r > padLDimUp ? padLDimUp : pad_right;
   }
 
   if (op_type == optiling::OpTypeV2::kConv3DTransposeV2) {
@@ -1724,12 +1728,6 @@ bool CheckPadRange(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName, OtherP
     int32_t padHDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.d - 1));
     int32_t padUDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.h - 1));
     int32_t padLDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.w - 1));
-    runInfoV2.pad_h = runInfoV2.pad_h > padHDimUp ? padHDimUp : runInfoV2.pad_h;
-    runInfoV2.pad_t = runInfoV2.pad_d > padHDimUp ? padHDimUp : runInfoV2.pad_t;
-    runInfoV2.pad_u = runInfoV2.pad_u > padUDimUp ? padUDimUp : runInfoV2.pad_u;
-    runInfoV2.pad_d = runInfoV2.pad_d > padUDimUp ? padUDimUp : runInfoV2.pad_d;
-    runInfoV2.pad_l = runInfoV2.pad_l > padLDimUp ? padLDimUp : runInfoV2.pad_l;
-    runInfoV2.pad_r = runInfoV2.pad_r > padLDimUp ? padLDimUp : runInfoV2.pad_r;
     OP_CHECK_IF(CheckRange(runInfoV2.pad_h, PAD_DIM_LOW, padHDimUp) == false,
                 OP_LOGE(opName, "pad head: %d invalid, it should be in [%d, %d]", runInfoV2.pad_h, PAD_DIM_LOW, padHDimUp),
                 return false);
@@ -1869,7 +1867,7 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     }
 
     if (!CheckCalPads(context, runInfoV2, opType, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
-        !CheckAttrs(runInfoV2, context->GetNodeName(), otherParams)) {
+        !CheckAttrs(runInfoV2, context->GetNodeName(), otherParams) || !CheckPadRange(runInfoV2, context->GetNodeName(), otherParams)) {
         OP_LOGE(context, "params is invalid");
         return false;
     }
