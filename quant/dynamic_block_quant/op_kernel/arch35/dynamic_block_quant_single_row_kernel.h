@@ -258,18 +258,10 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     uint64_t offset, uint64_t rowSize, uint64_t colSize)
 {
     LocalTensor<float> scaleLocal = scaleQueue_.DeQue<float>();
-    int64_t scaleGmOffset = 0;
     int64_t scaleLocalOffset = 0;
-    uint16_t scaleLocalPadding = BLOCK_BYTE_32 / sizeof(float);
-    for (uint16_t rowIdx = 0; rowIdx < static_cast<uint16_t>(rowSize); rowIdx++) {
-        for (uint16_t colIdx = 0; colIdx < static_cast<uint16_t>(colSize); colIdx++) {
-            scaleGmOffset = offset + rowIdx * tilingData_->colBlockLoopNum + colIdx;
-            scaleLocalOffset = rowIdx * colSize * scaleLocalPadding + colIdx * scaleLocalPadding;
-            DataCopyExtParams dataCopyExtParams = {
-            static_cast<uint16_t>(1), static_cast<uint32_t>(1 * sizeof(float)), 0, 0, 0};
-            DataCopyPad(scaleGm_[scaleGmOffset], scaleLocal[scaleLocalOffset], dataCopyExtParams);
-        }
-    }
+    DataCopyExtParams dataCopyExtParams = {
+        static_cast<uint16_t>(rowSize), static_cast<uint32_t>(1 * sizeof(float) * colSize), 0, static_cast<uint32_t>((tilingData_->colBlockLoopNum - colSize) * sizeof(float)), 0};
+    DataCopyPad<float, PaddingMode::Compact>(scaleGm_[offset], scaleLocal[scaleLocalOffset], dataCopyExtParams);
     scaleQueue_.FreeTensor(scaleLocal);
 }
 
@@ -325,6 +317,7 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         AscendC::MicroAPI::RegTensor<float> fp8MaxValue;
         AscendC::MicroAPI::RegTensor<float> reciprocalScale;
         AscendC::MicroAPI::RegTensor<float> minScaleReg;
+        MicroAPI::UnalignRegForStore ureg;
         AscendC::MicroAPI::Duplicate(reciprocalScale, 1.0f);
         AscendC::MicroAPI::Duplicate(minScaleReg, tilingData_->minScale);
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<uint16_t>&)vRegFp16Max, maxValue_);
@@ -375,9 +368,11 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 AscendC::MicroAPI::Min(vReg8, vReg7, reciprocalScale, defaultMaskReg);
 
                 // copy out scale
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    scaleLocal + rowIdx * vfColBlockSize * scalePadding + colIdx * scalePadding, vReg8, defaultMaskReg);
-
+                MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    scaleLocal, vReg8, ureg, static_cast<uint32_t>(1));
+                MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    scaleLocal, ureg, static_cast<int32_t>(0));
+                
                 curSize = tilingData_->blockSizeCol;
                 for(uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
@@ -440,9 +435,11 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
             AscendC::MicroAPI::Min(vReg8, vReg7, reciprocalScale, defaultMaskReg);
 
             // copy out scale
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                scaleLocal + rowIdx * vfColBlockSize * scalePadding + normalColBlockLoop * scalePadding, vReg8, defaultMaskReg);
-
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                scaleLocal, vReg8, ureg, static_cast<uint32_t>(1));
+            MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                scaleLocal, ureg, static_cast<int32_t>(0));
+            
             curSize = tailBlockSize;
             for(uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                 inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
