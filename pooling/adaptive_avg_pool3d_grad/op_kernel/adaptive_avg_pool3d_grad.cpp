@@ -32,20 +32,20 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
         return;
     }
     TPipe pipe;
-    if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 1) {
-        REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveAvgPool3dGradSimt<DTYPE_X, int32_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-        op.Init(y_grad, x, x_grad);
-        op.Process();
-    } 
-    else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_SIMT == 1) {
-        REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-        op.Init(y_grad, x, x_grad);
-        op.Process();
-    }
+    // if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 1) {
+    //     REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
+    //     GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);
+    //     AdaptiveAvgPool3dGradSimt<DTYPE_X, int32_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
+    //     op.Init(y_grad, x, x_grad);
+    //     op.Process();
+    // } 
+    // else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_SIMT == 1) {
+    //     REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
+    //     GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);
+    //     AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
+    //     op.Init(y_grad, x, x_grad);
+    //     op.Process();
+    // }
 }
 // #else
 // extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
