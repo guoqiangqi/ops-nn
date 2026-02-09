@@ -23,6 +23,7 @@
 
 namespace MaxPool3DSmallKernelNameSpace {
 using namespace AscendC;
+using namespace Pool3DGradNameSpace;
 
 // ==== gather
 constexpr uint32_t BUFFER_NUM = 2;
