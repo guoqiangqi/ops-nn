@@ -27,12 +27,10 @@
 namespace IndexFillSimt {
 using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
-
-template <typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InitIndicesBitMap(__gm__ INDEX_TYPE* indices, __gm__ int8_t* indicesBitMap, uint64_t indicesBitMapLength);
+constexpr int64_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* x, __gm__ T* y, __gm__ int8_t* indicesBitMap, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData);
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData);
 
 template <typename T, typename INDEX_TYPE>
 class IndexFillSimtImpl {
@@ -44,14 +42,20 @@ public:
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline void CopyTensor();
+    __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen)
+    __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
+
+private:
     TPipe *pipe_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
     AscendC::GlobalTensor<T> x_;
     AscendC::GlobalTensor<T> y_;
     AscendC::GlobalTensor<V> value_;
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
-    AscendC::GlobalTensor<int8_t> indicesBitMap_;
     const IndexFill::IndexFillSimtTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
+    int64_t blockOffset_ = 0;
     uint32_t blockNum_ = 0;
     T fillValue;
 };
@@ -59,70 +63,100 @@ private:
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, V>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
-    x_.SetGlobalBuffer((__gm__ T*)(x));
-    y_.SetGlobalBuffer((__gm__ T*)(y));
+    if (blockIdx_ < tilingData->front_core_num) {
+        blockOffset_ = blockIdx_ * (tilingData_->loops_per_front_core) * tilingData_->block_size;
+    } else {
+        blockOffset_ = (tilingData->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
+    }
+
+    x_.SetGlobalBuffer((__gm__ T*)(x) + blockOffset_);
+    y_.SetGlobalBuffer((__gm__ T*)(y) + blockOffset_);
     value_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    indicesBitMap_.SetGlobalBuffer((__gm__ int8_t*)workspace, tilingData_->n);
     fillValue = value_.GetValue(0);
 }
 
-template <typename T, typename INDEX_TYPE, typename V>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, V>::Process()
+template <typename T>
+__aicore__ inline void IndexFillSimtImpl<T>::CopyIn(int64_t offset, int64_t dataLen)
 {
-    // 初始化索引位图
-    AscendC::Simt::VF_CALL<InitIndicesBitMap<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(),
-        (__gm__ int8_t*)indicesBitMap_.GetPhyAddr(), indicesBitMap_.GetSize());
+  DataCopyExtParams inParams = {
+    static_cast<uint16_t>(1),
+    static_cast<uint32_t>(dataLen * sizeof(T)),
+    static_cast<uint32_t>(0),
+    static_cast<uint32_t>(0),
+    static_cast<uint32_t>(0)
+  };
+  DataCopyPadExtParams<T> padParams = { false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0) };
+  LocalTensor<T> xLocal = dataQueue_.AllocTensor<T>();
+  DataCopyPad(xLocal, xGm_[offset], inParams, padParams);
+  dataQueue_.EnQue(xLocal);
+}
+
+template <typename T>
+__aicore__ inline void IndexFillSimtImpl<T>::CopyOut(int64_t offset, int64_t dataLen)
+{
+  DataCopyExtParams outParams = {
+    static_cast<uint16_t>(1),
+    static_cast<uint32_t>(dataLen * sizeof(T)),
+    static_cast<uint32_t>(0),
+    static_cast<uint32_t>(0),
+    static_cast<uint32_t>(0)
+  };
+  LocalTensor<T> yLocal = dataQueue_.DeQue<T>();
+  DataCopyPad(yGm_[offset], yLocal, outParams);
+  dataQueue_.FreeTensor(yLocal);
+}
+
+template <typename T>
+__aicore__ inline void IndexFillSimtImpl<T>::CopyTensor()
+{
+    int64_t loopSize = blockIdx_ < tilingData->front_core_num ? tilingData->loops_per_front_core : tilingData->loops_for_tail_core;
+    int64_t offset = 0;
+    for (int64_t idx = 0; idx < loopSize - 1; idx++) {
+        offset = idx * tilingData->block_size;
+        CopyIn(offset, tilingData->block_size);
+        CopyOut(offset, tilingData->block_size);
+    }
+
+    // 尾块搬运
+    offset = (loopSize - 1) * tilingData->block_size;
+    int64_t dataLen = tilingData->block_size;
+    if (blockIdx_ == blockNum_ - 1) {
+        dataLen = tilingData->tail_block_size;
+    }
+    CopyIn(offset, dataLen);
+    CopyOut(offset, dataLen);
+}
+
+template <typename T, typename INDEX_TYPE>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
+{
+    // 将x复制搬运到y上
+    CopyTensor();
 
     // 同步等待
     SyncAll();
 
     // 执行index_fill核心逻辑
-    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)x_.GetPhyAddr(),
-        (__gm__ T*)y_.GetPhyAddr(), (__gm__ int8_t*)indicesBitMap_.GetPhyAddr(), fillValue,
+    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)y_.GetPhyAddr(),
+        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue,
         (__ubuf__ IndexFill::IndexFillSimtTilingData*)(tilingData_.GetPhyAddr()));
 }
 
-template <typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InitIndicesBitMap(__gm__ INDEX_TYPE* indices, __gm__ int8_t* indicesBitMap, uint64_t indicesBitMapLength)
-{
-    int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
-    int32_t nSize = indicesBitMapLength; // 得到n轴维度大小
-    // 首先将indicesBitMap中的值初始化为0
-    for (int32_t i = threadIdx; i < nSize; i += threadNum) {
-        indicesBitMap[i] = 0;
-    }
-
-    // 然后针对indices，有针对的对相应的indicesBitMap位置设置为1.
-    int indicesLength = sizeof(indices) / sizeof(INDEX_TYPE);
-    for (int32_t i = threadIdx; i < indicesLength; i += threadNum) {
-        // 得到该线程要处理的indices的索引编号.
-        int32_t indicesIdx = (i / threadNum) * threadNum + (i % threadNum);
-        int64_t nIdx = static_cast<int64_t>(indices[indicesIdx] < 0 ? (indices[indicesIdx] + nSize) : indices[indicesIdx]);
-
-        // 对于越界值需直接跳过，不处理
-        if (nIdx < 0 || nIdx >= nSize) {
-            continue;
-        }
-
-        indicesBitMap[nIdx] = 1;
-    }
-}
-
 template <typename T, typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* x, __gm__ T* y, __gm__ int8_t* indicesBitMap, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, __ubuf__ IndexFill::IndexFillSimtTilingData* tilingData)
 {
     int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
-    int64_t totalNum = tilingData->p * tilingData->n * tilingData->q;
+    int64_t totalNum = tilingData->indicesNum * tilingData->p * tilingData->q;
     for (int32_t i = threadIdx; i < totalNum; i += threadNum) {
-        int32_t nIdx = i / (tilingData->p * tilingData->q);
+        int32_t sliceId = i / (tilingData->p * tilingData->q);
         int32_t innerId = i % (tilingData->p * tilingData->q);
+        int32_t nIdx = indices[sliceId];
         int32_t pIdx = innerId / tilingData->q;
         int32_t qOffset =  innerId % tilingData->q;
         int32_t offset = pIdx * tilingData->n * tilingData->q + nIdx * tilingData->q + qOffset;
-        y[offset] = indicesBitMap[nIdx] == 1 ? value : x[offset];
+        y[offset] = value;
     }
 }
 

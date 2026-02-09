@@ -29,9 +29,14 @@ public:
     int64_t p;
     int64_t n;
     int64_t q;
-    int64_t indicesNum;
-    int64_t coreNum;
-    int64_t usedCoreNum;
+    int64_t indices_num;
+    int64_t core_num;
+    int64_t used_core_num;
+    int64_t front_core_num;          // 前front_core_num个核每个多处理一个block分片
+    int64_t block_size;              // 表示切分的一个block分片中有多少个元素
+    int64_t tail_block_size;         // 表示尾块中有多少个元素
+    int64_t loops_per_front_core;    // 前front_core_num个核的单核循环次数
+    int64_t loops_per_tail_core;     // 尾部这(usedCoreNum-front_core_num)个核的单核循环次数
 
 public:
     std::string ToString() const {
@@ -40,9 +45,14 @@ public:
         result += ", p: " + std::to_string(p);
         result += ", n: " + std::to_string(n);
         result += ", q: " + std::to_string(q);
-        result += ", indicesNum: " + std::to_string(indicesNum);
-        result += ", coreNum: " + std::to_string(coreNum);
-        result += ", usedCoreNum: " + std::to_string(usedCoreNum);
+        result += ", indices_num: " + std::to_string(indices_num);
+        result += ", core_num: " + std::to_string(core_num);
+        result += ", used_core_num: " + std::to_string(used_core_num);
+        result += ", front_core_num: " + std::to_string(front_core_num);
+        result += ", block_size: " + std::to_string(block_size);
+        result += ", tail_block_size: " + std::to_string(tail_block_size);
+        result += ", loops_per_front_core: " + std::to_string(loops_per_front_core);
+        result += ", loops_per_tail_core: " + std::to_string(loops_per_tail_core);
         return result;
     }
 };

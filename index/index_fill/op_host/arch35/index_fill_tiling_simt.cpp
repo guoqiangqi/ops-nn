@@ -33,19 +33,70 @@ bool IndexFillSimtTiling::IsCapable()
     return true;
 }
 
-void IndexFillSimtTiling::CalcUsedCoreNum()
+void IndexFillSimtTiling::DoUBTiling()
 {
-    uint64_t usedCoreNum = inputData.totalProcessElementSize / MAX_THREAD_NUM;
-    usedCoreNum = std::min(usedCoreNum, coreNum_);
-    while (usedCoreNum <= coreNum_ / 2) {
-        usedCoreNum = usedCoreNum * 2;
+    int64_t simd_used_core_num = coreNum_;
+    int64_t numel_per_core = CeilDiv(inputData.numel, simd_used_core_num); // 平均每个核要处理的元素数
+    int64_t numel_for_tail_core = 0;
+    int64_t block_size = 0;
+    int64_t tail_block_size = 0;
+    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个元素, 则以阈值大小为准，重新计算需要多少核来搬运.
+    if (numel_per_core < BLOCK_SPLIT_THREHOLD) {
+        numel_per_core = BLOCK_SPLIT_THREHOLD;
+        block_size = numel_per_core;
+
+        int64_t totalSliceNum = CeilDiv(inputData.numel, block_size);
+        simd_used_core_num = totalSliceNum;
+        numel_for_tail_core = inputData.numel - numel_per_core * (simd_used_core_num - 1);
+        tail_block_size = numel_for_tail_core;
+
+        inputData.front_core_num = 0;
+        inputData.block_size = block_size;
+        inputData.tail_block_size = tail_block_size;
+        inputData.loops_per_front_core = 1;
+        inputData.loops_per_tail_core = 1;
+
+    } else {
+        // 判断numel_per_core是否超过ub大小，进行ub切分
+        int64_t oneBlockNum = platform::GetUbBlockSize(context_) / inputData.dtypeSize;
+        // maxUbAvailable表示ub最大能承载的元素数
+        int64_t maxUbAvailable = ops::FloorAlign(static_cast<int64_t>(ubSize_ - UB_RESVERVED_SIZE) / inputData.dtypeSize, oneBlockNum);
+        int64_t ubFactor = numel_per_core;
+        while (ubFactor > maxUbAvailable) {
+            // 如果一个批次搬运的数据量numel_per_core大于ub最大可承载元素数，则需要进一步进行ub切分
+            int64_t halfUbFactor = ops::CeilAlign(CeilDiv(ubFactor, 2), oneBlockNum);
+            if (halfUbFactor <= BLOCK_SPLIT_THREHOLD) {
+                break;
+            }
+            ubFactor = halfUbFactor;
+        }
+
+        block_size = ubFactor;
+        // 根据每个块的大小block_size， 算出可以切分出totalSliceNum个块
+        int64_t totalSliceNum = CeilDiv(inputData.numel, block_size);
+        tail_block_size = inputData.numel - (totalSliceNum - 1) * block_size;
+
+        // 对切分的块，分核
+        int64_t front_core_num = totalSliceNum % simd_used_core_num;
+        int64_t loops_per_front_core = CeilDiv(totalSliceNum, simd_used_core_num);
+        int64_t loops_per_tail_core = totalSliceNum /simd_used_core_num;
+        numel_per_core = loops_per_front_core * block_size;
+        numel_for_tail_core = (loops_per_tail_core - 1) * block_size + tail_block_size;
+
+        inputData.front_core_num = front_core_num;
+        inputData.block_size = block_size;
+        inputData.tail_block_size = tail_block_size;
+        inputData.loops_per_front_core = loops_per_front_core;
+        inputData.loops_per_tail_core = loops_per_tail_core;
     }
-    usedCoreNum_ = usedCoreNum;
+
+    // 使用的核数以simt为准还是以simd为准.
+    usedCoreNum_ = simd_used_core_num;
 }
 
 ge::graphStatus IndexFillSimtTiling::DoOpTiling()
 {
-    CalcUsedCoreNum();
+    DoUBTiling();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -55,7 +106,7 @@ ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图;每个核对应一份位图.
+    currentWorkspace[0] = sysWorkspace;
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
@@ -73,9 +124,14 @@ void IndexFillSimtTiling::SetTilingData()
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
-    tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
-    tilingData->coreNum = static_cast<int64_t>(coreNum_);
-    tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
+    tilingData->indices_num = static_cast<int64_t>(inputData.indicesNum);
+    tilingData->core_num = static_cast<int64_t>(coreNum_);
+    tilingData->used_core_num = static_cast<int64_t>(usedCoreNum_);
+    tilingData->front_core_num = static_cast<int64_t>(inputData.front_core_num);
+    tilingData->block_size = static_cast<int64_t>(inputData.block_size);
+    tilingData->tail_block_size = static_cast<int64_t>(inputData.tail_block_size);
+    tilingData->loops_per_front_core = static_cast<int64_t>(inputData.loops_per_front_core);
+    tilingData->loops_per_tail_core = static_cast<int64_t>(inputData.loops_per_tail_core);
     tilingData->tilingKey = GetTilingKey();
 }
 

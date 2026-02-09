@@ -32,6 +32,9 @@ constexpr int64_t INDEX_INPUT_INDICES = 1;
 constexpr int64_t INDEX_INPUT_VALUE = 2;
 constexpr int64_t INDEX_OUTPUT_Y = 0;
 constexpr int64_t ROW_ELE_NUM_THRESHOLD = 128;
+constexpr int64_t BLOCK_SPLIT_THREHOLD = 256;
+constexpr int64_t UB_RESVERVED_SIZE = 512;
+constexpr int64_t N_BUFFER = 2;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
 static constexpr uint64_t INDEX_FILL_SIMT_TILING_KEY         = 10011;
@@ -44,11 +47,16 @@ struct IndexFillInputInfo {
     uint64_t P = 0;
     uint64_t N = 0;
     uint64_t Q = 0;
-    uint64_t totalProcessElementSize = 0;
-    uint64_t indicesNum = 0; // 索引tensor长度
+    uint64_t numel = 0;              // numel表示number of element
+    uint64_t indicesNum = 0;         // 索引tensor长度
     uint32_t tilingKey = 0;
     ge::DataType dtype;
     uint64_t dtypeSize = 0;
+    int64_t front_core_num;          // 前front_core_num个核每个多处理一个block分片
+    int64_t block_size;              // 表示切分的一个block分片中有多少个元素
+    int64_t tail_block_size;         // 表示尾块中有多少个元素
+    int64_t loops_per_front_core;    // 前front_core_num个核的单核循环次数
+    int64_t loops_per_tail_core;     // 尾部这(usedCoreNum-front_core_num)个核的单核循环次数
 };
 
 class IndexFillCommonTiling : public Ops::NN::Optiling::TilingBaseClass
@@ -74,6 +82,8 @@ public:
     uint64_t dtypeSize_ = 0;
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
+    int64_t availableUb_ = 0;
+    int64_t totalSliceNum;
 
 protected:
     IndexFillInputInfo inputData;
