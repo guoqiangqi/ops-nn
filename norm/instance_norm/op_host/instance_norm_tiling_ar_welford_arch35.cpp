@@ -25,7 +25,6 @@ constexpr int64_t TILINGKEY_AR_WELFORD = 300000;
 constexpr static int64_t WELFORD_CONSTANT_TWO = 2;
 constexpr static int64_t WELFORD_TILELENGTH_STEP_SIZE = 64;
 constexpr static int64_t WELFORD_DOUBLE_BUFFER = 2;
-constexpr static int64_t WELFORD_AGGREGATION_COUNT = 256;
 constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t WELFORD_B32_SIZE = 4;
 constexpr static int64_t WELFORD_B16_SIZE = 2;
@@ -46,6 +45,8 @@ bool InstanceNormARWelfordTiling::IsCapable()
         }
     }
 
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling IsCapable: IsCapable is true !");
+
     return true;
 }
 
@@ -53,28 +54,44 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
 {
     td_.set_r(r);
     td_.set_a1(a1);
-    // td_.set_rAlign(commonParams.rowAlign);
+    td_.set_a0(a0);
     td_.set_epsilon(epsilon);
-    
-    int64_t elemSize = WELFORD_B32_SIZE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        elemSize = WELFORD_B16_SIZE;
-    }
 
-    int64_t theLeastAPerCore = ubBlockSize / elemSize;
-    int64_t blockFactor = (a1 + aicoreParams_.blockDim - 1) / aicoreParams_.blockDim;
-    if (blockFactor < theLeastAPerCore) {
-        blockFactor = theLeastAPerCore;
+    GammaBetaTypeSize = WELFORD_B32_SIZE;
+    if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
+        GammaBetaTypeSize = WELFORD_B16_SIZE;
     }
-    blockNum_ = (a1 + blockFactor - 1) / blockFactor;
+    int64_t a0Inner = WELFORD_CONSTANT_TWO * vectorLength / GammaBetaTypeSize;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: class member vectorLength is %lu !", vectorLength);
+    int64_t a0Outer = Ops::Base::CeilDiv(a0, a0Inner);
+    int64_t a0Tail = a0 - a0Inner * (a0Outer - 1);
 
+    // 分核
+    int64_t totalTiles = a1 * a0Outer;
+    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
+    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+    td_.set_totalTiles(totalTiles);
+    td_.set_tilesPerCore(tilesPerCore);
     td_.set_blockNum(blockNum_);
-    td_.set_aBlockFactor(blockFactor);
+    td_.set_a0Outer(a0Outer);
+    td_.set_a0Inner(a0Inner);
+    td_.set_a0Tail(a0Tail);
+
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu !", r);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a1 is %lu !", a1);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0 is %lu !", a0);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: totalTiles is %lu !", totalTiles);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: tilesPerCore is %lu !", tilesPerCore);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: blockNum_ is %lu !", blockNum_);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Outer is %lu !", a0Outer);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Inner is %lu !", a0Inner);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Tail is %lu !", a0Tail);
 
     return ge::GRAPH_SUCCESS;
 }
 
-bool InstanceNormARWelfordTiling::IsValidTileLength(int64_t tileLength)
+bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLength)
 {
     int64_t xSize = 0;
     int64_t ySize = 0;
@@ -84,67 +101,71 @@ bool InstanceNormARWelfordTiling::IsValidTileLength(int64_t tileLength)
     int64_t gammaSize = 0;
     int64_t betaSize = 0;
     int64_t apiTempSize = 0;
+    int64_t cntBufSize = 0;
 
     // tensor size
+    int64_t xDataTypeSize = WELFORD_B32_SIZE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
+        xSize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B16_SIZE;
+        ySize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B16_SIZE;
+        xDataTypeSize = WELFORD_B16_SIZE;
     } else {
-        xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
+        xSize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
+        ySize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
     }
 
     // mean rstd welfordTemp size
-    meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    varianceSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    meanSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
+    varianceSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
+    welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
+    welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
     td_.set_welfordTempSize(welfordTempSize);
+    cntBufSize = welfordTileLength * WELFORD_B32_SIZE;
 
     // gamma beta size
-    int64_t GammaBetaTypeSize = WELFORD_B16_SIZE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-        betaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
-    } else {
-        gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        betaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-        GammaBetaTypeSize = WELFORD_B32_SIZE;
-    }
+    gammaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
+    betaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
 
     // apiTemp size
-    int64_t normalizeApiTempSize = 0;
     int64_t welfordUpdateApiTempSize = 0;
     int64_t welfordFinalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
-    ge::Shape tensorShape({1, tileLength});
+    ge::Shape tensorShape({1, welfordTileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
-        tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, false, true, maxValue, minValue);
+        tensorShape, xDataTypeSize, WELFORD_B32_SIZE, false, true, maxValue, minValue);
     welfordUpdateApiTempSize = minValue;
     AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
     welfordFinalizeApiTempSize = minValue;
-    AscendC::GetNormalizeMaxMinTmpSize(
-        tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, true, true, false, maxValue, minValue);
-    normalizeApiTempSize = minValue;
-    apiTempSize = normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
+    apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
     // total size
     int64_t totalSize =
-        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize;
+        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize;
     return (totalSize <= static_cast<int64_t>(aicoreParams_.ubSize));
 }
 
 ge::graphStatus InstanceNormARWelfordTiling::DoLibApiTiling()
 {
-    int64_t tileLength = 0;
-    while (IsValidTileLength(tileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
-        tileLength += WELFORD_TILELENGTH_STEP_SIZE;
+    auto meanDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
+    meanDataType = meanDesc->GetDataType();
+
+    int64_t welfordTileLength = 0;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling:  static_cast<int64_t>(aicoreParams_.ubSize) is %lu !",  static_cast<int64_t>(aicoreParams_.ubSize));
+    while (IsValidwelfordTileLength(welfordTileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
+        welfordTileLength += WELFORD_TILELENGTH_STEP_SIZE;
     }
-    int64_t welfordUpdateTimes = r / tileLength;
-    int64_t welfordUpdateTail = r - welfordUpdateTimes * tileLength;
-    td_.set_tileLength(tileLength);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordTileLength is %lu !", welfordTileLength);
+
+    int64_t welfordUpdateTimes = r / welfordTileLength;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTimes is %lu !", welfordUpdateTimes);
+
+    int64_t welfordUpdateTail = r - welfordUpdateTimes * welfordTileLength;
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTail is %lu !", welfordUpdateTail);
+    
+    td_.set_welfordTileLength(welfordTileLength);
     td_.set_welfordUpdateTimes(welfordUpdateTimes);
     td_.set_welfordUpdateTail(welfordUpdateTail);
     return ge::GRAPH_SUCCESS;
