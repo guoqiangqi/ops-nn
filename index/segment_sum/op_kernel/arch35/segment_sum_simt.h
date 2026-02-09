@@ -142,9 +142,9 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
                     selReg, orderReg, cmpMask);
             }
             AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                segmentIdsAddr, selReg, ureg);
+                segIdsPosAddr, selReg, ureg);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(segmentIdsAddr, ureg);
+        AscendC::MicroAPI::DataCopyUnAlignPost(segIdsPosAddr, ureg);
     }
     return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
 }
