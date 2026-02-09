@@ -15,11 +15,14 @@
 #ifndef ADD_RMS_NORM_QUANT_REGBASE_PERF_H_
 #define ADD_RMS_NORM_QUANT_REGBASE_PERF_H_
 
+#include "kernel_utils.h"
+#include "../inc/platform.h"
 #include "add_rms_norm_quant_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNormQuant {
 
-template <typename T_X, typename T_Y, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
 #define DIV_MODE ((TILING_KEY / 100) == 1)
 #define INPUT_KEY ((TILING_KEY % 100) / 10)
@@ -603,7 +606,7 @@ private:
         LocalTensor<T_X> gammaLocal, 
         LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local, 
         LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local, 
-        LocalTensor<yDtype> y1Local, LocalTensor<yDtype> y2Local, 
+        LocalTensor<T_Y> y1Local, LocalTensor<T_Y> y2Local, 
         int64_t mCore, int64_t baseN, int64_t xGammaAlign, int64_t scalesAlign, 
         int64_t zeroPointsAlign, int64_t yAlign)
     {
@@ -619,8 +622,8 @@ private:
         __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
         __local_mem__ T_SCALES* scales2Addr;
         __local_mem__ T_ZEROPOINTS* zeroPoints2Addr;
-        __local_mem__ yDtype* y1Addr;
-        __local_mem__ yDtype* y2Addr;
+        __local_mem__ T_Y* y1Addr;
+        __local_mem__ T_Y* y2Addr;
 
         if constexpr(HAS_ZEROPOINTS1) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();
@@ -632,9 +635,9 @@ private:
             zeroPoints2Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints2Local.GetPhyAddr();
         }
 
-        y1Addr = (__ubuf__ yDtype*)y1Local.GetPhyAddr();
+        y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
         if constexpr((HAS_Y2)) {
-            y2Addr = (__ubuf__ yDtype*)y2Local.GetPhyAddr();
+            y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma) * scales + zeropints)
         __VEC_SCOPE__
@@ -721,16 +724,16 @@ private:
     LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
     LocalTensor<T_X> betaLocal;
     // Tiling data
-    uint64_t numN{0};
-    uint64_t numM{0};
-    uint64_t baseM{0};
-    uint64_t baseN{0};
-    uint64_t baseNDtypeAlign{0};
-    uint64_t baseNReduceAlign{0};
-    uint64_t baseNB32Align{0};
-    uint64_t powerSplit{0};
-    uint64_t mPerCore{0};
-    uint64_t mLastCore{0};
+    int64_t numN{0};
+    int64_t numM{0};
+    int64_t baseM{0};
+    int64_t baseN{0};
+    int64_t baseNDtypeAlign{0};
+    int64_t baseNReduceAlign{0};
+    int64_t baseNB32Align{0};
+    int64_t powerSplit{0};
+    int64_t mPerCore{0};
+    int64_t mLastCore{0};
     float epsilon{0};
     float avgFactor{0};
 
