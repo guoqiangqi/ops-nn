@@ -13,6 +13,9 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#include <cstdint>
+#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 #include "arch35/adaptive_avg_pool3d_grad_simt.h"
 //#include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #else
