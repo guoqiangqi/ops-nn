@@ -15,6 +15,8 @@
 #ifndef MAX_POOL_GRAD_WITH_ARGMAX_STRUCT_H
 #define MAX_POOL_GRAD_WITH_ARGMAX_STRUCT_H
 
+#include <cstdint>
+
 namespace MaxPoolGradWithArgmaxNHWCNameSpace {
 class MaxPoolGradWithArgmaxNHWCTilingCommonData {
 public:
