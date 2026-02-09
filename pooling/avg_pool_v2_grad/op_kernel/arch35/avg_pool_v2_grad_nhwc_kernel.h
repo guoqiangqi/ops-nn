@@ -110,7 +110,7 @@ __aicore__ inline void DoMulCNhwc(
     } else if constexpr (COUNT_PAD == 1 || IS_PAD == 0) {
         AscendC::MicroAPI::Duplicate(divisorReg, int32_t(kH * kW));
     } else {
-        ComputeDivisor(divisorReg, wIndexReg, hIndexReg, zeroConstReg, wMaxReg, hMaxReg, kH, kW, pregI32);
+        ComputeDivisor<COUNT_PAD>(divisorReg, wIndexReg, hIndexReg, zeroConstReg, wMaxReg, hMaxReg, kH, kW, padDownH, padRightW, pregI32);
     }
 
     uint32_t num1 = gradMaskCount;
