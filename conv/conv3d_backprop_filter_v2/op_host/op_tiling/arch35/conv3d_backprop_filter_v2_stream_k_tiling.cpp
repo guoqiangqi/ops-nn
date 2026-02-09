@@ -91,7 +91,7 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
- void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt)
 {
     int64_t mCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
         static_cast<uint64_t>(platformInfo_.core_num)) / runInfo_.kd / runInfo_.real_g / nBlockCnt;
@@ -135,7 +135,7 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
 }
  
 void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t actualCoreNum, uint64_t mBlockCnt, uint64_t nBlockCnt)
-{ 
+{
     int64_t hkwkc0 = static_cast<int64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
     int64_t nCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(hkwkc0)),
         actualCoreNum / runInfo_.kd / runInfo_.real_g / mBlockCnt);
