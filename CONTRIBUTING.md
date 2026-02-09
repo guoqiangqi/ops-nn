@@ -39,7 +39,7 @@ Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。
 ```
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
-│   ├── ${op_name}.cpp                               # 算子kernel实现文件
+│   ├── ${op_name}.cpp                               # 算子Kernel实现文件
 │   └── tests                                        
 │   │   ├── test_${op_name}.py                       # 算子测试文件
 │   ├── CMakeLists.txt                               # 算子编译配置文件
@@ -47,7 +47,7 @@ ${op_class}                                          # 算子分类
 ```
 PR上库要求：
 
-- 代码交付件：需提供算子kernel实现、算子测试文件，开发过程参考[fast_kernel_launch_example](examples/fast_kernel_launch_example/README.md)。
+- 代码交付件：需提供算子Kernel实现、算子测试文件，开发过程参考[fast_kernel_launch_example](examples/fast_kernel_launch_example/README.md)。
 - 文档交付件：算子README文档为必选，其余文档可视情况提供。文档写作模板和规范参考[文档贡献指南](docs/CONTRIBUTING_DOCS.md)。
 - 合规检查：
   - 代码是否符合《[C++ 编程规范](https://gitcode.com/cann/community/blob/master/contributor/coding-standards/C++%20Coding%20standards.md)》
@@ -56,7 +56,7 @@ PR上库要求：
 - 贡献目录：按sig成员意见提交至指定目录下`experimental/${op_class}`，可参考已有算子文件放置规则。
 - PR提交：通过`git`命令提交目标分支PR，检查PR标题是否清晰、PR描述是否规范（指明更改内容和原因、是否关联对应Issue）、是否签署CLA。
 
-如果您希望贡献项目标准算子，其交付件比生态算子更复杂，具体贡献操作参考[附录](#附录)。
+如果您希望贡献项目标准算子，其交付件和开发过程比生态算子复杂，包括Kernel、Tiling实现等，具体贡献指导参考[附录](#附录)。
 
 ### 4. CI门禁检测
 
