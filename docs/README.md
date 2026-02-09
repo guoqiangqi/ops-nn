@@ -9,7 +9,7 @@
 │   ├── dir_structure.md    
 │   ├── build.md               
 │   └── ...
-├── debug                              # 算子调试调优文档目录
+├── debug                              # 算子调试调优文档目录位置
 │   ├── op_debug_prof.md
 │   └── ...
 ├── develop                            # 算子开发文档目录(包括AI Core和AI CPU算子开发指南等)
