@@ -36,7 +36,7 @@ bool IndexFillSimtTiling::IsCapable()
 void IndexFillSimtTiling::DoUBTiling()
 {
     int64_t simd_used_core_num = coreNum_;
-    int64_t numel_per_core = CeilDiv(inputData.numel, simd_used_core_num); // 平均每个核要处理的元素数
+    int64_t numel_per_core = Ops::Base::CeilDiv(inputData.numel, simd_used_core_num); // 平均每个核要处理的元素数
     int64_t numel_for_tail_core = 0;
     int64_t block_size = 0;
     int64_t tail_block_size = 0;
@@ -45,7 +45,7 @@ void IndexFillSimtTiling::DoUBTiling()
         numel_per_core = BLOCK_SPLIT_THREHOLD;
         block_size = numel_per_core;
 
-        int64_t totalSliceNum = CeilDiv(inputData.numel, block_size);
+        int64_t totalSliceNum = Ops::Base::CeilDiv(inputData.numel, block_size);
         simd_used_core_num = totalSliceNum;
         numel_for_tail_core = inputData.numel - numel_per_core * (simd_used_core_num - 1);
         tail_block_size = numel_for_tail_core;
@@ -64,7 +64,7 @@ void IndexFillSimtTiling::DoUBTiling()
         int64_t ubFactor = numel_per_core;
         while (ubFactor > maxUbAvailable) {
             // 如果一个批次搬运的数据量numel_per_core大于ub最大可承载元素数，则需要进一步进行ub切分
-            int64_t halfUbFactor = ops::CeilAlign(CeilDiv(ubFactor, 2), oneBlockNum);
+            int64_t halfUbFactor = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ubFactor, 2), oneBlockNum);
             if (halfUbFactor <= BLOCK_SPLIT_THREHOLD) {
                 break;
             }
@@ -73,12 +73,12 @@ void IndexFillSimtTiling::DoUBTiling()
 
         block_size = ubFactor;
         // 根据每个块的大小block_size， 算出可以切分出totalSliceNum个块
-        int64_t totalSliceNum = CeilDiv(inputData.numel, block_size);
+        int64_t totalSliceNum = Ops::Base::CeilDiv(inputData.numel, block_size);
         tail_block_size = inputData.numel - (totalSliceNum - 1) * block_size;
 
         // 对切分的块，分核
         int64_t front_core_num = totalSliceNum % simd_used_core_num;
-        int64_t loops_per_front_core = CeilDiv(totalSliceNum, simd_used_core_num);
+        int64_t loops_per_front_core = Ops::Base::CeilDiv(totalSliceNum, simd_used_core_num);
         int64_t loops_per_tail_core = totalSliceNum /simd_used_core_num;
         numel_per_core = loops_per_front_core * block_size;
         numel_for_tail_core = (loops_per_tail_core - 1) * block_size + tail_block_size;
