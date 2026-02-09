@@ -19,11 +19,10 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "max_pool_3d_grad_struct.h"
+#include "../../max_pool_grad_with_argmax_common/op_kernel/pool3d_grad_struct_common.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
 using namespace AscendC;
-using namespace Pool3DGradNameSpace;
 
 // ==== gather
 constexpr uint32_t BUFFER_NUM = 2;
@@ -63,7 +62,7 @@ public:
     __aicore__ inline void DupAndCopyToCalcBuffer(
         __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr);
 
-    __aicore__ inline void ScalarCompute(int64_t loopNum)
+    __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ParseTilingData(const MaxPool3DGradWithArgmaxOp::MaxPool3DGradNCDHWTilingData& tilingData);
     __aicore__ inline void CopyIn();
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
@@ -279,7 +278,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     outputQue_.EnQue(yLocal);
     gradQue_.FreeTensor(gradLocal);
     argmaxQue_.FreeTensor(argmaxLocal);
-
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
