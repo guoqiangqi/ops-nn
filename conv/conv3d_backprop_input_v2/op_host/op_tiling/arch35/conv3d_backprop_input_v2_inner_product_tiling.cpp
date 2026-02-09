@@ -35,6 +35,7 @@ constexpr uint8_t TILING_HK_WK = 2;
 constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
+constexpr uint32_t MAX_16_BIT_NUM = 65535;
 }
 
 namespace Ops {
@@ -249,7 +250,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(
 bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    if ((unlikely(runInfo_.groups) > 1) || (runInfo_.filterFormat != ge::FORMAT_NCDHW) || (runInfo_.dedx_cin > 65535)) {//cin太大会导致超datacopy指令限制
+    if ((unlikely(runInfo_.groups) > 1) || (runInfo_.filterFormat != ge::FORMAT_NCDHW) || (runInfo_.dedx_cin > MAX_16_BIT_NUM)) {//cin太大会导致超datacopy指令限制
  	    return false;
  	}
     if (tilingRunInfo_.enableC04Flag || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
