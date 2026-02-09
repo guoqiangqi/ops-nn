@@ -188,7 +188,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>target</td>
         <td>输入</td>
         <td>类索引，要求为一个维度为1D的Tensor。</td>
-        <td>取值范围为[0, C)。</td>
+        <td>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
         <td>INT64</td>
         <td>ND</td>
         <td>(N,)</td>
@@ -237,8 +237,8 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       <tr>
         <td>ignoreIndex</td>
         <td>输入</td>
-        <td>指定忽略不影响输入梯度的目标值。</td>
-        <td>数值必须小于C，当小于零时视为无忽略标签。</td>
+        <td>指定被忽略的标签值。</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
