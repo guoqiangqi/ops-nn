@@ -530,6 +530,10 @@ NonContiguousMode CheckNonContiguousTranspose(
 {
     bool isATranspose = Ops::NN::IsTransposeNonContiguous(self, isANeedSwapInnerTwoDim);
     bool isBTranspose = Ops::NN::IsTransposeNonContiguous(mat2, isBNeedSwapInnerTwoDim);
+    if (isATranspose && isBTranspose && (isANeedSwapInnerTwoDim || !isBNeedSwapInnerTwoDim)){
+        OP_LOGI("When isATranspose&isBTranspose, only support mbk * nbk");
+        return NonContiguousMode::CONTINUOUS;
+    }
     uint64_t kDim = self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
     if (!isBTranspose || kDim <= 1) {
         return NonContiguousMode::CONTINUOUS;
