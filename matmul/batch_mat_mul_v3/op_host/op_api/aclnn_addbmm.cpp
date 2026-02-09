@@ -164,6 +164,25 @@ static bool CheckBroadCast(
     return true;
 }
 
+// 假设mat1是 n x m，mat2是 m x p，out必须是 n x p    如果n / p为0，那么out为empty即可
+static inline bool CheckOutShape(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
+{
+    int64_t n = mat1->GetViewShape().GetDim(0);
+    int64_t p = mat2->GetViewShape().GetDim(1);
+    int64_t out_n = out->GetViewShape().GetDim(0);
+    int64_t out_p = out->GetViewShape().GetDim(1);
+    if (n == 0 || p == 0) {
+        return out->IsEmpty();
+    }
+    if (n != out_n || p != out_p) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Shape of out should be [%ld,%ld], but the current is %s.", n, p,
+            op::ToString(out->GetViewShape()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckAddbmmFormat(const aclTensor* batch1, const aclTensor* batch2)
 {
     if (batch1->GetViewFormat() != batch2->GetViewFormat()) {
