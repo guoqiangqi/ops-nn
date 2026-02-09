@@ -195,6 +195,19 @@ private:
         scaleQueue_.FreeTensor(scaleLocal);
     }
 
+    __aicore__ inline void CopyScalesOutUnalign(AscendC::LocalTensor<float>& scaleLocal, uint32_t progress, uint32_t calRow)
+    {
+        // copy progress_th tile from local tensor to global tensor
+        Muls(scaleLocal, scaleLocal, static_cast<float>(1.0f / DYNAMIC_QUANT_MAX_VALUE), calRow);
+        AscendC::SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        AscendC::WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        uint32_t realNumRowAlign = (calRow + DYNAMIC_QUANT_ALIGN_NUM_SCALE - 1) /
+                                   DYNAMIC_QUANT_ALIGN_NUM_SCALE * DYNAMIC_QUANT_ALIGN_NUM_SCALE;
+        DataCopy(scaleGm_[progress * this->numCopyRow_], scaleLocal, realNumRowAlign);
+        // free scale tensor for reuse
+        scaleQueue_.FreeTensor(scaleLocal);
+    }
+
     __aicore__ inline void Compute(uint32_t offsetBase, uint32_t loopIndex, uint32_t calRow, uint32_t calCol)
     {
         uint32_t innerOffsetBase = 0;
@@ -250,7 +263,11 @@ private:
                 CopyOut(innerOffsetBase, splitCopyoutParams);
             }
         }
-        CopyScalesOut(scaleLocal, loopIndex, calRow);
+        if (isTailLoop_) {
+            CopyScalesOutUnalign(scaleLocal, loopIndex, calRow);
+        } else {
+            CopyScalesOut(scaleLocal, loopIndex, calRow);
+        }
     }
 
     __aicore__ inline void ProcessSymmetrical()
