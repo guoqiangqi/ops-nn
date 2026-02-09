@@ -44,4 +44,3 @@ public:
 
 OP_ADD(AdaptiveAvgPool3dGrad);
 } // namespace ops
-
