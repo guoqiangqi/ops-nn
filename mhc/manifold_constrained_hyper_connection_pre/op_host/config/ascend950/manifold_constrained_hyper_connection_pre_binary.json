@@ -1,0 +1,295 @@
+{
+  "op_type": "ManifoldConstrainedHyperConnectionPre",
+  "op_list": [
+    {
+          "bin_filename": "ManifoldConstrainedHyperConnectionPre_bf16",
+          "inputs": [
+              {
+                  "name": "x",
+                  "index": 0,
+                  "dtype": "bfloat16",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "phi",
+                  "index": 1,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "alpha",
+                  "index": 2,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "bias",
+                  "index": 3,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "gamma",
+                  "index": 4,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              }
+          ],
+          "outputs": [
+              {
+                  "name": "hin",
+                  "index": 0,
+                  "dtype": "bfloat16",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_post",
+                  "index": 1,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_res",
+                  "index": 2,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "inv_rms",
+                  "index": 3,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "mm_res",
+                  "index": 4,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_pre",
+                  "index": 5,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              }
+          ],
+          "attrs": [
+              {
+                  "name": "out_flag",
+                  "dtype": "int",
+                  "value": 0
+              },
+              {
+                  "name": "norm_eps",
+                  "dtype": "float32",
+                  "value": 0.0
+              },
+              {
+                  "name": "hc_eps",
+                  "dtype": "float32",
+                  "value": 0.0
+              }
+          ]
+      },
+      {
+          "bin_filename": "ManifoldConstrainedHyperConnectionPre_fp16",
+          "inputs": [
+              {
+                  "name": "x",
+                  "index": 0,
+                  "dtype": "float16",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "phi",
+                  "index": 1,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "alpha",
+                  "index": 2,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "bias",
+                  "index": 3,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "gamma",
+                  "index": 4,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              }
+          ],
+          "outputs": [
+              {
+                  "name": "hin",
+                  "index": 0,
+                  "dtype": "float16",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_post",
+                  "index": 1,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_res",
+                  "index": 2,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "required",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "inv_rms",
+                  "index": 3,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "mm_res",
+                  "index": 4,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              },
+              {
+                  "name": "h_pre",
+                  "index": 5,
+                  "dtype": "float32",
+                  "format": "ND",
+                  "paramType": "optional",
+                  "shape": [
+                      -2
+                  ],
+                  "format_match_mode": "FormatAgnostic"
+              }
+          ],
+          "attrs": [
+              {
+                  "name": "out_flag",
+                  "dtype": "int",
+                  "value": 0
+              },
+              {
+                  "name": "norm_eps",
+                  "dtype": "float32",
+                  "value": 0.0
+              },
+              {
+                  "name": "hc_eps",
+                  "dtype": "float32",
+                  "value": 0.0
+              }
+          ]
+      }
+  ]
+}
