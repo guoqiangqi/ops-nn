@@ -19,317 +19,126 @@
 #include "kernel_operator.h"
 #include "../../inc/platform.h"
 
+#include "nll_loss_grad_base.h"
+
 namespace NLLLossGrad
 {
+
 using namespace AscendC;
 
-constexpr uint32_t THREAD_DIM = 1024;
-constexpr uint32_t NONE_MODE = 0;
-constexpr uint32_t MEAN_MODE = 1;
-constexpr uint32_t SUM_MODE = 2;
-constexpr int32_t MAGIC_AND_SPECIAL_CONSTANT = 128;
-constexpr uint32_t NUMBER_TWO = 2;
-constexpr uint32_t NUMBER_FOUR = 4;
+template <typename T, typename F, typename T_IDX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNoReduce2d(uint64_t classNum, __gm__ F* target,
+                                                                                int32_t ignoreIdx, __gm__ T* yGrad,
+                                                                                __gm__ T* outputGm, __gm__ T* weight,
+                                                                                uint32_t blockLength, uint32_t blockOffset)
+{
+    for (T_IDX i = Simt::GetThreadIdx(); i < blockLength; i = i + Simt::GetThreadNum()) {
+        T_IDX indexOfTarget = blockOffset + i;
+        int64_t chosenClass = target[indexOfTarget];
+        if (chosenClass == ignoreIdx) {
+            continue;
+        }
+        TargetCheck(chosenClass, classNum);
+        outputGm[chosenClass + indexOfTarget * classNum] =
+            -static_cast<T>(static_cast<float>(yGrad[indexOfTarget]) * static_cast<float>(weight[chosenClass]));
+    }
+}
 
-template <typename T, typename F>
-class KernelNLLLossGrad
+template <typename T, typename F, typename T_IDX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeReduce2d(uint64_t classNum,__gm__ F* target,
+                                                                                int32_t ignoreIdx, __ubuf__ float* singleGrad,
+                                                                                __gm__ T* outputGm, __gm__ T* weight,
+                                                                                uint32_t blockLength, uint32_t blockOffset)
+{
+    for (T_IDX i = Simt::GetThreadIdx(); i < blockLength; i = i + Simt::GetThreadNum()) {
+        T_IDX indexOfTarget = blockOffset + i;
+        int64_t chosenClass = target[indexOfTarget];
+        if (chosenClass == ignoreIdx) {
+            continue;
+        }
+        TargetCheck(chosenClass, classNum);
+        outputGm[chosenClass + indexOfTarget * classNum] =
+            -static_cast<T>(singleGrad[0] * static_cast<float>(weight[chosenClass]));
+    }
+}
+
+template <typename T, typename F, uint64_t reduction, typename T_IDX>
+class KernelNLLLossGrad2d : public KernelNLLLossGrad<T, F>
 {
 public:
-    __aicore__ inline KernelNLLLossGrad(){};
+    __aicore__ inline KernelNLLLossGrad2d(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y_grad, GM_ADDR target, GM_ADDR weight, GM_ADDR total_weight,
                                 GM_ADDR x_grad, NLLLossGradSimtTilingData tilingData);
     __aicore__ inline void Process();
-    __aicore__ inline void ProcessMemset();
-
-private:
-    TPipe pipe;
-    AscendC::GlobalTensor<T> outputGm_;
-    AscendC::GlobalTensor<T> inputXGm_;
-    AscendC::GlobalTensor<T> yGrad_;
-    AscendC::GlobalTensor<F> target_;
-    AscendC::GlobalTensor<T> weight_;
-    AscendC::GlobalTensor<T> total_weight_;
-
-    TBuf<TPosition::VECCALC> localTotalWeightBuf_;
-    TBuf<TPosition::VECCALC> singleGradBuf_;
-    TBuf<TPosition::VECCALC> tmpOutBuf_;
-
-    LocalTensor<float> localTotalWeight_;
-    LocalTensor<float> singleGrad_;
-    LocalTensor<float> tmpOut_;
-
-    uint64_t batchNum_{1};
-    uint64_t classNum_{1};
-    uint64_t height_{1};
-    uint64_t width_{1};
-    int32_t ignoreIdx_{-100};
-    uint32_t reductionMode_{1};
-    uint32_t usedThread_{THREAD_DIM};
-    uint32_t xDims_{1};
-    uint32_t blockId_;
-    uint32_t blockNums_;
-    uint64_t productOfNHW_{0};
-    uint64_t productOfHW_{0};
-
-    bool isMemsetCore_;
-    bool isComputeCore_;
-
-    uint64_t blockPerCore_;
-    uint64_t blockTailCore_;
 };
 
-template <typename T, typename F>
-__aicore__ inline void KernelNLLLossGrad<T, F>::Init(GM_ADDR x, GM_ADDR y_grad, GM_ADDR target, GM_ADDR weight,
+template <typename T, typename F, uint64_t reduction, typename T_IDX>
+__aicore__ inline void KernelNLLLossGrad2d<T, F, reduction, T_IDX>::Init(GM_ADDR x, GM_ADDR y_grad, GM_ADDR target, GM_ADDR weight,
                                                      GM_ADDR total_weight, GM_ADDR x_grad,
                                                      NLLLossGradSimtTilingData tilingData)
 {
-    inputXGm_.SetGlobalBuffer((__gm__ T*)(x));
-    outputGm_.SetGlobalBuffer((__gm__ T*)(x_grad));
-    yGrad_.SetGlobalBuffer((__gm__ T*)(y_grad));
-    target_.SetGlobalBuffer((__gm__ F*)(target));
-    weight_.SetGlobalBuffer((__gm__ T*)(weight));
-    total_weight_.SetGlobalBuffer((__gm__ T*)(total_weight));
-
-    batchNum_ = tilingData.batchNum;
-    classNum_ = tilingData.classNum;
-    height_ = tilingData.height;
-    width_ = tilingData.width;
-    xDims_ = tilingData.xDims;
-    ignoreIdx_ = tilingData.ignoreIdx;
-    reductionMode_ = tilingData.reductionMode;
-    usedThread_ = tilingData.usedThread;
-    productOfNHW_ = batchNum_ * height_ * width_;
-    productOfHW_ = height_ * width_;
-
-    this->blockId_ = GetBlockIdx();
-    this->blockNums_ = GetBlockNum();
-
-    this->isMemsetCore_ = blockId_ < tilingData.notVeryImportantProcessCoreNums;
-    this->isComputeCore_ = blockId_ < tilingData.veryImportantProcessCoreNums;
-    this->blockPerCore_ = tilingData.blockPerCore;
-    this->blockTailCore_ = tilingData.blockTailCore;
+    this->BaseInit(x, y_grad, target, weight, total_weight, x_grad, tilingData);
 }
 
-__aicore__ inline void TargetCheck(const int64_t idx, const int64_t classNum)
+template <typename T, typename F, uint64_t reduction, typename T_IDX>
+__aicore__ inline void KernelNLLLossGrad2d<T, F, reduction, T_IDX>::Process()
 {
-    ASSERT((0 <= idx && idx < classNum) &&
-           ("Currert target is %ld, which should be in range (0, classNum:%ld)", idx, classNum));
-}
+    // 不参与计算的输入进行归零处理
+    this->ClearZero();
 
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNoReduce2d(uint64_t classNum_, uint64_t batchNum_,
-                                                                                __gm__ F* target_, int32_t ignoreIdx_,
-                                                                                __gm__ T* outputGm_, __gm__ T* yGrad_,
-                                                                                __gm__ T* weight_, uint32_t blockId_,
-                                                                                uint32_t blockNums_)
-{
-    int64_t localClassNum = classNum_;
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < batchNum_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        TargetCheck(chosenClass, localClassNum);
-        outputGm_[chosenClass + i * localClassNum] =
-            -static_cast<T>(static_cast<float>(yGrad_[i]) * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeReduceMean2d(
-    uint64_t classNum_, uint64_t batchNum_, __gm__ F* target_, int32_t ignoreIdx_, __ubuf__ float* tmpOut_,
-    __gm__ T* outputGm_, __gm__ T* yGrad_, __gm__ T* weight_, uint32_t blockId_, uint32_t blockNums_)
-{
-    int64_t localClassNum = classNum_;
-    ASSERT(localTotalWeight != 0 && "Input total weight must not be 0!");
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < batchNum_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        TargetCheck(chosenClass, localClassNum);
-        outputGm_[chosenClass + i * localClassNum] =
-            -static_cast<T>(tmpOut_[0] * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeReduceSum2d(
-    uint64_t classNum_, uint64_t batchNum_, __gm__ F* target_, int32_t ignoreIdx_, __ubuf__ float* singleGrad_,
-    __gm__ T* outputGm_, __gm__ T* yGrad_, __gm__ T* weight_, uint32_t blockId_, uint32_t blockNums_)
-{
-    int64_t localClassNum = classNum_;
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < batchNum_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        TargetCheck(chosenClass, localClassNum);
-        outputGm_[chosenClass + i * localClassNum] =
-            -static_cast<T>(singleGrad_[0] * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeNoReduce4d(uint64_t classNum_, uint64_t batchNum_, uint64_t height_, uint64_t width_,
-                                                                                __gm__ F* target_, int32_t ignoreIdx_,
-                                                                                __gm__ T* outputGm_, __gm__ T* yGrad_,
-                                                                                __gm__ T* weight_, uint32_t blockId_,
-                                                                                uint32_t blockNums_, uint64_t productOfNHW_, uint64_t productOfHW_)
-{
-    int64_t localClassNum = classNum_;
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < productOfNHW_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
-        TargetCheck(chosenClass, localClassNum);
-
-        outputGm_[n * localClassNum * productOfHW_ + chosenClass * productOfHW_ + rem] =
-            -static_cast<T>(static_cast<float>(yGrad_[i]) * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeReduceMean4d(
-    uint64_t classNum_, uint64_t batchNum_, uint64_t height_, uint64_t width_, __gm__ F* target_, int32_t ignoreIdx_, __ubuf__ float* tmpOut_,
-    __gm__ T* outputGm_, __gm__ T* yGrad_, __gm__ T* weight_, uint32_t blockId_, uint32_t blockNums_, uint64_t productOfNHW_, uint64_t productOfHW_)
-{
-    int64_t localClassNum = classNum_;
-    ASSERT(localTotalWeight != 0 && "Input total weight must not be 0!");
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < productOfNHW_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
-        TargetCheck(chosenClass, localClassNum);
-        outputGm_[n * localClassNum * productOfHW_ + chosenClass * productOfHW_ + rem] =
-            -static_cast<T>(tmpOut_[0] * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtComputeReduceSum4d(
-    uint64_t classNum_, uint64_t batchNum_, uint64_t height_, uint64_t width_, __gm__ F* target_, int32_t ignoreIdx_, __ubuf__ float* singleGrad_,
-    __gm__ T* outputGm_, __gm__ T* yGrad_, __gm__ T* weight_, uint32_t blockId_, uint32_t blockNums_, uint64_t productOfNHW_, uint64_t productOfHW_)
-{
-    int64_t localClassNum = classNum_;
-    for (uint64_t i = blockId_ * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < productOfNHW_;
-         i = i + blockNums_ * Simt::GetThreadNum()) {
-        int64_t chosenClass = target_[i];
-        if (chosenClass == ignoreIdx_) {
-            continue;
-        }
-        auto n = i / productOfHW_;
-        auto rem = i % productOfHW_;
-        TargetCheck(chosenClass, localClassNum);
-        outputGm_[n * localClassNum * productOfHW_ + chosenClass * productOfHW_ + rem] =
-            -static_cast<T>(singleGrad_[0] * static_cast<float>(weight_[chosenClass]));
-    }
-}
-
-
-template <typename T, typename F>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void ComputeSetValue(
-    uint64_t classNum_, uint64_t batchNum_, uint32_t blockId_, uint32_t blockNums_, __ubuf__ float* singleGrad_,
-    __gm__ T* outputGm_, __gm__ T* yGrad_, __ubuf__ float* localTotalWeight_, __gm__ T* total_weight_)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        localTotalWeight_[0] = static_cast<float>(total_weight_[0]);
-        singleGrad_[0] = static_cast<float>(yGrad_[0]);
-    }
-}
-
-
-template <typename T, typename F>
-__aicore__ inline void KernelNLLLossGrad<T, F>::ProcessMemset()
-{
-    if(this->isMemsetCore_){
-        uint64_t initCoreNum = this->blockPerCore_;
-        uint64_t initOffset = initCoreNum * this->blockId_;
-        if(this->blockId_ < this->blockTailCore_){
-            initCoreNum += 1;
-            initOffset += this->blockId_;
-        }else {
-            initOffset += this->blockTailCore_;
-        }
-        InitOutput<T>(outputGm_[initOffset], initCoreNum, static_cast<T>(0));
-        SyncAll();
-    }
-}
-
-template <typename T, typename F>
-__aicore__ inline void KernelNLLLossGrad<T, F>::Process()
-{
-    ProcessMemset();
-
-    pipe.InitBuffer(localTotalWeightBuf_, 1 * sizeof(float));
-    pipe.InitBuffer(singleGradBuf_, 1 * sizeof(float));
-    pipe.InitBuffer(tmpOutBuf_, 1 * sizeof(float));
-    localTotalWeight_ = localTotalWeightBuf_.Get<float>();
-    singleGrad_ = singleGradBuf_.Get<float>();
-    tmpOut_ = tmpOutBuf_.Get<float>();
-
-    if (this->isComputeCore_) {
-        AscendC::Simt::VF_CALL<ComputeSetValue<T, F>>(
-            AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, blockId_, blockNums_,
-            (__ubuf__ float*)singleGrad_.GetPhyAddr(), (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)yGrad_.GetPhyAddr(),
-            (__ubuf__ float*)localTotalWeight_.GetPhyAddr(), (__gm__ T*)total_weight_.GetPhyAddr());
-    }
-
-    SyncAll();
-
+    // 根据NHW分核，判断是否需要计算NHW
     if (!this->isComputeCore_) {
         return;
     }
 
-    tmpOut_(0) = singleGrad_(0) / localTotalWeight_(0);
-    PipeBarrier<PIPE_ALL>();
-    if(xDims_ == 1 || xDims_ == NUMBER_TWO){
-        if (reductionMode_ == NONE_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeNoReduce2d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)yGrad_.GetPhyAddr(), (__gm__ T*)weight_.GetPhyAddr(),
-                blockId_, blockNums_);
-        } else if (reductionMode_ == MEAN_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeReduceMean2d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__ubuf__ float*)tmpOut_.GetPhyAddr(), (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)yGrad_.GetPhyAddr(),
-                (__gm__ T*)weight_.GetPhyAddr(), blockId_, blockNums_);
-        } else if (reductionMode_ == SUM_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeReduceSum2d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__ubuf__ float*)singleGrad_.GetPhyAddr(), (__gm__ T*)outputGm_.GetPhyAddr(),
-                (__gm__ T*)yGrad_.GetPhyAddr(), (__gm__ T*)weight_.GetPhyAddr(), blockId_, blockNums_);
-        }
-    }else if(xDims_ == NUMBER_FOUR){
-        if (reductionMode_ == NONE_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeNoReduce4d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, height_, width_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)yGrad_.GetPhyAddr(), (__gm__ T*)weight_.GetPhyAddr(),
-                blockId_, blockNums_, productOfNHW_, productOfHW_);
-        } else if (reductionMode_ == MEAN_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeReduceMean4d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, height_, width_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__ubuf__ float*)tmpOut_.GetPhyAddr(), (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)yGrad_.GetPhyAddr(),
-                (__gm__ T*)weight_.GetPhyAddr(), blockId_, blockNums_, productOfNHW_, productOfHW_);
-        } else if (reductionMode_ == SUM_MODE) {
-            AscendC::Simt::VF_CALL<SimtComputeReduceSum4d<T, F>>(
-                AscendC::Simt::Dim3{usedThread_}, classNum_, batchNum_, height_, width_, (__gm__ F*)target_.GetPhyAddr(), ignoreIdx_,
-                (__ubuf__ float*)singleGrad_.GetPhyAddr(), (__gm__ T*)outputGm_.GetPhyAddr(),
-                (__gm__ T*)yGrad_.GetPhyAddr(), (__gm__ T*)weight_.GetPhyAddr(), blockId_, blockNums_, productOfNHW_, productOfHW_);
-        }
+    uint64_t blockLength = this->computeBlockPerCore_;
+    uint64_t blockOffset = blockLength * this->blockId_;
+    if (this->blockId_ < this->computeBlockTailCore_) {
+        blockLength += 1;
+        blockOffset += this->blockId_;
+    } else {
+        blockOffset += this->computeBlockTailCore_;
     }
+
+    // None模式下不需要在UB内计算单个正向的输出Grad，因此提前处理，减少后面的UB计算，提升性能
+    if constexpr (reduction == NONE_MODE) {
+        AscendC::Simt::VF_CALL<SimtComputeNoReduce2d<T, F, T_IDX>>(AscendC::Simt::Dim3{THREAD_DIM}, this->classNum_,
+                                                            (__gm__ F*)this->target_.GetPhyAddr(), this->ignoreIdx_,
+                                                            (__gm__ T*)this->yGrad_.GetPhyAddr(), (__gm__ T*)this->outputGm_.GetPhyAddr(),
+                                                            (__gm__ T*)this->weight_.GetPhyAddr(), blockLength,
+                                                            blockOffset);
+        return;
+    }
+
+    // Sum模式和Mean模式只有一个正向输出，将这一个输出作为常量搬入UB，参与计算
+    this->pipe.InitBuffer(this->singleGradBuf_, 1 * sizeof(float));
+    this->singleGrad_ = this->singleGradBuf_.template Get<float>();
+    AscendC::Simt::VF_CALL<ComputeSetValue<T, F>>(
+            AscendC::Simt::Dim3{THREAD_DIM}, (__ubuf__ float*)this->singleGrad_.GetPhyAddr(), (__gm__ T*)this->yGrad_.GetPhyAddr());
+    if constexpr (reduction == SUM_MODE) {
+        AscendC::Simt::VF_CALL<SimtComputeReduce2d<T, F, T_IDX>>(AscendC::Simt::Dim3{THREAD_DIM}, this->classNum_,
+                                                        (__gm__ F*)this->target_.GetPhyAddr(), this->ignoreIdx_,
+                                                        (__ubuf__ float*)this->singleGrad_.GetPhyAddr(), (__gm__ T*)this->outputGm_.GetPhyAddr(),
+                                                        (__gm__ T*)this->weight_.GetPhyAddr(), blockLength,
+                                                        blockOffset);
+    } else {
+        // Mean模式下除以TotalWight，将TotalWeight作为常量搬入UB,参与计算
+        this->pipe.InitBuffer(this->localTotalWeightBuf_, 1 * sizeof(float));
+        this->localTotalWeight_ = this->localTotalWeightBuf_.template Get<float>();
+        AscendC::Simt::VF_CALL<ComputeSetValue<T, F>>(
+            AscendC::Simt::Dim3{THREAD_DIM}, (__ubuf__ float*)this->localTotalWeight_.GetPhyAddr(), (__gm__ T*)this->total_weight_.GetPhyAddr());
+        event_t eventIDVectorToScalar = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIDVectorToScalar);
+        WaitFlag<HardEvent::V_S>(eventIDVectorToScalar);
+        this->pipe.InitBuffer(this->tmpOutBuf_, 1 * sizeof(float));
+        this->tmpOut_ = this->tmpOutBuf_.template Get<float>();
+        this->tmpOut_(0) = this->singleGrad_(0) / this->localTotalWeight_(0);
+        AscendC::Simt::VF_CALL<SimtComputeReduce2d<T, F, T_IDX>>(AscendC::Simt::Dim3{THREAD_DIM}, this->classNum_,
+                                                        (__gm__ F*)this->target_.GetPhyAddr(), this->ignoreIdx_,
+                                                        (__ubuf__ float*)this->tmpOut_.GetPhyAddr(), (__gm__ T*)this->outputGm_.GetPhyAddr(),
+                                                        (__gm__ T*)this->weight_.GetPhyAddr(), blockLength,
+                                                        blockOffset);
+    } 
 }
 }  // namespace NLLLossGrad
 
