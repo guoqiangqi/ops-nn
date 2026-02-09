@@ -117,6 +117,17 @@ struct TConv2DTiling {
                          // 3=hf32TransMode, 4=hasBias, 5=hasScale, 6=dualOutput, 7-8=quantMode0,
                          // 9-10=reluMode0, 11-12=clipMode0, 13-14=quantMode1, 15-16=reluMode1,
                          // 17-18=clipMode1, 19-20=roundMode, 21=iterateMNOrder, 22-31=reserved
+    // Pre-computed K-direction values
+    uint32_t multiKAL1 = 0;
+    uint32_t multiKBL1 = 0;
+    uint32_t ddr2l0LoopK = 0;
+    uint32_t maxKL0Iter = 0;
+    uint32_t kL0Tail = 0;
+    // Pre-computed batch sizes and dilated kernel sizes
+    uint64_t fmapOneBatchSize = 0;
+    uint64_t outputOneBatchSize = 0;
+    uint32_t dilatedKernelH = 0;
+    uint32_t dilatedKernelW = 0;
     int8_t offsetx = 0;
 };
 

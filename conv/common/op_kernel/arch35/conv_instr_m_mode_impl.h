@@ -99,7 +99,7 @@ public:
             xmtmpUnion.reg.mStep = currentML0_ & MASK_16;
             xmtmpUnion.reg.posM = posM & MASK_16;
             xmtmp_ = xmtmpUnion.value;
-            
+
             Load3DConfig1Union xtUnion;
             xtUnion.value = self_->ctx.convTiling->load3dConfig1Base;
             xtUnion.reg.channelSize = channelSize_ & MASK_16;
@@ -439,7 +439,7 @@ private:
                               self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
         uint64_t offsetMAL1 = self_->ctx.mAL1Iter * self_->ctx.mAL1 +
                               self_->ctx.mL0Iter * self_->ctx.mL0;
-                          
+
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
             offset += offsetCout * self_->ctx.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ + offsetMAL1;
         } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC) {

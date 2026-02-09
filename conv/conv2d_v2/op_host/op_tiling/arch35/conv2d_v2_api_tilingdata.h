@@ -103,6 +103,19 @@ TILING_DATA_FIELD_DEF(uint32_t, padRight);
 TILING_DATA_FIELD_DEF(uint32_t, innerBatch);
 TILING_DATA_FIELD_DEF(uint32_t, flags);
 TILING_DATA_FIELD_DEF(int8_t, offsetx);
+// Pre-computed K-direction values (computed in host to reduce kernel scalar ops)
+TILING_DATA_FIELD_DEF(uint32_t, multiKAL1);  // CeilDiv(kAL1, kL0)
+TILING_DATA_FIELD_DEF(uint32_t, multiKBL1);  // CeilDiv(kBL1, kL0)
+// Note: ddr2l0LoopK, maxKL0Iter, kL0Tail depend on singleCoreCi which may vary per-core
+// We pre-compute for the common case (non-tail cores) using singleCoreCi from tiling
+TILING_DATA_FIELD_DEF(uint32_t, ddr2l0LoopK);  // CeilDiv(totalKAlignK0, kL0) for common case
+TILING_DATA_FIELD_DEF(uint32_t, maxKL0Iter);  // ddr2l0LoopK - 1 for common case
+TILING_DATA_FIELD_DEF(uint32_t, kL0Tail);      // totalKAlignK0 % kL0 for common case
+// Pre-computed batch sizes and dilated kernel sizes
+TILING_DATA_FIELD_DEF(uint64_t, fmapOneBatchSize);    // orgCi * orgHi * orgWi
+TILING_DATA_FIELD_DEF(uint64_t, outputOneBatchSize);  // orgCo * orgHo * orgWo
+TILING_DATA_FIELD_DEF(uint32_t, dilatedKernelH);      // 1 + (kernelH - 1) * dilationH
+TILING_DATA_FIELD_DEF(uint32_t, dilatedKernelW);       // 1 + (kernelW - 1) * dilationW
 
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(TConv2DTilingOp, TConv2DTiling);

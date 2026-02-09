@@ -120,7 +120,7 @@ public:
                 xmtmpUnion.reg.mStep = mExtension_ & MASK_16;
                 xmtmpUnion.reg.posM = mStartPt_ & MASK_16;
                 xmtmp_ = xmtmpUnion.value;
-                
+
                 Load3DConfig1Union xtUnion;
                 xtUnion.value = self_->ctx.convTiling->load3dConfig1Base;
                 xtUnion.reg.channelSize = channelSize_ & MASK_16;
@@ -147,14 +147,14 @@ private:
     {
         uint64_t currentWoL1Align = AlignB(self_->ctx.currentWoL1, BLOCK_L0_M);
         uint64_t currentKL0 = IsKL0Tail() ? self_->ctx.kL0Tail : self_->ctx.convTiling->kL0;
- 
+
         LoadData2DParamsV2 loadParams;
         loadParams.kStartPosition = self_->ctx.kAL0Iter * self_->ctx.convTiling->kL0 / Intf::k0;
         loadParams.mStep = CeilDiv(self_->ctx.currentWoL0, BLOCK_L0_M);
         loadParams.kStep = currentKL0 / Intf::k0;
         loadParams.srcStride = self_->ctx.currentHoL1 * currentWoL1Align / BLOCK_L0_M;
         loadParams.dstStride = currentML0_ / BLOCK_L0_M;
- 
+
         uint32_t mStartPosition = self_->ctx.hoL0Iter * self_->ctx.convTiling->hoL0 * currentWoL1Align +
                                   self_->ctx.woL0Iter * self_->ctx.convTiling->woL0;
         uint32_t dstOffset = 0;

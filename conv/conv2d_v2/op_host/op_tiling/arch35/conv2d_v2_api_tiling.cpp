@@ -413,7 +413,7 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     SetUbTiling(tiling);
     SetScalarParams(tiling);
     SetExtendConv2DParams(tiling);
-    
+
     // Update flags after SetExtendConv2DParams (which sets quantMode/reluMode/clipMode/dualOutput)
     // Use struct field assignment instead of bitwise operations
     ConvTilingFlagsUnion flagsUnion;
@@ -474,6 +474,43 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
     config1Union.reg.kernelH_9th = (static_cast<uint64_t>(shapeInfo.orgkH) & 0x100) ? 1 : 0;
     config1Union.reg.channelSize = 0;  // Will be set in kernel
     tiling.set_load3dConfig1Base(config1Union.value);
+
+    // Pre-compute K-direction values
+    // Helper functions
+    auto CeilDiv = [](uint64_t numA, uint64_t numB) -> uint64_t {
+        return (numA + numB - 1) / numB;
+    };
+    auto AlignB = [](uint64_t numA, uint64_t numB) -> uint64_t {
+        return ((numA + numB - 1) / numB) * numB;
+    };
+
+    // multiKAL1 and multiKBL1 are constant per tiling (don't depend on singleCoreCi)
+    tiling.set_multiKAL1(static_cast<uint32_t>(CeilDiv(tiling.get_kAL1(), tiling.get_kL0())));
+    tiling.set_multiKBL1(static_cast<uint32_t>(CeilDiv(tiling.get_kBL1(), tiling.get_kL0())));
+
+    // Pre-compute K-direction loop bounds for common case (using singleCoreCi from tiling)
+    // These values are computed assuming singleCoreCi matches the tiling value (non-tail cores)
+    // Tail cores may need to recompute, but most cores will use these pre-computed values
+    uint64_t totalKAlignK0 = AlignB(static_cast<uint64_t>(tiling.get_singleCoreCi()), cubeInfo.k0) * 
+                              static_cast<uint64_t>(tiling.get_kernelHxkernelW());
+    uint32_t ddr2l0LoopK = static_cast<uint32_t>(CeilDiv(totalKAlignK0, tiling.get_kL0()));
+    uint32_t maxKL0Iter = ddr2l0LoopK > 0 ? ddr2l0LoopK - 1 : 0;
+    uint32_t kL0Tail = static_cast<uint32_t>(totalKAlignK0 % tiling.get_kL0());
+    kL0Tail = (kL0Tail == 0) ? tiling.get_kL0() : kL0Tail;
+
+    tiling.set_ddr2l0LoopK(ddr2l0LoopK);
+    tiling.set_maxKL0Iter(maxKL0Iter);
+    tiling.set_kL0Tail(kL0Tail);
+
+    // Pre-compute batch sizes and dilated kernel sizes
+    tiling.set_fmapOneBatchSize(static_cast<uint64_t>(tiling.get_orgCi()) * 
+                                 static_cast<uint64_t>(tiling.get_orgHi()) * 
+                                 static_cast<uint64_t>(tiling.get_orgWi()));
+    tiling.set_outputOneBatchSize(static_cast<uint64_t>(tiling.get_orgCo()) * 
+                                   static_cast<uint64_t>(tiling.get_orgHo()) * 
+                                   static_cast<uint64_t>(tiling.get_orgWo()));
+    tiling.set_dilatedKernelH(1 + (tiling.get_kernelH() - 1) * tiling.get_dilationH());
+    tiling.set_dilatedKernelW(1 + (tiling.get_kernelW() - 1) * tiling.get_dilationW());
 }
 
 uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
@@ -516,7 +553,7 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
         }
     }
     aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize , C0_SIZE) * tiling.get_innerBatch();
-    
+
     return static_cast<uint32_t>(aL1SpaceSize);
 }
 
