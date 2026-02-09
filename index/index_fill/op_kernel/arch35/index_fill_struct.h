@@ -23,6 +23,22 @@
 #define INDEX_FILL_STRUCT_H
 
 namespace IndexFill {
+class IndexFillTilingData {
+public:
+    uint32_t coreNum = 0;
+    uint64_t N = 0;                          // x在axis上的维度值
+    uint64_t indicesNum = 0;                 // 索引tensor长度
+    uint64_t indicesProcessMode = 0;         // 索引处理模式
+    uint64_t frontCoreNumTaskIndices = 0;
+    uint64_t tailCoreNumTaskIndices = 0;
+    uint64_t frontCoreDataTaskIndices = 0;
+    uint64_t tailCoreDataTaskIndices = 0;
+    uint64_t ubSize = 0;
+    uint64_t P = 0;
+    uint64_t Q = 0;
+    uint32_t tilingKey = 0;
+};
+
 class IndexFillSimtTilingData {
 public:
     int64_t tilingKey;
@@ -55,26 +71,6 @@ public:
         result += ", loops_per_tail_core: " + std::to_string(loops_per_tail_core);
         return result;
     }
-};
-
-class IndexFillSimdTilingData {
-public:
-    int64_t tilingKey;
-    int64_t p;
-    int64_t n;
-    int64_t q;
-    int64_t indicesNum;
-    int64_t coreNum;
-    int64_t usedCoreNum;
-    int64_t ubSize;
-    int64_t frontCoreNumTaskIndices;  // 需要多执行一个任务的core数量（前段core数）
-    int64_t tailCoreNumTaskIndices;   // 正常执行较少任务的core数量（后段core数）
-    int64_t frontCoreDataTaskIndices; // 前段每个core分配的任务数 dataNums/coreNum + 1
-    int64_t tailCoreDataTaskIndices;  // 后段每个core分配的任务数
-    
-    // 新增
-    int64_t xLocalUbSize;      // x每批次占用ub空间大小，单位为元素个数.
-    int64_t indiceLocalUbSize; // indexLocal需要占用的ub空间大小，可能是indexLocal全部或者部分加载到ub中, 单位为元素个数.
 };
 
 } // namespace AvgPool

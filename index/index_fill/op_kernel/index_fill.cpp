@@ -28,7 +28,7 @@ using namespace IndexFillNS;
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
     AscendC::TPipe tpipe;
-    REGISTER_TILING_DEFAULT(TilingDataStructIndexFill);
+    REGISTER_TILING_DEFAULT(IndexFill::IndexFillTilingData);
 #if (defined(DTYPE_X))
     if (TILING_KEY_IS(0)) {
         GET_TILING_DATA(tilingData, tiling);
@@ -47,8 +47,8 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
         index_fill_tail_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else {
         // simt为全功能模板，保底模板
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFill::IndexFillSimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexFill::IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimt::IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
         op.Process();
