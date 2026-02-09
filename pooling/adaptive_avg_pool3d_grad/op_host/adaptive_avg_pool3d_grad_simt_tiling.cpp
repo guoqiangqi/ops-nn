@@ -54,12 +54,12 @@ ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::PostTiling()
 
 uint64_t AdaptiveAvgPool3DGradTilingSimt::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
-    uint32_t isSimt = 1;
-    uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
+    // int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    // uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    // uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
+    // uint32_t isSimt = 1;
+    // uint32_t isCheckRange = 0;
+    return 0;
 }
 
 REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3DGradTilingSimt, 50);
