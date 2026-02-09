@@ -28,7 +28,6 @@ using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 2048;
 
 template<typename T>
 __aicore__ inline T GetStartFromOutputInputSize(T idx, T sizeA, T sizeB)
@@ -142,9 +141,8 @@ public:
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
-    TBuf<QuePosition::VECCALC> helpBuf_;
     
-    // 256B * 6 = 1536 其实还好
+    // 256B * 8 = 2048 其实还好
     TBuf<QuePosition::VECCALC> gmKernelSize;
     TBuf<QuePosition::VECCALC> gmhighIdx;
     TBuf<QuePosition::VECCALC> gmStD;
@@ -289,7 +287,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Init(
     pipe_ = pipeIn;
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradInputQue_, BUFFER_NUM, gradInputBufferSize_);
-    pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
 
     pipe_.InitBuffer(gmhighIdx, platform::GetVRegSize());
     pipe_.InitBuffer(gmKernelSize, platform::GetVRegSize());

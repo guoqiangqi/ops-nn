@@ -36,6 +36,7 @@ constexpr int64_t FLOAT32_SIZE = 4;
 constexpr int64_t INT32_SIZE = 4;
 constexpr int64_t INT64_SIZE = 8;
 constexpr int64_t UB_RESVERVED_SIZE = 2048;
+constexpr int64_t UB_TEMP_BUFF_SIZE = 4096;
 constexpr int64_t T3_INT64 = 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t THRESHOLD= 2;

@@ -107,7 +107,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
     // 这里还要减去
-    baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
+    baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
 
@@ -134,10 +134,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
     // 数据对32B对齐 不需要对齐了 TODO:nonono 整体数据量还是要对32B对齐
     // int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    // int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     // 计算大小
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInner;
-    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
+    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
     splitData.gradInputBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
