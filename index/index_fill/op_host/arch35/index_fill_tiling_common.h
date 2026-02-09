@@ -47,7 +47,7 @@ struct IndexFillInputInfo {
     uint64_t P = 0;
     uint64_t N = 0;
     uint64_t Q = 0;
-    uint64_t numel = 0;              // numel表示number of element
+    int64_t  numel = 0;              // numel表示number of element
     uint64_t indicesNum = 0;         // 索引tensor长度
     uint32_t tilingKey = 0;
     ge::DataType dtype;
