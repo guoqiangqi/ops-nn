@@ -16,9 +16,9 @@
 
   如果您有全新的算子希望基于NPU设计与实现，欢迎在Issue中提出您的想法与设计方案。完整的贡献过程如下：
 
-### 1. 新增Issue创建需求
+### 1. 创建Issue需求
 
-新建 `Requirement|需求建议` 类 Issue，并阐明新增算子的设计方案。Issue一般需包含以下内容：
+新建 `Requirement|需求建议` 类Issue，并阐明新增算子的设计方案。Issue一般需包含以下内容：
 
 - **背景信息**  
 - **价值/作用**  
@@ -32,7 +32,7 @@ Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。
 
 若需求被接纳，[sig成员](https://gitcode.com/cann/community/blob/master/CANN/sigs/ops-nn/sig-info.yaml)将为您分配合适的算子分类路径（如：`experimental/activation`），请将贡献算子提交至`experimental`对应算子分类目录。
 
-### 3. Pull Request提交
+### 3. PR提交
 
 生态最简算子交付件如下：
 
@@ -58,7 +58,7 @@ PR上库要求：
 
 如果您希望贡献项目标准算子，其交付件和开发过程比生态算子复杂，包括Kernel、Tiling实现等，具体贡献指导参考[附录](#附录)。
 
-### 4. CI门禁检测
+### 4. CI门禁
 
 通过评论 `compile` 指令触发开源仓门禁，并依据CI检测结果进行修改，目前CI门禁包含以下检查项：
 
@@ -73,7 +73,7 @@ PR上库要求：
 
 Committer检视后将反馈检视意见，请根据意见修改，完成后@指派的Committer。
 
-### 6. Maintainer检视合入
+### 6. Maintainer合入
 
 Committer检视通过后，标注 `/lgtm`标签。Maintainer将在1天内进行最终审核，确认无问题后，将标注 `/approve` 标签合入PR。
 
