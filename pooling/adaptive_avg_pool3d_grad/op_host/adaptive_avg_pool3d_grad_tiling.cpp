@@ -16,6 +16,7 @@
 
 #include "adaptive_avg_pool3d_grad_tiling.h"
 #include <iostream>
+using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling {
 constexpr int64_t D_DIM = 0;
@@ -293,12 +294,7 @@ ge::graphStatus TilingPrepare4AdaptiveAvgPool3dGrad(gert::TilingParseContext* co
 
 static ge::graphStatus TilingFunc4AdaptiveAvgPool3dGrad(gert::TilingContext* context)
 {
-    AdaptiveAvgPool3dGradTiling tilingObject(context);
-    if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context, "Init failed!");
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunKernelTiling();
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 IMPL_OP_OPTILING(AdaptiveAvgPool3dGrad)
