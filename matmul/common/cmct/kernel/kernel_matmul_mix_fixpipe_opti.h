@@ -174,7 +174,7 @@ public:
                 problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetSliceParams());
             blockMmadOp.SetDualParam(enable2UB);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
-                blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(
+                blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB, BlockScheduler::FULL_LOAD_MODE>(
                     bGlobal_, Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_));
                 blockMmadOp.CopyInC1(biasGlobal_, Get<MNK_N>(problemShape_));
             } else if constexpr (BlockScheduler::FULL_LOAD_MODE == A_FULL_LOAD_MODE) {
@@ -223,7 +223,8 @@ public:
                             CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
                                 AIV_SYNC_AIC_FLAG + (pingPongIdx) + FLAG_ID_MAX);
                         }
-                        blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
+                        blockMmadOp.template operator()<
+                            AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB, BlockScheduler::FULL_LOAD_MODE>(
                             cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset,
                             nOffset);
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + (pingPongIdx));
