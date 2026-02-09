@@ -129,7 +129,12 @@ public:
         __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr, __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
         __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr
     );
-
+    __aicore__ inline void DoAllGradInputProcess(
+        uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __local_mem__ T* gradAddr, __local_mem__ float* yAddr,
+        __local_mem__ INDEX* gmStDAddr, __local_mem__ INDEX* gmEdDAddr,
+        __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr, __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
+        __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr
+    );
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
@@ -1316,22 +1321,26 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
 }
 
 template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradInputProcess(
+    uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __local_mem__ T* gradAddr, __local_mem__ float* yAddr,
+    __local_mem__ INDEX* gmStDAddr, __local_mem__ INDEX* gmEdDAddr,
+    __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr, __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
+    __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr
+)
+{
+    CalAndCopyGradInputInfo(gradInputUbIdxValue, gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
+        gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
+    // S等V
+    PIPE_V_S();
+    
+    DoGradInputAccUb(gradInputLoopCount, gradInputUbIdxValue, gradAddr, yAddr,
+        gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
+        gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
+}
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
 {
-    // // 要算的output数量 computeType就float32
-    // LocalTensor<T> gradInputLocal = gradInputQue_.DeQue<T>();
-    // //UB
-    // __local_mem__ T* gradAddr = (__local_mem__ T*)gradInputLocal.GetPhyAddr();
-
-    // printf("gradAddr[0]:%f",gradAddr[0]);
-    // printf("gradAddr[1]:%f",gradAddr[1]);
-    // // 要算的output数量 computeType就float32
-    // uint32_t calCount = outputBufferSize_ / sizeof(computeType);
-    // LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
-    // Duplicate(yLocal, computeType(0), calCount);
-    // LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
-    // LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
-
     LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
     uint32_t calCount = outputBufferSize_ / sizeof(float);
     Duplicate(yLocal, float(0), calCount);
@@ -1361,12 +1370,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     uint32_t gradInputUbIdx = 0;
     // 每批处理256B / int32(int64) 个gradInput Nonono 这里也得w 合w 合hw 合dhw TODO:当gradInput离散搬进来后 可以for循环一把搞
     for (int32_t i = 0; i < gradInputLoopCount; ++i) {
-        CalAndCopyGradInputInfo(gradInputUbIdx, gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
-            gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
-        // S等V
-        PIPE_V_S();
-
-        DoGradInputAccUb(static_cast<uint32_t>(GRADINPUT_ONE_VL), gradInputUbIdx, gradAddr, yAddr,
+        DoAllGradInputProcess(static_cast<uint32_t>(GRADINPUT_ONE_VL), gradInputUbIdx, gradAddr, yAddr,
             gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
             gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
         gradInputUbIdx += GRADINPUT_ONE_VL;
@@ -1375,12 +1379,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     // 尾块 这个是指的gradInput的尾块
     if (gradInputLoopTail > 0)
     {
-        CalAndCopyGradInputInfo(gradInputUbIdx, gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
-            gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
-        // S等V
-        PIPE_V_S();
-        
-        DoGradInputAccUb(gradInputLoopTail, gradInputUbIdx, gradAddr, yAddr,
+        DoAllGradInputProcess(gradInputLoopTail, gradInputUbIdx, gradAddr, yAddr,
             gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
             gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
     }
@@ -1390,7 +1389,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     }
     outputQue_.EnQue(yLocal);
     gradInputQue_.FreeTensor(gradLocal);
-    // argmaxQue_.FreeTensor(argmaxLocal);
 
 }
 
