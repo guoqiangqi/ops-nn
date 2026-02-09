@@ -25,23 +25,26 @@ TEST_F(TestFusedQuantMatmulInferShape, InferShape)
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedQuantMatMul")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::StorageShape xShape = {{96, 11264}, {96, 11264}};
-    gert::StorageShape weightShape = {{2, 1664, 1408}, {2, 1664, 1408}};
+    gert::StorageShape x1Shape = {{96, 1408}, {96, 1408}};
+    gert::StorageShape x2Shape = {{2, 1664, 1408}, {2, 1664, 1408}};
     gert::StorageShape x2ScaleShape = {{1664}, {1664}};
     gert::StorageShape outputShape;
 
     int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
     auto holder =
         gert::InferShapeContextFaker()
-            .NodeIoNum(7, 1)
+            .NodeIoNum(11, 1)
             .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
             .InputShapes({&x1Shape, &x2Shape, nullptr, nullptr, &x2ScaleShape,
                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr})
             .OutputShapes({&outputShape})
             .NodeAttrs(
                 {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                 {"compute_type", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                 {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                 {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                 {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>("swiglu")}})
             .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
