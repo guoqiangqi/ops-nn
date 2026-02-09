@@ -47,7 +47,14 @@ ASCENDC_TPL_SEL(
 );
 //simt tilingdata
 struct AdaptiveAvgPool3DGradTilingDataV35 {
-
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
 };
 
 } // namespace AdaptiveAvgPool3DGradOp

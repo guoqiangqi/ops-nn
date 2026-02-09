@@ -30,6 +30,14 @@ bool AdaptiveAvgPool3DGradTilingSimt::IsCapable()
 ge::graphStatus AdaptiveAvgPool3DGradTilingSimt::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3DGradTilingSimt DoOpTiling.");
+    tilingData_->nDim = inputData.nX;
+    tilingData_->cDim = inputData.cX;
+    tilingData_->dInDim = inputData.dX;
+    tilingData_->hInDim = inputData.hX;
+    tilingData_->wInDim = inputData.wX;
+    tilingData_->dOutDim = inputData.dGrad;
+    tilingData_->hOutDim = inputData.hGrad;
+    tilingData_->wOutDim = inputData.wGrad;
     return ge::GRAPH_SUCCESS;
 }
 
