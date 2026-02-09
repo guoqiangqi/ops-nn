@@ -61,7 +61,7 @@ void IndexFillSimtTiling::DoUBTiling()
         // 判断numel_per_core是否超过ub大小，进行ub切分
         int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;
         // maxUbAvailable表示ub最大能承载的元素数
-        int64_t maxUbAvailable = Ops::Base::FloorAlign((static_cast<int64_t>(ubSize_ - UB_RESVERVED_SIZE) / inputData.dtypeSize), oneBlockNum);
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - UB_RESVERVED_SIZE) / inputData.dtypeSize), oneBlockNum);
         int64_t ubFactor = numel_per_core;
         while (ubFactor > maxUbAvailable) {
             // 如果一个批次搬运的数据量numel_per_core大于ub最大可承载元素数，则需要进一步进行ub切分
