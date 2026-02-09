@@ -62,5 +62,5 @@ uint64_t AdaptiveAvgPool3DGradTilingSimt::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
 }
 
-REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3DGrad", AdaptiveAvgPool3DGradTilingSimt, 50);
+REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3DGradTilingSimt, 50);
 }  // namespace optiling
