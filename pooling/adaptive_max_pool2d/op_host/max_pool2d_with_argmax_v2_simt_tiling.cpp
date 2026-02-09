@@ -115,7 +115,7 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::GetShapeAttrsInfo()
 
     if (inputShape.GetDimNum() != NCHW_DIMS) {
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: input shape dim = %zu, should be equal 5",
+                                        "AdaptiveMaxPool2d: input shape dim = %zu, should be equal 4",
                                         inputShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }

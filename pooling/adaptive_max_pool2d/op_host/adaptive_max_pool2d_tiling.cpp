@@ -20,12 +20,10 @@ using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
 constexpr uint64_t NCHW_DIM_N = 0;
 constexpr uint64_t NCHW_DIM_C = 1;
-constexpr uint64_t NCHW_DIM_H = 3;
-constexpr uint64_t NCHW_DIM_W = 4;
-constexpr uint64_t OUTPUTSIZE_DIMW = 2;
-constexpr uint64_t OUTPUTSIZE_DIM_MAX = 3;
-constexpr uint64_t DIM_NUM_FIVE = 5;
-constexpr uint64_t ASCENDC_WORKSPACE = 16 * 1024 * 1024;
+constexpr uint64_t NCHW_DIM_H = 2;
+constexpr uint64_t NCHW_DIM_W = 3;
+constexpr uint64_t OUTPUTSIZE_DIM_MAX = 2;
+constexpr uint64_t DIM_NUM_FOUR = 4;
 static const gert::Shape g_vec_1_shape = {1};
 
 static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
@@ -80,7 +78,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
         OP_LOGE(nodeName, "x datatype only support float, float16, bfloat16"), return ge::GRAPH_FAILED);
     input_.xDtype = xDtype;
     gert::Shape xShape = EnsureNotScalar(inputX->GetStorageShape());
-    if (xShape.GetDimNum() == DIM_NUM_FIVE) {
+    if (xShape.GetDimNum() == DIM_NUM_FOUR) {
         input_.N = xShape.GetDim(NCHW_DIM_N);
         input_.C = xShape.GetDim(NCHW_DIM_C);
         input_.Hi = xShape.GetDim(NCHW_DIM_H);
@@ -100,22 +98,23 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
     OP_CHECK_IF(
-        outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX, OP_LOGE(nodeName, "the size of outputsize only support 3"),
+        outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX, OP_LOGE(nodeName, "the size of outputsize only support 2"),
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
+    // 校验attr
     OP_CHECK_IF(
-        outputSize[0] <= 0 || outputSize[1] <= 0 || outputSize[OUTPUTSIZE_DIMW] <= 0,
+        outputSize[0] <= 0 || outputSize[1] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
-    input_.Ho = outputSize[1];
-    input_.Wo = outputSize[OUTPUTSIZE_DIMW];
-
+    input_.Ho = outputSize[0];
+    input_.Wo = outputSize[1];
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = ASCENDC_WORKSPACE;
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaces[0] = sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
