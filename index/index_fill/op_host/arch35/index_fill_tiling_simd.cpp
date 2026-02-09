@@ -19,19 +19,19 @@
  * \brief
  */
 
-#include "inc/platform.h"
-#include "runtime2_util.h"
-#include "op_tiling_util.h"
-#include "util/math_util.h"
-#include "op_util.h"
-#include "op_log.h"
-#include "tiling/tiling_templates_registry.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "platform/platform_info.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "index_fill_tiling_simd.h"
 #include "index_fill_tiling_common.h"
 
 namespace optiling {
 constexpr uint64_t BUFFER_NUM = 2;
 constexpr int64_t DCACHE_SIZE_SIMT = 32 * 1024;
-
+constexpr int64_t SPLITQ_SIZE = 2048;
+constexpr int64_t MAX_MASK_SIZE = 2048;
 
 bool IndexFillSimdTiling::IsCapable()
 {
@@ -48,7 +48,8 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
     }
     usedCoreNumQ_ = 1;
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
-    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 && Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) >= 2048) {
+    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 &&
+           Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) * inputData.dtypeSize >= SPLITQ_SIZE) {
         splitQ_ = true;
         usedCoreNumQ_ += 1;
     }
@@ -57,27 +58,23 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
     usedCoreNum_ = usedCoreNum_ * usedCoreNumQ_;
 }
 
-void IndexFillSimdTiling::CalcUBBlock() 
+void IndexFillSimdTiling::CalcUBBlock()
 {
-    ubSize_ -= SIMD_RESERVED_SIZE;
-    ubSize_ -= DCACHE_SIZE_SIMT;
+    ubSize_ = ubSize_ - SIMD_RESERVED_SIZE - DCACHE_SIZE_SIMT;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
-    uint64_t qAlign = Ops::Base::CeilAlign(inputData.Q, ubBlock);
-    uint64_t maskAlign = Ops::Base::CeilAlign(inputData.N, ubBlock);
-    if (qAlign * 3 + maskAlign <= ubSize_) {  // 一次全搬入，不需要切分
-        maskUbFactor_ = maskAlign;
+    uint64_t ubBlockQ = ubBlock / inputData.dtypeSize;
+    uint64_t qAlign = Ops::Base::CeilAlign(inputData.Q, ubBlockQ);
+    uint64_t maskAlign = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    if (qAlign * 3 + maskAlign <= ubSize_) { // 一次全搬入，不需要切分
+        maskUbBuffer_ = maskAlign;
         qUbfactor = qAlign;
     } else {
-        maskUbFactor_ = min(2048, maskAlign);
-        qUbFactor_ = Ops::Base::FloorAlign((ubSize_ - maskUbFactor_) / 3, 32);
+        maskUbBuffer_ = min(MAX_MASK_SIZE, maskAlign);
+        qUbFactor_ = Ops::Base::FloorAlign((ubSize_ - maskUbBuffer_) / 3, ubBlockQ);
         if (qUbFactor_ * 2 > qAlign) {
-            qUbFactor_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(qAlign, 2), 32);
+            qUbFactor_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(qAlign, 2), ubBlockQ);
         }
     }
-    maskTileNum_ = Ops::Base::CeilDiv(maskAlign, maskUbFactor_);
-    maskUbFactor_ = Ops::Base::CeilDiv(maskAlign, maskTileNum_);
-    maskUbTail_ = maskAlign - maskTileNum_ * maskUbFactor_;
-
     qTileNum_ = Ops::Base::CeilDiv(qAlign, qUbFactor_);
     qUbFactor_ = Ops::Base::CeilDiv(qAlign, qTileNum_);
     qUbTail_ = qAlign - qTileNum_ * qUbFactor_;
@@ -120,9 +117,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->perCorePreBlockNum = static_cast<int64_t>(perCorePreBlockNum_);
     tilingData->tailBlockNum = static_cast<int64_t>(tailBlockNum_);
     tilingData->usedCoreNumQ = static_cast<int64_t>(usedCoreNumQ_);
-    tilingData->maskTileNum = static_cast<int64_t>(maskTileNum_);
-    tilingData->maskUbFactor = static_cast<int64_t>(maskUbFactor_);
-    tilingData->maskUbTail = static_cast<int64_t>(maskUbTail_);
+    tilingData->maskUbBuffer = static_cast<int64_t>(maskUbBuffer_);
     tilingData->qTileNum = static_cast<int64_t>(qTileNum_);
     tilingData->qUbFactor = static_cast<int64_t>(qUbFactor_);
     tilingData->qUbTail = static_cast<int64_t>(qUbTail_);
@@ -140,9 +135,7 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << ", perCorePreBlockNum: " << tilingData->perCorePreBlockNum;
     info << ", tailBlockNum: " << tilingData->tailBlockNum;
     info << ", usedCoreNumQ: " << tilingData->usedCoreNumQ;
-    info << ", maskTileNum: " << tilingData->maskTileNum;
-    info << ", maskUbFactor: " << tilingData->maskUbFactor;
-    info << ", maskUbTail: " << tilingData->maskUbTail;
+    info << ", maskUbBuffer: " << tilingData->maskUbBuffer;
     info << ", qTileNum: " << tilingData->qTileNum;
     info << ", qUbFactor: " << tilingData->qUbFactor;
     info << ", qUbTail: " << tilingData->qUbTail;

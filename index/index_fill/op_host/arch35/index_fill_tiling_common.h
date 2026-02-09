@@ -15,20 +15,21 @@
  */
 
 /* !
- * \file index_fill_simt_tiling.h
+ * \file index_fill_tiling_common.h
  * \brief
  */
 
 #ifndef INDEX_FILL_TILING_COMMON_H_
 #define INDEX_FILL_TILING_COMMON_H_
 
-#include "tiling/tiling_base.h"
-#include "index/index_fill/op_kernel/v2/index_fill_struct.h"
+#include "tiling_base/tiling_base.h"
+#include "index/index_fill/op_kernel/arch35/index_fill_struct.h"
 
 namespace optiling
 {
 constexpr int64_t INDEX_INPUT_X = 0;
 constexpr int64_t INDEX_INPUT_INDICES = 1;
+constexpr int64_t INDEX_INPUT_VALUE = 2;
 constexpr int64_t INDEX_OUTPUT_Y = 0;
 constexpr int64_t ROW_ELE_NUM_THRESHOLD = 128;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
@@ -39,19 +40,21 @@ static constexpr uint64_t INDEX_FILL_SIMD_SMALL_Q_TILING_KEY = 10001;
 
 struct IndexFillInputInfo {
     int64_t xDims;
-    int64_t axis;
+    int64_t dim;
     uint64_t P = 0;
     uint64_t N = 0;
     uint64_t Q = 0;
     uint64_t totalProcessElementSize = 0;
     uint64_t indicesNum = 0; // 索引tensor长度
     uint32_t tilingKey = 0;
+    ge::DataType dtype;
+    uint64_t dtypeSize = 0;
 };
 
-class IndexFillCommonTiling : public TilingBaseClass
+class IndexFillCommonTiling : public Ops::NN::Optiling::TilingBaseClass
 {
 public:
-    explicit IndexFillCommonTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit IndexFillCommonTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
     {
     }
     ~IndexFillCommonTiling() override
@@ -64,8 +67,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-    void SetTilingData();
-    void CalcUsedCoreNum();
+    virtual void SetTilingData() = 0;
 
 public:
     ge::DataType dtype_;
@@ -73,22 +75,11 @@ public:
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
 
-private:
+protected:
     IndexFillInputInfo inputData;
     uint64_t usedCoreNum_ = 0;
 };
 
-class IndexFillSimtTiling : public IndexFillCommonTiling
-{
-public:
-    explicit IndexFillSimtTiling(gert::TilingContext* context) : IndexFillCommonTiling(context)
-    {
-    }
-    ~IndexFillSimtTiling() override
-    {
-    }
-};
-
-ge::graphStatus Tiling4IndexFillV2(gert::TilingContext* context);
+ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context);
 }  // namespace optiling
 #endif  // INDEX_FILL_TILING_COMMON_H_

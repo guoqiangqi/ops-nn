@@ -75,9 +75,9 @@ static const std::initializer_list<op::DataType> X2_INT8_X2_SCALE_TYPE_SUPPORT_L
 static const std::initializer_list<op::DataType> INT8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> HIF8_OUT_TYPE_SUPPORT_LIST = {
-    op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {
@@ -92,8 +92,7 @@ static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1,
-                                                                              op::DataType::DT_FLOAT4_E1M2};
+static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> INT32_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
@@ -238,6 +237,7 @@ static inline bool IsAligned(T num, T factor)
 void QuantMatmulChecker::Init()
 {
     socVersion_ = GetCurrentPlatformInfo().GetSocVersion();
+    npuArch_ = op::GetCurrentPlatformInfo().GetCurNpuArch();
     x1_ = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
     x2_ = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
     x1Scale_ = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
@@ -863,7 +863,7 @@ that of %s is %zu, x1 is %zu",  GetX2ScaleName().c_str(),  GetX2ScaleName().c_st
 
 bool QuantMatmulChecker::CheckGroupSize() const
 {
-    if (socVersion_ != SocVersion::ASCEND950) {
+    if (npuArch_ != NpuArch::DAV_3510) {
         return true;
     }
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
@@ -989,7 +989,7 @@ bool QuantMatmulChecker::CheckFormat() const
 {
     auto x2StorageFormat = ge::GetPrimaryFormat(x2_->GetStorageFormat());
     CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
-    if (socVersion_ == SocVersion::ASCEND310P) {
+    if (npuArch_ == NpuArch::DAV_2002) {
         CHECK_RET(x2_->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
     } else {
         CHECK_RET(x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ, false);
@@ -1377,15 +1377,14 @@ but got %s and %s.",
                 op::ToString(x1_->GetDataType()).GetString(), op::ToString(x2_->GetDataType()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    switch (socVersion_) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
+    switch (npuArch_) {
+        case NpuArch::DAV_2201:
             CHECK_RET(CheckDtypeOnlyL0c2out() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
-        case SocVersion::ASCEND950:
+        case NpuArch::DAV_3510:
             CHECK_RET(CheckDtypeL0c2outOrL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
-        case SocVersion::ASCEND310P:
+        case NpuArch::DAV_2002:
             CHECK_RET(CheckDtypeOnlyL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
         default:
