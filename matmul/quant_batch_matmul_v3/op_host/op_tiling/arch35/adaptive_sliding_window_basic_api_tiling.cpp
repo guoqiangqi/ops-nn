@@ -99,6 +99,17 @@ uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
     return inputParams_.batchC;
 }
 
+bool AdaptiveSlidingWindowBasicAPITiling::CheckCoreNum() const
+{
+    auto aicNum = compileInfo_.aicNum;
+    auto aivNum = compileInfo_.aivNum;
+    if (aiv != 2 * aiv) {
+        OP_LOGE(inputParams_.opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
 {
     OP_LOGD(inputParams_.opName, "DoOpTiling of adaptive sliding window basic api tiling strategy.");
@@ -115,6 +126,10 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
     AdaptiveSlidingWindowTiling::CalL1Tiling();
     if (inputParams_.isPertoken) {
         AdaptiveSlidingWindowTiling::CalcUbTiling();
+    }
+    if (!CheckCoreNum()) {
+        OP_LOGE(inputParams_.opName, "CheckCoreNum fail");
+        return ge::GRAPH_FAILED;
     }
     SetTilingData();
     return ge::GRAPH_SUCCESS;

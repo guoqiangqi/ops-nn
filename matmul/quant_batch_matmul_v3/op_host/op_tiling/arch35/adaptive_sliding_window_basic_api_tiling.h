@@ -50,6 +50,7 @@ protected:
     void CalculateNBufferNum4Perblock();
     void CalculateNBufferNum4Cube();
     void CalculateNBufferNum4MX();
+    bool CheckCoreNum() const;
     
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;

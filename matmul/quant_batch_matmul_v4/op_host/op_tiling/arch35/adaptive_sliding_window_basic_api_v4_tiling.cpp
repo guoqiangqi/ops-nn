@@ -359,7 +359,17 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckBatchValidInPertileMode(const gert
      aicoreParams_.l0cSize = compileInfoPtr_->l0cSize;
      aicoreParams_.blockDim = 0;
      return true;
- }
+}
+bool CheckCoreNum() const
+{
+    auto aicNum = compileInfo_.aicNum;
+    auto aivNum = compileInfo_.aivNum;
+    if (aiv != 2 * aiv) {
+        OP_LOGE(inputParams_.opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
+        return false;
+    }
+    return true;
+}
 
 uint64_t AdaptiveSlidingWindowBasicTilingV4::GetTilingKey() const
 {
