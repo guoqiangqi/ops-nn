@@ -66,7 +66,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     tmpRowWs.SetGlobalBuffer((__gm__ TX*)((__gm__ Index*)(workspace + TMP_ROWS)));
     pipe_->InitBuffer(uniqueIdPosBuf_, tilingData_->maxSegIdsInUb * sizeof(Index));
     pipe_->InitBuffer(segmentIdsBuf_, tilingData_->maxSegIdsInUb * sizeof(Index) + platform::GetUbBlockSize());
-    uniqueIdPosLocal = uniqueIdPosBuf_.Get<Index>();
+    uniqueIdPosLocal = uniqueIdPosBuf_.Get<int32_t>();
     segmentIdsLocal = segmentIdsBuf_.Get<Index>();
     segmentIdsLocal_real = segmentIdsLocal[platform::GetUbBlockSize() / sizeof(Index)];
     coreId = GetBlockIdx();
@@ -110,10 +110,10 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
     uint32_t offset = platform::GetUbBlockSize() / sizeof(Index);
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<Index> orderReg;
-        AscendC::MicroAPI::RegTensor<Index> selReg;
-        AscendC::MicroAPI::RegTensor<int32_t> indicesReg;
-        AscendC::MicroAPI::RegTensor<int32_t> indicesShiftOneReg;
+        AscendC::MicroAPI::RegTensor<int32_t> orderReg;
+        AscendC::MicroAPI::RegTensor<int32_t> selReg;
+        AscendC::MicroAPI::RegTensor<Index> indicesReg;
+        AscendC::MicroAPI::RegTensor<Index> indicesShiftOneReg;
         AscendC::MicroAPI::MaskReg cmpMask;
         AscendC::MicroAPI::MaskReg maskRegUpdate;
         AscendC::MicroAPI::UnalignReg u0;
