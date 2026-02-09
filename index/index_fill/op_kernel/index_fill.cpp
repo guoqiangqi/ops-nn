@@ -28,6 +28,7 @@ using namespace IndexFillNS;
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
     AscendC::TPipe tpipe;
+    REGISTER_TILING_DEFAULT(TilingDataStructIndexFill);
 #if (defined(DTYPE_X))
     if (TILING_KEY_IS(0)) {
         GET_TILING_DATA(tilingData, tiling);
