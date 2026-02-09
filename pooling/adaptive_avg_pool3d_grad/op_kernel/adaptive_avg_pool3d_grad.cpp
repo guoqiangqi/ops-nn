@@ -54,7 +54,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
     GET_TILING_DATA(tiling_data, tiling);
     if (TILING_KEY_IS(0)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradFloat<float> op;
+        KernelAdaptiveAvgPool3DGradFloat<float> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
@@ -63,7 +63,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     } else if (TILING_KEY_IS(10)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradCast<half> op;
+        KernelAdaptiveAvgPool3DGradCast<half> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
@@ -72,7 +72,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     } else if (TILING_KEY_IS(20)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradCast<bfloat16_t> op;
+        KernelAdaptiveAvgPool3DGradCast<bfloat16_t> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
@@ -81,7 +81,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     } else if (TILING_KEY_IS(1)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradNcLargeFloat<float> op;
+        KernelAdaptiveAvgPool3DGradNcLargeFloat<float> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
@@ -90,7 +90,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     } else if (TILING_KEY_IS(11)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradNcLargeCast<half> op;
+        KernelAdaptiveAvgPool3DGradNcLargeCast<half> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
@@ -99,7 +99,7 @@ extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.ReleaseEventID();
     } else if (TILING_KEY_IS(21)) {
         TPipe pipe;
-        KernelAdaptiveAvgPool3dGradNcLargeCast<bfloat16_t> op;
+        KernelAdaptiveAvgPool3DGradNcLargeCast<bfloat16_t> op;
         op.Init(y_grad, x_grad, workspace, &tiling_data, &pipe);
         op.InitBuffer();
         op.GetLocalTensor();
