@@ -79,7 +79,6 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     uint64_t outputGmOffset = coreId * tilingData_->initNumPerCore;
     outputGmInit.SetGlobalBuffer((__gm__ TX *)(output) + outputGmOffset);
     InitGlobalMemory(outputGmInit, initCoreReal, static_cast<TX>(0));
-    InitGlobalMemory(tmpIdWs, TMP_ROWS, static_cast<Index>(-1));
     SyncAll();
     return;
 }
@@ -274,18 +273,18 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Process()
     uint64_t baseOffset = coreId * segIdsPerCore;
     if (tilingData_->isDeterministic == 1) {
         for (uint32_t i = 0; i < loopTimes - 1; i++){
-            CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + i * tilingData_->segIdsPerLoop, segIds);
-            ProcessEachLoopForDeterminstic(segIds, baseOffset + i * tilingData_->segIdsPerLoop);
+            CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + i * segIds, segIds);
+            ProcessEachLoopForDeterminstic(segIds, baseOffset + i * segIds);
         }
-        CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + loopTimes * tilingData_->segIdsPerLoop, tailSegIds);
-        ProcessEachLoopForDeterminstic(tailSegIds, baseOffset + loopTimes * tilingData_->segIdsPerLoop);
+        CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + (loopTimes - 1) * segIds, tailSegIds);
+        ProcessEachLoopForDeterminstic(tailSegIds, baseOffset + (loopTimes - 1) * segIds);
     } else {
         for (uint32_t i = 0; i < loopTimes - 1; i++){
-            CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + i * tilingData_->segIdsPerLoop, segIds);
-            ProcessEachLoop(segIds, baseOffset + i * tilingData_->segIdsPerLoop);
+            CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + i * segIds, segIds);
+            ProcessEachLoop(segIds, baseOffset + i * segIds);
         }
-        CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + loopTimes * tilingData_->segIdsPerLoop, tailSegIds);
-        ProcessEachLoop(tailSegIds, baseOffset + loopTimes * tilingData_->segIdsPerLoop);
+        CopySegmentIdsIn(segmentIdsLocal_real, baseOffset + (loopTimes - 1) * segIds, tailSegIds);
+        ProcessEachLoop(tailSegIds, baseOffset + (loopTimes - 1) * segIds);
     }
     return;
 }
