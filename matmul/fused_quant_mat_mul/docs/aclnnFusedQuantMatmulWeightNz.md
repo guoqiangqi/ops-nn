@@ -64,8 +64,6 @@ aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
   const aclTensor *biasOptional,
   const aclTensor *x3Optional,
   const char      *fusedOpType,
-  bool             transposeX1,
-  bool             transposeX2,
   int64_t          groupSizeOptional,
   aclTensor       *out,
   uint64_t        *workspaceSize,
@@ -220,26 +218,6 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>公式中的输入fusedOpType，表示指定QuantBatchMatmul算子支持的融合模式。</td>
         <td>融合模式取值必须是"gelu_erf"、"gelu_tanh"中的一种。</td>
         <td>STRING</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>transposeX1</td>
-        <td>输入</td>
-        <td>表示x1的输入shape是否包含transpose。</td>
-        <td>-</td>
-        <td>BOOL</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>transposeX2</td>
-        <td>输入</td>
-        <td>表示x2的输入shape是否包含transpose。</td>
-        <td>-</td>
-        <td>BOOL</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -597,8 +575,6 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-      bool transposeX1 = false;
-      bool transposeX2 = false;
       int64_t groupSize = 0;
       const char fusedOpType[] = "gelu_tanh";
 
@@ -625,7 +601,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       // 调用aclnnFusedQuantMatmulWeightNz第一段接口
       workspaceSize = 0;
       ret = aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
-          x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, fusedOpType, transposeX1, transposeX2, groupSize, out,
+          x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, fusedOpType, groupSize, out,
           &workspaceSize, &executor);
 
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
