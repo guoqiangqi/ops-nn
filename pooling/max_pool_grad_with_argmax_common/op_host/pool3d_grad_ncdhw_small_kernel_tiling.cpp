@@ -79,15 +79,18 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride); 
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t wInputAligned = Ops::Base::CeilAlign(splitData.wOutputInner + inputData->wKernel - 1, baseData.maxDataNumInOneBlock); 
 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;   
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
+    splitData.inputBufferSize = splitData.highAxisInner * (splitData.dOutputInner + inputData->dKernel - 1) *
+                                (splitData.hOutputInner + inputData->hKernel - 1) * wInputAligned;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes * 2; // orig_y and grads
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
 
-    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
+    int64_t tmpTotalBufferSize =  splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
@@ -386,6 +389,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
     info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
 
+    info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
     info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
@@ -430,6 +434,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->normalCoreProcessNum=splitData.normalCoreProcessNum;
     tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum;
     tilingData->usedCoreNum=splitData.usedCoreNum;
+    tilingData->inputBufferSize=splitData.inputBufferSize;
     tilingData->outputBufferSize=splitData.outputBufferSize;
     tilingData->gradBufferSize=splitData.gradBufferSize;
     tilingData->argmaxBufferSize=splitData.argmaxBufferSize;

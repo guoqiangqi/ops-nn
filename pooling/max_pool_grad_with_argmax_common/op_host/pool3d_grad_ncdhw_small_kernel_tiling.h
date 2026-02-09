@@ -105,6 +105,7 @@ struct Pool3DGradNCDHWSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     // DoBufferCalculate
+    int64_t inputBufferSize{0};
     int64_t outputBufferSize{0};
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
