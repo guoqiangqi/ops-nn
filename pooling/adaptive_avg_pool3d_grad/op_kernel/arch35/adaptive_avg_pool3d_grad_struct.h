@@ -49,16 +49,16 @@ namespace AdaptiveAvgPool3dGradOp {
 //     )
 // );
 // //simt tilingdata
-// struct AdaptiveAvgPool3dGradTilingDataV35 {
-//     int64_t nDim = 0;
-//     int64_t cDim = 0;
-//     int64_t dInDim = 0;
-//     int64_t hInDim = 0;
-//     int64_t wInDim = 0;
-//     int64_t dOutDim = 0;
-//     int64_t hOutDim = 0;
-//     int64_t wOutDim = 0;
-// };
+struct AdaptiveAvgPool3dGradTilingDataV35 {
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
+};
 
 } // namespace AdaptiveAvgPool3dGradOp
 #endif  // MAX_POOL3D_GRAD_WITH_ARGMAX_STRUCT_H_
