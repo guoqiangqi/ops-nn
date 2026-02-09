@@ -32,9 +32,6 @@ const int64_t FIRPOS = 0;
 const int64_t SECPOS = 1;
 constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t MAX_THREAD_NUM = 256;
-constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
-
-
 
 struct InputSIMTInfo {
     array<uint64_t, NCHW_DIMS> inputShape;
@@ -63,8 +60,6 @@ protected:
     ge::graphStatus DoOpTiling() override;
     // 计算TilingKey
     uint64_t GetTilingKey() const;
-    // 分配workspace
-    ge::graphStatus GetWorkspaceSize() override;
     // 保存Tiling数据
     ge::graphStatus PostTiling() override;
     // tiling信息打屏
@@ -80,8 +75,6 @@ private:
     int wDimPos = 3;
     int64_t outputDataCount = 0;
 };
-
-// REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool2d, AdaMaxPool2dTilingSIMT, 2);
 
 struct AdaMaxPool2dSimtCompileInfo{
     uint64_t coreNum;

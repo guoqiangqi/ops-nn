@@ -159,10 +159,6 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
     // 检查tiling结果
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);
-    // auto block_dim = tiling_context->GetBlockDim();
-    // ASSERT_EQ(block_dim, param.expected_block_dim);
-    // auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    // ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
 }
 
 static AdaptiveMaxPool2dTilingTestParam cases[] = {
