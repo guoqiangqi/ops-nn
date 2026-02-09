@@ -39,6 +39,7 @@ REGISTER_TILING_DATA_CLASS(IndexFill, IndexFillTilingData)
 struct IndexFillCompileInfo {
   int32_t totalCoreNum = 0;
   uint64_t ubSizePlatForm = 0;
+  bool is_ascendc{false};
 };
 }
 #endif
