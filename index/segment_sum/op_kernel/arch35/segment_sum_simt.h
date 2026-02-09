@@ -50,7 +50,8 @@ private:
     const SegmentSumSimtTilingData* tilingData_;
     uint32_t loopTimes, segIds, tailSegIds;
     uint32_t threadNum, threadBlock;
-    LocalTensor<Index> uniqueIdPosLocal, segmentIdsLocal, segmentIdsLocal_real;
+    LocalTensor<int32_t> uniqueIdPosLocal;
+    LocalTensor<Index> segmentIdsLocal, segmentIdsLocal_real;
     int32_t coreId;
     int32_t coreNum;
 };
@@ -102,7 +103,7 @@ template <typename TX, typename Index>
 __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_t segmentIdsNum)
 {
     __ubuf__ Index* segmentIdsAddr = (__ubuf__ Index*)segmentIdsLocal.GetPhyAddr();
-    __ubuf__ Index* segIdsPosAddr = (__ubuf__ Index*)uniqueIdPosLocal.GetPhyAddr();
+    __ubuf__ int32_t* segIdsPosAddr = (__ubuf__ Index*)uniqueIdPosLocal.GetPhyAddr();
     uint32_t vl = platform::GetVRegSize() / sizeof(Index);
     uint16_t loopCnt = (uint16_t)(ops::CeilDiv(static_cast<uint32_t>(segmentIdsNum), vl));
     uint32_t maskCount = segmentIdsNum;
@@ -111,8 +112,8 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
     {
         AscendC::MicroAPI::RegTensor<Index> orderReg;
         AscendC::MicroAPI::RegTensor<Index> selReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesShiftOneReg;
+        AscendC::MicroAPI::RegTensor<int32_t> indicesReg;
+        AscendC::MicroAPI::RegTensor<int32_t> indicesShiftOneReg;
         AscendC::MicroAPI::MaskReg cmpMask;
         AscendC::MicroAPI::MaskReg maskRegUpdate;
         AscendC::MicroAPI::UnalignReg u0;
@@ -149,65 +150,27 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
 }
 
 template <typename TX, typename Index>
-__aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segmentIdsNum, uint64_t baseOffset)
-{
-    auto vectorWaitMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
-    WaitFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
-    Duplicate(segmentIdsLocal, static_cast<Index>(-1), platform::GetUbBlockSize() / sizeof(Index));
-    uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
-    __gm__ TX* inputAddr = (__gm__ TX*)xGm.GetPhyAddr();
-    __gm__ Index* segmentIdsAddr = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
-    __gm__ TX* outputAddr = (__gm__ TX*)outputGm.GetPhyAddr();
-    asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock},
-                                inputAddr, segmentIdsAddr, outputAddr, tilingData_->innerDim,
-                                uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
-                                baseOffset, segmentIdsNum);
-}
-
-template <typename TX, typename Index>
-__aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic(uint32_t segmentIdsNum, uint64_t baseOffset)
-{
-    auto vectorWaitMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
-    WaitFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
-    Duplicate(segmentIdsLocal, static_cast<Index>(-1), platform::GetUbBlockSize() / sizeof(Index));
-    uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
-    __gm__ TX* inputAddr = (__gm__ TX*)xGm.GetPhyAddr();
-    __gm__ Index* segmentIdsAddr = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
-    __gm__ TX* outputAddr = (__gm__ TX*)outputGm.GetPhyAddr();
-    __gm__ Index* segmentIdsWsAddr = (__gm__ Index*)tmpIdWs.GetPhyAddr();
-    __gm__ TX* xWsAddr = (__gm__ TX*)tmpRowWs.GetPhyAddr();
-    asc_vf_call<ComputeForDeterminstic<TX, Index>>(dim3{threadNum, threadBlock},
-                                inputAddr, segmentIdsAddr, outputAddr, xWsAddr, segmentIdsWsAddr, tilingData_->innerDim,
-                                uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
-                                baseOffset, segmentIdsNum);
-    SyncAll();
-    asc_vf_call<ComputeInWs<TX, Index>>(xWsAddr, segmentIdsWsAddr, outputAddr, tilingData_->innerDim);  
-}
-
-template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute()
-    // __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint32_t colSize,
-    // uint32_t uniqueIdNum, __local_mem__ uint32_t* uniqueIdPosAddr, uint32_t baseOffset, uint32_t idsNum)
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint32_t colSize,
+    uint32_t uniqueIdNum, __local_mem__ uint32_t* uniqueIdPosAddr, uint32_t baseOffset, uint32_t idsNum)
 {
-    // int16_t blockNum = blockDim.y;
-    // int16_t blockIdx = threadIdx.y;
-    // for (uint32_t i = blockIdx; i < uniqueIdNum; i += blockNum) {
-    //     TX res = 0;
-    //     uint32_t nextIdPos = (i != uniqueIdNum - 1) ? uniqueIdPosAddr[i+1] : idsNum;
-    //     for (int32_t j = uniqueIdPosAddr[i]; j < nextIdPos; j++) {
-    //         int32_t offset = (baseOffset + j) * colSize + threadIdx.x;
-    //         res += xAddr[offset];
-    //     }
-    //     int32_t outputOffset = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]] * colSize + threadIdx.x;
-    //     if (i == 0 || i == uniqueIdNum - 1) {
-    //         asc_atomic_add(outputAddr + outputOffset, res);
-    //     } else {
-    //         outputAddr[outputOffset] = res;
-    //     }
-    // }
-    // return;
+    int16_t blockNum = blockDim.y;
+    int16_t blockIdx = threadIdx.y;
+    for (uint32_t i = blockIdx; i < uniqueIdNum; i += blockNum) {
+        TX res = 0;
+        uint32_t nextIdPos = (i != uniqueIdNum - 1) ? uniqueIdPosAddr[i+1] : idsNum;
+        for (int32_t j = uniqueIdPosAddr[i]; j < nextIdPos; j++) {
+            int32_t offset = (baseOffset + j) * colSize + threadIdx.x;
+            res += xAddr[offset];
+        }
+        int32_t outputOffset = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]] * colSize + threadIdx.x;
+        if (i == 0 || i == uniqueIdNum - 1) {
+            asc_atomic_add(outputAddr + outputOffset, res);
+        } else {
+            outputAddr[outputOffset] = res;
+        }
+    }
+    return;
 }
 
 template <typename TX, typename Index>
@@ -261,6 +224,44 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeInWs(__gm__ TX*
             outputAddr[outputOffset] = res;
         }   
     }    
+}
+
+template <typename TX, typename Index>
+__aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segmentIdsNum, uint64_t baseOffset)
+{
+    auto vectorWaitMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    WaitFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    Duplicate(segmentIdsLocal, static_cast<Index>(-1), platform::GetUbBlockSize() / sizeof(Index));
+    uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
+    __gm__ TX* inputAddr = (__gm__ TX*)xGm.GetPhyAddr();
+    __gm__ Index* segmentIdsAddr = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
+    __gm__ TX* outputAddr = (__gm__ TX*)outputGm.GetPhyAddr();
+    asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock},
+                                inputAddr, segmentIdsAddr, outputAddr, tilingData_->innerDim,
+                                uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
+                                baseOffset, segmentIdsNum);
+}
+
+template <typename TX, typename Index>
+__aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic(uint32_t segmentIdsNum, uint64_t baseOffset)
+{
+    auto vectorWaitMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    WaitFlag<HardEvent::MTE2_V>(vectorWaitMTE2);
+    Duplicate(segmentIdsLocal, static_cast<Index>(-1), platform::GetUbBlockSize() / sizeof(Index));
+    uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
+    __gm__ TX* inputAddr = (__gm__ TX*)xGm.GetPhyAddr();
+    __gm__ Index* segmentIdsAddr = (__gm__ Index*)segmentIdsGm.GetPhyAddr();
+    __gm__ TX* outputAddr = (__gm__ TX*)outputGm.GetPhyAddr();
+    __gm__ Index* segmentIdsWsAddr = (__gm__ Index*)tmpIdWs.GetPhyAddr();
+    __gm__ TX* xWsAddr = (__gm__ TX*)tmpRowWs.GetPhyAddr();
+    asc_vf_call<ComputeForDeterminstic<TX, Index>>(dim3{threadNum, threadBlock},
+                                inputAddr, segmentIdsAddr, outputAddr, xWsAddr, segmentIdsWsAddr, tilingData_->innerDim,
+                                uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
+                                baseOffset, segmentIdsNum);
+    SyncAll();
+    asc_vf_call<ComputeInWs<TX, Index>>(xWsAddr, segmentIdsWsAddr, outputAddr, tilingData_->innerDim);  
 }
 
 template <typename TX, typename Index>

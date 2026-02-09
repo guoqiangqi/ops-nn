@@ -81,7 +81,7 @@ uint64_t SegmentSumSimtTiling::GetTilingKey() const
 ge::graphStatus SegmentSumSimtTiling::GetWorkspaceSize()
 {
     auto currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = 16 * 1024 * s1024;
     if (isDeterministic_ == 1) {
         uint64_t ws_size = ROWS_IN_WORKSPACE * innerDim_ * valueTypeBytes_ + 
                            ROWS_IN_WORKSPACE * idTypeBytes_;
