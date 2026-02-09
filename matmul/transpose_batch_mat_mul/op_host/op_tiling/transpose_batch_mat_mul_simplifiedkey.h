@@ -26,6 +26,7 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t
     static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
     static const int32_t INPUT0_INDEX = 0;
     static const int32_t INPUT1_INDEX = 1;
+    static const int32_t BIAS_INDEX = 2;
     static const int32_t SCALE_INDEX = 3;
     OP_LOGI(context->GetNodeName(), "Enter genSimplifiedKey.");
     OP_TILING_CHECK(simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
@@ -41,12 +42,15 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t
     auto input0DataType = context->GetInputDesc(INPUT0_INDEX)->GetDataType();
     auto input1DataType = context->GetInputDesc(INPUT1_INDEX)->GetDataType();
     auto outputDataType = context->GetOutputDesc(0)->GetDataType();
-    auto scaleDataType = input0DataType;
+    auto scaleDataType = ge::DT_INT64;
+    auto biasDataType = input0DataType;
     // 二进制发布json有无scale场景合并为同一个json发布，当无法获取scale信息时，当前约定使用input0的信息代替
+    if (context->GetOptionalInputDesc(BIAS_INDEX) != nullptr) {
+        biasDataType = context->GetOptionalInputDesc(BIAS_INDEX)->GetDataType();
+    }
     if (context->GetOptionalInputDesc(SCALE_INDEX) != nullptr) {
         scaleDataType = context->GetOptionalInputDesc(SCALE_INDEX)->GetDataType();
     }
-
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
     simpleKeyTemp.append(std::to_string(input0Format))
@@ -54,12 +58,14 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t
         .append(std::to_string(input1Format))
         .append("/")
         .append(std::to_string(ge::FORMAT_ND))
-        .append("/") // scale的format均为FormatND,因此约束为仅通过FORMAT_ND参与匹配
+        .append("/") // bias的format均为FormatND,因此约束为仅通过FORMAT_ND参与匹配
         .append(std::to_string(outputFormat))
         .append("/")
         .append(std::to_string(input0DataType))
         .append("/")
         .append(std::to_string(input1DataType))
+        .append("/")
+        .append(std::to_string(biasDataType))
         .append("/")
         .append(std::to_string(scaleDataType))
         .append("/")
