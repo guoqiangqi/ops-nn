@@ -45,7 +45,7 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    void CalcUsedCoreNum();
+    void DoUBTiling();
 };
 
 ge::graphStatus Tiling4IndexFillSupportSimt(gert::TilingContext* context);
