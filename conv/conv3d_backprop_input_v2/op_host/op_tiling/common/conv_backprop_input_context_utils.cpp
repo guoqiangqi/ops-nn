@@ -921,12 +921,12 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
     int32_t padHDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.d - 1));
     int32_t padUDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.h - 1));
     int32_t padLDimUp = std::min(PAD_DIM_UP, static_cast<int32_t>(otherParams.b_shape.w - 1));
-    runInfoV2.pad_h = runInfoV2.pad_h > padHDimUp ? padHDimUp : pad_head;
-    runInfoV2.pad_t = runInfoV2.pad_d > padHDimUp ? padHDimUp : pad_tail;
-    runInfoV2.pad_u = runInfoV2.pad_u > padUDimUp ? padUDimUp : pad_up;
-    runInfoV2.pad_d = runInfoV2.pad_d > padUDimUp ? padUDimUp : pad_down;
-    runInfoV2.pad_l = runInfoV2.pad_l > padLDimUp ? padLDimUp : pad_left;
-    runInfoV2.pad_r = runInfoV2.pad_r > padLDimUp ? padLDimUp : pad_right;
+    runInfoV2.pad_h = pad_head > padHDimUp ? padHDimUp : pad_head;
+    runInfoV2.pad_t = pad_tail > padHDimUp ? padHDimUp : pad_tail;
+    runInfoV2.pad_u = pad_up > padUDimUp ? padUDimUp : pad_up;
+    runInfoV2.pad_d = pad_down > padUDimUp ? padUDimUp : pad_down;
+    runInfoV2.pad_l = pad_left > padLDimUp ? padLDimUp : pad_left;
+    runInfoV2.pad_r = pad_right > padLDimUp ? padLDimUp : pad_right;
   }
 
   if (op_type == optiling::OpTypeV2::kConv3DTransposeV2) {
