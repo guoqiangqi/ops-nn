@@ -40,7 +40,7 @@ public:
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void CopyOut();
     __aicore__ inline void CopyIn();
-    __aicore__ inline void Compute()
+    __aicore__ inline void Compute();
     __aicore__ inline void ConvertIndexWithoutPadAlign(
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset);
@@ -458,7 +458,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     LoopModeParams loopModeParamsT2;
     if constexpr(IS_PAD == 1){
-        int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, blockSize_ / sizeof(TYPE_ORIG_X)) * (blockSize_ / sizeof(TYPE_ORIG_X));
+        int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
         loopModeParamsT2.loop1Size = highAxisActual_;
         loopModeParamsT2.loop2Size = dInputActualNoPad_;
         loopModeParamsT2.loop1SrcStride = tilingData_.dInput * tilingData_.hInput * tilingData_.wInput * sizeof(TYPE_ORIG_X); 
