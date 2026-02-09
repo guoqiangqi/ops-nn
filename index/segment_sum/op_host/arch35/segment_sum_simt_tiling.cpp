@@ -39,8 +39,8 @@ ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
     initNumPerCore_ = outputSize / totalCoreNum_;
     initNumTailCore_ = outputSize - (totalCoreNum_ - 1) * initNumPerCore_;
     
-    uint64_t segIdsPerCore_ = outerDim_ / totalCoreNum_;
-    uint64_t segIdsTailCore_ = outerDim_ - segIdsPerCore_ * (totalCoreNum_-1);
+    segIdsPerCore_ = outerDim_ / totalCoreNum_;
+    segIdsTailCore_ = outerDim_ - segIdsPerCore_ * (totalCoreNum_-1);
     maxSegIdsInUb = (ubSize_ / DOUBLE - ubBlockSize_) / idTypeBytes_;
     segIdsPerLoop_ = maxSegIdsInUb > segIdsPerCore_ ? segIdsPerCore_ : maxSegIdsInUb;
     segIdsPerLoopTailCore_ = maxSegIdsInUb > segIdsTailCore_ ? segIdsTailCore_ : maxSegIdsInUb;
@@ -81,7 +81,7 @@ uint64_t SegmentSumSimtTiling::GetTilingKey() const
 ge::graphStatus SegmentSumSimtTiling::GetWorkspaceSize()
 {
     auto currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = 16 * 1024 * s1024;
+    currentWorkspace[0] = 16 * 1024 * 1024;
     if (isDeterministic_ == 1) {
         uint64_t ws_size = ROWS_IN_WORKSPACE * innerDim_ * valueTypeBytes_ + 
                            ROWS_IN_WORKSPACE * idTypeBytes_;

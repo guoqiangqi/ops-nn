@@ -103,7 +103,7 @@ template <typename TX, typename Index>
 __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_t segmentIdsNum)
 {
     __ubuf__ Index* segmentIdsAddr = (__ubuf__ Index*)segmentIdsLocal.GetPhyAddr();
-    __ubuf__ int32_t* segIdsPosAddr = (__ubuf__ Index*)uniqueIdPosLocal.GetPhyAddr();
+    __ubuf__ int32_t* segIdsPosAddr = (__ubuf__ int32_t*)uniqueIdPosLocal.GetPhyAddr();
     uint32_t vl = platform::GetVRegSize() / sizeof(Index);
     uint16_t loopCnt = (uint16_t)(ops::CeilDiv(static_cast<uint32_t>(segmentIdsNum), vl));
     uint32_t maskCount = segmentIdsNum;
@@ -141,12 +141,12 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
                 AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
                     selReg, orderReg, cmpMask);
             }
-            AscendC::MicroAPI::DataCopyUnAlign<Index, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 segmentIdsAddr, selReg, ureg);
         }
         AscendC::MicroAPI::DataCopyUnAlignPost(segmentIdsAddr, ureg);
     }
-    return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(Index));
+    return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
 }
 
 template <typename TX, typename Index>
