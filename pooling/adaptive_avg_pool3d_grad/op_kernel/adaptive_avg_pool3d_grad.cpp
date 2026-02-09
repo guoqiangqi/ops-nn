@@ -24,7 +24,7 @@
 using namespace AscendC;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 using namespace AdaptiveAvgPool3DGradOp;
-//template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
+template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
 __global__ __aicore__ void adaptive_avg_pool3d_grad(
     GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
