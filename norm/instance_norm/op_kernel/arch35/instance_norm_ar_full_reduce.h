@@ -424,6 +424,7 @@ private:
         uint32_t binaryAddRemainder = reduceNum - binaryAddQuotient;
         uint16_t binaryAddRemainderCeilLoop = (binaryAddRemainder + VL_FP32 - 1) / VL_FP32;
         uint16_t binaryAddRemainderFloorLoop = binaryAddRemainder / VL_FP32;
+        #pragma no_simd_vf_fusion
         __VEC_SCOPE__
         {
             RegTensor<float> x;
@@ -515,6 +516,7 @@ private:
         uint32_t binaryAddRemainder = reduceNum - binaryAddQuotient;
         uint16_t binaryAddRemainderCeilLoop = (binaryAddRemainder + VL_FP32 - 1) / VL_FP32;
         uint16_t binaryAddRemainderFloorLoop = binaryAddRemainder / VL_FP32;
+        #pragma no_simd_vf_fusion
         __VEC_SCOPE__
         {
             RegTensor<float> x;
