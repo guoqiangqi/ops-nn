@@ -34,6 +34,7 @@
 using namespace std;
 using namespace op;
 using namespace Ops::NN;
+
 static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
@@ -43,6 +44,12 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataT
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr int BLOCK_SIZE = 16;
 static constexpr int SUPPORTED_INNER_AXIS = 65536;
+constexpr size_t MIN_DIM_NUM_ND = 2;
+static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+static constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+static const int NZ_K0_VALUE_16 = 16;
+static const int NZ_K0_VALUE_32 = 8;
+static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
                                 const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y)
@@ -213,6 +220,98 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     return ACLNN_SUCCESS;
 }
 
+// static bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose) {
+//     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
+//     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+//     // check if tensor is contiguous layout
+//     if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
+//         OP_LOGD("TransposeBatchMatMul GetTransposeAttrValue, find tensor is not contiguous.");
+//         const_cast<aclTensor *>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
+//         if (!CheckSpecialCase(tensor, dim1, dim2)) {
+//             return !transpose;
+//         }
+//     }
+//     return transpose;
+// }
+
+static bool GetTransposeAttrValue(const aclTensor *tensor) {
+    int64_t dim1 = tensor->GetViewShape().GetDimNum() - LAST_FIRST_DIM_INDEX;
+    int64_t dim2 = tensor->GetViewShape().GetDimNum() - LAST_SECOND_DIM_INDEX;
+    // check if tensor is contiguous layout
+    // viewStride [1, K] viewShape [K, N] -> transpose=True
+    // viewStride [K, 1] viewShape [K, N] -> transpose=False
+    // K or N = 1 -> transpose=undeterminated
+    if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
+        OP_LOGI("TransposeBatchMatMul GetTransposeAttrValue, find tensor not contiguous.");
+        return true;
+    }
+    return false;
+}
+
+op::Shape GetWeightNzShape(const aclTensor* input, bool transpose)
+{
+    size_t viewDimNum = input->GetViewShape().GetDimNum();
+    uint64_t k = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_FIRST_DIM_INDEX)
+                           : input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX);
+    uint64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX)
+                           : input->GetViewShape().GetDim(viewDimNum - LAST_FIRST_DIM_INDEX);
+    // cal C0
+    int c0 = NZ_K0_VALUE_16;
+    if (input->GetDataType() == DataType::DT_FLOAT) {
+        c0 = NZ_K0_VALUE_32;
+    }
+    uint64_t k0 = transpose ? c0 : NZ_STORAGE_PENULTIMATE_DIM;
+    uint64_t n0 = transpose ? NZ_STORAGE_PENULTIMATE_DIM : c0;
+    uint64_t k1 = static_cast<uint64_t>(Ops::CeilDiv(static_cast<uint64_t>(k), k0));
+    uint64_t n1 = static_cast<uint64_t>(Ops::CeilDiv(static_cast<uint64_t>(n), n0));
+
+    op::Shape weightNzShape;
+    // for batch dims
+    for (size_t i = 0; i < viewDimNum - LAST_SECOND_DIM_INDEX; i++) {
+        weightNzShape.AppendDim(input->GetViewShape().GetDim(i));
+    }
+
+    if (transpose) {
+        weightNzShape.AppendDim(k1);
+        weightNzShape.AppendDim(n1);
+    } else {
+        weightNzShape.AppendDim(n1);
+        weightNzShape.AppendDim(k1);
+    }
+    // 16 c0 外轴固定16, 内轴c0, 不转置时 [n1, k1, 16, c0]， 转置时[k1, n1, 16, c0]
+    weightNzShape.AppendDim(NZ_STORAGE_PENULTIMATE_DIM);
+    weightNzShape.AppendDim(c0);
+
+    return weightNzShape;
+}
+
+bool CheckWeightNzStorageShape(const op::Shape& nzShape, const op::Shape& storageShape)
+{
+    uint64_t nzDimMultiply = 1;
+    uint64_t nzDimNum = nzShape.GetDimNum();
+    for (uint64_t i = 0; i < nzDimNum; i++) {
+        nzDimMultiply *= nzShape[i];
+    }
+
+    uint64_t storageDimMultiply = 1;
+    uint64_t storageDimNum = storageShape.GetDimNum();
+    for (uint64_t i = 0; i < storageDimNum; i++) {
+        storageDimMultiply *= storageShape[i];
+    }
+
+    return nzDimMultiply == storageDimMultiply;
+}
+
+const aclTensor* SetTensorToNZFormat(const aclTensor* input, op::Shape& shape, aclOpExecutor* executor)
+{
+    auto formatTensor = executor->CreateView(input, shape, input->GetViewOffset());
+    CHECK_RET(formatTensor != nullptr, nullptr);
+    formatTensor->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
+    formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
+    formatTensor->SetViewShape(input->GetViewShape());
+    return formatTensor;
+}
+
 static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2,
                                                        const aclTensor* scale, const aclIntArray* perm_x1,
                                                        const aclIntArray* perm_x2, const aclIntArray* perm_y,
@@ -303,10 +402,95 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
     return ACLNN_SUCCESS;
 }
 
+aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                                      const aclTensor* scale, const aclIntArray* permX1,
+                                                      const aclIntArray* permX2, const aclIntArray* permY,
+                                                      int8_t cubeMathType, const int32_t batchSplitFactor,
+                                                      aclTensor* out, uint64_t* workspaceSize,
+                                                      aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnTransposeBatchMatMulWeightNz,
+        DFX_IN(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor), DFX_OUT(out));
+
+    if (x2 == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedQuantMatmul WeightNz do not support x2 is nullptr.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    int64_t viewDimNum = x2->GetViewShape().GetDimNum();
+    if(viewDimNum < MIN_DIM_NUM_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    bool transposeX2 = GetTransposeAttrValue(x2);
+    // swap last two dims value
+    if (transposeX2) {
+        const_cast<aclTensor *>(x2)->SetViewShape(SwapLastTwoDimValue(x2->GetViewShape()));
+    }
+
+    op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2);
+    if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+              "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+        aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+        affinity format.");
+      return ACLNN_ERR_PARAM_INVALID;
+    }
+    // 固定写法, 创建OpExecutor
+    auto unique_executor = CREATE_EXECUTOR();
+    x2 = SetTensorToNZFormat(x2, weightNzShape, unique_executor.get());
+    CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 入参检查
+    auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 空tensor 处理
+    if (x1->IsEmpty() || x2->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMulWeightNz do not support empty tensor!");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (bias != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias is not support in TBMM.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 构建matmul计算图
+    const aclTensor* tbmmOut = nullptr;
+    tbmmOut = BuildTransposeBatchMatMulGraph(x1, x2, scale, permX1, permX2, permY,
+                                             cubeMathType, batchSplitFactor, unique_executor.get());
+    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+
+    if (tbmmOut->IsEmpty()) {
+        *workspaceSize = 0;
+        unique_executor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    tbmmOut = l0op::Cast(tbmmOut, out->GetDataType(), unique_executor.get());
+    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    auto viewCopyResult = l0op::ViewCopy(tbmmOut, out, unique_executor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_PARAM_INVALID);
+
+    *workspaceSize = unique_executor->GetWorkspaceSize();
+    unique_executor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnTransposeBatchMatMul(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                       const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnTransposeBatchMatMul);
+
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnTransposeBatchMatMulWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                      const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnTransposeBatchMatMulWeightNz);
 
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
