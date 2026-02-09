@@ -22,6 +22,7 @@
 #include "conv_iterate_impl.h"
 #include "conv_opt_group_impl.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 
 namespace ConvFunc {
 using namespace conv;
@@ -104,45 +105,45 @@ struct SetFixpipeParams {
     static __aicore__ inline void call(Intf *self, const Extendconv2dFixpipeParams<typename Intf::ScaleT, typename Intf::ReluWeightT, typename Intf::ClipValue0T, typename Intf::ClipValue1T>& fixpipeParams)
     {
         if ASCEND_IS_AIC_CONV {
-            if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
                 self->ctx.scalegm.SetGlobalBuffer(fixpipeParams.scale0.GetPhyAddr(0), fixpipeParams.scale0.GetSize());
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
                     self->ctx.deqScalar0 = fixpipeParams.scale0.GetValue(0);
                 }
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-            if (self->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+            if (CONV_TILING_RELU_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                 float m2 = fixpipeParams.reluWeight0.GetValue(0);
                 self->ctx.preReluScalar0 = reinterpret_cast<uint64_t&>(m2);
             }
 #endif
             if constexpr (Intf::isExtendConv2d) {
-                if (self->ctx.convTiling->dualOutput &&
-                    self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling) &&
+                    CONV_TILING_QUANT_MODE1(self->ctx.convTiling) != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
                     self->ctx.scale1gm.SetGlobalBuffer(fixpipeParams.scale1.GetPhyAddr(0), fixpipeParams.scale1.GetSize());
-                    if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+                    if (CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
                         self->ctx.deqScalar1 = fixpipeParams.scale1.GetValue(0);
                     }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                    if (self->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    if (CONV_TILING_RELU_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                         float m2 = fixpipeParams.reluWeight1.GetValue(0);
                         self->ctx.preReluScalar1 = reinterpret_cast<uint64_t&>(m2);
                     }
 #endif
                 }
-                if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT) ||
-                    self->ctx.convTiling->quantMode1 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) != static_cast<uint8_t>(QuantModeType::NO_QUANT) ||
+                    CONV_TILING_QUANT_MODE1(self->ctx.convTiling) != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
                     self->ctx.isFirstIterate = true;
                 }
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
-                    self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+                    CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     self->ctx.enableVectorQuant = true;
                 }
             } else {
-                if (self->ctx.convTiling->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
                     self->ctx.isFirstIterate = true;
                 }
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     self->ctx.enableVectorQuant = true;
                 }
             }
@@ -168,7 +169,7 @@ struct GetTensorC {
         if ASCEND_IS_AIC_CONV {
             self->ctx.copyOutIns.template CopyOut<TensorTypeT, config>(output0, ubInfo);
             if constexpr (Intf::isExtendConv2d) {
-                if (self->ctx.convTiling->dualOutput) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling)) {
                     self->ctx.copyOutIns1.template CopyOut<GlobalTensor, config>(output1, ubInfo);
                 }
             }
@@ -177,7 +178,7 @@ struct GetTensorC {
                 self->ctx.queueCL0.FreeTensor(self->ctx.cl0);
             }
 
-            if (self->ctx.enableVectorQuant && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
+            if (self->ctx.enableVectorQuant && !CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
                 self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
             }
         }
@@ -190,14 +191,14 @@ struct ConvPreProcess {
     {
         if ASCEND_IS_AIC_CONV {
             if constexpr (!Intf::isDeQuantFlag) {
-                if (self->ctx.convTiling->biasFullLoadFlag && self->ctx.enableBias) {
+                if (CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling) && self->ctx.enableBias) {
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm,
                         self->ctx.singleCoreCo, 0);
                     self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template DeQue<typename Intf::BiasT>();
                 }
-                if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
+                if (CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling) && self->ctx.enableVectorQuant) {
                     if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
                         event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
                         SetFlag<HardEvent::FIX_MTE2>(eventId);
@@ -205,12 +206,12 @@ struct ConvPreProcess {
                     }
                     self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
                     if constexpr (Intf::isExtendConv2d) {
-                        if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                        if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1, self->ctx.scalegm,
                                 self->ctx.singleCoreCo, 0);
                         }
-                        if (self->ctx.convTiling->dualOutput &&
-                            self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                        if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling) &&
+                            CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             self->ctx.loadScaleL1Ins.LoadChannelWiseL1FullLoad(self->ctx.scaleL1[self->ctx.scale1L1offset],
                                 self->ctx.scale1gm, self->ctx.singleCoreCo, 0);
                         }
@@ -234,10 +235,10 @@ struct ConvPostProcess {
     {
         if ASCEND_IS_AIC_CONV {
             if constexpr (!Intf::isDeQuantFlag) {
-                if (self->ctx.convTiling->biasFullLoadFlag && self->ctx.enableBias) {
+                if (CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling) && self->ctx.enableBias) {
                     self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
                 }
-                if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
+                if (CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling) && self->ctx.enableVectorQuant) {
                     self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
                 }
             }
@@ -307,7 +308,7 @@ struct IterateAll {
                                                    const GlobalTensor<typename Intf::Output1T> &output1) {
         if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
             if constexpr (Intf::isFixedPoint) {
-                if (self->ctx.convTiling->dualOutput) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling)) {
                     GetTensorC<Intf, ImplType>::template
                         call<GlobalTensor, CFG_ROW_MAJOR_FIXED_POINT, sync>(self, output0, output1);
                 } else {
@@ -315,7 +316,7 @@ struct IterateAll {
                         call<GlobalTensor, CFG_ROW_MAJOR_FIXED_POINT, sync>(self, output0);
                 }
             } else {
-                if (self->ctx.convTiling->dualOutput) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling)) {
                     GetTensorC<Intf, ImplType>::template
                         call<GlobalTensor, CFG_ROW_MAJOR, sync>(self, output0, output1);
                 } else {
@@ -325,7 +326,7 @@ struct IterateAll {
             }
         } else {
             if constexpr (Intf::isFixedPoint) {
-                if (self->ctx.convTiling->dualOutput) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling)) {
                     GetTensorC<Intf, ImplType>::template
                         call<GlobalTensor, CFG_COLUMN_MAJOR_FIXED_POINT, sync>(self, output0, output1);
                 } else {
@@ -333,7 +334,7 @@ struct IterateAll {
                         call<GlobalTensor, CFG_COLUMN_MAJOR_FIXED_POINT, sync>(self, output0);
                 }
             } else {
-                if (self->ctx.convTiling->dualOutput) {
+                if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling)) {
                     GetTensorC<Intf, ImplType>::template
                         call<GlobalTensor, CFG_COLUMN_MAJOR, sync>(self, output0, output1);
                 } else {
@@ -425,8 +426,8 @@ __aicore__ inline void InitBuffer(Intf *self)
     InitBufferWithDoubleBuf<Intf>(self);
     
     if constexpr (!Intf::isDeQuantFlag) {
-        if (self->ctx.convTiling->hasBias) {
-            uint64_t biasl1Spacesize = self->ctx.convTiling->biasFullLoadFlag ? AlignB(
+        if (CONV_TILING_HAS_BIAS(self->ctx.convTiling)) {
+            uint64_t biasl1Spacesize = CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling) ? AlignB(
                 self->ctx.singleCoreCo * Intf::sizeOfBias, BLOCK_L0_N * Intf::sizeOfBias) :
                 self->ctx.convTiling->nL0 * Intf::sizeOfBias;
             uint64_t biasBTSpacesize = self->ctx.convTiling->nL0;
@@ -438,23 +439,23 @@ __aicore__ inline void InitBuffer(Intf *self)
 
     if constexpr (Intf::isExtendConv2d) {
         uint64_t scaleL1SpaceSize = 0;
-        uint64_t scale0L1Size = self->ctx.convTiling->fixpParamsFullLoadFlag ? AlignB(
+        uint64_t scale0L1Size = CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling) ? AlignB(
             self->ctx.singleCoreCo * Intf::sizeOfScale, BLOCK_L0_N * Intf::sizeOfScale) :
             self->ctx.convTiling->nL0 * Intf::sizeOfScale;
-        if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             scaleL1SpaceSize += scale0L1Size;
         }
-        if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        if (CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             self->ctx.scale1L1offset = scaleL1SpaceSize / Intf::sizeOfScale;
             scaleL1SpaceSize += scale0L1Size;
         }
-        if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
-            self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+            CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
             self->ctx.pipe.InitBuffer(self->ctx.queueScaleL1, 1, AlignB(scaleL1SpaceSize, C0_SIZE));
         }
     } else if constexpr (Intf::isQuantScene) {
-        if (self->ctx.convTiling->hasScale != 0) {
-            uint64_t scaleL1SpaceSize = self->ctx.convTiling->fixpParamsFullLoadFlag ? AlignB(
+        if (CONV_TILING_HAS_SCALE(self->ctx.convTiling) != 0) {
+            uint64_t scaleL1SpaceSize = CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling) ? AlignB(
                 self->ctx.singleCoreCo * Intf::sizeOfScale, BLOCK_L0_N * Intf::sizeOfScale) :
                 self->ctx.convTiling->nL0 * Intf::sizeOfScale;
             self->ctx.pipe.InitBuffer(self->ctx.queueScaleL1, 1, AlignB(scaleL1SpaceSize, C0_SIZE));
@@ -465,9 +466,9 @@ __aicore__ inline void InitBuffer(Intf *self)
 template <class Intf>
 __aicore__ inline void InitHf32Mode(Intf *self)
 {
-    if (self->ctx.convTiling->hf32Enable) {
-        SetHF32Mode(self->ctx.convTiling->hf32Enable);
-        SetHF32TransMode(self->ctx.convTiling->hf32TransMode);
+    if (CONV_TILING_HF32_ENABLE(self->ctx.convTiling)) {
+        SetHF32Mode(CONV_TILING_HF32_ENABLE(self->ctx.convTiling));
+        SetHF32TransMode(CONV_TILING_HF32_TRANS_MODE(self->ctx.convTiling));
     } else {
         SetHF32Mode(0);
         SetHF32TransMode(0);

@@ -22,6 +22,7 @@
 #include "conv_iterate_hw_mode_impl.h"
 #include "conv_iterate_m_mode_impl.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 #if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
 #include "../../conv3d_v2/arch35/conv3d_v2_dequant_impl.h"
 #endif
@@ -370,7 +371,7 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
 {
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTiling->biasFullLoadFlag) {
+        if (!CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
             self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
             self->ctx.loadBiasL1Ins.LoadChannelWiseL1(self->ctx.biasL1, self->ctx.biasgm);
             self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
@@ -381,7 +382,7 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         self->ctx.queueBiasBT.EnQue(self->ctx.biasBT);
         self->ctx.biasBT = self->ctx.queueBiasBT.template DeQue<typename Intf::L0cT>();
     }
-    if (self->ctx.enableVectorQuant && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
+    if (self->ctx.enableVectorQuant && !CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
         if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
             event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
             SetFlag<HardEvent::FIX_MTE2>(eventId);
@@ -389,10 +390,10 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         }
         self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
             }
-            if (self->ctx.convTiling->dualOutput && self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling) && CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1[self->ctx.scale1L1offset],
                     self->ctx.scale1gm);
             }

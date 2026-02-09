@@ -21,6 +21,8 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
 #include "conv2d_v2_api_tiling.h"
+#include "../../../../common/op_kernel/arch35/conv_register_bitfields.h"
+#include "../../../../common/op_kernel/arch35/conv_tiling_flags.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
@@ -406,18 +408,32 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     SetAttrsTilingData(tiling);
 
     tiling.set_pBufferFlag(static_cast<uint32_t>(dbValue.pBufferFlag));
-    tiling.set_hf32Enable(this->hf32Enable);
-    tiling.set_hf32TransMode(this->hf32TransMode);
-    tiling.set_hasBias(static_cast<uint8_t>(hasBias));
-    tiling.set_hasScale(static_cast<uint8_t>(hasScale));
-    tiling.set_iterateMNOrder(static_cast<uint8_t>(l1TilingInfo.iterateMNOrder));
-    tiling.set_biasFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.biasFullLoadFlag));
-    tiling.set_fixpParamsFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.fixpParamsFullLoadFlag));
     tiling.set_innerBatch(static_cast<uint32_t>(this->innerBatch));
 
     SetUbTiling(tiling);
     SetScalarParams(tiling);
     SetExtendConv2DParams(tiling);
+    
+    // Update flags after SetExtendConv2DParams (which sets quantMode/reluMode/clipMode/dualOutput)
+    // Use struct field assignment instead of bitwise operations
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.flags.biasFullLoadFlag = static_cast<uint32_t>(l1TilingInfo.biasFullLoadFlag);
+    flagsUnion.flags.fixpParamsFullLoadFlag = static_cast<uint32_t>(l1TilingInfo.fixpParamsFullLoadFlag);
+    flagsUnion.flags.hf32Enable = static_cast<uint32_t>(this->hf32Enable);
+    flagsUnion.flags.hf32TransMode = static_cast<uint32_t>(this->hf32TransMode);
+    flagsUnion.flags.hasBias = static_cast<uint32_t>(hasBias);
+    flagsUnion.flags.hasScale = static_cast<uint32_t>(hasScale);
+    flagsUnion.flags.dualOutput = static_cast<uint32_t>(shapeInfo.dualOutput);
+    flagsUnion.flags.quantMode0 = static_cast<uint32_t>(shapeInfo.quantMode0);
+    flagsUnion.flags.reluMode0 = static_cast<uint32_t>(shapeInfo.reluMode0);
+    flagsUnion.flags.clipMode0 = static_cast<uint32_t>(shapeInfo.clipMode0);
+    flagsUnion.flags.quantMode1 = static_cast<uint32_t>(shapeInfo.quantMode1);
+    flagsUnion.flags.reluMode1 = static_cast<uint32_t>(shapeInfo.reluMode1);
+    flagsUnion.flags.clipMode1 = static_cast<uint32_t>(shapeInfo.clipMode1);
+    flagsUnion.flags.roundMode = static_cast<uint32_t>(attrInfo.roundMode);
+    flagsUnion.flags.iterateMNOrder = static_cast<uint32_t>(l1TilingInfo.iterateMNOrder);
+    flagsUnion.flags.reserved = 0;
+    tiling.set_flags(flagsUnion.value);
 }
 
 void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
@@ -441,6 +457,23 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
 
     tiling.set_offsetx(attrInfo.offsetx);
     tiling.set_roundMode(attrInfo.roundMode);
+
+    // Pre-compute Load3D config1 register base (everything except channelSize)
+    // Use struct field assignment instead of bitwise operations
+    Load3DConfig1Union config1Union;
+    config1Union.value = 0;  // Initialize to zero
+    config1Union.reg.strideW = static_cast<uint64_t>(attrInfo.strideW) & 0x3f;
+    config1Union.reg.strideH = static_cast<uint64_t>(attrInfo.strideH) & 0x3f;
+    config1Union.reg.kernelW = static_cast<uint64_t>(shapeInfo.orgkW) & 0xff;
+    config1Union.reg.kernelH = static_cast<uint64_t>(shapeInfo.orgkH) & 0xff;
+    config1Union.reg.dilationW = static_cast<uint64_t>(attrInfo.dilationW) & 0xff;
+    config1Union.reg.dilationH = static_cast<uint64_t>(attrInfo.dilationH) & 0xff;
+    // Set kernel 9th bits (overlap with dilationH bits 0-1 at positions 36-37)
+    // Hardware uses dilationH when kernel sizes <= 255, or 9th bits when > 255
+    config1Union.reg.kernelW_9th = (static_cast<uint64_t>(shapeInfo.orgkW) & 0x100) ? 1 : 0;
+    config1Union.reg.kernelH_9th = (static_cast<uint64_t>(shapeInfo.orgkH) & 0x100) ? 1 : 0;
+    config1Union.reg.channelSize = 0;  // Will be set in kernel
+    tiling.set_load3dConfig1Base(config1Union.value);
 }
 
 uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)

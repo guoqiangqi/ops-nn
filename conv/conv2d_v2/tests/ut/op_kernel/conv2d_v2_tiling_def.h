@@ -103,6 +103,7 @@ struct TConv2DTiling {
     uint32_t nL1DivBlockSize = 0;
     uint32_t kernelH = 0;
     uint32_t kernelW = 0;
+    uint64_t load3dConfig1Base = 0;
     uint32_t strideH = 0;
     uint32_t strideW = 0;
     uint32_t dilationH = 0;
@@ -112,22 +113,11 @@ struct TConv2DTiling {
     uint32_t padLeft = 0;
     uint32_t padRight = 0;
     uint32_t innerBatch = 1;
-    uint8_t iterateMNOrder = 0;
-    uint8_t biasFullLoadFlag = 0;
-    uint8_t fixpParamsFullLoadFlag = 0;
-    uint8_t hf32Enable = 0;
-    uint8_t hf32TransMode = 0;
-    uint8_t hasBias = 0;
-    uint8_t hasScale = 0;
-    uint8_t dualOutput = 0;
-    uint8_t quantMode0 = 0;
-    uint8_t reluMode0 = 0;
-    uint8_t clipMode0 = 0;
-    uint8_t quantMode1 = 0;
-    uint8_t reluMode1 = 0;
-    uint8_t clipMode1 = 0;
+    uint32_t flags = 0;  // Packed flags: 0=biasFullLoadFlag, 1=fixpParamsFullLoadFlag, 2=hf32Enable,
+                         // 3=hf32TransMode, 4=hasBias, 5=hasScale, 6=dualOutput, 7-8=quantMode0,
+                         // 9-10=reluMode0, 11-12=clipMode0, 13-14=quantMode1, 15-16=reluMode1,
+                         // 17-18=clipMode1, 19-20=roundMode, 21=iterateMNOrder, 22-31=reserved
     int8_t offsetx = 0;
-    int8_t roundMode = 0;
 };
 
 struct Conv2DTilingData

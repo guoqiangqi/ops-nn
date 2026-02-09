@@ -20,6 +20,26 @@
 
 // sizeof(TConv2DTiling) must algin with 8Byte, type sort
 namespace optiling {
+
+// Bitfield struct for packing tiling flags into a single uint32_t
+struct ConvTilingFlags {
+    uint32_t biasFullLoadFlag      : 1;  // bit 0
+    uint32_t fixpParamsFullLoadFlag: 1;  // bit 1
+    uint32_t hf32Enable            : 1;  // bit 2
+    uint32_t hf32TransMode         : 1;  // bit 3
+    uint32_t hasBias               : 1;  // bit 4
+    uint32_t hasScale              : 1;  // bit 5
+    uint32_t dualOutput            : 1;  // bit 6
+    uint32_t quantMode0            : 2;  // bits 7-8
+    uint32_t reluMode0             : 2;  // bits 9-10
+    uint32_t clipMode0             : 2;  // bits 11-12
+    uint32_t quantMode1            : 2;  // bits 13-14
+    uint32_t reluMode1             : 2;  // bits 15-16
+    uint32_t clipMode1             : 2;  // bits 17-18
+    uint32_t roundMode             : 2;  // bits 19-20
+    uint32_t iterateMNOrder        : 1;  // bit 21
+    uint32_t reserved              : 10; // bits 22-31
+};
 BEGIN_TILING_DATA_DEF(TConv2DTiling)
 TILING_DATA_FIELD_DEF(uint64_t, orgHi);
 TILING_DATA_FIELD_DEF(uint64_t, orgWi);
@@ -71,6 +91,7 @@ TILING_DATA_FIELD_DEF(uint32_t, coutOffsetBlock);
 TILING_DATA_FIELD_DEF(uint32_t, nL1DivBlockSize);
 TILING_DATA_FIELD_DEF(uint32_t, kernelH);
 TILING_DATA_FIELD_DEF(uint32_t, kernelW);
+TILING_DATA_FIELD_DEF(uint64_t, load3dConfig1Base);
 TILING_DATA_FIELD_DEF(uint32_t, strideH);
 TILING_DATA_FIELD_DEF(uint32_t, strideW);
 TILING_DATA_FIELD_DEF(uint32_t, dilationH);
@@ -80,22 +101,8 @@ TILING_DATA_FIELD_DEF(uint32_t, padBottom);
 TILING_DATA_FIELD_DEF(uint32_t, padLeft);
 TILING_DATA_FIELD_DEF(uint32_t, padRight);
 TILING_DATA_FIELD_DEF(uint32_t, innerBatch);
-TILING_DATA_FIELD_DEF(uint8_t, iterateMNOrder);
-TILING_DATA_FIELD_DEF(uint8_t, biasFullLoadFlag);
-TILING_DATA_FIELD_DEF(uint8_t, fixpParamsFullLoadFlag);
-TILING_DATA_FIELD_DEF(uint8_t, hf32Enable);
-TILING_DATA_FIELD_DEF(uint8_t, hf32TransMode);
-TILING_DATA_FIELD_DEF(uint8_t, hasBias);
-TILING_DATA_FIELD_DEF(uint8_t, hasScale);
-TILING_DATA_FIELD_DEF(uint8_t, dualOutput);
-TILING_DATA_FIELD_DEF(uint8_t, quantMode0);
-TILING_DATA_FIELD_DEF(uint8_t, reluMode0);
-TILING_DATA_FIELD_DEF(uint8_t, clipMode0);
-TILING_DATA_FIELD_DEF(uint8_t, quantMode1);
-TILING_DATA_FIELD_DEF(uint8_t, reluMode1);
-TILING_DATA_FIELD_DEF(uint8_t, clipMode1);
+TILING_DATA_FIELD_DEF(uint32_t, flags);
 TILING_DATA_FIELD_DEF(int8_t, offsetx);
-TILING_DATA_FIELD_DEF(int8_t, roundMode);
 
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(TConv2DTilingOp, TConv2DTiling);

@@ -18,6 +18,8 @@
 
 #include "conv_config.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
+#include "conv_register_bitfields.h"
 
 namespace ConvFunc {
 using namespace AscendC;
@@ -91,19 +93,24 @@ public:
         if (isFirst) {
             uint64_t posM = self_->ctx.mL0Iter * self_->ctx.mL0 +
                             (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) % self_->ctx.orgWo;
-            xmtmp_ = ((currentML0_ & MASK_16) << MSTEP_OFFSET) | ((posM & MASK_16) << POSM_OFFSET);
-            xt_ = ((static_cast<uint64_t>(self_->ctx.convTiling->strideW) & MASK_6) << 0) |
-                  ((static_cast<uint64_t>(self_->ctx.convTiling->strideH) & MASK_6) << STRIDEH_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.kernelW) & MASK_8) << KERNELW_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.kernelW) & NINTH_BIT_MASK) << KERNELW_HIGHEST_BIT_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.kernelH) & MASK_8) << KERNELH_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.kernelH) & NINTH_BIT_MASK) << KERNELH_HIGHEST_BIT_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.convTiling->dilationW) & MASK_8) << DILATIONW_OFFSET) |
-                  ((static_cast<uint64_t>(self_->ctx.convTiling->dilationH) & MASK_8) << DILATIONH_OFFSET) |
-                  ((static_cast<uint64_t>(channelSize_) & MASK_16) << CIN_OFFSET);
+            // Use union for struct field access
+            Load3DConfig0Union xmtmpUnion;
+            xmtmpUnion.value = 0;
+            xmtmpUnion.reg.mStep = currentML0_ & MASK_16;
+            xmtmpUnion.reg.posM = posM & MASK_16;
+            xmtmp_ = xmtmpUnion.value;
+            
+            Load3DConfig1Union xtUnion;
+            xtUnion.value = self_->ctx.convTiling->load3dConfig1Base;
+            xtUnion.reg.channelSize = channelSize_ & MASK_16;
+            xt_ = xtUnion.value;
             param_.SetConfig1(xt_);
         }
-        xm_ = currentKL0 | (posK << POSK_OFFSET) | xmtmp_;
+        Load3DConfig0Union xmUnion;
+        xmUnion.value = xmtmp_;
+        xmUnion.reg.currentKL0 = currentKL0 & MASK_16;
+        xmUnion.reg.posK = posK & MASK_16;
+        xm_ = xmUnion.value;
         param_.SetConfig0(xm_);
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
@@ -193,7 +200,7 @@ public:
             if constexpr (Intf::isExtendConv2d) {
                 ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
             } else if constexpr (Intf::isQuantScene) {
-                if (self_->ctx.convTiling->hasScale != 0) {
+                if (CONV_TILING_HAS_SCALE(self_->ctx.convTiling) != 0) {
                     Fixpipe<OutputT, typename Intf::L0cT, config>(
                         output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
                 } else {
@@ -225,7 +232,7 @@ private:
         if constexpr (Intf::isExtendConv2d) {
             ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
         } else if constexpr (Intf::isQuantScene) {
-            if (self_->ctx.convTiling->hasScale != 0) {
+            if (CONV_TILING_HAS_SCALE(self_->ctx.convTiling) != 0) {
                 Fixpipe<OutputT, typename Intf::L0cT, config>(
                     output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
             } else {
@@ -380,24 +387,24 @@ private:
     __aicore__ inline void SetBaseParams(FixpipeParamsC310<format> &intriParams)
     {
         intriParams.quantPre = GetQuantPre<Intf, OutputT, FixpipeIdx>(self_);
-        if (self_->ctx.convTiling->hasScale == 0) {
+        if (CONV_TILING_HAS_SCALE(self_->ctx.convTiling) == 0) {
             intriParams.deqScalar = DEQ_SCALAR_ONE;
         }
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                intriParams.reluEn = self_->ctx.convTiling->reluMode0 != 0;
+                intriParams.reluEn = CONV_TILING_RELU_MODE0(self_->ctx.convTiling) != 0;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode0);
-                if (self_->ctx.convTiling->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                intriParams.preReluMode = static_cast<ReluMode>(CONV_TILING_RELU_MODE0(self_->ctx.convTiling));
+                if (CONV_TILING_RELU_MODE0(self_->ctx.convTiling) == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar0;
                 }
 #endif
                 intriParams.deqScalar = self_->ctx.deqScalar0;
             } else {
-                intriParams.reluEn = self_->ctx.convTiling->reluMode1 != 0;
+                intriParams.reluEn = CONV_TILING_RELU_MODE1(self_->ctx.convTiling) != 0;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTiling->reluMode1);
-                if (self_->ctx.convTiling->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                intriParams.preReluMode = static_cast<ReluMode>(CONV_TILING_RELU_MODE1(self_->ctx.convTiling));
+                if (CONV_TILING_RELU_MODE1(self_->ctx.convTiling) == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar1;
                 }
 #endif
@@ -410,7 +417,7 @@ private:
                 intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
             } else {
                 if constexpr (Intf::isExtendConv2d) {
-                    if (self_->ctx.convTiling->dualOutput) {
+                    if (CONV_TILING_DUAL_OUTPUT(self_->ctx.convTiling)) {
                         intriParams.unitFlag = UNIT_FLAG_ENABLE_ONLY;
                     } else {
                         intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
@@ -449,7 +456,7 @@ private:
     __aicore__ inline uint64_t GetScaleL1Addr()
     {
         if constexpr (Intf::isQuantScene) {
-            if (self_->ctx.convTiling->hasScale != 0 && self_->ctx.convTiling->fixpParamsFullLoadFlag) {
+            if (CONV_TILING_HAS_SCALE(self_->ctx.convTiling) != 0 && CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self_->ctx.convTiling)) {
                 return self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                        self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
             }
@@ -478,7 +485,7 @@ private:
 
     __aicore__ inline uint64_t GetExtendConv2dScaleL1Addr()
     {
-        if (self_->ctx.convTiling->fixpParamsFullLoadFlag) {
+        if (CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self_->ctx.convTiling)) {
             return self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                 self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
         }
