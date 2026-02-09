@@ -55,7 +55,7 @@ private:
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
     const IndexFill::IndexFillSimtTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
-    int64_t blockOffset_ = 0;
+    int64_t offset_ = 0;
     uint32_t blockNum_ = 0;
     T fillValue;
 };
@@ -64,13 +64,13 @@ template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, V>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     if (blockIdx_ < tilingData->front_core_num) {
-        blockOffset_ = blockIdx_ * (tilingData_->loops_per_front_core) * tilingData_->block_size;
+        offset_ = blockIdx_ * (tilingData_->loops_per_front_core) * tilingData_->block_size;
     } else {
-        blockOffset_ = (tilingData->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
+        offset_ = (tilingData->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
     }
 
-    x_.SetGlobalBuffer((__gm__ T*)(x) + blockOffset_);
-    y_.SetGlobalBuffer((__gm__ T*)(y) + blockOffset_);
+    x_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
+    y_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
     value_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     fillValue = value_.GetValue(0);
