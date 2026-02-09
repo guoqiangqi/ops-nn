@@ -120,6 +120,7 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
+//simt
 class AdaptiveAvgPool3DGradTilingSimt : public AdaptiveAvgPool3DGradTilingBaseV35 {
 public:
     explicit AdaptiveAvgPool3DGradTilingSimt(gert::TilingContext* context)

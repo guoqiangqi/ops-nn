@@ -47,26 +47,7 @@ ASCENDC_TPL_SEL(
 );
 //simt tilingdata
 struct AdaptiveAvgPool3DGradTilingDataV35 {
-    int64_t nDim = 0;
-    int64_t cDim = 0;
-    int64_t dInDim = 0;
-    int64_t hInDim = 0;
-    int64_t wInDim = 0;
-    int64_t dOutDim = 0;
-    int64_t hOutDim = 0;
-    int64_t wOutDim = 0;
-    int64_t kSizeD = 0;
-    int64_t kSizeH = 0;
-    int64_t kSizeW = 0;
-    int64_t strideD = 0;
-    int64_t strideH = 0;
-    int64_t strideW = 0;
-    int64_t padD = 0;
-    int64_t padH = 0;
-    int64_t padW = 0;
-    int64_t dilationD = 0;
-    int64_t dilationH = 0;
-    int64_t dilationW = 0;
+
 };
 
 } // namespace AdaptiveAvgPool3DGradOp
