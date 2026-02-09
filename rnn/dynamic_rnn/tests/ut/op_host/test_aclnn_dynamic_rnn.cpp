@@ -62,7 +62,6 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_params_dim_invalid)
     vector<int64_t> outDim = {time_step, batch_size, d_scale * hidden_size};
     vector<int64_t> hycyDim = {d_scale * numLayers, batch_size, hidden_size};
     vector<int64_t> outHDim = {time_step, batch_size,  hidden_size};
-    vector<int64_t> outhyDim = {d_scale * numLayers, batch_size, hidden_size};
     
 
     auto input = TensorDesc(inputDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -73,8 +72,6 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_params_dim_invalid)
     auto params = TensorListDesc({wi, wh, bi, bh});
 
     auto output = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto hy = TensorDesc(outhyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto cy = TensorDesc(outhyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
 
     auto hy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
 
@@ -142,7 +139,6 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_params_shape_invalid)
     vector<int64_t> outDim = {time_step, batch_size, d_scale * hidden_size};
     vector<int64_t> hycyDim = {d_scale * numLayers, batch_size, hidden_size};
     vector<int64_t> outHDim = {time_step, batch_size,  hidden_size};
-    vector<int64_t> outhyDim = {d_scale * numLayers, batch_size, hidden_size};
     
 
     auto input = TensorDesc(inputDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -153,8 +149,6 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_params_shape_invalid)
     auto params = TensorListDesc({wi, wh, bi, bh});
 
     auto output = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto hy = TensorDesc(outhyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto cy = TensorDesc(outhyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
 
     auto hy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
 
