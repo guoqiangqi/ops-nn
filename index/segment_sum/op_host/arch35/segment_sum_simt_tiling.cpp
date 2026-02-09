@@ -85,7 +85,7 @@ ge::graphStatus SegmentSumSimtTiling::GetWorkspaceSize()
     if (isDeterministic_ == 1) {
         uint64_t ws_size = ROWS_IN_WORKSPACE * innerDim_ * valueTypeBytes_ + 
                            ROWS_IN_WORKSPACE * idTypeBytes_;
-        currentWorkspace[0] = ws_size;    
+        currentWorkspace[0] = ws_size + 16 * 1024 * 1024;    
     }
     return ge::GRAPH_SUCCESS;
 }

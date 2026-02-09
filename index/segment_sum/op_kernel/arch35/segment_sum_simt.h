@@ -63,7 +63,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     segmentIdsGm.SetGlobalBuffer((__gm__ Index*)(segmentIds));
     outputGm.SetGlobalBuffer((__gm__ TX*)(output));
     tmpIdWs.SetGlobalBuffer((__gm__ Index*)(workspace));
-    tmpRowWs.SetGlobalBuffer((__gm__ TX*)((__gm__ Index*)(workspace + TMP_ROWS)));
+    tmpRowWs.SetGlobalBuffer((__gm__ TX*)((__gm__ Index*)workspace + TMP_ROWS));
     pipe_->InitBuffer(uniqueIdPosBuf_, tilingData_->maxSegIdsInUb * sizeof(Index));
     pipe_->InitBuffer(segmentIdsBuf_, tilingData_->maxSegIdsInUb * sizeof(Index) + platform::GetUbBlockSize());
     uniqueIdPosLocal = uniqueIdPosBuf_.Get<int32_t>();
@@ -190,11 +190,16 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic
         if (i == 0 || i == uniqueIdNum - 1) {   // 如果uniqueid个数是1，那么只搬首行，那么尾行在ws就是随机值+（-1）id
             int32_t offsetInWs = (i == 0) ? 0 : 1;
             int32_t outputOffset = get_block_idx() * TMP_ROWS_PER_CORE + offsetInWs;
-            tmpRowWs[outputOffset] = res;
-            tmpIdWs[outputOffset] = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]];
+            tmpRowWs[outputOffset * colSize + threadIdx.x] = res;
+            if (threadIdx.x == 0) {
+                tmpIdWs[outputOffset] = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]];
+            }
         } else {
             int32_t outputOffset = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]] * colSize + threadIdx.x;
             outputAddr[outputOffset] = res;
+        }
+        if (uniqueIdNum == 1 && threadIdx.y == 0 && threadIdx.x == 0) {
+            tmpIdWs[get_block_idx() * TMP_ROWS_PER_CORE + 1] = -1;
         }
     }
     return;
@@ -260,7 +265,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic
                                 uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
                                 baseOffset, segmentIdsNum);
     if (uniqueIdNum == 1) {
-        tmpIdWs[coreId * TMP_ROWS_PER_CORE + 1] = static_cast<Index>(-1);
+        tmpIdWs(coreId * TMP_ROWS_PER_CORE + 1) = static_cast<Index>(-1);
     }
     SyncAll();
     asc_vf_call<ComputeInWs<TX, Index>>(xWsAddr, segmentIdsWsAddr, outputAddr, tilingData_->innerDim);  
