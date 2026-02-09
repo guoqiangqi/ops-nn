@@ -1710,7 +1710,7 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
     const auto &gradOutputShape = gradOutput->GetViewShape();
     const auto &weightShape = weight->GetViewShape();
 
-    FVector<int64_t> newShape = {gradOutputShape[0], weightShape[ciDimCoCiDHWIdx], gradOutputShape[dDimNCDHWIdx], weightShape[dDimNCDHWIdx], gradOutputShape[dDimNCDHWIdx],
+    FVector<int64_t> newShape = {gradOutputShape[0], weightShape[ciDimCoCiDHWIdx], gradOutputShape[dDimNCDHWIdx], weightShape[dDimNCDHWIdx], gradOutputShape[hDimNCDHWIdx],
       weightShape[hDimNCDHWIdx], gradOutputShape[wDimNCDHWIdx], weightShape[wDimNCDHWIdx]};
     aclIntArray* shapeArray = executor->AllocIntArray(newShape.data(), newShape.size());
     CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
