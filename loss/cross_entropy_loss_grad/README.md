@@ -176,7 +176,7 @@
     <tr>
       <td>ignoreIndex</td>
       <td>可选属性</td>
-      <td><li>指定忽略不影响输入梯度的目标值。<li>默认值为-100。</td>
+      <td><li>指定被忽略的标签值。<li>默认值为-100。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
