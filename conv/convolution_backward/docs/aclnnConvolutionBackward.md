@@ -576,7 +576,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">其他约束</th>
      <td>
-        <ul>padding区域梯度的计算行为取决于输入shape，根据算子优化策略的不同，padding区域梯度可能直接置0，因此当输入为inf时，其结果不一定遵循IEEE 754标准输出NaN。</ul>
+        <ul>padding区域梯度的计算行为取决于输入shape，根据算子优化策略的不同，padding区域梯度可能直接置0。</ul>
      </td>
      <td>-</td>
      <td>
