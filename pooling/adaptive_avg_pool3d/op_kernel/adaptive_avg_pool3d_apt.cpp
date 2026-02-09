@@ -22,26 +22,26 @@ template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t MULTI_MODE, uint
 __global__ __aicore__ void adaptive_avg_pool3d(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    using namespace AdaptivePool3DTiling;
-    AscendC::TPipe pipeBase;
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
-    if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0", 
-            AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
-        AdaptivePool3DWithSimt::AdaptiveAvgPool3DSimt<DTYPE_X, uint32_t, FORMAT_MODE> op(&pipeBase, &tilingData);
-        op.Init(x, y);
-        op.Process();
-    }else if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0 ){
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0",
-            AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
-        AdaptivePool3DWithSimt::AdaptiveAvgPool3DSimt<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
-        op.Init(x, y);
-        op.Process();
-    }
+    // using namespace AdaptivePool3DTiling;
+    // AscendC::TPipe pipeBase;
+    // KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    // REGISTER_TILING_DEFAULT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
+    // if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0) {
+    //     REGISTER_TILING_FOR_TILINGKEY(
+    //         "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0", 
+    //         AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
+    //     GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
+    //     AdaptivePool3DWithSimt::AdaptiveAvgPool3DSimt<DTYPE_X, uint32_t, FORMAT_MODE> op(&pipeBase, &tilingData);
+    //     op.Init(x, y);
+    //     op.Process();
+    // }else if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0 ){
+    //     REGISTER_TILING_FOR_TILINGKEY(
+    //         "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0",
+    //         AdaptivePool3DTiling::AdaptivePool3DSimtTilingData);
+    //     GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3DSimtTilingData, tilingData, tiling);
+    //     AdaptivePool3DWithSimt::AdaptiveAvgPool3DSimt<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
+    //     op.Init(x, y);
+    //     op.Process();
+    // }
     return;
 }
