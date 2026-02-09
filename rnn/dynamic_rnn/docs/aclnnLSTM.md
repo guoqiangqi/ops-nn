@@ -46,25 +46,25 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     const aclTensor     *input,
     const aclTensorList *params,
     const aclTensorList *hx,
-    const aclTensor     *batchSizes,
-    bool                has_biases,
-    int64_t             numLayers,
-    double              droupout,
-    bool                train,
-    bool                bidirectional,        
-    bool                batch_first,
-    aclTensor           *output,
-    aclTensor           *hy,
-    aclTensor           *cy,
-    aclTensorList       *iOut,  
-    aclTensorList       *jOut, 
-    aclTensorList       *fOut,
-    aclTensorList       *oOut,
-    aclTensorList       *hOut,
-    aclTensorList       *cOut,
-    aclTensorList       *tanhCOut,
-    uint64_t            *workspaceSize,
-    aclOpExecutor       **executor);
+    const aclTensor *batchSizes,
+    bool has_biases,
+    int64_t numLayers,
+    double droupout,
+    bool train,
+    bool bidirectional,        
+    bool batch_first,
+    aclTensor *output,
+    aclTensor *hy,
+    aclTensor *cy,
+    aclTensorList *iOut,  
+    aclTensorList *jOut, 
+    aclTensorList *fOut,
+    aclTensorList *oOut,
+    aclTensorList *hOut,
+    aclTensorList *cOut,
+    aclTensorList *tanhCOut,
+    uint64_t *workspaceSize,
+    aclOpExecutor **executor);
 ```
 
 ```Cpp
@@ -262,6 +262,26 @@ aclnnStatus aclnnLSTM(
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
       <td><li>shape支持三维（D * num_layers, batch_size, hidden_size）</li></td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>hy</td>
+      <td>输出</td>
+      <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
+      <td><ul><li>shape支持三维（D * num_layers, batch_size, hidden_size）</li></ul></td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>cy</td>
+      <td>输出</td>
+      <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
+      <td><ul><li>shape支持三维（D * num_layers, batch_size, hidden_size）</li></ul></td>
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
