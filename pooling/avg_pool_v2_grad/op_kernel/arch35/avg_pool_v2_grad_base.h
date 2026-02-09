@@ -49,6 +49,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT
+};
+
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
 __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
