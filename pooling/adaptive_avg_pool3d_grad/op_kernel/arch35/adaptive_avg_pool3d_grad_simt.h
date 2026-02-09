@@ -24,42 +24,42 @@
 
 using namespace AscendC;
 
-namespace AdaptiveAvgPool3DGradOp {
-constexpr static uint32_t THREAD_DIM = 1024;
-constexpr static uint32_t TILING_DATA_NUM = 8;
-constexpr static uint32_t SIMT_PARAMS_NUM = 32;
-constexpr static uint32_t MAGIC_C_IDX = 0;
-constexpr static uint32_t MAGIC_IN_D_IDX = 2;
-constexpr static uint32_t MAGIC_IN_H_IDX = 4;
-constexpr static uint32_t MAGIC_IN_W_IDX = 6;
-constexpr static uint32_t MAGIC_ISIZE_D_IDX = 8;
-constexpr static uint32_t MAGIC_ISIZE_H_IDX = 10;
-constexpr static uint32_t MAGIC_ISIZE_W_IDX = 12;
-constexpr static uint32_t MAGIC_OSIZE_D_IDX = 14;
-constexpr static uint32_t MAGIC_OSIZE_H_IDX = 16;
-constexpr static uint32_t MAGIC_OSIZE_W_IDX = 18;
+// namespace AdaptiveAvgPool3DGradOp {
+// constexpr static uint32_t THREAD_DIM = 1024;
+// constexpr static uint32_t TILING_DATA_NUM = 8;
+// constexpr static uint32_t SIMT_PARAMS_NUM = 32;
+// constexpr static uint32_t MAGIC_C_IDX = 0;
+// constexpr static uint32_t MAGIC_IN_D_IDX = 2;
+// constexpr static uint32_t MAGIC_IN_H_IDX = 4;
+// constexpr static uint32_t MAGIC_IN_W_IDX = 6;
+// constexpr static uint32_t MAGIC_ISIZE_D_IDX = 8;
+// constexpr static uint32_t MAGIC_ISIZE_H_IDX = 10;
+// constexpr static uint32_t MAGIC_ISIZE_W_IDX = 12;
+// constexpr static uint32_t MAGIC_OSIZE_D_IDX = 14;
+// constexpr static uint32_t MAGIC_OSIZE_H_IDX = 16;
+// constexpr static uint32_t MAGIC_OSIZE_W_IDX = 18;
 
-template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-class AdaptiveAvgPool3DGradSimt {
-public:
-    __aicore__ inline AdaptiveAvgPool3DGradSimt(TPipe *pipe,
-                                                  const AdaptiveAvgPool3DGradTilingDataV35 *__restrict__ tilingData)
-        : pipe_(pipe), tilingData_(tilingData)
-    {
-    }
+// template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
+// class AdaptiveAvgPool3DGradSimt {
+// public:
+//     __aicore__ inline AdaptiveAvgPool3DGradSimt(TPipe *pipe,
+//                                                   const AdaptiveAvgPool3DGradTilingDataV35 *__restrict__ tilingData)
+//         : pipe_(pipe), tilingData_(tilingData)
+//     {
+//     }
 
-    __aicore__ inline void Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad);
-    __aicore__ inline void Process();
+//     __aicore__ inline void Init(GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad);
+//     __aicore__ inline void Process();
 
-private:
-    TPipe *pipe_;
-    AscendC::GlobalTensor<VALUE_T> yGrad_;
-    AscendC::GlobalTensor<VALUE_T> x_;
-    AscendC::GlobalTensor<VALUE_T> xGrad_;
-    const AdaptiveAvgPool3DGradTilingDataV35 *tilingData_;
-    TBuf<TPosition::VECCALC> simtTilingDataBuf_;
-    TBuf<TPosition::VECCALC> paramBuf_;
-};
+// private:
+//     TPipe *pipe_;
+//     AscendC::GlobalTensor<VALUE_T> yGrad_;
+//     AscendC::GlobalTensor<VALUE_T> x_;
+//     AscendC::GlobalTensor<VALUE_T> xGrad_;
+//     const AdaptiveAvgPool3DGradTilingDataV35 *tilingData_;
+//     TBuf<TPosition::VECCALC> simtTilingDataBuf_;
+//     TBuf<TPosition::VECCALC> paramBuf_;
+// };
 
 // template <typename OFFSET_T>
 // __aicore__ inline static OFFSET_T StartIndexIn2Out(int64_t inIdx, int64_t isize, int64_t osize,
@@ -341,6 +341,6 @@ private:
 //     }
 // }
 
-}
+// }
 
 #endif  //ADAPTIVE_AVG_POOL3D_GRAD_SIMT_H  
