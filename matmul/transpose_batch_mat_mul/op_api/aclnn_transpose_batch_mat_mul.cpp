@@ -34,8 +34,10 @@
 using namespace std;
 using namespace op;
 using namespace Ops::NN;
+
 static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_UINT64};
@@ -43,6 +45,12 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataT
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr int BLOCK_SIZE = 16;
 static constexpr int SUPPORTED_INNER_AXIS = 65536;
+constexpr size_t MIN_DIM_NUM_ND = 2;
+static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+static constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+static const int NZ_K0_VALUE_16 = 16;
+static const int NZ_K0_VALUE_32 = 8;
+static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
                                 const aclIntArray* perm_x1, const aclIntArray* perm_x2, const aclIntArray* perm_y)
@@ -213,6 +221,98 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
     return ACLNN_SUCCESS;
 }
 
+static inline bool CheckStorageShape(const aclTensor* x2)
+{
+    auto storageShape = x2->GetStorageShape();
+    auto storageShapeDim = storageShape.GetDimNum();
+    OP_CHECK(
+        storageShapeDim == 5,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support x2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
+        return false);
+    return true;
+}
+
+inline static bool CheckDtypeValidWeightNz(const aclTensor* x1, const aclTensor* x2,
+                                           const aclTensor* scale, const aclTensor* out)
+{
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "batchmatmulweightnz is unsupported in this npu arch");
+        return false;
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    if (scale != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SCALE_SUPPORT_LIST, return false);
+    }
+    if (x1->GetDataType() != x2->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x1's dtype [%s] and x2's dtype [%s] are not equal.",
+            op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
+            return false;
+    }
+    if (x1->GetDataType() != out->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x1's dtype [%s] and out's dtype [%s] are not equal.",
+            op::ToString(x1->GetDataType()).GetString(), op::ToString(out->GetDataType()).GetString());
+            return false;
+    }
+    return true;
+}
+
+inline static aclnnStatus CheckParamsWeightNz(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+                                        aclTensor* out, const aclIntArray* perm_x1, const aclIntArray* perm_x2,
+                                        const aclIntArray* perm_y, int8_t cubeMathType, int32_t batch_split_factor)
+{
+    CHECK_RET(CheckNotNull(x1, x2, out, perm_x1, perm_x2, perm_y), ACLNN_ERR_PARAM_NULLPTR);
+    // perm必须为3维
+    if (perm_x1->Size() != EXPECTED_DIM || perm_x2->Size() != EXPECTED_DIM || perm_y->Size() != EXPECTED_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The perm parameter must be three-dimensional!");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && cubeMathType == -1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType[%d] can not be -1 for npu arch 3510",
+            cubeMathType);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    CHECK_RET(CheckMathType(x1, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    if (scale != nullptr && batch_split_factor != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSplitFactor should be 1 when the scale is not null.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (batch_split_factor <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] should be greater than 0.",
+            batch_split_factor);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (batch_split_factor > 1 && x1->GetViewShape().GetDim((*perm_x1)[0]) % batch_split_factor != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] should be factor of batch[%ld]",
+            batch_split_factor, x1->GetViewShape().GetDim((*perm_x1)[0]));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    // NZ格式下仅支持perm_x2为0,1,2
+    if (x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2);
+        if (!x2_need_transpose) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for weight nz should only be [0,1,2].");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    CHECK_RET(CheckDtypeValidWeightNz(x1, x2, scale, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(x1, x2, scale, perm_x1, perm_x2), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckStorageShape(x2), ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
 static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, const aclTensor* x2,
                                                        const aclTensor* scale, const aclIntArray* perm_x1,
                                                        const aclIntArray* perm_x2, const aclIntArray* perm_y,
@@ -249,6 +349,57 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
 
     // 构建matmul计算图
     return l0op::TransposeBatchMatMul(reformX1, reformX2, nullptr, contiguousScale, perm_x1, perm_x2,
+                                      perm_y, cubeMathType == USE_HF32, batch_split_factor, executor);
+}
+
+static const aclTensor* BuildTransposeBatchMatMulWeightNzGraph(const aclTensor* x1, const aclTensor* x2,
+                                                       const aclTensor* scale, const aclIntArray* perm_x1,
+                                                       const aclIntArray* perm_x2, const aclIntArray* perm_y,
+                                                       int8_t cubeMathType, int32_t batch_split_factor,
+                                                       aclOpExecutor *executor)
+{
+    // 连续性转换
+    auto contiguousX1 = l0op::Contiguous(x1, executor);
+    OP_CHECK(contiguousX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+             "The input x1 perprocess failed, contiguouse return nullptr."),
+             return nullptr);
+    auto reformX1 = l0op::ReFormat(contiguousX1, op::Format::FORMAT_ND);
+    OP_CHECK(reformX1 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+             "The input x1 perprocess failed, reformat return nullptr."),
+             return nullptr);
+
+    // 原始方法传入
+    // 内两轴转置是否需要？？？不需要
+    auto contiguousX2 = l0op::Contiguous(x2, executor);
+    OP_CHECK(contiguousX2 != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+             "The input x2 perprocess failed, contiguouse return nullptr."),
+             return nullptr);
+    // 内两轴转置
+    // auto contiguousX2 = x2;
+    // auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(x2);
+    // if (transposeMat2) {
+    //     contiguousX2 =
+    //         executor->CreateView(x2, SwapLastTwoDimValue(x2->GetViewShape()), x2->GetViewOffset());
+    // } else {
+    //     contiguousX2 = l0op::Contiguous(x2, executor);
+    // }
+    // CHECK_RET(contiguousX2 != nullptr, nullptr);
+    // weightnz storageshape刷新, 适配SwapLastTwoDimValue
+    if (x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        contiguousX2->SetStorageShape(x2->GetStorageShape());
+    }
+
+    // scale非连续转连续以及转换dtype
+    auto contiguousScale = scale;
+    if (contiguousScale != nullptr) {
+        contiguousScale = l0op::Contiguous(scale, executor);
+        OP_CHECK(contiguousScale != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                 "THe input scale perprocess failed, contiguouse return nullptr."),
+                 return nullptr);
+    }
+
+    // 构建matmul计算图
+    return l0op::TransposeBatchMatMul(reformX1, contiguousX2, nullptr, contiguousScale, perm_x1, perm_x2,
                                       perm_y, cubeMathType == USE_HF32, batch_split_factor, executor);
 }
 
@@ -307,6 +458,66 @@ aclnnStatus aclnnTransposeBatchMatMul(void* workspace, uint64_t workspaceSize, a
                                       const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnTransposeBatchMatMul);
+    OP_LOGD("Entering aclnnTransposeBatchMatMul.");
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
 
+aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                                      const aclTensor* scale, const aclIntArray* permX1,
+                                                      const aclIntArray* permX2, const aclIntArray* permY,
+                                                      int8_t cubeMathType, const int32_t batchSplitFactor,
+                                                      aclTensor* out, uint64_t* workspaceSize,
+                                                      aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnTransposeBatchMatMulWeightNz,
+        DFX_IN(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor), DFX_OUT(out));
+
+    // 固定写法, 创建OpExecutor
+    auto unique_executor = CREATE_EXECUTOR();
+    // x2 = SetTensorToNZFormat(x2, weightNzShape, unique_executor.get());
+    CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 入参检查
+    auto ret = CheckParamsWeightNz(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 空tensor 处理
+    if (x1->IsEmpty() || x2->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMulWeightNz do not support empty tensor!");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (bias != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias is not support in TBMM.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 构建matmul计算图
+    const aclTensor* tbmmOut = nullptr;
+    tbmmOut = BuildTransposeBatchMatMulWeightNzGraph(x1, x2, scale, permX1, permX2, permY,
+                                             cubeMathType, batchSplitFactor, unique_executor.get());
+    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+
+    if (tbmmOut->IsEmpty()) {
+        *workspaceSize = 0;
+        unique_executor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    tbmmOut = l0op::Cast(tbmmOut, out->GetDataType(), unique_executor.get());
+    CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_PARAM_INVALID);
+    auto viewCopyResult = l0op::ViewCopy(tbmmOut, out, unique_executor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_PARAM_INVALID);
+
+    *workspaceSize = unique_executor->GetWorkspaceSize();
+    unique_executor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnTransposeBatchMatMulWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                      const aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnTransposeBatchMatMulWeightNz);
+    OP_LOGD("Entering aclnnTransposeBatchMatMulWeightNz.");
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
