@@ -1013,7 +1013,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
                         // 搬运多少 处理多少 mask只能用u32
                         AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        uint32_t maskCount = maskCountTail;
+                        uint32_t maskCount = maskCountFull;
                         AscendC::MicroAPI::MaskReg pregU32;
 
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
@@ -1069,12 +1069,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
                             } else {
                                 // 我说为啥u32呢 这条指令的index仅支持u32
                                 // AscendC::MicroAPI::DataCopy(gradOutputUbValue, yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL);
+                                maskCount = maskCountFull;
+                                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
                                 AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
                             }
                             // 加上回填的值
+                            maskCount = maskCountFull;
+                            pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
                             AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, float(gradInputValue), pregU32);
                             // 我说为啥u32呢 这条指令的index仅支持u32
                             // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
+                            maskCount = maskCountFull;
+                            pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
                             AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
                         }
                     }
@@ -1162,9 +1168,228 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
                 }
             } else if (gradKernelD * gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
             // } else if (true) {
-                
-            } else {
+                // 合并 HW
+                // 来一把 合并HW
+                uint32_t vlFullSize = GRADINPUT_ONE_VL;
+                uint32_t gradKernelHW = gradKernelH * gradKernelW;
+                // 最多能并行几个HW 即D量
+                uint32_t maxHWParaNum = vlFullSize / gradKernelHW;
+                // h并行几次能搞完
+                uint16_t dhwloopCount = gradKernelD / maxHWParaNum;
+                // 尾部h的数量
+                uint32_t dhwloopCountTail = gradKernelD % maxHWParaNum;
+                // 头部数量 这里一定不高于 GRADINPUT_ONE_VL
+                uint32_t maskCountFull = gradKernelHW * maxHWParaNum;
+                uint32_t maskCountTail = gradKernelHW * dhwloopCountTail;
+                uint32_t hOutputActualU32 = hOutputActual_;
+                uint32_t wOutputAlignedU32 = wOutputAligned_;
+                uint32_t outputHWAlign = hOutputActualU32 * wOutputAlignedU32;
 
+                if (blockIdx_ == 0) {
+                    printf("maxHWParaNum[%d]:%d", loopGradInputIdx, maxHWParaNum);
+                    printf("dhwloopCount[%d]:%d", loopGradInputIdx, dhwloopCount);
+                    printf("dhwloopCountTail[%d]:%d", loopGradInputIdx, dhwloopCountTail);
+                    printf("maskCountFull[%d]:%d", loopGradInputIdx, maskCountFull);
+                    printf("maskCountTail[%d]:%d", loopGradInputIdx, maskCountTail);
+                }
+
+                // 不需要外抛的D循环了
+                // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
+                INDEX highOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_);
+                // 头部dhw
+                __VEC_SCOPE__
+                {
+                    // 根据真实索引把值Copy出去
+                    // 先搬入再搬出 唉我去
+                    AscendC::MicroAPI::RegTensor<float> gradOutputUbValue;
+                    // 搬运多少 处理多少 mask只能用u32
+                    AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    uint32_t maskCount = maskCountFull;
+                    AscendC::MicroAPI::MaskReg pregU32;
+
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
+                    // 硬件循环只能是U16
+                    for (uint16_t dhwloopIdx = 0; dhwloopIdx < dhwloopCount; ++dhwloopIdx) {
+                        // 生成索引
+                        // AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHOffset + hwloopIdx * GRADINPUT_ONE_VL));
+                        AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
+
+                        // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
+                        AscendC::MicroAPI::RegTensor<INDEX> regConst;
+                        // 算D
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelHW));
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKHW;
+                        AscendC::MicroAPI::Div(gradOutputUBIdxDivKHW, gradOutputUBIdx, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKHW;
+                        AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                        // 算H 先减去D
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInHW;
+                        AscendC::MicroAPI::Sub(gradOutputUBIdxLineInHW, gradOutputUBIdx, gradOutputUBIdxCeilAlignKHW, pregU32MaskAll);
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKW;
+                        AscendC::MicroAPI::Div(gradOutputUBIdxDivKW, gradOutputUBIdxLineInHW, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKW;
+                        AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                        // 算W
+                        AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInW;
+                        AscendC::MicroAPI::Sub(gradOutputUBIdxLineInW, gradOutputUBIdxLineInHW, gradOutputUBIdxCeilAlignKW, pregU32MaskAll);
+
+                        // 反加D
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStDIdx + dhwloopIdx * maxHWParaNum));
+                        AscendC::MicroAPI::Add(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(outputHWAlign));
+                        AscendC::MicroAPI::Mul(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKHW, pregU32MaskAll);
+                        // 反加H
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx));
+                        AscendC::MicroAPI::Add(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
+                        AscendC::MicroAPI::Mul(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                        AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKW, pregU32MaskAll);
+                        // 反加W
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStWIdx));
+                        AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdxLineInW, regConst, pregU32MaskAll);
+                        // 反加High
+                        AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
+                        AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
+
+                        // 数据搬运
+                        // 唉还以为这么简单呢 还是得DataCopyGather 没招了
+                        if constexpr (std::negation<std::is_same<T, float>>::value) {
+                            // AscendC::MicroAPI::RegTensor<T> gradOutputTempRegTensor;
+                            // AscendC::MicroAPI::DataCopy(gradOutputTempRegTensor, yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL);
+                            // AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradOutputUbValue, gradOutputTempRegTensor, pregF32);
+                            AscendC::MicroAPI::RegTensor<T> gradRegT;
+                            AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
+                            AscendC::MicroAPI::MaskReg allMaskU32 =
+                                AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                            // 32 到 16
+                            AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16,
+                                (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, allMaskU32);
+                            // 将它视为32位数据 取低16位放入前者
+                            AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
+                            AscendC::MicroAPI::DataCopyGather(gradRegT, yAddr, parallelRegIndexU16, pregT);
+                            // 将它视为16位数据 以高16位填充符号位的形式放入前者
+                            AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT,
+                                                    (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT);
+                            AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradOutputUbValue, gradRegT, allMaskU32);
+                        } else {
+                            // 我说为啥u32呢 这条指令的index仅支持u32
+                            // AscendC::MicroAPI::DataCopy(gradOutputUbValue, yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL);
+                            maskCount = maskCountFull;
+                            pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                            AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                        }
+                        // 加上回填的值
+                        maskCount = maskCountFull;
+                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                        AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, float(gradInputValue), pregU32);
+                        // 我说为啥u32呢 这条指令的index仅支持u32
+                        // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
+                        maskCount = maskCountFull;
+                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                    }
+                }
+                if (blockIdx_ == 0) {
+                    printf("highOffset[%d]:%d", loopGradInputIdx, highOffset);
+                }
+                // 尾部dhw
+                __VEC_SCOPE__
+                {
+                    // 根据真实索引把值Copy出去
+                    // 先搬入再搬出 唉我去
+                    AscendC::MicroAPI::RegTensor<float> gradOutputUbValue;
+                    // 搬运多少 处理多少 mask只能用u32
+                    AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    uint32_t maskCount = maskCountTail;
+                    AscendC::MicroAPI::MaskReg pregU32;
+
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
+
+                    // 生成索引
+                    AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
+
+                    // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
+                    AscendC::MicroAPI::RegTensor<INDEX> regConst;
+                    // 算D
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelHW));
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKHW;
+                    AscendC::MicroAPI::Div(gradOutputUBIdxDivKHW, gradOutputUBIdx, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKHW;
+                    AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                    // 算H 先减去D
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInHW;
+                    AscendC::MicroAPI::Sub(gradOutputUBIdxLineInHW, gradOutputUBIdx, gradOutputUBIdxCeilAlignKHW, pregU32MaskAll);
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKW;
+                    AscendC::MicroAPI::Div(gradOutputUBIdxDivKW, gradOutputUBIdxLineInHW, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKW;
+                    AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                    // 算W
+                    AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInW;
+                    AscendC::MicroAPI::Sub(gradOutputUBIdxLineInW, gradOutputUBIdxLineInHW, gradOutputUBIdxCeilAlignKW, pregU32MaskAll);
+
+                    // 反加D
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStDIdx + dhwloopCount * maxHWParaNum));
+                    AscendC::MicroAPI::Add(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(outputHWAlign));
+                    AscendC::MicroAPI::Mul(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKHW, pregU32MaskAll);
+                    // 反加H
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx));
+                    AscendC::MicroAPI::Add(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
+                    AscendC::MicroAPI::Mul(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
+                    AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKW, pregU32MaskAll);
+                    // 反加W
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStWIdx));
+                    AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdxLineInW, regConst, pregU32MaskAll);
+                    // 反加High
+                    AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
+                    AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
+
+                    // 数据搬运
+                    // 唉还以为这么简单呢 还是得DataCopyGather 没招了
+                    if constexpr (std::negation<std::is_same<T, float>>::value) {
+                        // AscendC::MicroAPI::RegTensor<T> gradOutputTempRegTensor;
+                        // AscendC::MicroAPI::DataCopy(gradOutputTempRegTensor, yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL);
+                        // AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradOutputUbValue, gradOutputTempRegTensor, pregF32);
+                        AscendC::MicroAPI::RegTensor<T> gradRegT;
+                        AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
+                        AscendC::MicroAPI::MaskReg allMaskU32 =
+                            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        // 32 到 16
+                        AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16,
+                            (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, allMaskU32);
+                        // 将它视为32位数据 取低16位放入前者
+                        AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
+                        AscendC::MicroAPI::DataCopyGather(gradRegT, yAddr, parallelRegIndexU16, pregT);
+                        // 将它视为16位数据 以高16位填充符号位的形式放入前者
+                        AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT,
+                                                (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT);
+                        AscendC::MicroAPI::Cast<float, T, castTraitTF32>(gradOutputUbValue, gradRegT, allMaskU32);
+                    } else {
+                        // 我说为啥u32呢 这条指令的index仅支持u32
+                        // AscendC::MicroAPI::DataCopy(gradOutputUbValue, yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL);
+                        maskCount = maskCountTail;
+                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                        AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                    }
+                    // 加上回填的值
+                    maskCount = maskCountTail;
+                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                    AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, float(gradInputValue), pregU32);
+                    // 我说为啥u32呢 这条指令的index仅支持u32
+                    // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
+                    maskCount = maskCountTail;
+                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
+                    AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                }
+            } else {
+                // DHW一把加载 啥循环都没了
             }
         }
     }
