@@ -979,7 +979,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
     }
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
-    bool isANeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
+    bool isANeedSwapInnerTwoDim = false; // 非连续场景下左矩阵转置属性
     bool isBNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
     NonContiguousMode nonContinousMode = CheckNonContiguousTranspose(
         self, mat2, isANeedSwapInnerTwoDim, isBNeedSwapInnerTwoDim, bias, transposeSelf, transposeMat2, cubeMathType);
