@@ -150,7 +150,7 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
 }
 
 template <typename TX, typename Index>
-__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute()
+__simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(
     __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, uint32_t colSize,
     uint32_t uniqueIdNum, __local_mem__ uint32_t* uniqueIdPosAddr, uint32_t baseOffset, uint32_t idsNum)
 {
