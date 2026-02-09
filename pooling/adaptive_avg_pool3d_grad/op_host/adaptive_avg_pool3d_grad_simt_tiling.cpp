@@ -20,6 +20,7 @@ namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
+const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3DGradTilingSimt::IsCapable()
 {
