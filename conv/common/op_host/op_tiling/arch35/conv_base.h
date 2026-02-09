@@ -27,14 +27,12 @@ namespace optiling {
 namespace conv_ops_tiling {
 
 static std::map<NpuArch, std::string> socNameTab = {
-    {NpuArch::DAV_3510, "Ascend950"},
-    {NpuArch::DAV_5102, "MC62CM12A"}
+    {NpuArch::DAV_3510, "DAV_3510"},
+    {NpuArch::DAV_5102, "DAV_5102"}
 };
 
 static std::map<string, NpuArch> socConvertMap = {
     {"DAV_3510", NpuArch::DAV_3510},
-    {"Ascend950", NpuArch::DAV_3510},
-    {"MC62CM12AA", NpuArch::DAV_5102},
     {"DAV_5102", NpuArch::DAV_5102}
 };
 
