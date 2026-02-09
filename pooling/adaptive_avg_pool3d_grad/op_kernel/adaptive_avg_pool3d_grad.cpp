@@ -13,16 +13,15 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-// #include "arch35/adaptive_avg_pool3d_grad_simt.h"
-// #include "arch35/adaptive_avg_pool3d_grad_struct.h"
+#include "arch35/adaptive_avg_pool3d_grad_simt.h"
+#include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
 #include "adaptive_avg_pool3d_grad_cast.h"
 #include "adaptive_avg_pool3d_grad_nc_large_cast.h"
 #include "adaptive_avg_pool3d_grad_nc_large_float.h"
-using namespace AscendC;
 #endif
-
+using namespace AscendC;
 // #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 // using namespace AdaptiveAvgPool3dGradOp;
 // template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
