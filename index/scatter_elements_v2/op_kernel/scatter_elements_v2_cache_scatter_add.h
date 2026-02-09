@@ -188,7 +188,8 @@ private:
             this->DoRowsScatterAddAggOneByOne(rowNums, this->updatesDim1, xStartRow);
         } else if (rowMteMode == 1) {
             // updates是循环搬运上来的，中间有气泡
-            uint64_t indicesDim1Aligned = ((this->indicesDim1 + 8 - 1) / 8) * 8;
+            uint64_t aligned = 32 / sizeof(T); // todo: 对齐到32字节，之前是按照8字节对齐，bool有个精度问题，需要验证下是否已经解决
+            uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
             this->DoRowsScatterAddAggOneByOne(rowNums, indicesDim1Aligned, xStartRow);
         }
     }
