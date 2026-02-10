@@ -32,6 +32,7 @@
 #else
 #include "arch35/qbmm_cube_basic_api_cmct.h"
 #endif
+#include "arch35/qbmm_int4_to_int8_preprocess_cmct.h"
 #include "kernel_basic_intf.h"
 
 #ifdef __CCE_KT_TEST__
@@ -151,6 +152,18 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         QbmmCubeBasicApiKernel<                                                                             \
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
+    } while (0)
+
+// Int4预处理宏：将int4输入转换为int8后调用cube matmul
+// workspaceConverted使用user1作为转换后数据的临时存储空间
+#define QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
+    do {                                                                                                     \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);   \
+        /* 使用user1作为workspaceConverted存储转换后的int8数据 */                                             \
+        /* 调用预处理函数将int4输入转换为int8后调用cube matmul */                                              \
+        QuantBatchMatmulV3::QbmmInt4ToInt8PreprocessKernel<int8_t, int8_t, DTYPE_SCALE, DTYPE_Y,              \
+            DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,    \
+            user1, tiling);                                                                                   \
     } while (0)
 #endif
 
@@ -285,6 +298,19 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     } else {
         if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {            // Bias Mode = 0
 #if CUBE_TEMPLATE_ND
+            // Int4输入预处理分支：A非转置，B支持转置与非转置
+            if constexpr (AscendC::IsSameType<AscendC::int4b_t, DTYPE_X2>::value &&
+                          TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS && TPL_ATRANS == 0) {
+                if constexpr (TPL_BTRANS == 0) {
+                    QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, 0);
+                } else if constexpr (TPL_BTRANS == 1) {
+                    QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
+                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                        Cmct::Gemm::layout::RowMajorAlign, 0);
+                }
+            }
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
