@@ -25,7 +25,6 @@
 using namespace AscendC;
 using namespace MaxPool3DSmallKernelNameSpace;
 
-template <typename TYPE_ORIG_X, typename TYPE_ORIG_Y, typename TYPE_GRADS, typename TYPE_Y>
 extern "C" __global__ __aicore__ void max_pool3d_grad(
     GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
