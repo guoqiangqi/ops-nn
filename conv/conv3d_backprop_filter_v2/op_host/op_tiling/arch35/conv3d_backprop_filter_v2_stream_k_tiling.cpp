@@ -134,17 +134,17 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uin
     }
 }
  
-void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t actualCoreNum, uint64_t mBlockCnt, uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt)
 {
     int64_t hkwkc0 = static_cast<int64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
     int64_t nCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(hkwkc0)),
-        actualCoreNum / runInfo_.kd / runInfo_.real_g / mBlockCnt);
+        platformInfo_.core_num / runInfo_.kd / runInfo_.real_g / mBlockCnt);
     for (int64_t nCnt = nCntMax; nCnt > nBlockCnt; nCnt--) {
         uint64_t singleCoreN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(nCnt)), 
             static_cast<uint64_t>(hkwkc0));
         uint64_t nCntFixed = Ops::Base::CeilDiv(mmInfo_.nValue, singleCoreN);
         uint64_t blockTotalCnt = nCntFixed * mBlockCnt * runInfo_.kd * runInfo_.real_g;
-        if (blockTotalCnt > actualCoreNum) {
+        if (blockTotalCnt > platformInfo_.core_num) {
             continue;
         }
 
@@ -192,16 +192,14 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
         return;
     }
 
-    // 切K场景
     AdjustSmallCaseBaseBlockForStreamK(nBlockCnt);
 
     mBlockCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
     if (totalCnt > (platformInfo_.core_num >> 1) && blockTiling_.blockBaseN >= blockTiling_.blockBaseM) {
-        uint64_t actualCoreNum = Ops::Base::CeilAlign(totalCnt, static_cast<uint64_t>(platformInfo_.core_num));
-        OP_LOGD(opName_, "totalCnt[%lu], actualCoreNum[%lu].", totalCnt, actualCoreNum);
-        AdjustSmallCaseBaseBlockBysingleCoreN(actualCoreNum, mBlockCnt, nBlockCnt);
+        OP_LOGD(opName_, "begin adjust the block baseN: totalCnt[%lu]", totalCnt);
+        AdjustSmallCaseBaseBlockBysingleCoreN(mBlockCnt, nBlockCnt);
     }
 }
 
