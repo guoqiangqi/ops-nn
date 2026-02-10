@@ -36,6 +36,10 @@ constexpr int64_t A0_UB_FACTOR_COEF = 2;
 namespace optiling {
 bool InstanceNormARAWelfordTiling::IsCapable()
 {
+    if (format != FORMAT_NHWC && format != FORMAT_NDHWC) {
+        return false;
+    }
+    
     return true;
 }
 
@@ -53,11 +57,11 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
 
     int64_t ubSizeCanUse = aicoreParams_.ubSize - tmpRstdSize - saveMeanVarianceSize - betaGammaSize;
     OP_CHECK_IF(
-        ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
+        ubSizeCanUse <= 0, OP_LOGI(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
         return ge::GRAPH_PARAM_INVALID);
     int64_t rFactor = ubSizeCanUse / (xSizePerR + ySizePerR + tmpMeanM2PerR + tmpCountPerR);
     rFactor = Ops::Base::FloorAlign(rFactor, ARA_BINARY_ADD_THRESHOLD);
-    OP_CHECK_IF(rFactor == 0, OP_LOGE(context_->GetNodeName(), "rfactor is 0."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rFactor == 0, OP_LOGI(context_->GetNodeName(), "rfactor is 0."), return ge::GRAPH_PARAM_INVALID);
     int64_t rFactorAlign =
         Ops::Base::CeilAlign(static_cast<int64_t>(rFactor * sizeof(float)), ubBlockSize) / sizeof(float);
     if ((rFactor != rFactorAlign) &&

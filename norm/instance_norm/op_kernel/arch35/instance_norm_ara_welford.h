@@ -929,10 +929,10 @@ private:
                 copyInParamsTail.srcStride = 0;
                 copyInParamsTail.dstStride = 0;
                 DataCopyPad(
-                    batchMeanGm[offset + castDmaLoops * VL_F32], batchMeanInUb[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(),
+                    batchMeanGm[offset + castDmaLoops * VL_F32], batchMeanInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(),
                     copyInParamsTail);
                 DataCopyPad(
-                    batchVarGm[offset + castDmaLoops * VL_F32], batchVarInUb[castDmaLoops * VL_MEAN].ReinterpretCast<T_MEAN>(),
+                    batchVarGm[offset + castDmaLoops * VL_F32], batchVarInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(),
                     copyInParamsTail);
             }
             batchMeanQueue.FreeTensor(batchMeanInUb);
