@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,5 +9,6 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(batch_norm_v3 "ascend950pr_9599" "" )
+    AddOpTestCase(instance_norm "ascend910B1" "" )
+    # AddOpTestCase(instance_norm "ascend950pr_9599" "-DDTYPE_X=float -DDTYPE_BETA=half -DDTYPE_MEAN=half" norm_common)
 endif()
