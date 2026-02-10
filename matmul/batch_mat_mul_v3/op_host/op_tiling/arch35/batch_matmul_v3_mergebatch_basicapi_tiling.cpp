@@ -22,7 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, ASCEND910_95, MERGE_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, ASCEND950, MERGE_BATCH_BASICAPI);
 
 bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 {
@@ -95,7 +95,7 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
     // M和N在L1和L0里不切分
     runInfo_.baseM = alignMValue_;
     runInfo_.baseN = alignNValue_;
-    // when trans_a is False and baseM less than 16, mergebatchL1 should be equal with mergebatchL0
+    // when trans_a is False and baseM less than 16, mergeBatchL1 should be equal with mergeBatchL0
     if (args_.isATrans || baseM > BASIC_BLOCK_SIZE_16) {
         GetBatchL1(batchNumPerCore);
     }
@@ -107,13 +107,13 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
 }
 
 void BatchMatMulV3MergeBatchBasicApiTiling::GetBatchL1(uint64_t batchNumPerCore) {
-    // update mergebatchL1
+    // update mergeBatchL1
     static constexpr uint64_t MIN_MTE2_SIZE = 64 * 1024UL;
-    uint64_t kL1 = runInfo_.stepka * runInfo_.baseK;
+    uint64_t kL1 = runInfo_.stepKa * runInfo_.baseK;
     uint64_t al1LoadSize = kL1 * args_.aDtypeSize * (args_.isATrans ? runInfo_.mergeBatchAL1 * alignMValue_ :
         ops::CeilAlign(runInfo_.mergeBatchAL1 * args_.mValue, BASIC_BLOCK_SIZE_16));
     uint64_t bl1LoadSize = runInfo_.mergeBatchBL1 * alignNValue_ * kL1 * args_.bDtypeSize;
-    uint64_t tempMergeBatchBL1 = NUM_TWO * runInfo_.mergebatchL0;
+    uint64_t tempMergeBatchBL1 = NUM_TWO * runInfo_.mergeBatchL0;
     uint64_t tempBaseM = args_.isATrans ? tempMergeBatchBL1 * alignMValue_ :
         ops::CeilAlign(tempMergeBatchBL1 * args_.mValue, BASIC_BLOCK_SIZE_16);
     uint64_t tempBaseN = tempMergeBatchBL1 * alignNValue_;
@@ -123,7 +123,7 @@ void BatchMatMulV3MergeBatchBasicApiTiling::GetBatchL1(uint64_t batchNumPerCore)
         uint64_t tempAL1LoadSize = args_.isATrans ? tempMergeBatchBL1 * alignMValue_ * kL1 * args_.aDtypeSize :
             ops::CeilAlign(tempMergeBatchBL1 * args_.mValue, BASIC_BLOCK_SIZE_16) * kL1 * args_.aDtypeSize;
         if (tempAL1LoadSize + bl1LoadSize * NUM_TWO <= compileInfo_.l1Size) {
-            runInfo_.mergebatchBL1 = tempMergeBatchBL1;
+            runInfo_.mergeBatchBL1 = tempMergeBatchBL1;
             runInfo_.mergeBatchAL1 = tempMergeBatchBL1;
             al1LoadSize = tempAL1LoadSize;
             bl1LoadSize *= NUM_TWO;
@@ -132,7 +132,7 @@ void BatchMatMulV3MergeBatchBasicApiTiling::GetBatchL1(uint64_t batchNumPerCore)
         tempBaseM *= NUM_TWO;
         tempBaseN *= NUM_TWO;
     }
-    uint64_t tempMergeBatchAL1 = NUM_TWO * runInfo_.tempMergeBatchBL1;
+    uint64_t tempMergeBatchAL1 = NUM_TWO * runInfo_.mergeBatchBL1;
     tempBaseM = args_.isATrans ? tempMergeBatchAL1 * alignMValue_ :
         ops::CeilAlign(tempMergeBatchAL1 * args_.mValue, BASIC_BLOCK_SIZE_16);
     tempBaseN = tempMergeBatchAL1 * alignNValue_;
@@ -173,7 +173,7 @@ uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetBlockDim() const
+uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }
