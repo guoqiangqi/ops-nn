@@ -1296,10 +1296,7 @@ static inline bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const 
                                      const aclTensor* out) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto x2Scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
-    auto x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
-    auto yScale = std::get<INDEX_Y_SCALE_IN_OPTIONAL_TUPLE>(optionalTensors);
 
     if (x1->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1 should be 2. Actual x1 dimension is: %zu.",
@@ -1316,6 +1313,22 @@ static inline bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const 
                 bias->GetViewShape().GetDimNum());
         return false;
     }
+    if (out->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of out should be 2. Actual out dimension is: %zu.",
+            out->GetViewShape().GetDimNum());
+        return false;
+    }
+    OP_LOGD("QuantMatmul check dimension range success.");
+    return true;
+}
+
+static inline bool CheckScaleDimRangeA8W4(const TupleTensor& mandatoryTensors, const TupleOptional& optionalTensors)
+{
+    auto x2Scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_OPTIONAL_TUPLE>(optionalTensors);
+
     if (IsMicroScaling(x1Scale, x2Scale)) {
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MX_SCALE_DIM_VALUE) {
             OP_LOGE(
@@ -1344,16 +1357,12 @@ static inline bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const 
         }
     }
     if (yScale != nullptr && yScale->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of yScale should be 2. Actual yScale dimension is: %zu.",
-                yScale->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of yScale should be 2. Actual yScale dimension is: %zu.",
+            yScale->GetViewShape().GetDimNum());
         return false;
     }
-    if (out->GetViewShape().GetDimNum() != MAX_DIM_VALUE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of out should be 2. Actual out dimension is: %zu.",
-                out->GetViewShape().GetDimNum());
-        return false;
-    }
-    OP_LOGD("QuantMatmul check dimension range success.");
+    OP_LOGD("QuantMatmul check scale dimension range success.");
     return true;
 }
 
@@ -1424,6 +1433,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor &mandatoryTensors, TupleOpti
             CheckInputAttrExistence(boolsTrans, mandatoryTensors, optionalTensors),
             ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(mandatoryTensors, optionalTensors, out), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckScaleDimRangeA8W4(mandatoryTensors, optionalTensors), ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(CheckDimRange(x1, x2, scale, out), ACLNN_ERR_PARAM_INVALID);
     }
