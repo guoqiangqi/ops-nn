@@ -220,7 +220,7 @@ class AclnnConvolutionApi(BaseApi):
         padding = tuple(input_data.kwargs["padding"])
         dilation = tuple(input_data.kwargs["dilation"])
         offsetx = input_data.kwargs["offsetx"]
-        cube_math_type = 0
+        cube_math_type = input_data.kwargs["cube_math_type"]
         action_type = self.device
 
         transposed = False
