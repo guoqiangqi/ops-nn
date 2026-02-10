@@ -138,7 +138,15 @@ public:
     );
     __aicore__ inline void GatherCopyGradUb2Reg(
         AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-        __local_mem__ COMPUTE_TYPE* yAddr, AscendC::MicroAPI::MaskReg& countMask
+        __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
+    );
+    __aicore__ inline void ScatterCopyGradReg2Ub(
+        AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
+        __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
+    );
+    __aicore__ inline void DoGradRegAdds(
+        AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue, COMPUTE_TYPE& gradInputValue,
+        __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
     );
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
@@ -232,6 +240,8 @@ public:
 
     // 因为本质是在算索引 所以要用INDEX作为一次可处理长度
     constexpr static int64_t GRADINPUT_ONE_VL = platform::GetVRegSize() / sizeof(INDEX);
+
+    using INDEX_U = std::conditional_t<std::is_same_v<INDEX, int32_t>, uint32_t, uint64_t>;
 };
 
 template <typename T, typename INDEX>
@@ -641,13 +651,34 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::GatherCopyGradUb2Reg(
     AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-    __local_mem__ COMPUTE_TYPE* yAddr, AscendC::MicroAPI::MaskReg& countMask
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
 )
 {
-    // 我说为啥u32呢 这条指令的index仅支持u32
-    // AscendC::MicroAPI::MaskReg allMaskU32 =
-    //     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, countMask);
+    uint32_t maskCountTemp = maskCount;
+    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
+    AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScatterCopyGradReg2Ub(
+    AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
+)
+{
+    uint32_t maskCountTemp = maskCount;
+    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
+    AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradRegAdds(
+    AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue, COMPUTE_TYPE& gradInputValue,
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount
+)
+{
+    uint32_t maskCountTemp = maskCount;
+    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
+    AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
 }
 
 template <typename T, typename INDEX>
@@ -737,7 +768,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                             // 生成索引
                             AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHWOffset + wloopIdx * GRADINPUT_ONE_VL));
 
-                            GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
+                            
+                            AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
                             // 加上回填的值
                             AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
                             // AscendC::MicroAPI::DataCopy(yAddr + highDHWOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
@@ -755,24 +787,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         // 先搬入再搬出 唉我去
                         AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                         // 搬运多少 处理多少
-                        uint32_t maskCount = wloopCountTail;
-                        AscendC::MicroAPI::MaskReg pregU32;
                         // 生成索引
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
                         AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHWOffset));
 
-                        maskCount = wloopCountTail;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                        // 加上回填的值
-                        maskCount = wloopCountTail;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                        // 我说为啥u32呢 这条指令的index仅支持u32
-                        maskCount = wloopCountTail;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        // AscendC::MicroAPI::DataCopy(yAddr, gradOutputUbValue, pregU32);
-                        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, wloopCountTail);
+                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
+                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, wloopCountTail);
                     }
                 }
             }
@@ -812,8 +833,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                     // 搬运多少 处理多少 mask只能用u32
                     AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    uint32_t maskCount = maskCountFull;
-                    AscendC::MicroAPI::MaskReg pregU32;
 
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
                     // 硬件循环只能是U16
@@ -845,18 +864,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         AscendC::MicroAPI::Duplicate(regConst, INDEX(highDHOffset));
                         AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
                         
-                        maskCount = maskCountFull;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                        // 加上回填的值
-                        maskCount = maskCountFull;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                        // 我说为啥u32呢 这条指令的index仅支持u32
-                        // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
-                        maskCount = maskCountFull;
-                        pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
                     }
                 }
                 if (blockIdx_ == 0) {
@@ -870,8 +880,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                     // 搬运多少 处理多少 mask只能用u32
                     AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    uint32_t maskCount = maskCountTail;
-                    AscendC::MicroAPI::MaskReg pregU32;
 
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
@@ -902,18 +910,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(highDHOffset));
                     AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
-                    maskCount = maskCountTail;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                    // 加上回填的值
-                    maskCount = maskCountTail;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                    // 我说为啥u32呢 这条指令的index仅支持u32
-                    // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
-                    maskCount = maskCountTail;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                    DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                    ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
                 }
             }
         } else if (gradKernelD * gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
@@ -954,8 +953,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                 // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                uint32_t maskCount = maskCountFull;
-                AscendC::MicroAPI::MaskReg pregU32;
 
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
                 // 硬件循环只能是U16
@@ -1003,18 +1000,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                     AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
-                    maskCount = maskCountFull;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                    // 加上回填的值
-                    maskCount = maskCountFull;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                    // 我说为啥u32呢 这条指令的index仅支持u32
-                    // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
-                    maskCount = maskCountFull;
-                    pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                    AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                    DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                    ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
                 }
             }
             if (blockIdx_ == 0) {
@@ -1028,8 +1016,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                 // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                uint32_t maskCount = maskCountTail;
-                AscendC::MicroAPI::MaskReg pregU32;
 
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
@@ -1075,18 +1061,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
-                maskCount = maskCountTail;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                // 加上回填的值
-                maskCount = maskCountTail;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                // 我说为啥u32呢 这条指令的index仅支持u32
-                // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
-                maskCount = maskCountTail;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
             }
         } else {
             // DHW一把加载 啥循环都没了
@@ -1104,8 +1081,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                 // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                uint32_t maskCount = maskCountFull;
-                AscendC::MicroAPI::MaskReg pregU32;
 
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
@@ -1151,18 +1126,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
-                maskCount = maskCountFull;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, pregU32);
-                // 加上回填的值
-                maskCount = maskCountFull;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
-                // 我说为啥u32呢 这条指令的index仅支持u32
-                // AscendC::MicroAPI::DataCopy(yAddr + highDHOffset + wloopIdx * GRADINPUT_ONE_VL, gradOutputUbValue, pregF32);
-                maskCount = maskCountFull;
-                pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCount);
-                AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue, (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
+                GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
             }
         }
     } 
