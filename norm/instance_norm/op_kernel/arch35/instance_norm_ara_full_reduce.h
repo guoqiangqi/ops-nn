@@ -210,9 +210,9 @@ public:
             RegTensor<float> x;
             MaskReg pregMask;
             uint32_t sreg = curTileA0Len;
+            pregMask = UpdateMask<uint32_t>(sreg);  // 修复类型: 移出循环外
 
             for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
                 // get max
                 for (uint16_t i = 0; i < curTileRLen; i++) {
                     uint32_t xOffset = i * tileA0Len + k * VL_FP32;
@@ -433,12 +433,15 @@ public:
             RegTensor<float> xld;
             RegTensor<float> xmuls;
             RegTensor<float> sum;
+            RegTensor<float> zeroInit;
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+            Duplicate(zeroInit, 0.0, pregLoop);  // 常量移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, zeroInit, pregLoop);
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     DataCopy(xld, ((__local_mem__ float*)xInUb + i * rStride + k * VL_FP32));
                     Muls(xmuls, xld, n, pregLoop);
@@ -477,8 +480,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -524,8 +528,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -599,8 +604,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -719,12 +725,15 @@ public:
             RegTensor<float> xmuls;
             RegTensor<float> sum;
             RegTensor<float> mean;
+            RegTensor<float> zeroInit;
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+            Duplicate(zeroInit, 0.0, pregLoop);  // 常量移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, zeroInit, pregLoop);
                 DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + k * VL_FP32));
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     DataCopy(xld, ((__local_mem__ float*)xInUb + i * rStride + k * VL_FP32));
@@ -764,8 +773,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + aLoopOffset));
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
@@ -810,8 +820,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + aLoopOffset));
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
@@ -883,8 +894,9 @@ public:
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+
             for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + aLoopOffset));
                 DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
@@ -1000,14 +1012,15 @@ public:
 
             Duplicate(one, 1.0, pregMain);
             uint32_t sreg0 = static_cast<uint32_t>(curTileA0Len);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, RMS_POS_INF, pregLoop);
-                Duplicate(scalarZero, RMS_ZERO, pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
+            pregLoop = UpdateMask<uint32_t>(sreg0);  // 修复类型: 移出循环外
+            // 常量移出循环外
+            Duplicate(scalar1, float(0.5), pregLoop);
+            Duplicate(scalarInf, RMS_POS_INF, pregLoop);
+            Duplicate(scalarZero, RMS_ZERO, pregLoop);
+            Duplicate(t1, float(1.5), pregLoop);
+            Duplicate(s, float(1.0), pregLoop);
 
+            for (uint16_t a = 0; a < aLoop; a++) {
                 // rstd
                 DataCopy(var, varianceOutUbAddr + a * VL_FP32);
                 Adds(var, var, epsilon, pregLoop);
@@ -1044,7 +1057,7 @@ public:
         uint32_t sreg = curTileA0Len;
         __VEC_SCOPE__
         {
-            MaskReg pregLoop = UpdateMask<float>(sreg);
+            MaskReg pregLoop = UpdateMask<uint32_t>(sreg);  // 修复类型: 移出循环外
             RegTensor<float> mean, x2, y2, rsqrtVar, beta, gamma;
 
             if constexpr (IsSameType<T_X, half>::value) {
@@ -1115,8 +1128,9 @@ public:
             RegTensor<T_M> output_mean;
             RegTensor<T_M> output_rstd;
             MicroAPI::MaskReg pregLoop;
+            pregLoop = MicroAPI::UpdateMask<uint32_t>(castCount);  // 修复类型: 移出循环外
+
             for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = MicroAPI::UpdateMask<float>(castCount);
                 MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_FP32 * i);
                 MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_rstd, varianceInAddr + VL_FP32 * i);
                 Cast<T_M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
