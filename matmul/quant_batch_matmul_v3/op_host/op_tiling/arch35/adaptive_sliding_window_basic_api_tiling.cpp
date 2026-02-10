@@ -72,8 +72,11 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    // 此处可以再把shape限制加上，以更精确定位int4场景
     isDualInt4_ = (inputParams_.aDtype == ge::DT_INT4) &&
-                  (inputParams_.bDtype == ge::DT_INT4);
+                  (inputParams_.bDtype == ge::DT_INT4) &&
+                  (inputParams_.cDtype == ge::DT_FLOAT16) &&
+                  ((inputParams_.scaleDtype == ge::DT_UINT64) || (inputParams_.scaleDtype == ge::DT_INT64));
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
