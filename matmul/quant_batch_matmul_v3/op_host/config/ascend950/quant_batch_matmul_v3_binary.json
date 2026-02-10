@@ -7,7 +7,7 @@
                 {
                     "name": "x1",
                     "index": 0,
-                    "dtype": "int8",
+                    "dtype": "int4",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -18,7 +18,7 @@
                 {
                     "name": "x2",
                     "index": 1,
-                    "dtype": "int8",
+                    "dtype": "int4",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
