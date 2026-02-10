@@ -19,6 +19,7 @@
 #include "inplace_index_fill_simd_tiling.h"
 #include "log/log.h"
 
+
 namespace optiling
 {
 constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
@@ -60,8 +61,8 @@ void InplaceIndexFillTilingSimd::UBTiling() {
         qBufferSize_ = qAlignSize;
         indicesBufferSize_ = indicesAlignSize;
         indicesUbFactor_ = inputData.indicesNum;
-        qUbFactor_ = inputData.qBlockFactor_;
-        qUbTailFactor_ = inputData.qBlockFactor_;
+        qUbFactor_ = qBlockFactor_;
+        qUbTailFactor_ = qBlockFactor_;
         qLoopSize_ = 1;
     } else {
         indicesBufferSize_ = std::min(INDICES_UB_BUFFER_SIZE_THRESHOLD, indicesAlignSize);
@@ -72,7 +73,7 @@ void InplaceIndexFillTilingSimd::UBTiling() {
             indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, BLOCK_SIZE);
         }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
-        qUbFactor_ = qBufferSize_ / inputData.xDTypeSize;
+        qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
         qLoopSize_ = Ops::Base::CeilAlign(qBlockFactor_, qUbFactor_);
         
         //TODO :kernel侧需要区分, tilings还是否还必须
@@ -90,7 +91,7 @@ ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 
 void InplaceIndexFillTilingSimd::DumpTilingInfo()
 {
- 	OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+ 	// OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
 }
 
 void InplaceIndexFillTilingSimd::SetTilingData() {
@@ -121,3 +122,4 @@ uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{
  
 REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimd, 1);
 }
+#endif

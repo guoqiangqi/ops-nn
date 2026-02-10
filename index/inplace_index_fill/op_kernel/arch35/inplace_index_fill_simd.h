@@ -97,7 +97,7 @@ __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Process()
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
 
     // splitQ
-    if (qUseCoreNum > 1) {
+    if (tilingData_->qUsedCoreNum > 1) {
         int64_t qCoreId = blockIdx_ % tilingData_->qUsedCoreNum;
         int64_t pmIdx = blockIdx_ / tillingData_->qUsedCoreNum;
         int64_t mIdx = pmIdx % tillingData_->m;
@@ -151,7 +151,7 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
-    DataCopyPad(xGm_[offset], valuesLocal, copyParams)
+    DataCopyPad(xGm_[offset], valuesLocal, copyParams);
 }
 
 template <typename X_T, typename INDICES_T> 
@@ -159,7 +159,7 @@ __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyInIndices(int64
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDICES_T)), 0, 0, 0};
     DataCopyPadExtParams<INDICES_T> padParams = {false, 0, 0, 0};
-    DataCopyPad(valueLocal, indicesGm_[offset], copParams, padParams);
+    DataCopyPad(indicesLocal_, indicesGm_[offset], copyParams, padParams);
 }
 
 template <typename X_T, typename INDICES_T> 

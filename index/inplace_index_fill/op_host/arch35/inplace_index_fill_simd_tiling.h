@@ -19,21 +19,28 @@
 #include "register/tilingdata_base.h"
 #include "inplace_index_fill_tiling_base.h"
 #include "index/inplace_index_fill/op_kernel/arch35/inplace_index_fill_struct.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "error_util.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "log/log.h"
+#include "register/op_impl_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "util/math_util.h"
+#include "util/platform_util.h"
+#include "util/const_util.h"
 
 namespace optiling 
 {
-
- 	 
 class InplaceIndexFillTilingSimd : public InplaceIndexFillTilingBase
 {
 public:
  	explicit InplaceIndexFillTilingSimd(gert::TilingContext* context) : InplaceIndexFillTilingBase(context)
  	{}
- 	~InplaceIndexFillTilingSimd() override
- 	{}
+ 	~InplaceIndexFillTilingSimd() override = default;
  	 
 protected:
- 	InplaceIndexFillTiling::InplaceIndexFillSimdTilingData* tilingData_ = 
+ 	InplaceIndexFill::InplaceIndexFillSimdTilingData* tilingData_ = 
  	    context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimdTilingData>();
 
  	 
@@ -47,23 +54,21 @@ protected:
   	void BlockTiling();
 
 private:
-    uint64_t varSize_ = 0;
-    int64_t perBlockData_;
-    int64_t tailBlockData_;
-    int64_t tailBlockNum_;
-	int64_t qBlockFactor_;
-    int64_t qUsedCoreNum_;
-    int64_t usedCoreNum_;
+    int64_t perBlockData_ = 0;
+    int64_t tailBlockData_ = 0;
+    int64_t tailBlockNum_ = 0;
+	int64_t qBlockFactor_ = 0;
+    int64_t qUsedCoreNum_ = 0;
+    int64_t usedCoreNum_ = 0;
 
     //UB参数
-    int64_t qBufferSize_;
-    int64_t indicesBufferSize_;
-    int64_t indicesUbFactor_;
-    int64_t qUbFactor_;
-    int64_t qLoopSize_;
-    int64_t qUbTailFactor_;
-};
- 	 
+    int64_t qBufferSize_ = 0;
+    int64_t indicesBufferSize_ = 0;
+    int64_t indicesUbFactor_ = 0;
+    int64_t qUbFactor_ = 0;
+    int64_t qLoopSize_ = 0;
+    int64_t qUbTailFactor_ = 0;
+};	 
 }   // namespace optiling
  	 
 #endif  // INPLACE_INDEX_FILL_TILING_SIMD_H_

@@ -14,7 +14,7 @@
  * \brief
  */
 
-#ifdef INPLACE_INDEX_FILL_STRUCT_H_
+#ifndef INPLACE_INDEX_FILL_STRUCT_H_
 #define INPLACE_INDEX_FILL_STRUCT_H_
 
 namespace InplaceIndexFill {
@@ -32,7 +32,7 @@ public:
     int64_t threadNum;      // 核内处理线程数
 };
 
-class InplaceIndexFillSIMDTilingData {
+class InplaceIndexFillSimdTilingData {
 public:
     int64_t p;   // x在dim轴前面的维度乘积
     int64_t n;   // dim轴的维度
