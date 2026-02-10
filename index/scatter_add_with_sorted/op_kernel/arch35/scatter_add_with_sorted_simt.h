@@ -33,8 +33,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
     ADDR_T startIndices = indicesBlockOffset;
     ADDR_T endIndices = startIndices + indicesBlockNum;
     ADDR_T updatesBlockOffset = startIndices * totalCol;
+    ADDR_T updatesBlockNum = indicesBlockNum * totalCol;
     ADDR_T updatesBlockEnd = updatesBlockOffset + updatesBlockNum;
-    for (ADDR_T idx = updatesBlockOffset + Simt::GetThreadIdx(); idx < updatesBlockEnd; idx += Simt::GetThreadNum()) {
+    for (ADDR_T i = updatesBlockOffset + Simt::GetThreadIdx(); i < updatesBlockEnd; i += Simt::GetThreadNum()) {
         ADDR_T indiceRow = Simt::UintDiv(i, magic, shift);
         U varRow = sortedIndices[indiceRow];
         if (varRow < 0 || varRow >= varFirstDimSize) {
@@ -47,22 +48,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
         }
 
         ADDR_T colIdx = i - indiceRow * totalCol;
-
-        if constexpr (isUpdateScalar) {
-            T sumRes = updateScalarValue;
-            for (j = indiceRow + 1; j < endIndices; j++) {
-                if (sortedIndices[j] != varRow) {
-                    break;
-                }
-                sumRes += updateScalarValue;
+        T sumRes = 0;
+        for (ADDR_T j = indiceRow + 1; j < endIndices; j++) {
+            if (sortedIndices[j] != varRow) {
+                break;
             }
-        } else {
-            U realPos = pos[indiceRow];
-            T sumRes = updates[realPos * totalCol + colIdx];
-            for (j = indiceRow + 1; j < endIndices; j++) {
-                if (sortedIndices[j] != varRow) {
-                    break;
-                }
+            if constexpr (isUpdateScalar) {
+                sumRes += updateScalarValue;
+            } else {
                 sumRes += updates[pos[j] * totalCol + colIdx];
             }
         }
@@ -79,8 +72,7 @@ public:
     __aicore__ inline ScatterAddWithSortedSIMT(const ScatterAddWithSortedSimtTilingData& tilingData, TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
 
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, 
-                                GM_ADDR workspace, TPipe& pipeIn, const ScatterAddWithSortedSimtTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos);
     __aicore__ inline void Process();
 
 private:
@@ -120,7 +112,7 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, updatesIsScalar>::Init(
 
 
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
-__aicore__ inline void ScatterAddWithSortedSIMT<T, U, updatesIsScalar>::Process()
+__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Process()
 {
     if (blockIdx_ >= tilingData_->needCoreNum) {
         return;
