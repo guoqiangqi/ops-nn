@@ -1,0 +1,182 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file instance_norm_v2_ara_recompute_tiling.cpp
+ * \brief InstanceNorm V2 ARA recompute tiling implementation for NHWC format
+ */
+
+#include "instance_norm_v2_tiling.h"
+#include "op_util.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "util/math_util.h"
+
+using namespace ge;
+using namespace Ops::Base;
+
+namespace optiling
+{
+static constexpr int64_t DEFAULT_BIN_ADD_R_FACTOR = 128;
+static constexpr int64_t UB_COMPUTE_FACTOR = 15;  // More buffers for instance norm
+
+bool InstanceNormV2ARARecomputeTiling::IsCapable()
+{
+    OP_CHECK_IF(a0_ == DIM_NUM_ONE,
+                    OP_LOGI(context_->GetNodeName(),
+                            "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_, a0_),
+                    return false);
+
+    OP_CHECK_IF(dataFormat_ != ge::FORMAT_NHWC,
+                    OP_LOGI(context_->GetNodeName(), "ARA recompute template is for NHWC format only."),
+                    return false);
+
+    return true;
+}
+
+int64_t InstanceNormV2ARARecomputeTiling::GetCacheID(const int64_t idx)
+{
+    return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
+}
+
+ge::graphStatus InstanceNormV2ARARecomputeTiling::ComputeBinaryAddParams()
+{
+    binAddRFactor_ = DEFAULT_BIN_ADD_R_FACTOR;
+    binAddRLoop_ = r_ / binAddRFactor_;
+    binAddRTotalLoop_ = CeilDiv(r_, binAddRFactor_);
+    binAddRTail_ = r_ - (binAddRTotalLoop_ - 1) * binAddRFactor_;
+    // 计算最接近binAddRTotalLoop_的2^k
+    binAddBasicBlockLoop_ =
+        binAddRTotalLoop_ > 1 ? (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(binAddRTotalLoop_ - 1))) : 0;
+    mainFoldCount_ = binAddRLoop_ - binAddBasicBlockLoop_;
+    if (binAddBasicBlockLoop_ == 0) {
+        binAddCacheBufferCount_ = 1;
+        binAddResultCacheID_ = 0;
+    } else {
+        binAddCacheBufferCount_ = ULONG_BIT_LEN - __builtin_clzl(binAddBasicBlockLoop_);
+        binAddResultCacheID_ = GetCacheID(binAddBasicBlockLoop_ - 1);
+    }
+
+    OP_LOGI(context_->GetNodeName(),
+            "Binary add rFactor: %ld, rLoop: %ld, binAddRTotalLoop_: %ld, rTail: %ld, basicBlockLoop: %ld, "
+            "mainFoldCount:%ld,cacheBufferCount: "
+            "%ld, resultCacheId:%ld ",
+            binAddRFactor_, binAddRLoop_, binAddRTotalLoop_, binAddRTail_, binAddBasicBlockLoop_, mainFoldCount_,
+            binAddCacheBufferCount_, binAddResultCacheID_);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InstanceNormV2ARARecomputeTiling::DoOpTiling()
+{
+    OP_CHECK_IF(
+        ComputeBinaryAddParams() != ge::GRAPH_SUCCESS,
+        OP_LOGI(context_->GetNodeName(), "ARA recompute template is not capable, compute bianary add tiling not ok."),
+        return ge::GRAPH_PARAM_INVALID);
+
+    a0TileBase_ = xDtype_ == ge::DT_FLOAT ? vlFp32_ : vlFp16_;
+
+    // Calculate factor max considering:
+    // xQueue: binAddRFactor * tileA0Len * xDtypeSize * DOUBLE_BUFFER
+    // yQueue: binAddRFactor * tileA0Len * FLOAT32_BYTES * DOUBLE_BUFFER
+    // xMaxBuf: tileA0Len * FLOAT32_BYTES
+    // xSumBuf: tileA0Len * FLOAT32_BYTES
+    // xSumSqBuf: tileA0Len * FLOAT32_BYTES
+    // rstdBuf: tileA0Len * FLOAT32_BYTES
+    // gammaBuf: tileA0Len * gammaDtypeSize
+    // betaBuf: tileA0Len * betaDtypeSize
+    // cacheBuffer: binAddCacheBufferCount * tileA0Len * FLOAT32_BYTES
+    // tempBuffer: tileA0Len * FLOAT32_BYTES
+    // reduceSumTempBuffer: 8 * tileA0Len * FLOAT32_BYTES
+
+    int64_t bytesPerA0 = binAddRFactor_ * DOUBLE_BUFFER * (xDtypeSize_ + FLOAT32_BYTES) +
+                         FLOAT32_BYTES * (4 + binAddCacheBufferCount_ + 9) +
+                         gammaDtypeSize_ + betaDtypeSize_;
+
+    int64_t factorMax = aicoreParams_.ubSize / (bytesPerA0 * a0TileBase_);
+
+    OP_CHECK_IF(factorMax <= 0,
+                    OP_LOGI(context_->GetNodeName(),
+                            "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
+                            "tileBase: %ld, ub factor: %ld.",
+                            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase_, factorMax),
+                    return ge::GRAPH_PARAM_INVALID);
+
+    // 尽量占多核
+    int64_t a0FactorMax = CeilDiv(a0_, a0TileBase_);
+    int64_t totalTilesMax = a1_ * a0FactorMax;
+    int64_t a0InnerMax = CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.numBlocks));
+    int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
+    a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
+
+    tileA0Len_ = a0Inner * a0TileBase_;
+    a0Outer_ = CeilDiv(a0_, tileA0Len_);
+    tileA0Tail_ = a0_ - tileA0Len_ * (a0Outer_ - 1);
+
+    // 不切R轴
+    totalTiles_ = a1_ * a0Outer_;
+    tilesPerCore_ = CeilDiv(totalTiles_, static_cast<int64_t>(aicoreParams_.numBlocks));
+    usedCoreNums_ = CeilDiv(totalTiles_, tilesPerCore_);
+
+    tilingData_.set_totalTiles(totalTiles_);
+    tilingData_.set_tilesPerCore(tilesPerCore_);
+    tilingData_.set_usedCoreNums(usedCoreNums_);
+    tilingData_.set_totalRLen(r_);
+    tilingData_.set_totalA0Len(a0_);
+    tilingData_.set_tileA0Outer(a0Outer_);
+    tilingData_.set_tileA0Len(tileA0Len_);
+    tilingData_.set_tileA0Tail(tileA0Tail_);
+
+    // binary add
+    tilingData_.set_binAddRFactor(binAddRFactor_);
+    tilingData_.set_binAddRLoop(binAddRLoop_);
+    tilingData_.set_binAddRTotalLoop(binAddRTotalLoop_);
+    tilingData_.set_binAddRTail(binAddRTail_);
+    tilingData_.set_binAddBasicBlockLoop(binAddBasicBlockLoop_);
+    tilingData_.set_binAddMainFoldCount(mainFoldCount_);
+    tilingData_.set_binAddCacheBufferCount(binAddCacheBufferCount_);
+    tilingData_.set_binAddResultCacheID(binAddResultCacheID_);
+    tilingData_.set_epsilon(epsilon_);
+
+    // Find nearest power of two for rstd calculation
+    int64_t powerOfTwoForR = DIM_NUM_ONE;
+    int64_t temp = r_;
+    while (temp > CONST_TWO) {
+        powerOfTwoForR *= CONST_TWO;
+        temp /= CONST_TWO;
+    }
+    tilingData_.set_powerOfTwoForR(powerOfTwoForR);
+
+    OP_LOGI(context_->GetNodeName(),
+            "Do tiling success, tileA0Len: %ld, a0Outer_: %ld, tileA0Tail_: %ld, totalTiles_: %ld, tilesPerCore_: "
+            "%ld, usedCoreNums_:%ld",
+            tileA0Len_, a0Outer_, tileA0Tail_, totalTiles_, tilesPerCore_, usedCoreNums_);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t InstanceNormV2ARARecomputeTiling::GetTilingKey() const
+{
+    return TILINGKEY_ARA_RECOMPUTE;
+}
+
+ge::graphStatus InstanceNormV2ARARecomputeTiling::PostTiling()
+{
+    context_->SetBlockDim(usedCoreNums_);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = workspaceSize_;
+    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_OPS_TILING_TEMPLATE(InstanceNormV2, InstanceNormV2ARARecomputeTiling, TEMPLATE_ARA_RECOMPUTE_PRIORITY);
+
+}  // namespace optiling
