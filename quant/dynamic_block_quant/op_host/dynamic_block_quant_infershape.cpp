@@ -26,29 +26,8 @@ constexpr size_t INPUT_DIM_NUM_TOW = 2;
 constexpr size_t INPUT_DIM_NUM_THREE = 3;
 constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 
-graphStatus InferShapeForDynamicBlockQuant(gert::InferShapeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferShapeForDynamicBlockQuant");
-    const gert::Shape* inputXShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
-
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int32_t* rowBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_ROW_BLOCK_SIZE);
-    const int32_t* colBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_COL_BLOCK_SIZE);
-
-    gert::Shape* outputShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-    gert::Shape* scaleShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
-
-    if (Ops::Base::IsUnknownRank(*inputXShape)) {
-        OP_LOGD(context, "input shape is UnknownRank, set y, scale shape to (-2, )");
-        Ops::Base::SetUnknownRank(*outputShape);
-        Ops::Base::SetUnknownRank(*scaleShape);
-        return ge::GRAPH_SUCCESS;
-    }
-
+graphStatus CheckShape(gert::InferShapeContext* context, const gert::Shape* inputXShape, gert::Shape* scaleShape,
+    gert::Shape* outputShape, const int32_t* rowBlockSize, const int32_t* colBlockSize) {
     if (inputXShape->GetDimNum() == INPUT_DIM_NUM_TOW) {
         int64_t dim0 = inputXShape->GetDim(0);
         int64_t dim1 = inputXShape->GetDim(1);
@@ -104,6 +83,31 @@ graphStatus InferShapeForDynamicBlockQuant(gert::InferShapeContext* context)
 
     OP_LOGD(context, "End to do InferShapeForDynamicBlockQuant");
     return ge::GRAPH_SUCCESS;
+}
+
+graphStatus InferShapeForDynamicBlockQuant(gert::InferShapeContext* context)
+{
+    OP_LOGD(context, "Begin to do InferShapeForDynamicBlockQuant");
+    const gert::Shape* inputXShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
+
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int32_t* rowBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_ROW_BLOCK_SIZE);
+    const int32_t* colBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_COL_BLOCK_SIZE);
+
+    gert::Shape* outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    gert::Shape* scaleShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
+
+    if (Ops::Base::IsUnknownRank(*inputXShape)) {
+        OP_LOGD(context, "input shape is UnknownRank, set y, scale shape to (-2, )");
+        Ops::Base::SetUnknownRank(*outputShape);
+        Ops::Base::SetUnknownRank(*scaleShape);
+        return ge::GRAPH_SUCCESS;
+    }
+    return CheckShape(context, inputXShape, scaleShape, outputShape, rowBlockSize, colBlockSize);
 }
 
 ge::graphStatus InferDataTypeForDynamicBlockQuant(gert::InferDataTypeContext* context)
