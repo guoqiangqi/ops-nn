@@ -73,13 +73,13 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 你已经拥有了一个“开箱即用”的算子开发环境。接下来，需要在这个环境里验证从源码到可运行算子的完整工具链。
 
-### 2. 无环境场景：WebIDE开发（内测中）
+### 2. 无环境场景：云开发
 对于无环境的用户，提供WebIDE开发平台，即“**算子一站式开发平台**”。该平台为您提供在线可直接运行的昇腾环境，环境中已安装必备的软件包，无需手动安装。
 
 > **前提说明：**
 > 当前平台功能正在内测中，若您想体验，请先单击[LINK](https://gitcode.com/org/cann/discussions/47)申请云开发平台资源，并获取平台介绍文档。只有成功申请了平台资源，开源项目的首页才会有“**云开发**”按钮，您才可以参考下述步骤体验。
 
-1. 进入ops-nn开源项目，单击“`云开发 > WebIDE for Ascend`”进入算子一站式开发平台，根据页面提示启动云开发环境。
+1. 进入ops-nn开源项目，单击“`云开发`”进入算子一站式开发平台，根据页面提示启动云开发环境。
 
    <img src="docs/zh/figures/cloudIDE.png" alt="云平台"  width="700px" height="100px">
 
