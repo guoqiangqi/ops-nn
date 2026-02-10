@@ -16,6 +16,11 @@ const int CONV1DINPUTDIM = 3;
 const int CONV2DINPUTDIM = 4;
 const int CONV3DINPUTDIM = 5;
 
+const int KEEP_DTYPE = 0;
+const int ALLOW_FP32_DOWN_PRECISION = 1;
+const int USE_FP16 = 2;
+const int USE_HF32 = 3;
+
 struct ConvBackpropParams {
   const aclTensor *input;
   const aclTensor *weight;

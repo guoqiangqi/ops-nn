@@ -358,6 +358,20 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
+
+static aclnnStatus BiasPreProcess(const aclTensor *&inputTensor, const string &tensorName,
+                                   ConvolutionBackwardParams &params, aclOpExecutor *executor) {
+    if (params.cubeMathType == USE_FP16 && inputTensor.gradOutput->GetDataType() != op::DataType::DT_BF16) {
+      inputTensor.gradOutput = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT16, executor);
+      OP_CHECK(inputTensor.gradOutput != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast return nullptr.",
+               tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
+    } else if (params.cubeMathType == USE_HF32 && inputTensor.gradOutput->GetDataType() == op::DataType::DT_FLOAT) {
+      inputTensor.gradOutput = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT32, executor);
+      OP_CHECK(inputTensor.gradOutput != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast return nullptr.",
+               tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
+    }
+}
+
 static aclnnStatus OutputPostProcessTransposed(const aclTensor *&outputTensor, const aclTensor *&l0ResultTensor,
                                                const string &tensorName, aclOpExecutor *executor) {
   OP_LOGD("%s's l0func result before cast: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
@@ -833,6 +847,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
+    BiasPreProcess(inputTensor, "bias", params, executor);
     auto gradContiguous = l0op::Contiguous(inputTensor.gradOutput, executor);
     op::Format gradOutputFormat = inputTensor.gradOutput->GetStorageFormat();
     int64_t reshapeListVal0 = inputTensor.gradOutput->GetViewShape().GetDim(1);
