@@ -95,7 +95,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 
 #define INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(templateClass, ...)                                                      \
     do {                                                                                                         \
-        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2TilingData, tilingDataIn, tiling);                   \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2TilingData, tilingDataIn, tiling);   \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                               \
         op.Init(                                                                                                 \
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
@@ -161,7 +161,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
             KERNEL_PARAMS);
 #endif
     } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_CUSTOM_BACKWARD_COMPATIBLE) {
-#if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(WQBMMV2_S8)) && !defined(WEIGHT_ND)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, TRANS_A, TRANS_B, antiquantType, HAS_ANTIQUANT_OFFSET,
             quantType);

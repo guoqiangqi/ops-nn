@@ -127,16 +127,21 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomBackwardC
         xShape.MutableStorageShape() = gert::Shape({m, k});
         xShape.MutableOriginShape() = gert::Shape({m, k});
     }
+    int64_t c0 = 32; 
+    if (bFormat == ge::FORMAT_FRACTAL_NZ && weightDtype == ge::DT_INT4) {
+        c0 = 64;
+    }
+
     if (transB) {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-            weigthShape.MutableStorageShape() = gert::Shape({(k + 32) / 32, (n + 16) / 16L, 16L, 32});
+            weigthShape.MutableStorageShape() = gert::Shape({(k + c0) / c0, (n + 16) / 16L, 16L, c0});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({n, k});
         }
         weigthShape.MutableOriginShape() = gert::Shape({n, k});
     } else {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-            weigthShape.MutableStorageShape() = gert::Shape({(n + 32) / 32, (k + 16) / 16L, 16L, 32});
+            weigthShape.MutableStorageShape() = gert::Shape({(n + c0) / c0, (k + 16) / 16L, 16L, c0});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({k, n});
         }
@@ -276,6 +281,12 @@ static WeightQuantBatchMatmulV2TilingCustomBackwardCompatibleTestParam casesPara
     {"davidCase_16_960_1024_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_32_64_1_0", 32, 38965112834UL},
     {"davidCase_16_960_1024_0_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_1_0", 32, 34678534146UL},
     {"davidCase_16_960_1024_1_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_1_0", 32, 38973501442UL},
+    {"davidCase_16_960_1024_0_0_0_0_0_0_-1_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 34661756930UL},
+    {"davidCase_16_960_1024_1_0_0_0_0_0_-1_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 38956724226UL},
+    {"davidCase_16_960_1024_0_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 34670145538UL},
+    {"davidCase_16_960_1024_1_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 38965112834UL},
+    {"davidCase_16_960_1024_0_0_0_0_0_0_64_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 34678534146UL},
+    {"davidCase_16_960_1024_1_0_0_0_0_0_64_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 38973501442UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2CustomBackwardCompatibleTiling, testing::ValuesIn(casesParams));
