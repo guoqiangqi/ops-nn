@@ -300,23 +300,23 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             if constexpr (ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4) {
                 if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
                     if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                        ASCENDC::printf("!!!!! Kernel Type = 0 TPL_ATRANS == 0 && TPL_BTRANS == 0 !!!!!!\n");
+                        AscendC::printf("!!!!! Kernel Type = 0 TPL_ATRANS == 0 && TPL_BTRANS == 0 !!!!!!\n");
                         QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
                             Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign, 0);
                     } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                        ASCENDC::printf("!!!!! Kernel Type = 0 TPL_ATRANS == 0 && TPL_BTRANS == 1 !!!!!!\n");
+                        AscendC::printf("!!!!! Kernel Type = 0 TPL_ATRANS == 0 && TPL_BTRANS == 1 !!!!!!\n");
                         QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
                             Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign, 0);
                     }
                 }
                 if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
                     if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                        ASCENDC::printf("!!!!! Kernel Type = 1 TPL_ATRANS == 0 && TPL_BTRANS == 0 !!!!!!\n");
+                        AscendC::printf("!!!!! Kernel Type = 1 TPL_ATRANS == 0 && TPL_BTRANS == 0 !!!!!!\n");
                         QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
                             Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
                             Cmct::Gemm::A_FULL_LOAD_MODE);
                     } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                        ASCENDC::printf("!!!!! Kernel Type = 1 TPL_ATRANS == 0 && TPL_BTRANS == 1 !!!!!!\n");
+                        AscendC::printf("!!!!! Kernel Type = 1 TPL_ATRANS == 0 && TPL_BTRANS == 1 !!!!!!\n");
                         QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
                             Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
                             Cmct::Gemm::A_FULL_LOAD_MODE);
