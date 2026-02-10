@@ -134,6 +134,8 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->q = static_cast<int64_t>(inputData.Q);
     tilingData->splitQ = static_cast<bool>(splitQ_);
     tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
+    tilingData->perCorePreBlockNum = static_cast<int64_t>(perCorePreBlockNum_);
+    tilingData->tailBlockNum = static_cast<int64_t>(tailBlockNum_);
     tilingData->usedCoreNumQ = static_cast<int64_t>(usedCoreNumQ_);
     tilingData->blockFactorQ = static_cast<int64_t>(blockFactorQ_);
     tilingData->blockTailQ = static_cast<int64_t>(blockTailQ_);
@@ -156,6 +158,8 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << ", q: " << tilingData->q;
     info << ", splitQ: " << tilingData->splitQ;
     info << ", usedCoreNum: " << tilingData->usedCoreNum;
+    info << ", perCorePreBlockNum: " << tilingData->perCorePreBlockNum;
+    info << ", tailBlockNum: " << tilingData->tailBlockNum;
     info << ", usedCoreNumQ: " << tilingData->usedCoreNumQ;
     info << ", blockFactorQ: " << tilingData->blockFactorQ;
     info << ", blockTailQ: " << tilingData->blockTailQ;

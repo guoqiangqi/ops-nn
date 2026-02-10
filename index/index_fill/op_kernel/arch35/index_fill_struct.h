@@ -54,6 +54,8 @@ public:
     int64_t q;
     bool splitQ;
     int64_t usedCoreNum;
+    uint64_t perCorePreBlockNum;
+    uint64_t tailBlockNum;
     uint64_t usedCoreNumQ;
     uint64_t blockFactorQ;
     uint64_t blockTailQ;
