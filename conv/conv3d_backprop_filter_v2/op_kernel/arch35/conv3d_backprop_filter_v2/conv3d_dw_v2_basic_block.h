@@ -109,7 +109,6 @@ public:
         if (this->streamkType_ != NO_STREAMK_CALC) {
             this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
         }
-        isSplitKernelHW_ = tilingData->dwTiling.isSplitKernelHW;
     }
 
     __aicore__ inline void Process()
@@ -134,6 +133,7 @@ protected:
         this->singleShapeK_ = tilingData->basicBlockTiling.singleCoreK;
         this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
         this->singleCoreBatch_ = tilingData->basicBlockTiling.singleCoreBatchDout;
+        this->isSplitKernelHW_ = tilingData->dwTiling.isSplitKernelHW;
         this->CalBasicBlockCnt();
     }
 
@@ -424,7 +424,7 @@ protected:
     {
         const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
         segmentsH = AscendC::Std::min(segmentsNDH, ho);
-        if (isSplitKernelHW_) {
+        if (this->isSplitKernelHW_) {
             segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
         }
 
