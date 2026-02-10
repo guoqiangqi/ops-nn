@@ -248,30 +248,55 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     return true;
 }
 
-static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4INT = false) {
+static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4INT = false)
+{
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     if (isA8W4INT) {
         size_t x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
         if (x2ScaleDimNum != MAX_SCALE_DIM && x2ScaleDimNum != MIN_SCALE_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [int8/4] mode, the dimension of x2Scale should be 1 or 2. Actual x2Scale dimension: %zu",
-                    x2ScaleDimNum);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In A8W4 [int8/4] mode, the dimension of x2Scale should be 1 or 2. Actual x2Scale dimension: %zu",
+                x2ScaleDimNum);
             return false;
         }
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != x2ScaleDimNum) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [int8/4] mode, the dimension of x1Scale should equal to that of x2Scale. Actual x1Scale dimension: %zu, x2Scale dimension: %zu.",
-                    x2ScaleDimNum, x1Scale->GetViewShape().GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In A8W4 [int8/4] mode, the dimension of x1Scale should equal to that of x2Scale. Actual x1Scale "
+                "dimension: %zu, x2Scale dimension: %zu.",
+                x2ScaleDimNum, x1Scale->GetViewShape().GetDimNum());
             return false;
         }
-    } else {
+    } else if (IsMicroScaling(x1Scale, x2Scale)) {
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MX_SCALE_MAX_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [fp8/4] mode, the dimension of x1Scale should be 3. Actual x1Scale dimension: %zu.",
-                    x1Scale->GetViewShape().GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In MxA8W4 [fp8/4] mode, the dimension of x1Scale should be 3. Actual x1Scale dimension: %zu.",
+                x1Scale->GetViewShape().GetDimNum());
             return false;
         }
         if (x2Scale->GetViewShape().GetDimNum() != MX_SCALE_MAX_DIM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 [fp8/4] mode, the dimension of x2Scale should be 3. Actual x2Scale dimension: %zu.",
-                    x2Scale->GetViewShape().GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In MxA8W4 [fp8/4] mode, the dimension of x2Scale should be 3. Actual x2Scale dimension: %zu.",
+                x2Scale->GetViewShape().GetDimNum());
+            return false;
+        }
+    } else {
+        if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In A8W4 [fp8/4] mode, the dimension of x1Scale should be 2. Actual x1Scale dimension: %zu.",
+                x1Scale->GetViewShape().GetDimNum());
+            return false;
+        }
+        if (x2Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In A8W4 [fp8/4] mode, the dimension of x2Scale should be 2. Actual x2Scale dimension: %zu.",
+                x2Scale->GetViewShape().GetDimNum());
             return false;
         }
     }
@@ -308,8 +333,9 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
     }
 
     if (yScale != nullptr && yScale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of yScale should be 2. Actual yScale dimension: %zu.",
-                yScale->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of yScale should be 2. Actual yScale dimension: %zu.",
+            yScale->GetViewShape().GetDimNum());
         return false;
     }
     if (yOffset != nullptr && yOffset->GetViewShape().GetDimNum() != YOFFSET_DIM) {
@@ -806,6 +832,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
         bool isA8W4INT = isA8W4Int(x1, x2);
         CHECK_RET(CheckInputAttrExistence(boolsTrans, groupSize, x2, quantTensors, isA8W4INT), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckScaleDimRangeA8W4(quantTensors),ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(CheckDimRange(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
     }
