@@ -25,7 +25,6 @@ constexpr int64_t TILINGKEY_AR_WELFORD = 300000;
 constexpr static int64_t WELFORD_CONSTANT_TWO = 2;
 constexpr static int64_t WELFORD_TILELENGTH_STEP_SIZE = 64;
 constexpr static int64_t WELFORD_DOUBLE_BUFFER = 2;
-constexpr static int64_t WELFORD_AGGREGATION_COUNT = 256;
 constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t WELFORD_B32_SIZE = 4;
 constexpr static int64_t WELFORD_B16_SIZE = 2;
