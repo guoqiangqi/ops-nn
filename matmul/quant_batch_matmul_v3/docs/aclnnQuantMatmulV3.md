@@ -229,15 +229,7 @@ aclnnStatus aclnnQuantMatmulV3(
     - scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16
     - scale支持INT32、BFLOAT16、FLOAT32
     - out支持FLOAT16、INT8、BFLOAT16、INT32
-<<<<<<< HEAD
-<<<<<<< HEAD
     - x2为ND格式时，当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor；x2为FRACTAL_NZ格式时，当输入x1中m=0的空tensor时，输出为空tensor。
-=======
-    - x2为ND格式时，对于m或n=0的空tensor，返回空tensor作为输出，不会报错；x2为FRACTAL_NZ格式时，对于m=0的空tensor，返回空tensor作为输出，不会报错。
->>>>>>> 8fd372474... 修改qbmm类文档中对空tensor的说明
-=======
-    - x2为ND格式时，当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor；x2为FRACTAL_NZ格式时，当输入x1中m=0的空tensor时，输出为空tensor。
->>>>>>> c04807663... 增加对groupsize拦截的说明
 
 - **返回值：**
 
