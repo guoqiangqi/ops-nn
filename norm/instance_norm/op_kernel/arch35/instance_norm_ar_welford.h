@@ -212,6 +212,8 @@ public:
             CopyoutMeanVarience(a0ProcessNum);
             InitMeanVarianceLocal();
         }
+        inQueueGamma_.FreeTensor(gammaTensor);
+        inQueueBeta_.FreeTensor(betaTensor);
     }
 
 private:
