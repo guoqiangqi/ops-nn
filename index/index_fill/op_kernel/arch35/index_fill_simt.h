@@ -140,7 +140,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
     // 执行index_fill核心逻辑
     AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)y_.GetPhyAddr(),
         (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue,
-        (__ubuf__ IndexFillSimtTilingData*)(tilingData_.GetPhyAddr()));
+        (__ubuf__ IndexFillSimtTilingData*)(tilingData_->GetPhyAddr()));
 }
 
 template <typename T, typename INDEX_TYPE>
