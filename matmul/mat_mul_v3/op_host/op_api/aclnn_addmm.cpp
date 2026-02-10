@@ -114,10 +114,10 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
 
     if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
         mat1->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Invalid format, Format of self is [%s], mat1 is [%s]",
-            op::ToString(self->GetStorageFormat()).GetString(),
-            op::ToString(mat1->GetStorageFormat()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The formats of self and mat1 should be ND and ND, but the actual formats are [%s] and [%s]",
+                op::ToString(self->GetStorageFormat()).GetString(),
+                op::ToString(mat1->GetStorageFormat()).GetString());
         return false;
     }
 
