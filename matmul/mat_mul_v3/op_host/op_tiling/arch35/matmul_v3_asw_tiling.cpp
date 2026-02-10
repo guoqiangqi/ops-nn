@@ -115,7 +115,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND910_95, BASE);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND950, BASE);
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, RESERVED_VERSION, BASE); // supportMmadS8S4平台
 
 void MatMulV3AswTiling::CalcTailBasicBlock()
@@ -534,6 +534,11 @@ uint64_t MatMulV3AswTiling::GetTilingKey() const
         .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_))
         .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3TilingData>(tiling);
 }
 } // namespace matmul_v3_advanced
 } // namespace optiling

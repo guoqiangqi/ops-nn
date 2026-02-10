@@ -34,8 +34,8 @@
 可通过`build.sh`快速创建算子目录，进入项目根目录，执行如下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=examples/add_example
-# ${op_class}表示算子类型，如matmul类。
+# 创建指定算子目录，如bash build.sh --genop=activation/op_example
+# ${op_class}表示算子类型，如activation类。
 # ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example，新增算子不允许与已有算子重名。
 bash build.sh --genop=${op_class}/${op_name}
 ```
@@ -65,10 +65,10 @@ ${op_name}                              # 替换为实际算子名的小写下�
 └── CMakeLists.txt                      # 算子cmakelist入口
 ```
 
-若`${op_class}`为全新算子分类，需额外在`cmake/variables.cmake`的`OP_CATEGORY_LIST`中添加`${op_class}`，否则无法正常编译。
+若```${op_class}```为全新算子分类，需额外在`cmake/variables.cmake`的`OP_CATEGORY_LIST`中添加```${op_class}```，否则无法正常编译。
 
 ## 算子定义
-算子定义需要完成两个交付件：`README.md` `${op_name}_def.cpp`
+算子定义需要完成两个交付件：`README.md` ```${op_name}_def.cpp```
 
 **交付件1：README.md**
 
@@ -91,7 +91,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 ### 代码实现
 
-Tiling一共需要三个交付件：`${op_name}_tiling.cpp` `${op_name}_tiling_key.h` `${op_name}_tiling_data.h`
+Tiling一共需要三个交付件：```${op_name}_tiling.cpp``` ```${op_name}_tiling_key.h``` ```${op_name}_tiling_data.h```
 
 **交付件1：${op_name}_tiling.cpp**
 
@@ -218,7 +218,7 @@ graph LR
 
 ### 代码实现
 
-Kernel一共需要两个交付件：`${op_name}.cpp` `${op_name}.h`
+Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
 
 **交付件1：${op_name}.cpp**
 
@@ -312,7 +312,7 @@ __aicore__ inline void AddExample<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, cons
     inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
     ...
     // 3.3 初始化队列长度
-    pipe.InitBuffer(inputQueueX, BUFFER_NUM, tileLength_ * sizeof(T));
+    pipe.InitBuffer(inputQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
     ...
 }
 
@@ -377,11 +377,11 @@ __aicore__ inline void AddExample<T>::Process()
     # 安装run包
     ./build_out/cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-    自定义算子包安装在`${ASCEND_HOME_PATH}/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。
+    自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
 
 4. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在`${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts`目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
     ```bash
     bash ${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts/uninstall.sh
     ```
@@ -396,6 +396,7 @@ export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/
 - **UT验证**
 
   算子开发过程中，可通过UT验证（如Tiling）方式进行快速验证，如需查看详细实现，请参考[Tiling UT](../../../examples/add_example/tests/ut/op_host/test_add_example_tiling.cpp)。
+  执行UT验证的命令，请参考[算子调用](../invocation/quick_op_invocation.md)
 
 - **aclnn调用验证**
 

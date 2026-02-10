@@ -63,9 +63,8 @@ class MaskedScatter : public OpDef {
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true)
-        .ExtendCfgInfo("opFile.value", "masked_scatter_apt")
-        .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-    this->AICore().AddConfig("ascend910_95", aicore_config);
+        .ExtendCfgInfo("opFile.value", "masked_scatter_apt");
+    this->AICore().AddConfig("ascend950", aicore_config);
   }
 };
 

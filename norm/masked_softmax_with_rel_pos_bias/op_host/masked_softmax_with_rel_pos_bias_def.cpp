@@ -58,6 +58,7 @@ class MaskedSoftmaxWithRelPosBias : public OpDef {
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend910b", config_910b);
         this->AICore().AddConfig("ascend910_93", config_910b);
+        this->AICore().AddConfig("ascend950", config_910b);
 
         OpAICoreConfig config;
         config.Input("x")
@@ -95,6 +96,7 @@ class MaskedSoftmaxWithRelPosBias : public OpDef {
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
     }
 
 private:

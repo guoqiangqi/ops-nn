@@ -1,40 +1,46 @@
 # aclnnAdvanceStepV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/advance_step)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     x    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
 - 接口功能：
-
+  
   vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PageAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。
 
 - 计算公式：
-
+  
   $$
   blockIdx是当前代码被执行的核的index。
   $$
-
+  
   $$
   blockTablesStride = blockTables.stride(0)
   $$
-
+  
   $$
   inputTokens[blockIdx] = sampledTokenIds[blockIdx]
   $$
-
+  
   $$
   inputPositions[blockIdx] = seqLens[blockIdx]
   $$
-
+  
   $$
   seqLens[blockIdx] = seqLens[blockIdx] + 1
   $$
-
+  
   $$
   slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
   $$
@@ -42,31 +48,31 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdvanceStepV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAdvanceStepV2”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnAdvanceStepV2GetWorkspaceSize(
-  const aclTensor *inputTokens,
-  const aclTensor *sampledTokenIds,
-  const aclTensor *inputPositions,
-  const aclTensor *seqLens,
-  const aclTensor *slotMapping,
-  const aclTensor *blockTables,
-  const aclTensor *specToken,
-  const aclTensor *acceptedNum,
-  int64_t          numSeqs,
-  int64_t          numQueries,
-  int64_t          blockSize,
-  uint64_t        *workspaceSize,
+  const aclTensor *inputTokens, 
+  const aclTensor *sampledTokenIds, 
+  const aclTensor *inputPositions, 
+  const aclTensor *seqLens, 
+  const aclTensor *slotMapping, 
+  const aclTensor *blockTables, 
+  const aclTensor *specToken, 
+  const aclTensor *acceptedNum, 
+  int64_t          numSeqs, 
+  int64_t          numQueries, 
+  int64_t          blockSize, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnAdvanceStepV2(
-  void            *workspace,
-  uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
   aclrtStream      stream)
 ```
-
 
 ## aclnnAdvanceStepV2GetWorkspaceSize
 
@@ -133,7 +139,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>ND</td>
       <td>1</td>
       <td>×</td>
-    </tr>
+    </tr> 
       <tr>
       <td>slotMapping</td>
       <td>输入/输出</td>
@@ -143,7 +149,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>ND</td>
       <td>1</td>
       <td>×</td>
-    </tr>
+    </tr> 
     <tr>
       <td>blockTables</td>
       <td>输入</td>
@@ -153,7 +159,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>ND</td>
       <td>2</td>
       <td>×</td>
-    </tr>
+    </tr> 
       <tr>
       <td>specToken</td>
       <td>输入</td>
@@ -163,7 +169,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>ND</td>
       <td>2</td>
       <td>×</td>
-    </tr>
+    </tr> 
       <tr>
       <td>acceptedNum</td>
       <td>输入</td>
@@ -173,7 +179,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>ND</td>
       <td>1</td>
       <td>×</td>
-    </tr>
+    </tr> 
       <tr>
       <td>numSeqs</td>
       <td>输入</td>
@@ -183,7 +189,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>
+    </tr> 
       <tr>
       <td>numQueries</td>
       <td>输入</td>
@@ -193,7 +199,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>
+    </tr> 
      <tr>
       <td>blockSize</td>
       <td>输入</td>
@@ -203,7 +209,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>
+    </tr>      
       <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -228,10 +234,12 @@ aclnnStatus aclnnAdvanceStepV2(
   </tbody>
   </table>
 
-
 - **返回值：**
+
 aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
 第一段接口会完成入参校验，出现以下场景时报错：
+
 <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
 <col style="width: 319px">
 <col style="width: 108px">
@@ -272,8 +280,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入numSeqs的值不等于输入numQueries的值。</td>
   </tr>
 </tbody>
-</table>
-
+</table>  
 
 ## aclnnAdvanceStepV2
 
@@ -315,7 +322,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   </table>
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -331,7 +338,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_advance_step_V2.h"//不确定头文件名字
+#include "aclnnop/aclnn_advance_step_v2.h"//不确定头文件名字
 #define CHECK_RET(cond, return_expr) \
     do {                               \
     if (!(cond)) {                   \
@@ -406,15 +413,17 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> inputShape = {8,1};
-    std::vector<int64_t> input2Shape = {8,3};
-    std::vector<int64_t> input3Shape = {8,2};
-    std::vector<int64_t> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
-    std::vector<int64_t> input2HostData = {{0, 1, 2, 3, 4, 5, 6, 7},
-                                           {0, 1, 2, 3, 4, 5, 6, 7},
-                                           {0, 1, 2, 3, 4, 5, 6, 7}};
-    std::vector<int64_t> input3HostData = {{0, 1, 2, 3, 4, 5, 6, 7},
-                                           {0, 1, 2, 3, 4, 5, 6, 7}};
+    std::vector<int64_t> input1Shape = {16}; 
+    std::vector<int64_t> input2Shape = {8,2}; 
+    std::vector<int64_t> input3Shape = {8,1000}; 
+    std::vector<int64_t> input4Shape = {8,1}; 
+    std::vector<int64_t> input5Shape = {8}; 
+    std::vector<int64_t> input1HostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
+    std::vector<int64_t> input2HostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
+    std::vector<int64_t> input3HostData(8000, 7);
+    std::vector<int64_t> input4HostData = {0, 1, 2, 3, 4, 5, 6, 7};
+    std::vector<int64_t> input5HostData = {0, 1, 2, 3, 4, 5, 6, 7};
+
     void* input1DeviceAddr = nullptr;
     aclTensor* input1 = nullptr;
     void* input2DeviceAddr = nullptr;
@@ -432,26 +441,26 @@ int main() {
     void* input8DeviceAddr = nullptr;
     aclTensor* input8 = nullptr;
     // 创建input aclTensor
-    ret = CreateAclTensor(input2HostData, input2Shape, &input1DeviceAddr, aclDataType::ACL_INT64, &input1);
+    ret = CreateAclTensor(input1HostData, input1Shape, &input1DeviceAddr, aclDataType::ACL_INT64, &input1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(input2HostData, input2Shape, &input2DeviceAddr, aclDataType::ACL_INT64, &input2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, inputShape, &input3DeviceAddr, aclDataType::ACL_INT64, &input3);
+    ret = CreateAclTensor(input1HostData, input1Shape, &input3DeviceAddr, aclDataType::ACL_INT64, &input3);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, inputShape, &input4DeviceAddr, aclDataType::ACL_INT64, &input4);
+    ret = CreateAclTensor(input1HostData, input1Shape, &input4DeviceAddr, aclDataType::ACL_INT64, &input4);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, inputShape, &input5DeviceAddr, aclDataType::ACL_INT64, &input5);
+    ret = CreateAclTensor(input1HostData, input1Shape, &input5DeviceAddr, aclDataType::ACL_INT64, &input5);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, inputShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
+    ret = CreateAclTensor(input3HostData, input3Shape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(input3HostData, input3Shape, &input5DeviceAddr, aclDataType::ACL_INT64, &input7);
+    ret = CreateAclTensor(input4HostData, input4Shape, &input5DeviceAddr, aclDataType::ACL_INT64, &input7);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, inputShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input8);
+    ret = CreateAclTensor(input5HostData, input5Shape, &input6DeviceAddr, aclDataType::ACL_INT64, &input8);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     int64_t numseq = 8;
-    int64_t specnum = 2;
-    int64_t blocksize = 2;
+    int64_t specnum = 8;
+    int64_t blocksize = 8;
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 16 * 1024 * 1024;
@@ -485,10 +494,11 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
-    PrintOutResult(inputShape, &input1DeviceAddr);
-    PrintOutResult(inputShape, &input3DeviceAddr);
-    PrintOutResult(inputShape, &input4DeviceAddr);
-    PrintOutResult(inputShape, &input5DeviceAddr);
+    PrintOutResult(input1Shape, &input1DeviceAddr);
+    PrintOutResult(input2Shape, &input2DeviceAddr);
+    PrintOutResult(input3Shape, &input3DeviceAddr);
+    PrintOutResult(input4Shape, &input4DeviceAddr);
+    PrintOutResult(input5Shape, &input5DeviceAddr);
 
     // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(input1);

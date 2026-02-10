@@ -16,11 +16,14 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_util.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "tiling_base/tiling_util.h"
 #include "batch_norm_grad_v3_base_tiling.h"
 
 using namespace ge;
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 class BatchNormGradV3SplitLoadTiling : public BatchNormGradV3Base {
     static constexpr int64_t MAX_CHANNEL_SIZE = 1024;
     static constexpr int64_t BLOCK_SIZE = 8;
@@ -34,7 +37,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+        if (IsRegbaseSocVersion(context_)) {
             return false;
         }
 
@@ -59,25 +62,26 @@ private:
 
 int64_t BatchNormGradV3SplitLoadTiling::CalcBubBlock(int64_t tmpChannelNum)
 {
+    tmpChannelNum = GetAlignValue(tmpChannelNum);
     int64_t ubTensorRelateChannelBlock = 0;
     int64_t ubTensorNotRelateChannelBlock = 0;
     if (!isTraining) {
         int64_t relateBlockNum = 4;
         int64_t noRelateBlockNum = 3;
         ubTensorRelateChannelBlock = sizeof(float) * relateBlockNum;
-        ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum;
+        ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum * sizeof(float);
     } else {
         int64_t relateBlockNum = 4;
         int64_t noRelateBlockNum = 3;
         ubTensorRelateChannelBlock = sizeof(float) * relateBlockNum;
-        ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum;
+        ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum * sizeof(float);
     }
     return (aicoreParams_.ubSize - ubTensorNotRelateChannelBlock) / ubTensorRelateChannelBlock;
 }
 
 ge::graphStatus BatchNormGradV3SplitLoadTiling::DoOpTiling()
 {
-    int64_t eachCoreChannel = std::ceil((float)fusedALen_ / aicoreParams_.blockDim); // 每个核处理的channel个数
+    int64_t eachCoreChannel = std::ceil((float)fusedALen_ / aicoreParams_.numBlocks); // 每个核处理的channel个数
     if (eachCoreChannel == 0) {
         return ge::GRAPH_FAILED;
     }

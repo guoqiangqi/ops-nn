@@ -60,11 +60,11 @@ static constexpr size_t MAX_DIM_LEN = 8;
 static const std::initializer_list<op::DataType> AXPY_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
@@ -80,19 +80,24 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* other, const ac
 }
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion() {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910B:
-    case SocVersion::ASCEND910_93: {
-      return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    case SocVersion::ASCEND910: {
-      return ASCEND910_DTYPE_SUPPORT_LIST;
-    }
-    default: {
-      return ASCEND910_DTYPE_SUPPORT_LIST;
-    }
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201 || curArch == NpuArch::DAV_3510) {
+    return DTYPE_SUPPORT_LIST_WITH_BF16;
+  } else {
+    return DTYPE_SUPPORT_LIST_WITHOUT_BF16;
   }
+}
+
+static void CheckFormat(const aclTensor* self, const aclTensor* other, const aclTensor* out) {
+  OP_CHECK_NO_RETURN(self->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ,
+            OP_LOGW("Format of self gets [%s], this format mat lead to precision failure",
+                    op::ToString(Format::FORMAT_FRACTAL_NZ).GetString()));
+  OP_CHECK_NO_RETURN(other->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ,
+            OP_LOGW("Format of other gets [%s], this format mat lead to precision failure",
+                    op::ToString(Format::FORMAT_FRACTAL_NZ).GetString()));
+  OP_CHECK_NO_RETURN(out->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ,
+            OP_LOGW("Format of out gets [%s], this format mat lead to precision failure",
+                    op::ToString(Format::FORMAT_FRACTAL_NZ).GetString()));
 }
 
 static bool CheckPromoteType(const op::DataType selfDtype, const op::DataType otherDtype, const aclScalar* alpha,
@@ -158,6 +163,9 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* other, co
 
   // 4. 检查双输入是否能broadcast
   CHECK_RET(CheckShape(self, other, y), ACLNN_ERR_PARAM_INVALID);
+
+  // 5. 检查format
+  CheckFormat(self, other, y);
 
   return ACLNN_SUCCESS;
 }

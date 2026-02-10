@@ -2,29 +2,14 @@
 
 ## 产品支持情况
 
-<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-    <col style="width: 600px">
-    <col style="width: 120px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>产品</th>
-        <th>是否支持</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td><term>Ascend 950PR/Ascend 950DT</term></td>
-        <td>√</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-  </tbody></table>
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -166,20 +151,22 @@ aclnnStatus aclnnFusedMatmul(
         <td>2</td>
         <td>√</td>
       </tr>
-      <tr>
-        <td>cubeMathType</td>
-        <td>输入</td>
-        <td>表示Cube单元的计算逻辑，Host侧的整型。</td>
-        <td><ul><li>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。</li>
-        <li>当前版本支持输入0和3。</li>
+    <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>用于指定Cube单元的计算逻辑。</td>
+      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
-        <li>3：USE_HF32，使能HF32。</li>
-        <li>当fusedOpType为gelu_erf、gelu_tanh时，当前版本不生效，传入0即可。</li></td>
-        <td>INT8</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-      </tr>
+        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
+        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：FORCE_GRP_ACC_FOR_FP32，支持使用分组累加方式进行计算。</li></ul>
+      </td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
       <tr>
         <td>fusedOpType</td>
         <td>输入</td>
@@ -212,7 +199,13 @@ aclnnStatus aclnnFusedMatmul(
       </tr>
   </tbody></table>
 
-- **返回值：**
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=4时不做处理。
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -241,12 +234,12 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="6">161002</td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
         <td>x1和x2的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>表x1、x2或y的数据格式不在支持的范围内。</td>
+        <td>x1、x2或y的数据格式不在支持的范围内。</td>
       </tr>
       <tr>
         <td>x1和x2的维度不是二维。</td>
@@ -255,10 +248,13 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
       </tr>
       <tr>
-        <td>传入的fusedOpType不属于"gelu_tanh","gelu_erf"中的一种。</td>
+        <td>传入的fusedOpType不属于""、"add"、"mul"、"gelu_tanh"、"gelu_erf"以及"relu"中的一种。</td>
       </tr>
       <tr>
-        <td>传入的cubeMathType只能是0,其他的值不支持。</td>
+        <td>x1和x2无法做数据类型推导。</td>
+      </tr>
+      <tr>
+        <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种, 且输入的数据类型为float32时, cubeMathType只支持3。</td>
       </tr>
   </tbody></table>
 
@@ -308,7 +304,7 @@ aclnnStatus aclnnFusedMatmul(
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32(cubeMathType只支持3)、BFLOAT16、FLOAT16。
 
 ## 调用示例
 

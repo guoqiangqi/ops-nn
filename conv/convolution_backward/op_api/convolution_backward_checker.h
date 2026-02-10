@@ -22,7 +22,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "../../convolution_forward/op_host/op_api/convolution.h"
-#include "pooling/avg_pool3_d_grad/op_host/op_api/dilation.h"
+#include "pooling/avg_pool3_d_grad/op_api/dilation.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
 #include "level0/squeeze.h"
@@ -165,11 +165,11 @@ namespace Conv {
 class ConvolutionBackwardChecker {
 public:
 ConvolutionBackwardChecker(const l0op::ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardOutput &outputTensor,
-                           const l0op::ConvolutionBackwardParams &params, const op::SocVersion socVersion):
+                           const l0op::ConvolutionBackwardParams &params, const NpuArch npuArch):
                            inputTensor_(inputTensor),
                            outputTensor_(outputTensor),
                            params_(params),
-                           socVersion_(socVersion){}
+                           npuArch_(npuArch){}
 
 public:
 
@@ -223,7 +223,7 @@ private:
 const l0op::ConvolutionBackwardInputTensor inputTensor_;
 const ConvolutionBackwardOutput outputTensor_;
 const l0op::ConvolutionBackwardParams params_;
-const op::SocVersion socVersion_;
+const NpuArch npuArch_;
 };
 } // namespace Conv
 } // namespace NN

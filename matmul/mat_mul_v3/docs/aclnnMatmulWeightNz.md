@@ -7,6 +7,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -39,7 +42,7 @@ aclnnStatus aclnnMatmulWeightNz(
 ```
 
 ## aclnnMatmulWeightNzGetWorkspaceSize
-- **参数说明：**
+- **参数说明**
   <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
     <col style="width: 151px">
     <col style="width: 121px">
@@ -144,9 +147,11 @@ aclnnStatus aclnnMatmulWeightNz(
     - 不支持 cubeMathType为3：USE_HF32 的选项
     - 不支持 cubeMathType为4：FORCE_GRP_ACC_FOR_FP32 的选项
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现如下场景时报错：
   <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
@@ -180,7 +185,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 ## aclnnMatmulWeightNz
 
-- **参数说明：**
+- **参数说明**
 
 
   <div style="overflow-x: auto;">
@@ -221,7 +226,7 @@ aclnnStatus aclnnMatmulWeightNz(
   </div>
 
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -229,6 +234,12 @@ aclnnStatus aclnnMatmulWeightNz(
 - 确定性说明：
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMatmulWeightNz默认确定性实现。
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnMatmulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- 计算一致性说明
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 当开启强一致性计算功能时，计算结果时确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
+    - aclnnMatmulWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
+    - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
 - self只支持2维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。

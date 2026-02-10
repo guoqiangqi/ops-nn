@@ -25,15 +25,10 @@ constexpr uint64_t FP32_SPLIT_K_THRESHOLD = 8192UL;
 using namespace strategy;
 
 // 注册BASIC_FULL_LOAD作为基础API实现的全载模板策略
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, ASCEND910_95, BASIC_ASWT);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, ASCEND950, BASIC_ASWT);
 
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
-    // WeightNz暂未实现
-    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
-        OP_LOGD(args_.opName, "ND is the only supported format for basic api");
-        return false;
-    }
     // FP32大K场景需要核内切K 基础API暂未实现
     if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32 && args_.bFormat == ge::FORMAT_ND &&
         args_.kValue > FP32_SPLIT_K_THRESHOLD) {
@@ -53,7 +48,7 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     return;
 }
 
-uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() {
+uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const {
     return std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * DB_SIZE);
 }
 
@@ -171,7 +166,8 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling91095Basic([[maybe_unused]] uint64_
     }
     // b矩阵开启4buffer
     uint64_t bL14Buffer = runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN * args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = bL14Buffer + aL1Size + baseBiasSize > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
+    runInfo_.l1BufferNum =
+        bL14Buffer + aL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreN = runInfo_.baseN;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
 }
@@ -257,10 +253,10 @@ void MatMulV3BasicAswtTiling::AdjustBL1Tiling91095Basic([[maybe_unused]] uint64_
                                 runInfo_.baseM : ops::CeilAlign(runInfo_.baseM >> 1, BASIC_BLOCK_SIZE_16);
     }
     // 重新计算是否满足aL1开启4buffer loc开启db
-    uint64_t aL14Buffer = static_cast<uint64_t>(runInfo_.baseK) *  runInfo_.stepKa * runInfo_.baseM * \
-                            args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize > compileInfo_.l1Size ?
-                            DB_SIZE : BASIC_L1_BUFFER_NUM;
+    uint64_t aL14Buffer = static_cast<uint64_t>(runInfo_.baseK) * runInfo_.stepKa * runInfo_.baseM * args_.aDtypeSize *
+                          BASIC_L1_BUFFER_NUM;
+    runInfo_.l1BufferNum =
+        aL14Buffer + bL1Size + baseBiasSize * BASIC_L1_BUFFER_NUM > compileInfo_.l1Size ? DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * dtypeSize <= compileInfo_.ubSize ? DB_SIZE : 1UL;
@@ -289,7 +285,14 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         DoBL1FullLoad();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
         // 非全载 非fixpipe 负载均衡实现
-        return MatMulV3AswTiling::DoOpTiling();
+        MatMulV3AswTiling::DoOpTiling();
+        uint64_t remainSizeForAL1BL1 =
+            args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+        runInfo_.stepKa =
+            remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
+        runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
+        runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
+        runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -306,5 +309,9 @@ uint64_t MatMulV3BasicAswtTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
+ge::graphStatus MatMulV3BasicAswtTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
+}
 } // namespace matmul_v3_advanced
 } // namespace optiling

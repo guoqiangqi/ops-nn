@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "level0/muls.h"
@@ -34,9 +34,6 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> dtypeSupportList = {
@@ -55,6 +52,16 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 {
     return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+}
+
+static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
+{
+    if (A->GetStorageFormat() != Format::FORMAT_ND || B->GetStorageFormat() != Format::FORMAT_ND ||
+        C->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+        return false;
+    }
+    return true;
 }
 
 static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
@@ -155,6 +162,10 @@ static aclnnStatus CheckParams(
 
     // 6. 检查cubeMathType
     CHECK_RET(CheckMathType(A, B, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    
+    // 7. 检查数据格式是否在API支持的范围之内
+    CHECK_RET(CheckFormat(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
+    
     return ACLNN_SUCCESS;
 }
 
@@ -285,7 +296,3 @@ aclnnStatus aclnnGemm(void* workspace, uint64_t workspaceSize, aclOpExecutor* ex
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

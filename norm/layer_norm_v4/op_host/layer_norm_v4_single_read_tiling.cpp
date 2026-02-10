@@ -21,9 +21,14 @@ constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t NUM_EIGHT = 8;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t N_ROW_LIMIT = 32;
+constexpr uint64_t ALLOW_COL1 = 1024;
+constexpr uint64_t ALLOW_COL2 = 4096;
 
 bool LayerNormV4SingleReadTiling::IsCapable()
 {
+    if ((commonParams.rowSize != ALLOW_COL1 && commonParams.rowSize != ALLOW_COL2) || commonParams.tensorDtype != ge::DT_BF16 || commonParams.paramDtype != ge::DT_BF16) {
+        return false;
+    }
     if (commonParams.isRegBase) {
         return false;
     }
@@ -69,7 +74,7 @@ uint64_t LayerNormV4SingleReadTiling::GetTilingKey() const
 
 ge::graphStatus LayerNormV4SingleReadTiling::DoOpTiling()
 {
-    uint32_t blockDim = 0;
+    uint32_t numBlocks = 0;
     uint32_t nRow = 0;
     uint32_t tailNRow = 0;
     uint32_t blockCount = 0;
@@ -79,21 +84,21 @@ ge::graphStatus LayerNormV4SingleReadTiling::DoOpTiling()
     rowMax = ((commonParams.ubSizePlatForm - NUM_EIGHT * BLOCK_SIZE) / FLOAT_SIZE) / NUM_TWO;
     if (commonParams.colSize <= commonParams.coreNum) {
         nRow = 1;
-        blockDim = static_cast<uint32_t>(commonParams.colSize);
+        numBlocks = static_cast<uint32_t>(commonParams.colSize);
     } else {
         nRow = rowMax / commonParams.rowAlign;
         if (nRow > N_ROW_LIMIT) {
             nRow = N_ROW_LIMIT;
         }
-        blockDim = static_cast<uint32_t>(commonParams.coreNum);
+        numBlocks = static_cast<uint32_t>(commonParams.coreNum);
     }
 
     blockCount = commonParams.colSize / nRow;
     tailNRow = commonParams.colSize - blockCount * nRow;
-    loopCount = blockCount / blockDim;
-    tailLoop = blockCount - loopCount * blockDim;
+    loopCount = blockCount / numBlocks;
+    tailLoop = blockCount - loopCount * numBlocks;
 
-    td_.set_blockDim(blockDim);
+    td_.set_numBlocks(numBlocks);
     td_.set_colSize(commonParams.colSize);
     td_.set_rowSize(commonParams.rowSize);
     td_.set_eps(commonParams.eps);
@@ -113,7 +118,7 @@ ge::graphStatus LayerNormV4SingleReadTiling::DoOpTiling()
 
 ge::graphStatus LayerNormV4SingleReadTiling::PostTiling()
 {
-    context_->SetBlockDim(td_.get_blockDim());
+    context_->SetBlockDim(td_.get_numBlocks());
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
 

@@ -1,12 +1,17 @@
 # aclnnSigmoid&aclnnInplaceSigmoid
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/sigmoid)
+
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -19,6 +24,7 @@ out = {\frac{1} {1+{e}^{-input}}}
 $$
 
 ## 函数原型
+
 - aclnnSigmoid和aclnnInplaceSigmoid实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnSigmoid：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceSigmoid：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
@@ -124,12 +130,14 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
   
-
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：self的数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、BOOL、COMPLEX64、COMPLEX128。out的数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -157,7 +165,6 @@ aclnnStatus aclnnInplaceSigmoid(
       <td>self和out的shape不匹配。</td>
     </tr>
    </tbody></table>
-
 
 ## aclnnSigmoid
 
@@ -197,7 +204,6 @@ aclnnStatus aclnnInplaceSigmoid(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 
@@ -262,12 +268,14 @@ aclnnStatus aclnnInplaceSigmoid(
     </tbody>
   </table>
   
-
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -292,7 +300,6 @@ aclnnStatus aclnnInplaceSigmoid(
       <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
    </tbody></table>
-
 
 ## aclnnInplaceSigmoid
 
@@ -333,7 +340,6 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -344,7 +350,9 @@ aclnnStatus aclnnInplaceSigmoid(
   - aclnnSigmoid&aclnnInplaceSigmoid默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

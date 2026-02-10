@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -30,18 +30,9 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
-
-// 得到tensor的维度数
-static inline int64_t GetTensorDimNum(const aclTensor* self)
-{
-    return (int64_t)(self->GetViewShape().GetDimNum());
-}
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 
 namespace{
     inline bool CheckNotNull(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
@@ -51,9 +42,13 @@ namespace{
         OP_CHECK_NULL(out, return false);
         return true;
     }
+
+    static const aclTensor* MVProcess(const aclTensor* self, const aclTensor* vec, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor){
+        return MatmulCommonProcess(self, vec, nullptr, out, cubeMathType, mmOpInfo, executor, false);
+    }
 }
 
-// 1. vec、out的数据类型要与self一致  2. self的dtype为FP16/FP32。
+// 1. vec、out的数据类型要与self一致  2. self的dtype为FP16/BF16/FP32。
 static bool CheckDtype(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
 {
     // 1. vec、out的数据类型要与self一致
@@ -62,8 +57,21 @@ static bool CheckDtype(const aclTensor* self, const aclTensor* vec, const aclTen
     // self不为空tensor时，校验self和vec dtype一致
     if (!self->IsEmpty()) {
         OP_CHECK_DTYPE_NOT_SAME(self, vec, return false);
-        // 2. self的dtype为FP16/FP32。
+        // 2. self的dtype为FP16/BF16/FP32。
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
+    }
+    return true;
+}
+
+// 1. vec、out的数据类型要与self一致
+static bool CheckDtypeSame(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
+{
+    // 1. vec、out的数据类型要与self一致
+    // 先校验out和vec dtype一致
+    OP_CHECK_DTYPE_NOT_SAME(out, vec, return false);
+    // self不为空tensor时，校验self和vec dtype一致
+    if (!self->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_SAME(self, vec, return false);
     }
     return true;
 }
@@ -94,18 +102,24 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* vec, aclTensor* out, int8_t cubeMathType)
+static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* vec, aclTensor* out, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, vec, out), ACLNN_ERR_PARAM_NULLPTR);
     // 2. self的dtype支持 + vec、out的数据类型要与self一致
-    CHECK_RET(CheckDtype(self, vec, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeSame(self, vec, out), ACLNN_ERR_PARAM_INVALID);
+
+    //  self dtype 按soc校验。
+    auto socRule = SocMatMulRule::getInstance();
+    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(socRule->CheckInput(self, vec, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     // 3. shape: self必须为2维: n x m, vec必须为1维：m, out必须为1维：n
     CHECK_RET(CheckShape(self, vec, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查cubeMathType
-    CHECK_RET(CheckMathType(self, vec, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
     return ACLNN_SUCCESS;
 }
+
 
 aclnnStatus aclnnMvGetWorkspaceSize(
     const aclTensor* self, const aclTensor* vec, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize,
@@ -116,7 +130,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(self, vec, out, cubeMathType);
+    auto ret = CheckInputParams(self, vec, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // mv (n x m, m) -> n 。n为0时，返回空tensor
@@ -147,8 +161,13 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     vecContiguous = l0op::UnsqueezeNd(vecContiguous, dims, uniqueExecutor.get());
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto matmulOut = ExecMmOp(selfContiguous, vecContiguous, cubeMathType, uniqueExecutor.get());
+    MmOpInfo opinfo;
+    auto matmulOut = MVProcess(selfContiguous, vecContiguous, out, cubeMathType, opinfo, uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    matmulOut = l0op::Cast(matmulOut, out->GetDataType(), uniqueExecutor.get());
+    CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     matmulOut = l0op::Reshape(matmulOut, out->GetViewShape(), uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -165,7 +184,3 @@ aclnnStatus aclnnMv(void* workspace, uint64_t workspaceSize, aclOpExecutor* exec
     L2_DFX_PHASE_2(aclnnMv);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

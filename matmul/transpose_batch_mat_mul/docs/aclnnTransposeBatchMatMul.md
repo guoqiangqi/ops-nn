@@ -7,6 +7,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
+| <term>Atlas 推理系列产品 </term>                             |    ×    |
+| <term>Atlas 训练系列产品</term>                              |    ×    |
 
 
 ## 功能说明
@@ -23,25 +26,25 @@
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(
-    const aclTensor*   aclTensor* x1,
-    const aclTensor*   aclTensor* x2,
-    const aclTensor*   aclTensor* bias,
-    const aclTensor*   aclTensor* scale,
-    const aclIntArray* permX1,
-    const aclIntArray* permX2,
-    const aclIntArray* permY,
+    const aclTensor    *x1,
+    const aclTensor    *x2,
+    const aclTensor    *bias,
+    const aclTensor    *scale,
+    const aclIntArray  *permX1,
+    const aclIntArray  *permX2,
+    const aclIntArray  *permY,
     int8_t             cubeMathType,
     const int32_t      batchSplitFactor,
-    aclTensor*         out,
-    uint64_t*          workspaceSize,
-    aclOpExecutor**    executor)
+    aclTensor          *out,
+    uint64_t           *workspaceSize,
+    aclOpExecutor      **executor)
 ```
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMul(
-    void              *workspace,
-    uint64_t          workspaceSize,
-    aclOpExecutor     *executor,
-    const aclrtStream stream)
+    void               *workspace,
+    uint64_t           workspaceSize,
+    aclOpExecutor      *executor,
+    const aclrtStream  stream)
 ```
 ## aclnnTransposeBatchMatMulGetWorkSpaceSize
 
@@ -122,11 +125,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
       <td>scale</td>
         <td>输入（可选）</td>
-        <td>表示量化输入，Device侧aclTensor。</td>
+        <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时使能，Device侧aclTensor。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>shape仅支持二维且需要满足与mat1相乘条件。</li>
+            <li>shape仅支持一维且需要满足且等于[b*n]。</li>
         </ul>
         </td>
         <td>INT64、UINT64</td>
@@ -212,9 +214,11 @@ aclnnStatus aclnnTransposeBatchMatMul(
           <li> 当scale有值时，输出shape为(M, 1, B * N)。</li>
         </ul>
         <ul>
-          当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。
-          <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
-          <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li></ul>
+          <li>当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。</li>
+          <ul>
+            <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
+            <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
+          </ul>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32、INT8</td>
@@ -349,6 +353,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
 ```Cpp
 #include <iostream>
 #include <vector>
+#include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_transpose_batch_mat_mul.h"
 
@@ -363,6 +368,29 @@ aclnnStatus aclnnTransposeBatchMatMul(
   do {                              \
     printf(message, ##__VA_ARGS__); \
   } while (0)
+
+// 将FP16的uint16_t表示转换为float表示
+float Fp16ToFloat(uint16_t h) {
+  int s = (h >> 15) & 0x1;              // sign
+  int e = (h >> 10) & 0x1F;             // exponent
+  int f =  h        & 0x3FF;            // fraction
+  if (e == 0) {
+    // Zero or Denormal
+    if (f == 0) {
+      return s ? -0.0f : 0.0f;
+    }
+    // Denormals
+    float sig = f / 1024.0f;
+    float result = sig * pow(2, -24);
+    return s ? -result : result;
+  } else if (e == 31) {
+      // Infinity or NaN
+      return f == 0 ? (s ? -INFINITY : INFINITY) : NAN;
+  }
+  // Normalized
+  float result = (1.0f + f / 1024.0f) * pow(2, e - 15);
+  return s ? -result : result;
+}
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
   int64_t shapeSize = 1;
@@ -435,9 +463,9 @@ int main() {
   aclTensor* x2 = nullptr;
   aclTensor* scale = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> x1HostData(GetShapeSize(x1Shape));
-  std::vector<float> x2HostData(GetShapeSize(x2Shape));
-  std::vector<float> outHostData(GetShapeSize(outShape));
+  std::vector<uint16_t> x1HostData(GetShapeSize(x1Shape),0x3C00);
+  std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape),0x3C00);
+  std::vector<uint16_t> outHostData(GetShapeSize(outShape),0);
   int8_t cubeMathType = 1;
   int8_t batchSplitFactor = 1;
 
@@ -480,12 +508,13 @@ int main() {
 
   // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
-  std::vector<float> resultData(size, 0);
+  std::vector<uint16_t> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    float fp16Float = Fp16ToFloat(resultData[i]);
+    LOG_PRINT("result[%ld] is: %f\n", i, fp16Float);
   }
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改

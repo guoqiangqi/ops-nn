@@ -16,11 +16,14 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_util.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "tiling_base/tiling_util.h"
 #include "batch_norm_grad_v3_base_tiling.h"
 
 using namespace ge;
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 class BatchNormGradV3SplitLoadCrossCoreTiling : public BatchNormGradV3Base {
     static constexpr int64_t MAX_CHANNEL_SIZE = 1024;
     static constexpr int64_t BLOCK_SIZE = 8;
@@ -36,7 +39,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+        if (IsRegbaseSocVersion(context_)) {
             return false;
         }
 
@@ -46,7 +49,7 @@ protected:
             return false;
         }
 
-        if (fusedALen_ % aicoreParams_.blockDim == 0) {
+        if (fusedALen_ % aicoreParams_.numBlocks == 0) {
             return false;
         }
 
@@ -100,12 +103,13 @@ private:
 
 int64_t BatchNormGradV3SplitLoadCrossCoreTiling::CalcBubBlock(int64_t tmpChannelNum)
 {
+    tmpChannelNum = GetAlignValue(tmpChannelNum);
     int64_t ubTensorRelateChannelBlock = 0;
     int64_t ubTensorNotRelateChannelBlock = 0;
     int64_t relateBlockNum = 4;
     int64_t noRelateBlockNum = 3;
     ubTensorRelateChannelBlock = sizeof(float) * relateBlockNum;
-    ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum;
+    ubTensorNotRelateChannelBlock = tmpChannelNum * noRelateBlockNum * sizeof(float);
     return (aicoreParams_.ubSize - ubTensorNotRelateChannelBlock) / ubTensorRelateChannelBlock;
 }
 
@@ -115,7 +119,7 @@ bool BatchNormGradV3SplitLoadCrossCoreTiling::CalcGroupInfo(int64_t tmpALen_, in
         return false;
     }
     // 对核按照C分组，如果每组核数超过总分块数，则取每组核数为总分块数
-    groupCore = aicoreParams_.blockDim / tmpALen_;
+    groupCore = aicoreParams_.numBlocks / tmpALen_;
     groupCore = groupCore > allBlockNum ? allBlockNum : groupCore;
     if (groupCore == 0) {
         return false;
@@ -147,11 +151,11 @@ bool BatchNormGradV3SplitLoadCrossCoreTiling::CalcSplitHwTilingData(int64_t tmpA
     // 每个C的总分块数
     auto allBlockNum = bUbLoop * fusedB0Len_;
 
-    int64_t coreMultiple = aicoreParams_.blockDim / tmpALen_;
+    int64_t coreMultiple = aicoreParams_.numBlocks / tmpALen_;
     if (allBlockNum > TWO && coreMultiple < TWO) {
         // C > 20 || C > 24， 前20个C每两个核处理，后面再走均分逻辑
         morehalfChannel = 1;
-        tmpALen_ -= aicoreParams_.blockDim / TWO;
+        tmpALen_ -= aicoreParams_.numBlocks / TWO;
 
         groupCore = TWO;
         // 计算每个核计算的block数量
@@ -175,11 +179,11 @@ bool BatchNormGradV3SplitLoadCrossCoreTiling::CalcSplitNTilingData(int64_t tmpAL
         return false;
     }
 
-    int64_t coreMultiple = aicoreParams_.blockDim / tmpALen_;
+    int64_t coreMultiple = aicoreParams_.numBlocks / tmpALen_;
     if (allBlockNum > TWO && coreMultiple < TWO) {
         // C > 20 || C > 24， 前20个C每两个核处理，后面再走均分逻辑
         morehalfChannel = 1;
-        tmpALen_ -= aicoreParams_.blockDim / TWO;
+        tmpALen_ -= aicoreParams_.numBlocks / TWO;
 
         groupCore = TWO;
         // 计算每个核计算的block数量
@@ -204,7 +208,7 @@ bool BatchNormGradV3SplitLoadCrossCoreTiling::CalcSplitNTilingData(int64_t tmpAL
 
 ge::graphStatus BatchNormGradV3SplitLoadCrossCoreTiling::DoOpTiling()
 {
-    eachCoreChannel = fusedALen_ / aicoreParams_.blockDim; // 每个核处理的channel个数
+    eachCoreChannel = fusedALen_ / aicoreParams_.numBlocks; // 每个核处理的channel个数
 
     bUbBlock = CalcBubBlock(eachCoreChannel);
     if (dyDtype_ == ge::DT_FLOAT) {
@@ -220,9 +224,9 @@ ge::graphStatus BatchNormGradV3SplitLoadCrossCoreTiling::DoOpTiling()
 
     int64_t tmpALen_ = fusedALen_;
 
-    if (fusedALen_ > aicoreParams_.blockDim) {
+    if (fusedALen_ > aicoreParams_.numBlocks) {
         moreMultiChannel = 1;
-        tmpALen_ -= eachCoreChannel * aicoreParams_.blockDim;
+        tmpALen_ -= eachCoreChannel * aicoreParams_.numBlocks;
     }
 
     if (bUbBlock < fusedB1Align * TWO) {
@@ -263,7 +267,7 @@ void BatchNormGradV3SplitLoadCrossCoreTiling::FillTilingData()
     tilingData_.set_moreMultiChannel(moreMultiChannel);
     tilingData_.set_bUbLoopMulti(bUbLoopMulti);
     tilingData_.set_b0UbBlockTailMulti(b0UbBlockTailMulti);
-    tilingData_.set_coreNum(aicoreParams_.blockDim);
+    tilingData_.set_coreNum(aicoreParams_.numBlocks);
     tilingData_.set_epsilon(epsilon_);
 }
 
@@ -278,7 +282,7 @@ uint64_t BatchNormGradV3SplitLoadCrossCoreTiling::GetTilingKey() const
 
 ge::graphStatus BatchNormGradV3SplitLoadCrossCoreTiling::PostTiling()
 {
-    int64_t coreNum = moreMultiChannel || morehalfChannel ? aicoreParams_.blockDim : needCoreNum;
+    int64_t coreNum = moreMultiChannel || morehalfChannel ? aicoreParams_.numBlocks : needCoreNum;
     context_->SetBlockDim(coreNum);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);

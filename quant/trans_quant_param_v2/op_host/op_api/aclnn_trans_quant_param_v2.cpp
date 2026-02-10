@@ -18,6 +18,7 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_trans_quant_param_v3.h"
 #include "aclnn_trans_quant_param_v2.h"
 
@@ -68,7 +69,7 @@ static inline bool CheckFormat(const aclTensor* scale, const aclTensor* offset, 
 static inline bool CheckShape(const aclTensor* scale, const aclTensor* offset, int64_t roundMode)
 {
     bool isScaleVaild = (scale->GetViewShape().GetDimNum() == 1 && scale->GetViewShape().GetDim(0) > 0);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         // 2是scale的shape维度，此时shape为(g, n), (1, n), g为gmm的分组数，n为matmul的右矩阵的n
         if (!(isScaleVaild || (scale->GetViewShape().GetDimNum() == 2 && scale->GetViewShape().GetDim(0) > 0 &&
                                scale->GetViewShape().GetDim(1) > 0))) {
@@ -119,7 +120,7 @@ static inline bool CheckShape(const aclTensor* scale, const aclTensor* offset, i
 static aclnnStatus CheckParams(const aclTensor* scale, const aclTensor* offset, int64_t roundMode, const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(scale, out), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckNotNull(scale, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(scale, offset, out), ACLNN_ERR_PARAM_INVALID);

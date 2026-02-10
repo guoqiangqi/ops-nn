@@ -7,6 +7,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
 
 ## 功能说明
 
@@ -32,40 +35,40 @@
 - 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAddbmmGetWorkspaceSize”或者”aclnnInplaceAddbmmGetWorkspaceSize“接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddbmm”或者”aclnnInplaceAddbmm“接口执行计算。
 ```cpp
 aclnnStatus aclnnAddbmmGetWorkspaceSize(
-  const aclTensor     *self, 
-  const aclTensor     *batch1, 
-  const aclTensor     *batch2, 
-  const aclScalar     *beta, 
-  const aclScalar     *alpha, 
-  aclTensor           *out, 
-  int8_t               cubeMathType, 
-  uint64_t            *workspaceSize, 
+  const aclTensor     *self,
+  const aclTensor     *batch1,
+  const aclTensor     *batch2,
+  const aclScalar     *beta,
+  const aclScalar     *alpha,
+  aclTensor           *out,
+  int8_t               cubeMathType,
+  uint64_t            *workspaceSize,
   aclOpExecutor       **executor)
 ```
 ```cpp
 aclnnStatus aclnnAddbmm(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   aclrtStream        stream)
 ```
 
 ```cpp
 aclnnStatus aclnnInplaceAddbmmGetWorkspaceSize(
-  aclTensor         *selfRef, 
-  const aclTensor   *batch1, 
-  const aclTensor   *batch2, 
+  aclTensor         *selfRef,
+  const aclTensor   *batch1,
+  const aclTensor   *batch2,
   const aclScalar   *beta,
-  const aclScalar   *alpha, 
-  int8_t             cubeMathType, 
-  uint64_t          *workspaceSize, 
+  const aclScalar   *alpha,
+  int8_t             cubeMathType,
+  uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
 ```cpp
 aclnnStatus aclnnInplaceAddbmm(
-  void             *workspace, 
-  uint64_t          workspaceSize, 
-  aclOpExecutor    *executor, 
+  void             *workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor    *executor,
   aclrtStream       stream)
 ```
 
@@ -103,7 +106,7 @@ aclnnStatus aclnnInplaceAddbmm(
       <li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>至少1维</td>
+      <td>1-2维</td>
       <td>√</td>
     </tr>
     <tr>
@@ -120,7 +123,7 @@ aclnnStatus aclnnInplaceAddbmm(
       <td>batch2</td>
       <td>输入</td>
       <td>公式中的输入batch2。</td>
-      <td><ul><li>数据类型与self、batch1的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape仅支持三维且第一个维度batch需要与batch1的batch维度满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a></li>。<li>支持空Tensor。</li></ul></td>
+      <td><ul><li>数据类型与self、batch1的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>shape仅支持三维且第一个维度batch需要与batch1的batch维度满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -198,6 +201,11 @@ aclnnStatus aclnnInplaceAddbmm(
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型是FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
 
 - **返回值：**
 
@@ -408,6 +416,11 @@ aclnnStatus aclnnInplaceAddbmm(
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
 
 - **返回值：**
 
@@ -506,6 +519,7 @@ aclnnStatus aclnnInplaceAddbmm(
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnAddbmm&aclnnInplaceAddbmm默认确定性实现。
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持batch1和batch2两输入其中一个输入为BFLOAT16, 另一个输入为FLOAT或FLOAT16的数据类型推导。
+- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

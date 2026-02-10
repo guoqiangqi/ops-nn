@@ -1,14 +1,17 @@
 # aclnnNLLLoss
 
-
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/nll_loss)
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -114,7 +117,7 @@ aclnnStatus aclnnNLLLoss(
       <td>输入</td>
       <td>表示每个类别的缩放权重。</td>
       <td>-</td>
-      <td>数据类型和self保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(C)</td>
       <td>√</td>
@@ -145,7 +148,7 @@ aclnnStatus aclnnNLLLoss(
       <td>输出</td>
       <td>公式中的out。</td>
       <td>当reduction为0（'none'）且self的shape为2维时，out shape为(N,), 否则为(1,)。</td>
-      <td>数据类型和self保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
@@ -155,7 +158,7 @@ aclnnStatus aclnnNLLLoss(
       <td>输出</td>
       <td>公式中的totalWeightOut。</td>
       <td>在reduction为非0('none')下输出值有效，shape为(1,)。</td>
-      <td>数据类型和self保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>

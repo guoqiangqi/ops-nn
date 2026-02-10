@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -89,7 +89,7 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor);
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
 
-bool IsSliceNonContiguous(const aclTensor* tensor);
+bool IsSliceNonContiguous(const aclTensor* tensor, const aclTensor* mat2);
 
 bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim);
 
@@ -109,6 +109,10 @@ const aclTensor* ExecMmOpWithTrans(const aclTensor* self, const aclTensor* mat2,
 aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType);
 
 aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo);
+
+aclnnStatus CreateMatmulOpInfo(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    MmOpInfo& mmOpInfo, bool isSelfSlice);
 
 aclnnStatus GetMmInfo(MmOpInfo mmOpInfo);
 MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, bool isSelfSlice = false);
@@ -294,7 +298,8 @@ protected:
     }
 
     // 获取两个input的组合形式
-    inline int GetInputCase(const op::DataType& typeA, const op::DataType& typeB) {
+    inline int GetInputCase(const op::DataType& typeA, const op::DataType& typeB) const
+    {
         int indexA = GetIndexByDataType(typeA);
         int indexB = GetIndexByDataType(typeB);
 
@@ -314,7 +319,7 @@ protected:
     aclnnStatus GetUpperDtype(const aclTensor* matA, const aclTensor* matB, int8_t cubeMathType, op::DataType& upperDtype);
 };
 
-// 适用soc: ASCEND910B, ASCEND910_93, ASCEND910_95,
+// 适用soc: ASCEND910B, ASCEND910_93, ASCEND950,
 class Ascend910BMatMulRule : public SocMatMulRuleBase {
 public:
     Ascend910BMatMulRule(op::SocVersion soc_version)
@@ -380,26 +385,5 @@ private:
 
 } // namespace NN
 } // namespace Ops
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-const aclTensor* ExecBmmOpWithBias(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    aclOpExecutor* executor, bool isBaddbmm = false);
-
-const aclTensor *ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
-                                                   const aclTensor *out, bool adjX1, bool adjX2, int8_t cubeMathType,
-                                                   aclOpExecutor *executor, bool isTransposeMat2Contiguous = false, bool isBaddbmm = false);
-
-const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, bool adjX1,
-                                   bool adjX2, int8_t cubeMathType, aclOpExecutor *executor);
-
-const aclTensor *ExecBmmOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
-                           aclOpExecutor *executor, bool isBaddbmm = false);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif  // OP_API_SRC_LEVEL2_MATMUL_UTIL_H_

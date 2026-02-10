@@ -30,7 +30,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -70,12 +70,10 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
         {"INT8", ge::DT_INT8},
         {"INT4", ge::DT_INT4},
         {"UINT64", ge::DT_UINT64},
-        {"FP8E5M2", ge::DT_FLOAT8_E5M2},
         {"FP8E4M3", ge::DT_FLOAT8_E4M3FN},
         {"HIF8", ge::DT_HIFLOAT8},
         {"FLOAT8E8M0", ge::DT_FLOAT8_E8M0},
-        {"FLOAT4E2M1", ge::DT_FLOAT4_E2M1},
-        {"FLOAT4E1M2", ge::DT_FLOAT4_E1M2}};
+        {"FLOAT4E2M1", ge::DT_FLOAT4_E2M1}};
 
     size_t idx = 0;
     int64_t m = stol(testParam[idx++]);
@@ -240,11 +238,8 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
                       .Build();
 
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_95"));
-    if (soc == 1) {
-        soc_version_infos.clear();
-        soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_55"));
-    }
+    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
+    soc_version_infos.insert(make_pair("NpuArch", "3510"));
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
@@ -261,7 +256,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, generalTest)
@@ -275,7 +270,7 @@ TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, generalTest)
 // Note: group value
 //       -1: per channel, 0: per tensor, > 0: per group
 // Note: socversion
-//        0: Ascend910_95,  1: Ascend910_55
+//        0: Ascend950
 static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"davidCase_2_1024_4096_0_0_0_0_0_0_0_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_0_0", 16, 285421570UL},
     {"davidCase_2_1024_4096_1_0_0_1_0_0_0_BF16_INT4_BF16_UINT64_BF16_32_64_0_0", 16, 21760258050UL},
@@ -297,37 +292,30 @@ static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"davidCase_270_8192_1536_0_0_0_1_0_1_-1_BF16_INT4_BF16_UINT64_BF16_32_64_0_0", 32, 17490386946UL},
     {"davidCase_200_8192_1536_0_0_0_1_0_1_-1_BF16_INT4_BF16_UINT64_BF16_32_64_0_0", 30, 17490255874UL},
     {"davidCase_1_128_8384_0_0_0_1_0_1_-1_BF16_INT4_BF16_UINT64_BF16_32_64_0_0", 32, 17490452482UL},
-    {"davidCase_16_1024_12288_0_0_0_1_0_0_-1_BF16_FP8E5M2_BF16_UINT64_BF16_32_64_0_0", 32, 17482067970UL},
     {"davidCase_12_64_64_0_0_0_0_0_1_-1_BF16_FP8E4M3_BF16_UINT64_BF16_32_64_0_0", 4, 310517762UL},
     {"davidCase_16_1024_17152_0_0_0_1_0_1_-1_FLOAT16_HIF8_FLOAT16_UINT64_FLOAT16_32_64_0_0", 32, 310583298UL},
     {"davidCase_2_1024_8192_0_0_0_0_0_0_-1_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 34661933058UL},
     {"davidCase_1_1024_8192_0_0_0_0_0_1_32_FLOAT16_FLOAT4E2M1_FLOAT8E8M0_UINT64_FLOAT16_32_64_0_0", 32,
      344072194UL},
-    {"davidCase_1_1024_8192_0_0_0_0_0_0_32_FLOAT16_FLOAT4E1M2_FLOAT8E8M0_UINT64_FLOAT16_32_64_1_0", 32,
-     34695487490UL},
-    {"davidCase_1_10240_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E1M2_FLOAT8E8M0_UINT64_FLOAT16_32_64_1_0", 32,
-     34695356418UL},
-    {"solomonCase_16_1024_8192_1_0_0_0_0_0_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 24, 4597297157UL},
-    {"solomonCase_2_1024_4096_0_0_0_0_0_1_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 24, 310390789UL},
-    {"solomonCase_64_5120_5120_0_0_0_1_0_1_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 24, 17490259973UL},
-    {"solomonCase_128_800_128_1_0_0_1_0_1_-1_BF16_INT8_BF16_UINT64_BF16_24_24_0_1", 1, 21785227269UL},
-    {"solomonCase_2_1024_4096_0_0_0_1_0_0_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 16, 302329861UL},
-    {"solomonCase_16_256_512_1_0_0_1_0_0_-1_FLOAT16_INT8_FLOAT16_UINT64_FLOAT16_24_24_0_1", 2, 4597297157UL},
     // a16w4(int4) pergroup(32,64,128) nz
     {"davidCase_1_8192_2560_0_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 34678579202UL},
     {"davidCase_1_8192_2560_1_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973546498UL},
     {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32,
-     34678644738UL},
+     34678579202UL},
     {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32,
-     38973612034UL},
-    {"davidCase_1_64_64_0_0_0_1_0_0_32_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_4_8_1_0", 4, 34678906882UL},
-    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973874178UL},
+     38973546498UL},
+    {"davidCase_1_64_64_0_0_0_1_0_0_32_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_4_8_1_0", 4, 34678579202UL},
+    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_FLOAT16_UINT64_FLOAT16_32_64_1_0", 32, 38973546498UL},
     {"davidCase_1_8192_2560_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858448386UL},
     {"davidCase_1_8192_2560_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
-    {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858513922UL},
-    {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153481218UL},
-    {"davidCase_1_64_64_0_0_0_1_0_0_32_BF16_INT4_BF16_UINT64_BF16_4_8_1_0", 4, 51858776066UL},
-    {"davidCase_8_8192_512_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153743362UL},
- };
+    {"davidCase_1983_1280_1088_0_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 51858448386UL},
+    {"davidCase_1983_1280_1088_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
+    {"davidCase_1_64_64_0_0_0_1_0_0_32_BF16_INT4_BF16_UINT64_BF16_4_8_1_0", 4, 51858448386UL},
+    {"davidCase_8_8192_512_1_0_0_1_0_0_128_BF16_INT4_BF16_UINT64_BF16_32_64_1_0", 32, 56153415682UL},
+    // a16F8 perchannel
+    {"davidCase_8_8192_512_0_0_0_0_0_1_-1_BF16_FP8E4M3_BF16_UINT64_BF16_32_64_0_0", 32, 310517762UL},
+    // a16F8 perchannel support n=1(reuse perchannel)
+    {"davidCase_8_8192_512_0_0_0_0_0_1_0_BF16_FP8E4M3_BF16_UINT64_BF16_32_64_0_0", 32, 310517762UL},
+};
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, testing::ValuesIn(casesParams));

@@ -3,30 +3,14 @@
 
 ##  产品支持情况
 
-<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
-    <col style="width: 600px">
-    <col style="width: 120px">
-    </colgroup>
-    <thread>
-      <tr>
-        <th>产品</th>
-        <th>是否支持</th>
-      </tr></thread>
-    <tbody>
-      <tr>
-        <td><term>Ascend 950PR/Ascend 950DT</term></td>
-        <td>√</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-      <tr>
-        <td><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term></td>
-        <td>×</td>
-      </tr>
-  </tbody></table> 
-
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -113,7 +97,7 @@
 
 ## 约束说明
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16、FLOAT32。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"、"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32(仅支持使能HFLOAT32场景)、BFLOAT16、FLOAT16。
 ## 调用说明
 
 <table style="undefined;table-layout: fixed; width: 900px"><colgroup>
@@ -130,7 +114,7 @@
     <tbody>
       <tr>
         <td>aclnn接口</td>
-        <td>待上线</td>
+        <td><a href="examples/arch35/test_aclnn_fused_mat_mul.cpp">test_aclnn_fused_mat_mul</a></td>
         <td>通过<a href="docs/aclnnFusedMatmul.md">aclnnFusedMatmul</a>接口方式调用FusedMatmul算子</td>
       </tr>
   </tbody></table> 

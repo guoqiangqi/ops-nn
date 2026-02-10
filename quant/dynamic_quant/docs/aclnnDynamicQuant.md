@@ -1,12 +1,17 @@
 # aclnnDynamicQuant
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_quant)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-|  <term>Ascend 950PR/Ascend 950DT</term>|√|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
 
 ## 功能说明
 
@@ -88,7 +93,7 @@ aclnnStatus aclnnDynamicQuant(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的Tensor。对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
@@ -98,17 +103,17 @@ aclnnStatus aclnnDynamicQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScalesOptional</td>
+      <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与`x`的最后一维相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度与x的最后一维相同。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>yOut</td>
+      <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致。其他类型时，shape与x一致。</li></ul></td>
@@ -118,17 +123,17 @@ aclnnStatus aclnnDynamicQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>scaleOut</td>
+      <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`scaleOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>0-7</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -138,7 +143,7 @@ aclnnStatus aclnnDynamicQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -152,7 +157,12 @@ aclnnStatus aclnnDynamicQuant(
   
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
-    出参`yOut`的数据类型仅支持INT4、INT8。
+    出参`yOut`的数据类型仅支持INT4、INT8、INT32。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+    - 入参`x`、`smoothScalesOptional`的数据类型仅支持FLOAT16。
+    - 出参`yOut`的数据类型仅支持INT8。
+    - 入参`smoothScalesOptional`为预留参数，当前版本不参与计算。
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -178,16 +188,16 @@ aclnnStatus aclnnDynamicQuant(
       <td>传入的x或out参数是空指针。</td>
     </tr>
     <tr>
- 	    <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
- 	    <td rowspan="3">161002</td>
- 	    <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
- 	    </tr>
- 	    <tr>
- 	      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
- 	    </tr>
- 	    <tr>
- 	      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
- 	    </tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
+    </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
       <td>561001</td>
@@ -242,6 +252,7 @@ aclnnStatus aclnnDynamicQuant(
 
 - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
 - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
+- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
 - 确定性计算：
   - aclnnDynamicQuant默认确定性实现。
 

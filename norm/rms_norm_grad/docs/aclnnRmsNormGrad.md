@@ -1,5 +1,7 @@
 # aclnnRmsNormGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/rms_norm_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
@@ -7,6 +9,10 @@
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -80,7 +86,7 @@ aclnnStatus aclnnRmsNormGrad(
     </tr></thead>
   <tbody>
     <tr>
-      <td>dy</td>
+      <td>dy（aclTensor*）</td>
       <td>输入</td>
       <td>表示反向传回的梯度，对应公式中的`dy`。</td>
       <td>支持空Tensor。</td>
@@ -90,7 +96,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的输入，表示被标准化的数据，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
@@ -100,7 +106,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>rstd</td>
+      <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的中间计算结果，对应公式中的`Rms(x)`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
@@ -110,7 +116,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
@@ -120,7 +126,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>dxOut</td>
+      <td>dxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
@@ -130,7 +136,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>dgammaOut</td>
+      <td>dgammaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示`gamma`的梯度，对应公式中的`dg`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
@@ -140,7 +146,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -150,7 +156,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -161,6 +167,8 @@ aclnnStatus aclnnRmsNormGrad(
     </tr>
   </tbody>
   </table>
+
+  - <term>Atlas 推理系列产品</term>：参数`dy`、`x`、`gamma`、`dxOut`的数据类型不支持BFLOAT16。
   
 - **返回值：**
 
@@ -243,6 +251,8 @@ aclnnStatus aclnnRmsNormGrad(
 
 ## 约束说明
 
+- <term>Atlas 推理系列产品</term>：`x`、`dy`、`gamma`输入的尾轴长度必须大于等于32Bytes。
+
 - 各产品支持数据类型说明：
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
     | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
@@ -252,6 +262,11 @@ aclnnStatus aclnnRmsNormGrad(
     | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT16  | FLOAT16  | FLOAT32  |
     | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
     | BFLOAT16 | BFLOAT16 | FLOAT32  | BFLOAT16 | BFLOAT16 | FLOAT32  |
+  - <term>Atlas 推理系列产品</term>：
+    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
+    | -------- | -------- | -------- | -------- | -------- | -------- |
+    | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT16  | FLOAT16  | FLOAT32  |
+    | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
 - 确定性计算：
   - aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 

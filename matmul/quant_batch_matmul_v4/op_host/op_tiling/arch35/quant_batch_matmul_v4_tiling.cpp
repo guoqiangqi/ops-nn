@@ -38,6 +38,7 @@ using namespace Ops::NN;
 
 namespace optiling {
 constexpr uint64_t B4_IN_B32_NUMS = 8UL;
+constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 using namespace matmul_v4;
 
 inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
@@ -247,16 +248,16 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
         return false);
     // check x2 dtype
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1 && inputParams_.bDtype != ge::DT_FLOAT4_E1M2,
+    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 are supported.",
+            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     OP_TILING_CHECK(
         inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
         inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 are supported for per_group and NZ format.",
+            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported for per_group and NZ format.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     // check y dtype
@@ -725,9 +726,9 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
             inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
         return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    uint32_t usedAicNum = tilingData_->cubeBlockDimM * tilingData_->cubeBlockDimN;
-    uint32_t usedAivNum = tilingData_->vecBlockDimK * tilingData_->vecBlockDimN;
-    context_->SetBlockDim(std::max(usedAicNum, CalcTschBlockDim(usedAivNum, aicNum_, aivNum_)));
+    uint32_t usedAicNum = tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN;
+    uint32_t usedAivNum = tilingData_->vecNumBlocksK * tilingData_->vecNumBlocksN;
+    context_->SetBlockDim(std::max(usedAicNum, CalcTschNumBlocks(usedAivNum, aicNum_, aivNum_)));
 
     OP_TILING_CHECK(
         !CheckFinalTilingData(), PrintTilingData(false);
@@ -757,8 +758,8 @@ void QuantBatchMatmulV4TilingBase::PrintTilingData(bool debugLevel)
     ss << "kAlign: " << tilingData_->kAlign << " nAlign: " << tilingData_->nAlign
        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
        << " mSize: " << tilingData_->mSize << " groupSize: " << tilingData_->groupSize
-       << " cubeBlockDimN: " << static_cast<uint32_t>(tilingData_->cubeBlockDimN)
-       << " cubeBlockDimM: " << static_cast<uint32_t>(tilingData_->cubeBlockDimM);
+       << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
+       << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM);
 
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
@@ -810,6 +811,6 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, BASIS_PRIORITY);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, BASIC_PRIORITY);
 
 }  // namespace optiling

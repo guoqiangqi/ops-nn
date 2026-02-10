@@ -22,7 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, ASCEND910_95, ASW_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, ASCEND950, ASW_BASIC);
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
 {
@@ -62,7 +62,12 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3AswBasicTiling::GetBlockDim() const
+ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+}
+
+uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }

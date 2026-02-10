@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 unset(gtest_FOUND CACHE)
@@ -14,7 +14,8 @@ unset(GTEST_MAIN_STATIC_LIBRARY CACHE)
 unset(GMOCK_STATIC_LIBRARY CACHE)
 unset(GMOCK_MAIN_STATIC_LIBRARY CACHE)
 
-set(GTEST_INSTALL_PATH ${CANN_3RD_LIB_PATH}/gtestTmp)
+set(GTEST_DOWNLOAD_PATH ${CANN_3RD_LIB_PATH}/pkg)
+set(GTEST_INSTALL_PATH ${CANN_3RD_LIB_PATH}/gtest)
 message("GTEST_INSTALL_PATH=${GTEST_INSTALL_PATH}")
 find_path(GTEST_INCLUDE
         NAMES gtest/gtest.h
@@ -62,6 +63,7 @@ message("gtest found:${gtest_FOUND}")
 if(gtest_FOUND AND NOT FORCE_REBUILD_CANN_3RD)
     message("gtest found in ${GTEST_INSTALL_PATH}, and not force rebuild cann third_party")
 else()
+    message("not use cache, download the gtest code.")
     set(REQ_URL "https://gitcode.com/cann-src-third-party/googletest/releases/download/v1.14.0/googletest-1.14.0.tar.gz")
     set (gtest_CXXFLAGS "-D_GLIBCXX_USE_CXX11_ABI=0 -O2 -D_FORTIFY_SOURCE=2 -fPIC -fstack-protector-all -Wl,-z,relro,-z,now,-z,noexecstack")
     set (gtest_CFLAGS   "-D_GLIBCXX_USE_CXX11_ABI=0 -O2 -D_FORTIFY_SOURCE=2 -fPIC -fstack-protector-all -Wl,-z,relro,-z,now,-z,noexecstack")
@@ -70,7 +72,7 @@ else()
     ExternalProject_Add(third_party_gtest
             URL ${REQ_URL}
             TLS_VERIFY OFF
-            DOWNLOAD_DIR ${CANN_3RD_PKG_PATH}
+            DOWNLOAD_DIR ${GTEST_DOWNLOAD_PATH}
             CONFIGURE_COMMAND ${CMAKE_COMMAND}
             -DCMAKE_CXX_FLAGS=${gtest_CXXFLAGS}
             -DCMAKE_C_FLAGS=${gtest_CFLAGS}
@@ -78,8 +80,8 @@ else()
             -DCMAKE_INSTALL_LIBDIR=lib
             -DBUILD_TESTING=OFF
             -DBUILD_SHARED_LIBS=OFF
-            -DCMAKE_C_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
-            -DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
+            -DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}
+            -DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
             <SOURCE_DIR>
             BUILD_COMMAND $(MAKE)
             INSTALL_COMMAND $(MAKE) install

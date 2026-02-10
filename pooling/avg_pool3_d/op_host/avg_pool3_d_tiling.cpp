@@ -17,7 +17,7 @@
 #include <vector>
 #include <cstdint>
 #include <type_traits>
-
+#include "tiling_base/tiling_util.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
@@ -29,6 +29,7 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "pool_tiling_templates_registry.h"
+#include "tiling_base/tiling_util.h"
 
 using optiling::PoolTilingRegistry;
 
@@ -169,29 +170,8 @@ static inline uint64_t FindDivisorWindowNum(uint64_t len, uint64_t initWindowNum
 
 namespace optiling {
 namespace avgPool3DTiling {
+using namespace Ops::NN::OpTiling;
 using namespace avgPool3DTilingCompileInfo;
-static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
-    };
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
-}
-
-bool IsRegbaseSocVersion(const gert::TilingContext* context)
-{
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion(socVersion);
-}
 
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
@@ -305,7 +285,7 @@ static void Tilling4NCDHWNormal(TilingParams& params)
 static bool CheckBigKernel(TilingParams& params)
 {
     uint64_t sumK = params.kD * params.kH * params.kW;
-    bool bigKernel = (params.kD > BIG_KERNEL_SINGLE_LIMIT || params.kH > BIG_KERNEL_SINGLE_LIMIT || 
+    bool bigKernel = (params.kD > BIG_KERNEL_SINGLE_LIMIT || params.kH > BIG_KERNEL_SINGLE_LIMIT ||
                         params.kW > BIG_KERNEL_SINGLE_LIMIT) && sumK > BIG_KERNEL_SUM_LIMIT;
 
     uint64_t windowsCalc = params.outD * params.outH * params.outW * sumK;
@@ -538,6 +518,10 @@ static ge::graphStatus KernelTiling(gert::TilingContext* context, TilingParams& 
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
+    if (params.socVersion == platform_ascendc::SocVersion::ASCEND310P) {
+        // Set to batch mode, all cores start simultaneously
+        context->SetScheduleMode(1);
+    }
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = params.atomicAddNum == 0UL ? static_cast<size_t>(WORK_SPACE_SIZE) :
@@ -700,7 +684,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(nodeName, "Failed to get ub size."), return ge::GRAPH_FAILED);
     compileInfo->is_ascend_c = true;
-    compileInfo->is_regbase = IsRegbaseSocVersion(context);
+    compileInfo->is_regbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector end.");
 
     return ge::GRAPH_SUCCESS;

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <memory>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_baddbmm.h"
@@ -23,6 +24,14 @@
 #define LOG_PRINT(message, ...)         \
     do {                                \
         printf(message, ##__VA_ARGS__); \
+    } while (0)
+
+#define CHECK_FREE_RET(cond, return_expr)            \
+    do {                                             \
+        if (!(cond)) {                               \
+            Finalize(deviceId, stream); \
+            return_expr;                             \
+        }                                            \
     } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -73,16 +82,19 @@ int CreateAclTensor(
     return 0;
 }
 
-int main()
+void Finalize(int32_t deviceId, aclrtStream stream)
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
+    // 释放device资源，需要根据具体API的接口定义修改
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+}
+
+int AclnnBaddbmmTest(int32_t deviceId, aclrtStream& stream)
+{
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> selfShape = {1, 2, 4};
     std::vector<int64_t> batch1Shape = {1, 2, 3};
@@ -95,9 +107,10 @@ int main()
     aclTensor* self = nullptr;
     aclTensor* batch1 = nullptr;
     aclTensor* batch2 = nullptr;
+    aclTensor* out = nullptr;
+
     aclScalar* alpha = nullptr;
     aclScalar* beta = nullptr;
-    aclTensor* out = nullptr;
     std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> batch1HostData = {1, 1, 1, 2, 2, 2};
     std::vector<float> batch2HostData = {1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4};
@@ -107,25 +120,36 @@ int main()
     float betaValue = 1.0f;
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfTensorPtr(self, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> selfDeviceAddrPtr(selfDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建batch1 aclTensor
     ret = CreateAclTensor(batch1HostData, batch1Shape, &batch1DeviceAddr, aclDataType::ACL_FLOAT, &batch1);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> batch1TensorPtr(batch1, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> batch1DeviceAddrPtr(batch1DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建batch2 aclTensor
     ret = CreateAclTensor(batch2HostData, batch2Shape, &batch2DeviceAddr, aclDataType::ACL_FLOAT, &batch2);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> batch2TensorPtr(batch2, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> batch2DeviceAddrPtr(batch2DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建alpha aclScalar
     alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
     CHECK_RET(alpha != nullptr, return ret);
     // 创建beta aclScalar
     beta = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> alphaTensorPtr(alpha, aclDestroyScalar);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> betaTensorPtr(beta, aclDestroyScalar);
     CHECK_RET(beta != nullptr, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> outdeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
 
     // aclnnBaddbmm接口调用示例
     // 3. 调用CANN算子库API
@@ -137,6 +161,7 @@ int main()
     if (workspaceSize > 0UL) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        executorAddrPtr.reset(workspaceAddr);
     }
     // 调用aclnnBaddbmm第二段接口
     ret = aclnnBaddbmm(workspaceAddr, workspaceSize, executor, stream);
@@ -160,19 +185,22 @@ int main()
     // aclnnInplaceBaddbmm接口调用示例
     // 3. 调用CANN算子库API
     LOG_PRINT("\ntest aclnnInplaceBaddbmm\n");
+    uint64_t workspaceSizeForInplace = 0;
     // 调用aclnnInplaceBaddbmm第一段接口
-    ret =
-        aclnnInplaceBaddbmmGetWorkspaceSize(self, batch1, batch2, alpha, beta, cubeMathType, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceBaddbmmGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+    ret = aclnnInplaceBaddbmmGetWorkspaceSize(
+        self, batch1, batch2, alpha, beta, cubeMathType, &workspaceSizeForInplace, &executor);
+    CHECK_RET(
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceBaddbmmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* inplaceWorkspaceAddr = nullptr;
-    if (workspaceSize > 0UL) {
-        ret = aclrtMalloc(&inplaceWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    void* workspaceAddrForInplace = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrForInplacePtr(nullptr, aclrtFree);
+    if (workspaceSizeForInplace > 0UL) {
+        ret = aclrtMalloc(&workspaceAddrForInplace, workspaceSizeForInplace, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        workspaceAddrForInplacePtr.reset(workspaceAddrForInplace);
     }
     // 调用aclnnInplaceBaddbmm第二段接口
-    ret = aclnnInplaceBaddbmm(inplaceWorkspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnInplaceBaddbmm(workspaceAddrForInplace, workspaceSizeForInplace, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceBaddbmm failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
@@ -187,26 +215,18 @@ int main()
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
+    return ACL_SUCCESS;
+}
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(self);
-    aclDestroyTensor(batch1);
-    aclDestroyTensor(batch2);
-    aclDestroyScalar(alpha);
-    aclDestroyScalar(beta);
-    aclDestroyTensor(out);
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
 
-    // 7. 释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(batch1DeviceAddr);
-    aclrtFree(batch2DeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0UL) {
-        aclrtFree(workspaceAddr);
-    }
-    aclrtFree(inplaceWorkspaceAddr);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+    auto ret = AclnnBaddbmmTest(deviceId, stream);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnBaddbmmTest failed. ERROR: %d\n", ret); return ret);
+    Finalize(deviceId, stream);
     return 0;
 }

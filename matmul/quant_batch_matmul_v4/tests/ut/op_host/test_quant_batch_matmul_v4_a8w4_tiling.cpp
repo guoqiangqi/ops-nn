@@ -35,7 +35,7 @@ struct QuantBatchMatmulV4TilingMsdTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     ge::graphStatus tilingResult;
     uint64_t tilingKey;
 };
@@ -90,8 +90,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
         {"UINT64", ge::DT_UINT64},
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}
+        {"FP4-E2M1", ge::DT_FLOAT4_E2M1}
     };
 
     map<string, ge::Format> formatMap = {
@@ -264,7 +263,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
     }
 }
 

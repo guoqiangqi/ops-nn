@@ -1,43 +1,12 @@
 # aclnnQuantConvolution
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
-<table>
-<tr>
-<th style="text-align:left">产品</th>
-<th style="text-align:center; width:100px">是否支持</th>
-</tr>
-<tr>
-<td><term>昇腾950 AI处理器</term></td>
-<td style="text-align:center">√</td>
-</tr>
-<tr>
-<td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-<td style="text-align:center">√</td>
-</tr>
-<tr>
-<td><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term></td>
-<td style="text-align:center">√</td>
-</tr>
-<tr>
-<td><term>Atlas 200I/500 A2 推理产品</term></td>
-<td style="text-align:center">×</td>
-</tr>
-<tr>
-<td><term>Atlas 推理系列产品 </term></td>
-<td style="text-align:center">×</td>
-</tr>
-<tr>
-<td><term>Atlas 训练系列产品</term></td>
-<td style="text-align:center">×</td>
-</tr>
-<tr>
-<td><term>Atlas 200/300/500 推理产品</term></td>
-<td style="text-align:center">×</td>
-</tr>
-</table>
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                       |    ×     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
 
 ## 功能说明
 
@@ -103,27 +72,27 @@ aclnnStatus aclnnQuantConvolution(
   <th style="width:100px">维度（shape）</th>
   <th style="width:145px">非连续 Tensor</th>
   </tr>
-  <td>input</td>
+  <td>input（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 input，表示卷积输入。</td>
-  <td><ul><li>input、weight、output 的维度需要相同。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>input、weight、output 的维度需要相同。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>weight</td>
+  <td>weight（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>所有维度≥1。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>bias</td>
+  <td>bias（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 bias，表示卷积偏置。</td>
   <td>一维且与 weight 第一维相等。</td>
@@ -133,7 +102,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>scale</td>
+  <td>scale（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 scale，表示量化参数。</td>
   <td>一维且与 weight 第一维相等。</td>
@@ -143,7 +112,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>offset</td>
+  <td>offset（const aclTensor*）</td>
   <td>输入</td>
   <td>预留量化参数。</td>
   <td>目前暂不支持，传入空指针 nullptr 即可。</td>
@@ -153,7 +122,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>stride</td>
+  <td>stride（const aclIntArray*）</td>
   <td>输入</td>
   <td>卷积扫描步长。</td>
   <td><ul><li>2d 场景下数组长度=2，3d 场景下数组长度=3。</li><li>strideH 和 strideW 应在 [1,63] 范围内。</li><li>conv3d 场景下 strideD 应在 [1,1000000] 范围内。</li></ul></td>
@@ -163,7 +132,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>padding</td>
+  <td>padding（const aclIntArray*）</td>
   <td>输入</td>
   <td>对 input 的填充。</td>
   <td><ul><li>值应≥0。</li><li>paddingH 和 paddingW 应在 [0,255] 范围内。</li><li>conv3d 场景下 paddingD 应在 [0,1000000] 范围内。</li></ul></td>
@@ -173,7 +142,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>dilation</td>
+  <td>dilation（const aclIntArray*）</td>
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
   <td><ul><li>2d 场景下数组长度=2，3d 场景下数组长度=3。</li><li>值应>0。</li><li>dilationH 和 dilationW 应在 [1,255] 范围内。</li><li>conv3d 场景下 dilationD 应在 [1,1000000] 范围内。</li></ul></td>
@@ -183,7 +152,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>transposed</td>
+  <td>transposed（bool）</td>
   <td>输入</td>
   <td>预留参数。表示是否为转置量化卷积。</td>
   <td>目前暂不支持，传入 false 即可。</td>
@@ -193,7 +162,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>outputPadding</td>
+  <td>outputPadding（const aclIntArray*）</td>
   <td>输入</td>
   <td>预留参数。表示转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下，忽略该属性配置。目前暂不支持，传入空指针 nullptr 即可。</td>
@@ -203,7 +172,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>groups</td>
+  <td>groups（int64_t）</td>
   <td>输入</td>
   <td>表示从输入通道到输出通道的块链接个数。</td>
   <td>值≥1，且满足 groups*weight 的 C 维度=input 的 C 维度。</td>
@@ -213,7 +182,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>offsetx</td>
+  <td>offsetx（int32_t）</td>
   <td>输入</td>
   <td>表示量化因子。</td>
   <td>[-128,127] 或 0。</td>
@@ -223,7 +192,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>roundMode</td>
+  <td>roundMode（const char*）</td>
   <td>输入</td>
   <td>表示取整模式。</td>
   <td>rint、round 或 nullptr。</td>
@@ -233,17 +202,17 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>output</td>
+  <td>output（aclTensor*）</td>
   <td>输出</td>
   <td>公式中的 out，表示卷积输出。</td>
-  <td><ul><li>其 shape 满足卷积的推导规则。</li><li>不支持空 Tensor 输出。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
+  <td><ul><li>不支持空 Tensor 输出。</li><li>其 shape 满足卷积的推导规则。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
   <td>BFLOAT16、FLOAT16、FLOAT、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
-  <td>workspaceSize</td>
+  <td>workspaceSize（uint64_t*）</td>
   <td>输出</td>
   <td>返回需要在 Device 侧申请的 workspace 大小。</td>
   <td>-</td>
@@ -253,7 +222,7 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>executor</td>
+  <td>executor（aclOpExecutor**）</td>
   <td>输出</td>
   <td>返回 op 执行器，包含算子计算流程。</td>
   <td>-</td>
@@ -291,7 +260,7 @@ aclnnStatus aclnnQuantConvolution(
   <tr><td align="left">scale 和 bias 输入 shape 不对。</td></tr>
   <tr><td align="left">output 的 shape 不满足 infershape 结果。</td></tr>
   <tr><td align="left">传入 tensor 中任意维度为零的均不满足要求。</td></tr>
-  <tr><td align="left">input 空间尺度在 padding 操作后小于 weight(经过 dilation 扩张（如存在 dilation>1 的情况）)的空间尺度。</td></tr>
+  <tr><td align="left">input 空间尺度在 padding 操作后小于 weight（经过 dilation 扩张（如存在 dilation>1 的情况））的空间尺度。</td></tr>
   <tr><td align="left">weight 和 input 通道数不满足要求。</td></tr>
   <tr><td align="left">stride、dilation 小于 0 情况下不满足要求。</td></tr>
   <tr><td align="left">当前处理器不支持卷积。</td></tr>
@@ -348,16 +317,14 @@ aclnnStatus aclnnQuantConvolution(
 - 确定性计算
   - aclnnQuantConvolution默认确定性实现。
 
-  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
-    <col style="width:70px">
-    <col style="width:300px">
-    <col style="width:300px">
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+    <col style="width:150px">
+    <col style="width:700px">
     </colgroup>
    <thead>
     <tr>
      <th><term>约束类型</term></th>
-     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
-     <th><term>昇腾 950 AI 处理器</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
    </tr>
    </thead>
    <tbody>
@@ -366,105 +333,47 @@ aclnnStatus aclnnQuantConvolution(
      <td>
         <ul>input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。</ul>
      </td>
-     <td>
-        <ul>-</ul>
-     </td>
    </tr>
    <tr>
      <th scope="row">bias</th>
      <td>
-        <ul>
           bias 数据类型不支持 INT32，会转成 FLOAT 参与计算。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          <li>当 input 的数据类型是FLOAT8_E4M3FN、HIFLOAT8 时，仅支持 FLOAT。</li>
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">scale</th>
      <td>
-        <ul>
           scale 数据类型不支持INT64、UINT64。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          -
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">padding</th>
      <td>
-        <ul>
           padding 的数组长度需要等于 3。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          <li>3d 场景下，padding 的数组长度可以为 3 和 6。</li>
-          <li>2d 场景下，padding 的数组长度可以为 2 和 4。</li>
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">groups</th>
      <td>
-        <ul>
           groups 数值必须为 1。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          groups 数值应该在 [1,65535] 范围内。
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">offsetx</th>
      <td>
-        <ul>
           offsetx 暂不支持，传入 0 值即可。
-        <ul>
-     </td>
-     <td>
-        <ul>
-          <li>当 input 数据类型为 HIFLOAT8、FLOAT8_E4M3FN 时，offsetx 仅支持传入 0。</li>
-          <li>当 input 数据类型为 INT8 时，数值应该在 [-128,127] 范围内。</li>
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">roundMode</th>
      <td>
-        <ul>
           roundMode 暂不支持，传入空指针 nullptr。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          <li>当 output 数据类型为 FLOAT8_E4M3FN 时，roundMode 仅支持传入 rint。</li>
-          <li>当 output 数据类型为 HIFLOAT8 时，roundMode仅支持传入 round</li>
-          <li>当 output 为其他数据类型时，建议传入空指针 nullptr</li>
-        </ul>
      </td>
    </tr>
    <tr>
      <th scope="row">output</th>
      <td>
-        <ul>
           output 数据类型支持 BFLOAT16、FLOAT16，数据格式仅支持 NCDHW。
-        </ul>
-     </td>
-     <td>
-        <ul>
-          <li>当 input 数据类型为 INT8 时，output仅支持 FLOAT16、BFLOAT16。</li>
-          <li>当 input 数据类型为 FLOAT8_E4M3FN 时，output支持 FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT</li>
-          <li>当 input 数据类型为 HIFLOAT8 时，output支持 HIFLOAT8、FLOAT16、BFLOAT16、FLOAT。</li>
-        </ul>
      </td>
    </tr>
    <tr>
@@ -476,10 +385,6 @@ aclnnStatus aclnnQuantConvolution(
           <li>input, weight, bias, scale 中每一组 tensor 的每一维大小都应小于 1000000。</li>
         </ul>
      </td>
-     <td>
-        <ul>
-          算子仅支持在推理场景下调用。
-        </ul>
      </td>
    </tr>
    </tbody>
@@ -713,7 +618,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
 }
 ```
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 ```
 int main() {
   // 1. （固定写法）device/stream 初始化，参考 acl API 手册
@@ -730,19 +635,4 @@ int main() {
 }
 ```
 
-- <term>昇腾950 AI处理器</term>：
-```
-int main() {
-  // 1. （固定写法）device/stream 初始化，参考 acl API 手册
-  // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
-  aclrtStream stream;
-  std::vector<aclDataType> dtypesInfo = {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_INT32,
-    aclDataType::ACL_INT64, aclDataType::ACL_FLOAT16}; // 分别是input/weight/bias/scale/output的datatype
-  auto ret = aclnnQuantConvolutionTest(deviceId, stream, dtypesInfo);
-  CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantConvolutionTest failed. ERROR: %d\n", ret); return ret);
 
-  Finalize(deviceId, stream);
-  return 0;
-}
-```

@@ -24,6 +24,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "arch35/adaptive_sliding_window_tiling.h"
+#include "arch35/adaptive_sliding_window_basic_api_tiling.h"
 #include "arch35/quant_batch_matmul_v3_iterbatch_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -584,6 +585,42 @@ void QuantBatchMatmulV3Tiling::SetQuantBatchMatmulRunParas(QuantBatchMatmulRunPa
     runParams.batchC = inputParams.batchC;
 }
 
+// 适用整网decode m方向被切分但每核仍计算一个baseM的场景
+bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
+{
+    // 1. only support int8 pertoken-perchannel
+    if (inputParams_.aDtype != ge::DT_INT8 || !inputParams_.isPertoken || inputParams_.isPerTensor) {
+        return false;
+    }
+    // 2. only support no batch or batch = 1
+    if (inputParams_.batchC != 1UL) {
+        return false;
+    }
+    // 3. only support m <= 256
+    if (inputParams_.mSize > 256UL) {
+        return false;
+    }
+    // 4. only support no bias
+    if (inputParams_.hasBias) {
+        return false;
+    }
+    // 5. only support transA = false, weightnz-transB = false or weightnd-transB = true
+    if (inputParams_.transA || (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB) ||
+        (inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB)) {
+        return false;
+    }
+    // 6. only support K/N 64 aligned
+    if (inputParams_.kSize % 64UL != 0 || inputParams_.nSize % 64UL != 0) {
+        return false;
+    }
+    // 7. only support singleCoreM <= baseM for one core
+    if (ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(tbeTiling_.m_dim)) >
+        static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE) {
+        return false;
+    }
+    return true;
+}
+
 void QuantBatchMatmulV3Tiling::ProcessMSmall()
 {
     QuantBatchMatmulRunParas runParams_;
@@ -598,7 +635,7 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
     // 控制m方向无循环的进入增量优化模板且workspace不能超过50M限制。
     bool isPertoken = (needWorkspace < WORKSPACE_LIMIT) && inputParams_.isPertoken;
     bool isDecode = inputParams_.mSize <= baseM;
-    isBf16Opt_ = isDecode && (isAllMix || isPertoken);
+    isBf16Opt_ = (isDecode && (isAllMix || isPertoken)) || IsKCNetDecode();
     isBf16Opt_ = isBf16Opt_ || CheckSupportConditionQbmm(QbmmType::Perchannel, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out);
     isBf16Opt_ = isBf16Opt_ || (CheckSupportConditionQbmm(QbmmType::Pertoken, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out) && isPertoken);
     isBf16Opt_ = isBf16Opt_ && !isTilingOut_;   // isTilingOut_表示MC2场景，不走opt模板
@@ -938,6 +975,15 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
     context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
+    uint64_t optionAttrs = 0;
+    if (inputParams_.cDtype != ge::DT_BF16) {
+        optionAttrs = NeedAtomiClean();
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_2002 && optionAttrs == QUANT_BATCH_MATMUL_V3_NEED_ATOMICLEAN) {
+        context_->SetScheduleMode(1); // kernel use SyncAll()
+    }
     if (NeedAtomiClean() && compileInfo_.supportL0c2Out) {
         context_->SetScheduleMode(1); // 独占全核，设置以后会让所有核空闲以后才启动，有多核同步指令需要做此设置避免影响整网其他算子
     }
@@ -1460,18 +1506,19 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 1);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 2);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 3);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 3);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 4);
 
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
      if (compileInfoPtr->supportMmadS8S4) {
-        vector<int32_t> registerList = {2, 3};
+        vector<int32_t> registerList = {2, 4};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {3};
+        std::vector<int32_t> registerList = {3, 4};
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else {

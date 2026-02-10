@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -34,7 +34,7 @@ using namespace std;
 struct QuantBatchMatmulV4TilingTestParam {
     string caseName;
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     ge::graphStatus tilingResult;
     uint64_t tilingKey;
 };
@@ -75,11 +75,11 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
         {"INT8", ge::DT_INT8},
         {"INT4", ge::DT_INT4},
         {"INT2", ge::DT_INT2},
+        {"UINT1", ge::DT_UINT1},
         {"UINT64", ge::DT_UINT64},
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}
+        {"FP4-E2M1", ge::DT_FLOAT4_E2M1}
     };
 
     map<string, ge::Format> formatMap = {
@@ -241,10 +241,9 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
         x2ScaleShape.MutableStorageShape() = gert::Shape({1});
     }
     yScaleShape.MutableStorageShape() = gert::Shape({1, n});
-    if (hasX2Table && groupK > 0 && groupN > 0 && x2Dtype == ge::DT_INT2) {
-        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK -1) / groupK, (n + groupN -1) / groupN * 16});
-    } else if (hasX2Table && groupK > 0 && groupN > 0 && x2Dtype == ge::DT_INT4) {
-        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK -1) / groupK, (n + groupN -1) / groupN * 16});
+    if (hasX2Table && groupK > 0 && groupN > 0 &&
+        (x2Dtype == ge::DT_INT2 || x2Dtype == ge::DT_INT4 || x2Dtype == ge::DT_UINT1)) {
+        x2TableShape.MutableStorageShape() = gert::Shape({(k + groupK - 1) / groupK, (n + groupN - 1) / groupN * 16});
     }
 
     x2ScaleShape.MutableOriginShape() = x2ScaleShape.MutableStorageShape();
@@ -330,7 +329,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+        ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
     }
 }
 
@@ -343,19 +342,6 @@ TEST_P(TestQuantBatchMatmulV4Tiling, generalTest)
 // format: caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype biasDtype x1ScaleDtype
 //         x2ScaleDtype yScaleDtype x2TableDtype yDtype aicNum aivNum platform weightFormat
 static QuantBatchMatmulV4TilingTestParam casesParams[] = {
-    // PERGROUP ND
-    {"UT-A8W4-PerGroup-ND-Testcase-0_Ascend910D_128_128_128_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-1_Ascend910D_17_4096_1024_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-2_Ascend910D_4097_1024_1024_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-3_Ascend910D_16_10240_1024_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-4_Ascend910D_256_1024_64_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-5_Ascend910D_17_256_1024_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-6_Ascend910D_257_1024_64_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 17, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-7_Ascend910D_16_256_1024_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-8_Ascend910D_16_65472_64_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 2, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-9_Ascend910D_65472_64_64_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-    {"UT-A8W4-PerGroup-ND-Testcase-10_Ascend910D_17_256_65472_0_1_32_ND_ND_FP8-E4M3_FP4-E1M2_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 13UL},
-
     // MX ND
     {"mx-1_Ascend910D_128_512_128_0_1_32_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 17UL},
     {"mx-menkan40_Ascend910D_944_7680_256_0_1_32_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 30, ge::GRAPH_SUCCESS, 17UL},
@@ -388,25 +374,6 @@ static QuantBatchMatmulV4TilingTestParam casesParams[] = {
     // n>65535
     {"UT-A8W4-PerGroup-NZ-Testcase-12_Ascend910D_16_64_65536_0_0_32_ND_NZ_FP8-E4M3_FP4-E2M1_NULL_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 268UL},
 
-    // MX NZ
-    {"UT-A8W4-MX-NZ-Testcase-0_Ascend910D_128_128_128_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-1_Ascend910D_17_4096_1024_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-2_Ascend910D_4097_1024_1024_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-3_Ascend910D_16_10240_1024_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-4_Ascend910D_256_1024_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-5_Ascend910D_17_256_1024_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-6_Ascend910D_257_1024_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 17, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-7_Ascend910D_16_256_1024_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-8_Ascend910D_16_65472_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 4, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-9_Ascend910D_65472_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NZ-Testcase-10_Ascend910D_17_256_65472_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    {"UT-A8W4-MX-NK-NZ-Testcase-0_Ascend910D_128_128_128_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-
-    // n > 65535
-    {"UT-A8W4-MX-NZ-Testcase-11_Ascend910D_16_64_65536_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_SUCCESS, 273UL},
-    // k > 65535
-    {"UT-A8W4-MX-NZ-Testcase-11_Ascend910D_16_65536_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 4, ge::GRAPH_SUCCESS, 273UL},
-
     // PERGROUP NZ ERROR
     // BIAS: dtype != bf16 dtype != fp16
     {"UT-A8W4-PerGroup-NZ-Testcase-error-0_Ascend910D_16_64_64_0_0_32_ND_NZ_FP8-E4M3_FP4-E2M1_FP32_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 268UL},
@@ -432,37 +399,15 @@ static QuantBatchMatmulV4TilingTestParam casesParams[] = {
     {"UT-A8W4-PerGroup-NZ-Testcase-error-15_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E2M1_BF16_NULL_BF16_UINT64_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 268UL},
 
     // MX NZ ERROR
-    // X1: dtype != FP8-E4M3
-    {"UT-A8W4-MX-NZ-Testcase-error-0_Ascend910D_16_64_64_0_1_32_ND_NZ_FP4-E1M2_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X1: NZ
-    {"UT-A8W4-MX-NZ-Testcase-error-1_Ascend910D_16_64_64_0_1_32_NZ_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X1: 非不转置
-    {"UT-A8W4-MX-NZ-Testcase-error-2_Ascend910D_16_64_64_1_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X2: dtype != FP4-E1M2 dtype != FP4-E2M1
+    // X2: dtype != FP4-E2M1
     {"UT-A8W4-MX-NZ-Testcase-error-3_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP8-E4M3_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X2: 非转置
-    {"UT-A8W4-MX-NZ-Testcase-error-4_Ascend910D_16_64_64_0_0_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // y: dtype != bf16
-    {"UT-A8W4-MX-NZ-Testcase-error-5_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_FP16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // k 不为64对齐
-    {"UT-A8W4-MX-NZ-Testcase-error-8_Ascend910D_16_65_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // n 不为64对齐
-    {"UT-A8W4-MX-NZ-Testcase-error-9_Ascend910D_16_64_65_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // BIAS: dtype != bf16 dtype != fp16
-    {"UT-A8W4-MX-NZ-Testcase-error-10_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_FP32_FP8-E8M0_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X1Scale: dtype != FP8-E8M0
-    {"UT-A8W4-MX-NZ-Testcase-error-11_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP32_FP8-E8M0_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // X2Scale: dtype != FP8-E8M0
-    {"UT-A8W4-MX-NZ-Testcase-error-12_Ascend910D_16_64_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP32_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // GroupSize 不为32
-    {"UT-A8W4-MX-NZ-Testcase-error-13_Ascend910D_16_64_64_0_1_96_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP32_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
-    // GroupNum 不为偶数倍
-    {"UT-A8W4-MX-NZ-Testcase-error-14_Ascend910D_16_80_64_0_1_32_ND_NZ_FP8-E4M3_FP4-E1M2_BF16_FP8-E8M0_FP32_NULL_NULL_BF16_32_64", 32, ge::GRAPH_FAILED, 273UL},
 
     // RESERVED
     {"A8W2-LUT-Testcase-0_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
     {"A8W2-LUT-Testcase-1_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT2_NULL_NULL_UINT64_NULL_INT4_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
     {"A8W4-LUT-Testcase-2_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
     {"A8W4-LUT-Testcase-3_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_INT4_NULL_NULL_UINT64_NULL_INT8_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
+    {"A8W1-LUT-Testcase-4_RESERVED_3072_2048_4096_0_0_16777344_ND_NZ_INT8_UINT1_NULL_NULL_UINT64_NULL_INT4_INT8_14_14", 14, ge::GRAPH_SUCCESS, 768UL},
+    {"A8W1-LUT-Testcase-5_RESERVED_1_2048_4096_0_0_16777344_ND_NZ_INT8_UINT1_NULL_NULL_UINT64_NULL_INT4_INT8_2_2", 2, ge::GRAPH_SUCCESS, 1280UL},
  };
 INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4Tiling, testing::ValuesIn(casesParams));
