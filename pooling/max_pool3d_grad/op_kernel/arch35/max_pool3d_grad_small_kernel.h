@@ -186,14 +186,23 @@ public:
     int64_t downOffsetToInputDown_ = 0;
 
     int64_t highInputOffset_ = 0;
-    int64_t dInputOffset_ = 0;
-    int64_t hInputOffset_ = 0;
-    int64_t wInputOffset_ = 0;
+    int64_t forwarddInputOffset_ = 0;
+    int64_t forwardhInputOffset_ = 0;
+    int64_t forwardwInputOffset_ = 0;
 
     int64_t dInputActualNoPad_ = 0;
     int64_t hInputActualNoPad_ = 0;
     int64_t wInputActualNoPad_ = 0;
     int64_t wOutputActualAligned_ = 0;
+
+    int64_t forwardHighAxisIndex_ = 0;
+    int64_t forwardhighAxisActual_ = 0;
+    int64_t forwardDAxisIndex_ = 0;
+    int64_t dOutputReal_ = 0;
+    int64_t forwardHAxisIndex_ = 0;
+    int64_t hOutputReal_ = 0;
+    int64_t forwardWAxisIndex_ = 0;
+    int64_t wOutputReal_ = 0;
 
     bool IS_PAD = false;
 
@@ -204,7 +213,7 @@ public:
         BLOCK_SIZE / sizeof(TYPE_ORIG_X) >= BLOCK_SIZE / sizeof(TYPE_ARGMAX) ? BLOCK_SIZE / sizeof(TYPE_ORIG_X) : BLOCK_SIZE / sizeof(TYPE_ARGMAX);
     constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(TYPE_ARGMAX);
     constexpr static uint16_t vlT1_ = platform::GetVRegSize() / sizeof(TYPE_ORIG_X);
-}
+};
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Init(
@@ -222,7 +231,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
-    if (IS_PAD == 1) {
+    if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
@@ -241,7 +250,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     __local_mem__ TYPE_ORIG_X* inputBuffAddr;
     __local_mem__ TYPE_ORIG_X* inputQueAddr = (__local_mem__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* computeAddr = inputQueAddr;
-    if (IS_PAD == 1) {
+    if (IS_PAD) {
         caclBuffLocal = inputCalcBuff_.Get<TYPE_ORIG_X>();
         inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
         DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr);
@@ -383,36 +392,61 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     dAxisArgmaxOffset_ = dArgmaxActualStart * hArgmax_ * wArgmax_;
     hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
     wAxisArgmaxOffset_ = wArgmaxActualStart;
+    
+    //forward
+    int64_t gradDOuter = dArgmax / dArgmaxActual_;
+    int64_t gradHOuter = hArgmax / hArgmaxActual_;
+    int64_t gradWOuter = wArgmax / wArgmaxActual_;   
+    int64_t d_h_w_outer = gradDOuter * gradHOuter * gradWOuter;
+    int64_t h_w_outer = gradHOuter * gradWOuter;
+    int64_t w_outer = gradWOuter;
 
-    wOutputActualAligned_ = CeilDivision(wOutputActual_, MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
+    int64_t baseBlockIdx = blockIdx_ * tilingData_.normalCoreProcessNum + loopNum;
+
+    forwardHighAxisIndex_ = baseBlockIdx / d_h_w_outer;
+    forwardhighAxisActual_ =
+        forwardhighAxisIndex_ == (tilingData_.highAxisOuter - 1) ? tilingData_.highAxisTail : tilingData_.highAxisInner;
+
+    int64_t base_mod_dhw = baseBlockIdx - d_h_w_outer * (baseBlockIdx / d_h_w_outer);
+    forwardDAxisIndex_ = base_mod_dhw / h_w_outer;
+    dOutputReal_ = dArgmaxActual_;
+
+    int64_t tempTail = baseBlockIdx - h_w_outer * (baseBlockIdx / h_w_outer);
+    forwardHAxisIndex_ = tempTail / w_outer;
+    hOutputReal_ = hArgmaxActual_;
+    
+    forwardWAxisIndex_ = tempTail - w_outer * (tempTail / w_outer);
+    wOutputReal_ = wArgmaxActual_;
+
+    wOutputActualAligned_ = CeilDivision(wOutputReal_, MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
     dInputActualPad_ =
-        (dOutputActual_ - 1) * tilingData_.dStride + (tilingData_.dKernel - 1) * tilingData_.dilationD + 1;
+        (dOutputReal_ - 1) * tilingData_.dStride + (tilingData_.dKernel - 1) * tilingData_.dilationD + 1;
     hInputActualPad_ =
-        (hOutputActual_ - 1) * tilingData_.hStride + (tilingData_.hKernel - 1) * tilingData_.dilationH + 1;
+        (hOutputReal_ - 1) * tilingData_.hStride + (tilingData_.hKernel - 1) * tilingData_.dilationH + 1;
     wInputActualPad_ =
-        (wOutputActual_ - 1) * tilingData_.wStride + (tilingData_.wKernel - 1) * tilingData_.dilationW + 1;
+        (wOutputReal_ - 1) * tilingData_.wStride + (tilingData_.wKernel - 1) * tilingData_.dilationW + 1;
 
     wInputActualAlignedPad_ = CeilDivision(wInputActualPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
     int64_t inputPlaneSize =  tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
     highInputOffset_ = highAxisIndex_ * tilingData_.highAxisInner * inputPlaneSize;
-    dInputOffset_ = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride * tilingData_.hOutput * tilingData_.wOutput;
-    hInputOffset_ = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride * tilingData_.wOutput;
-    wInputOffset_ = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride;
+    forwarddInputOffset_ = dArgmaxActualStart * tilingData_.dStride * tilingData_.hOutput * tilingData_.wOutput;
+    forwardhInputOffset_ = hArgmaxActualStart * tilingData_.hStride * tilingData_.wOutput;
+    forwardwInputOffset_ = wArgmaxActualStart * tilingData_.wStride;
 
     if (IS_PAD) {
         int64_t tRelBoundDistance =
-            hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
-        int64_t dRelBoundDistance = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride +
+            hArgmaxActualStart * tilingData_.hStride - tilingData_.padH;
+        int64_t dRelBoundDistance = hArgmaxActualStart * tilingData_.hStride +
                                        (hOutputActual_ - 1) * tilingData_.hStride + tilingData_.hKernel -
                                        tilingData_.hOutput - tilingData_.padH;
         int64_t lRelBoundDistance =
-            wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
-        int64_t rRelBoundDistance = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride +
+            wArgmaxActualStartr * tilingData_.wStride - tilingData_.padW;
+        int64_t rRelBoundDistance = wArgmaxActualStart * tilingData_.wStride +
                                        (wOutputActual_ - 1) * tilingData_.wStride + tilingData_.wKernel -
                                        tilingData_.wOutput - tilingData_.padW;
         int64_t frontRelBoundDistance =
-            dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
-        int64_t backRelBoundDistance = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride +
+            dArgmaxActualStart * tilingData_.dStride - tilingData_.padD;
+        int64_t backRelBoundDistance = dArgmaxActualStart * tilingData_.dStride +
                                        (dOutputActual_ - 1) * tilingData_.dStride + tilingData_.dKernel -
                                        tilingData_.dOutput - tilingData_.padD;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
@@ -424,9 +458,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         dInputActualNoPad_ = dInputActualPad_ - frontOffsetToInputFront_ - backOffsetToInputBack_;
         hInputActualNoPad_ = hInputActualPad_ - topOffsetToInputTop_ - downOffsetToInputDown_;
         wInputActualNoPad_ = wInputActualPad_ - leftOffsetToInputLeft_ - rightOffsetToInputRight_;
-        dInputOffset_ = frontOffsetToInputFront_ == 0 ? dInputOffset_ - tilingData_.padD * tilingData_.hOutput * tilingData_.wOutput : 0;
-        hInputOffset_ = topOffsetToInputTop_ == 0 ? hInputOffset_ - tilingData_.padH * tilingData_.wOutput : 0;
-        wInputOffset_ = leftOffsetToInputLeft_ == 0 ? wInputOffset_ - tilingData_.padW : 0;
+        forwarddInputOffset_ = frontOffsetToInputFront_ == 0 ? forwarddInputOffset_ - tilingData_.padD * tilingData_.hOutput * tilingData_.wOutput : 0;
+        forwardhInputOffset_ = topOffsetToInputTop_ == 0 ? forwardhInputOffset_ - tilingData_.padH * tilingData_.wOutput : 0;
+        forwardwInputOffset_ = leftOffsetToInputLeft_ == 0 ? forwardwInputOffset_ - tilingData_.padW : 0;
     }
 }
 
@@ -457,19 +491,19 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);      //输入梯度
 
     LoopModeParams loopModeParamsT2;
-    if constexpr(IS_PAD == 1){
+    if constexpr(IS_PAD){
         int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
         loopModeParamsT2.loop1Size = highAxisActual_;
         loopModeParamsT2.loop2Size = dInputActualNoPad_;
-        loopModeParamsT2.loop1SrcStride = tilingData_.dInput * tilingData_.hInput * tilingData_.wInput * sizeof(TYPE_ORIG_X); 
-        loopModeParamsT2.loop2SrcStride = tilingData_.hInput * tilingData_.wInput * sizeof(TYPE_ORIG_X);
+        loopModeParamsT2.loop1SrcStride = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput * sizeof(TYPE_ORIG_X); 
+        loopModeParamsT2.loop2SrcStride = tilingData_.hOutput * tilingData_.wOutput * sizeof(TYPE_ORIG_X);
         loopModeParamsT2.loop1DstStride = dInputActualNoPad_ * hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
         loopModeParamsT2.loop2DstStride = hInputActualNoPad_ * wInputActualAlignedNoPad * sizeof(TYPE_ORIG_X);
     }else {
         loopModeParamsT2.loop1Size = highAxisActual_;
         loopModeParamsT2.loop2Size = dInputActualPad_;
-        loopModeParamsT2.loop1SrcStride = tilingData_.dInput * tilingData_.hInput * tilingData_.wInput * sizeof(TYPE_ORIG_X);
-        loopModeParamsT2.loop2SrcStride = tilingData_.hInput * tilingData_.wInput * sizeof(TYPE_ORIG_X);
+        loopModeParamsT2.loop1SrcStride = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput * sizeof(TYPE_ORIG_X);
+        loopModeParamsT2.loop2SrcStride = tilingData_.hOutput * tilingData_.wOutput * sizeof(TYPE_ORIG_X);
         loopModeParamsT2.loop1DstStride = dInputActualPad_ * hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
         loopModeParamsT2.loop2DstStride = hInputActualPad_ * wInputActualAlignedPad_ * sizeof(TYPE_ORIG_X);
     }
@@ -477,16 +511,16 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyPadExtParams<TYPE_ORIG_X> paramsT2 = {false, 0, 0, 0};
     DataCopyExtParams copyOutParamT2;
-    if constexpr (IS_PAD == 1) { 
+    if constexpr (IS_PAD) { 
         copyOutParamT2.blockCount = static_cast<uint16_t>(hInputActualNoPad_); 
         copyOutParamT2.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
-        copyOutParamT2.srcStride = static_cast<uint32_t>((tilingData_.wInput - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
+        copyOutParamT2.srcStride = static_cast<uint32_t>((tilingData_.wOutput - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
         copyOutParamT2.dstStride = 0;
         copyOutParamT2.rsv = 0;
     } else {
         copyOutParamT2.blockCount = static_cast<uint16_t>(hInputActualPad_); 
         copyOutParamT2.blockLen = static_cast<uint32_t>(wInputActualPad_ * sizeof(TYPE_ORIG_X)); 
-        copyOutParamT2.srcStride = static_cast<uint32_t>((tilingData_.wInput - wInputActualPad_) * sizeof(TYPE_ORIG_X));
+        copyOutParamT2.srcStride = static_cast<uint32_t>((tilingData_.wOutput - wInputActualPad_) * sizeof(TYPE_ORIG_X));
         copyOutParamT2.dstStride = 0;
         copyOutParamT2.rsv = 0;
     }
