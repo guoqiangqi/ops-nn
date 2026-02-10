@@ -134,7 +134,7 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uin
     }
 }
  
-void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockBysingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockBySingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt)
 {
     int64_t hkwkc0 = static_cast<int64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
     int64_t nCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(hkwkc0)),
@@ -199,7 +199,7 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
     totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
     if (totalCnt > (platformInfo_.core_num >> 1) && blockTiling_.blockBaseN >= blockTiling_.blockBaseM) {
         OP_LOGD(opName_, "begin adjust the block baseN: totalCnt[%lu]", totalCnt);
-        AdjustSmallCaseBaseBlockBysingleCoreN(mBlockCnt, nBlockCnt);
+        AdjustSmallCaseBaseBlockBySingleCoreN(mBlockCnt, nBlockCnt);
     }
 }
 
