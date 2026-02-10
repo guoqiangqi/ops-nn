@@ -1041,42 +1041,57 @@ public:
         uint16_t rLoopCount = totalRLen_;
         uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
         uint32_t rStride = tileA0Len_;
+        uint32_t sreg = curTileA0Len;
         __VEC_SCOPE__
         {
-            RegTensor<float> mean;
+            MaskReg pregLoop = UpdateMask<float>(sreg);
+            RegTensor<float> mean, x2, y2, rsqrtVar, beta, gamma;
 
-            RegTensor<float> x2;
-            RegTensor<float> y2;
-            RegTensor<float> rsqrtVar;
-
-            RegTensor<float> beta;
-            RegTensor<float> gamma;
-
-            MaskReg pregLoop;
-            uint32_t sreg2 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg2);
-                LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
-                DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + k * VL_FP32));
-                DataCopy(rsqrtVar, ((__local_mem__ float*)rstdUbAddr + k * VL_FP32));
-                for (uint16_t r = 0; r < rLoopCount; r++) {
-                    DataCopy(x2, ((__local_mem__ float*)xInUb + r * rStride + k * VL_FP32));
-                    // Muls(y2, x2, static_cast<float>(1.0), pregLoop);
-                    Sub(x2, x2, mean, pregLoop);
-                    Mul(y2, x2, rsqrtVar, pregLoop);
-                    Mul(y2, y2, beta, pregLoop);
-                    Add(y2, y2, gamma, pregLoop);
-                    if constexpr (IsSameType<T_X, half>::value) {
-                        RegTensor<half> yFp16;
+            if constexpr (IsSameType<T_X, half>::value) {
+                RegTensor<half> yFp16;
+                for (uint16_t k = 0; k < aLoopCount; k++) {
+                    LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
+                    DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + k * VL_FP32));
+                    DataCopy(rsqrtVar, ((__local_mem__ float*)rstdUbAddr + k * VL_FP32));
+                    for (uint16_t r = 0; r < rLoopCount; r++) {
+                        DataCopy(x2, ((__local_mem__ float*)xInUb + r * rStride + k * VL_FP32));
+                        Sub(x2, x2, mean, pregLoop);
+                        Mul(y2, x2, rsqrtVar, pregLoop);
+                        Mul(y2, y2, beta, pregLoop);
+                        Add(y2, y2, gamma, pregLoop);
                         Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
                         DataCopy<half, StoreDist::DIST_PACK_B32>(
                             ((__local_mem__ half*)yOutUb + r * rStride + k * VL_FP32), yFp16, pregLoop);
-                    } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
-                        RegTensor<bfloat16_t> xBf16;
+                    }
+                }
+            } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+                RegTensor<bfloat16_t> xBf16;
+                for (uint16_t k = 0; k < aLoopCount; k++) {
+                    LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
+                    DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + k * VL_FP32));
+                    DataCopy(rsqrtVar, ((__local_mem__ float*)rstdUbAddr + k * VL_FP32));
+                    for (uint16_t r = 0; r < rLoopCount; r++) {
+                        DataCopy(x2, ((__local_mem__ float*)xInUb + r * rStride + k * VL_FP32));
+                        Sub(x2, x2, mean, pregLoop);
+                        Mul(y2, x2, rsqrtVar, pregLoop);
+                        Mul(y2, y2, beta, pregLoop);
+                        Add(y2, y2, gamma, pregLoop);
                         Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
                         DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
                             ((__local_mem__ bfloat16_t*)yOutUb + r * rStride + k * VL_FP32), xBf16, pregLoop);
-                    } else {
+                    }
+                }
+            } else {
+                for (uint16_t k = 0; k < aLoopCount; k++) {
+                    LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
+                    DataCopy(mean, ((__local_mem__ float*)meanOutUbAddr + k * VL_FP32));
+                    DataCopy(rsqrtVar, ((__local_mem__ float*)rstdUbAddr + k * VL_FP32));
+                    for (uint16_t r = 0; r < rLoopCount; r++) {
+                        DataCopy(x2, ((__local_mem__ float*)xInUb + r * rStride + k * VL_FP32));
+                        Sub(x2, x2, mean, pregLoop);
+                        Mul(y2, x2, rsqrtVar, pregLoop);
+                        Mul(y2, y2, gamma, pregLoop);
+                        Add(y2, y2, beta, pregLoop);
                         DataCopy(((__local_mem__ float*)yOutUb + r * rStride + k * VL_FP32), y2, pregLoop);
                     }
                 }
