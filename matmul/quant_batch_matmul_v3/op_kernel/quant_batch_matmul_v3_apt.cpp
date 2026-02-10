@@ -31,6 +31,7 @@
 #include "arch35/qbmm_mx_basic_api_cmct.h"
 #else
 #include "arch35/qbmm_cube_basic_api_cmct.h"
+#include "arch35/qbmm_int4_to_int8_preprocess_cmct.h"
 #endif
 #include "kernel_basic_intf.h"
 
@@ -151,6 +152,15 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         QbmmCubeBasicApiKernel<                                                                             \
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
+    } while (0)
+
+// int4/int4 to int8 preprocessing macro definition
+#define QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                   \
+    do {                                                                                                    \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
+        QbmmInt4ToInt8PreprocessKernel<                                                                     \
+            int8_t, int8_t, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(    \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                     \
     } while (0)
 #endif
 
@@ -285,26 +295,52 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     } else {
         if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {            // Bias Mode = 0
 #if CUBE_TEMPLATE_ND
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
-                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                        0);
-                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
+            // int4/int4 to int8 preprocessing: both inputs are int4
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4)
+            if constexpr (ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4) {
+                if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+                    if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                        QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign, 0);
+                    } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                        QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign, 0);
+                    }
+                }
+                if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+                    if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                        QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
+                            Cmct::Gemm::A_FULL_LOAD_MODE);
+                    } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                        QUANT_BMMV3_INT4_TO_INT8_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
+                            Cmct::Gemm::A_FULL_LOAD_MODE);
+                    }
                 }
             }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+#endif
+            else {
+                if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+                    if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                        QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
+                            0);
+                    } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                        QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                            Cmct::Gemm::layout::RowMajorAlign, 0);
+                    } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                        QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                            Cmct::Gemm::layout::RowMajorAlign, 0);
+                    } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                        QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
+                            Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                            Cmct::Gemm::layout::RowMajorAlign, 0);
+                    }
+                }
+                if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
                         Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
