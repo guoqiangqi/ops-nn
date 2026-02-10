@@ -26,7 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_host/embedding_dense_grad_tiling.h"
+#include "../../../op_host/arch35/embedding_dense_grad_tiling.h"
 
 using namespace std;
 using namespace ge;

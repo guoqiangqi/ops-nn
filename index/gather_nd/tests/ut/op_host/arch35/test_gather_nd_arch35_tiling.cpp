@@ -26,8 +26,8 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../op_host/gather_nd_tiling.h"
-#include "../../../../op_host/gather_nd_tiling_arch35.h"
+#include "../../../../op_host/arch35/gather_nd_tiling.h"
+#include "../../../../op_host/arch35/gather_nd_tiling_arch35.h"
 
 class AscendGatherNdTest : public testing::Test {
 protected:
