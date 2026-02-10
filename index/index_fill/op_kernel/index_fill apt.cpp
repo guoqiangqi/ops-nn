@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file index_fill.cpp
+ * \file index_fill_apt.cpp
  * \brief
  */
 #include "arch35/index_fill_simt.h"
