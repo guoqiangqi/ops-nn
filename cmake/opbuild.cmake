@@ -19,39 +19,16 @@ function(gen_opbuild_target)
     return()
   endif()
 
-  if (NOT TARGET gen_op_host_${OPBUILD_PREFIX})
-    add_library(gen_op_host_${OPBUILD_PREFIX} SHARED ${OPBUILD_IN_SRCS})
-  endif()
-  target_link_libraries(gen_op_host_${OPBUILD_PREFIX} PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17> exe_graph register
-                                                              c_sec)
-  target_compile_options(gen_op_host_${OPBUILD_PREFIX} PRIVATE -fno-common)
-  string(REPLACE ";" "\;" OPS_PRODUCT_NAME "${ASCEND_COMPUTE_UNIT}")
-
-  if(ENABLE_ASAN)
-    execute_process(
-      COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
-      OUTPUT_VARIABLE LIBASAN_PATH
-      OUTPUT_STRIP_TRAILING_WHITESPACE
-      RESULT_VARIABLE result
-    )
-    if(NOT result EQUAL 0)
-      message(FATAL_ERROR "compiler not support asan, please disable asan")
-    endif()
-  endif()
-  message("LIBASAN_PATH = ${LIBASAN_PATH}")
-  add_custom_command(
-    OUTPUT ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS}
-    COMMAND
-      OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${OPBUILD_PREFIX} OPS_ACLNN_GEN=${OPBUILD_GENACLNN}
-      OPS_PRODUCT_NAME=\"${OPS_PRODUCT_NAME}\"
-      env LD_PRELOAD=${LIBASAN_PATH}
-      env LD_LIBRARY_PATH=${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64:$ENV{LD_LIBRARY_PATH} ${OP_BUILD_TOOL}
-      $<TARGET_FILE:gen_op_host_${OPBUILD_PREFIX}> ${OPBUILD_OUT_DIR}/${OPBUILD_OUT_SUB_DIR})
+  npu_op_code_gen(
+    SRC ${OPBUILD_IN_SRCS}
+    PACKAGE opbuild_gen_${OPBUILD_PREFIX}
+    OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${OPBUILD_PREFIX} OPS_ACLNN_GEN ${OPBUILD_GENACLNN} OPS_PRODUCT_NAME "${OPS_PRODUCT_NAME}"
+    OUT_DIR ${OPBUILD_OUT_DIR}/${OPBUILD_OUT_SUB_DIR}
+  )
 
   if (NOT TARGET ${OPBUILD_TARGET})
     add_custom_target(${OPBUILD_TARGET} DEPENDS ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS})
   endif()
-  add_dependencies(${OPBUILD_TARGET} gen_op_host_${OPBUILD_PREFIX})
   if(TARGET op_build)
     add_dependencies(${OPBUILD_TARGET} op_build)
   endif()
@@ -82,7 +59,7 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   set(in_srcs)
   set(out_srcs)
   set(out_headers)
-  if(module_sources)
+  if(module_sources AND NOT "${prefix}" STREQUAL "aclnnExc")
     foreach(file ${module_sources})
       get_filename_component(name_without_ext ${file} NAME_WE)
       string(REGEX REPLACE "_def$" "" _op_name ${name_without_ext})
