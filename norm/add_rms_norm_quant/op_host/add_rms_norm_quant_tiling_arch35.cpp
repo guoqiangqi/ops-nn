@@ -494,7 +494,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
         tilingParams.baseN = tilingParams.numN;
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
-        tilingParams.powerSplit = tmpPower;
+        // tilingParams.powerSplit = tmpPower;
         tilingParams.tilingType = TILING_TYPE_PERF;
         return ge::GRAPH_SUCCESS;
     }
