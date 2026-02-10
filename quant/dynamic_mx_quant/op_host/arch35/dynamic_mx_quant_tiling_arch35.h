@@ -98,6 +98,7 @@ TILING_DATA_FIELD_DEF(int64_t, needPadPostAxis); // 融合尾轴是否需要对�
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DynamicMxQuant, DynamicMxQuantTilingData)
+REGISTER_TILING_DATA_CLASS(DynamicMxQuant_30000, DynamicMxQuant4OptimizeTilingData)
 REGISTER_TILING_DATA_CLASS(DynamicMxQuant_20000, DynamicMxQuant4OptimizeTilingData)
 REGISTER_TILING_DATA_CLASS(DynamicMxQuant_10000, DynamicMxQuant4OptimizeTilingData)
 
@@ -214,5 +215,40 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
+class DynamicMxQuantOptimzieTailTiling : public TilingBaseClass {
+public:
+    explicit DynamicMxQuantOptimzieTailTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {}
+    ~DynamicMxQuantOptimzieTailTiling() override
+    {}
+
+    const std::string nodeName = "DynamicMxQuantOptimizeTail";
+    DynamicMxQuant4OptimizeTilingData tilingData;
+    DynamicMxQuantTilingParam tilingParams;
+
+    ge::graphStatus CheckDtype();
+    ge::graphStatus GetAttr();
+    ge::graphStatus CheckShape();
+    ge::graphStatus SetTilingParams();
+    void SetTilingData();
+    void SetTilingKey();
+    void PrintTilingData();
+    RoundModeList GetRoundMode(const std::string& roundMode);
+    void CalScaleSize(const gert::Shape& inputShape);
+    ge::graphStatus CalShapeAlign(int64_t& nAlignNum);
+
+protected:
+    // Order: GetShapeAttrsInfo->GetPlatformInfo->
+    //        IsCapable->DoOpTiling->DoLibApiTiling->
+    //        GetWorkspaceSize->PostTiling->GetTilingKey
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+};
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_DYNAMIC_MX_QUANT_H
