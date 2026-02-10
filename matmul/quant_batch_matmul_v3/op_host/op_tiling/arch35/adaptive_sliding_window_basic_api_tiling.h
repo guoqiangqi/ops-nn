@@ -37,6 +37,8 @@ public:
     ge::graphStatus DoLibApiTiling() override;
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
+    // 6、计算Workspace 大小
+    ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
