@@ -21,6 +21,7 @@
 
 namespace optiling
 {
+static constexpr int64_t T3_INT64 = 10;
 struct MaxPoolGradWithArgmaxNHWCBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
