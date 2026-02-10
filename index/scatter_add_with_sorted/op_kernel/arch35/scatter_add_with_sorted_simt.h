@@ -87,7 +87,7 @@ private:
 
 
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
-__aicore__ inline void ScatterAddWithSortedSIMT<T, U, isUpdateScalar>::Init(
+__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Init(
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos)
 {
     blockIdx_ = GetBlockIdx();
