@@ -52,7 +52,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         MicroAPI::Adds(hIndexReg, divResultReg, hIndexBase, allMaskB32);
         MicroAPI::Adds(wIndexReg, wIndexRegUnpack, left, allMaskB32);
     }
-    if (IS_PAD == 1) {
+    if (IS_PAD) {
         MicroAPI::Compare<TYPE_ARGMAX, CMPMODE::LT>(negInfMask, dIndexReg, zeroReg, allMaskT2);
         MicroAPI::Select(dIndexReg, zeroReg, dIndexReg, negInfMask);
         MicroAPI::Compare<TYPE_ARGMAX, CMPMODE::LT>(negInfMask, hIndexReg, zeroReg, allMaskT2);
@@ -146,12 +146,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint16_t wKernel = tilingData_.wKernel;
     uint32_t wStride = tilingData_.wStride;
     uint16_t rate4D = dInputActualPad_ * hInputActualPad_ * wInputActualAlignedPad_;
-    uint16_t num3D = dOutputActual_ * hOutputActual_ * wOutputActual_;
+    uint16_t num3D = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
     uint16_t rate3D = tilingData_.dStride *  hInputActualPad_ * wInputActualAlignedPad_;
-    uint16_t num2D = hOutputActual_ * wOutputActual_;
+    uint16_t num2D = hArgmaxActual_ * wArgmaxActual_;
     uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
-    uint16_t wOutputActual = wOutputActual_;
-    uint16_t eachBatchCount = dOutputActual_ * hOutputActual_ * wOutputActual_;
+    uint16_t wOutputActual = wArgmaxActual_;
+    uint16_t eachBatchCount = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
     uint16_t ncBatchCount = vlT2_ / eachBatchCount;
     uint16_t ncLoopTimes = highAxisActual_ / ncBatchCount;
     uint16_t ncTail = highAxisActual_ - ncLoopTimes * ncBatchCount;
@@ -169,8 +169,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
     uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
-    uint32_t dOutputActual = dOutputActual_;
-    uint32_t hOutputActual = hOutputActual_;
+    uint32_t dOutputActual = dArgmaxActual_;
+    uint32_t hOutputActual = hArgmaxActual_;
     uint32_t wOutputActualAligned = wOutputAligned_;
     uint32_t dDilation = tilingData_.dilationD;
     uint32_t hDilation = tilingData_.dilationH;
@@ -214,22 +214,22 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint16_t dKernel = tilingData_.dKernel;
     uint32_t wStride = tilingData_.wStride;
     uint16_t rate3D = tilingData_.dStride *  hInputActualPad_ * wInputActualAlignedPad_;
-    uint16_t num2D = hOutputActual_ * wOutputActual_;
+    uint16_t num2D = hArgmaxActual_ * wArgmaxActual_;
     uint16_t rate2D = tilingData_.hStride * wInputActualAlignedPad_;
-    uint16_t wOutputActual = wOutputActual_;
-    uint16_t eachDepCount = hOutputActual_ * wOutputActual_;
+    uint16_t wOutputActual = wArgmaxActual_;
+    uint16_t eachDepCount = hArgmaxActual_ * wArgmaxActual_;
     uint16_t dBatchCount = vlT2_ / eachDepCount;
-    uint16_t dLoopTimes = dOutputActual_ / dBatchCount;
-    uint16_t dTail = dOutputActual_ - dLoopTimes * dBatchCount;
+    uint16_t dLoopTimes = dArgmaxActual_ / dBatchCount;
+    uint16_t dTail = dArgmaxActual_ - dLoopTimes * dBatchCount;
     if (dTail == 0) {
         dLoopTimes = dLoopTimes - 1;
         dTail = dBatchCount;
     }
     uint16_t repeatsElem = dBatchCount * eachDepCount;
     uint16_t tailRepeatsElem = dTail * eachDepCount;
-    TYPE_ARGMAX left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
-    TYPE_ARGMAX hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
-    TYPE_ARGMAX dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
+    TYPE_ARGMAX left = forwardWAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
+    TYPE_ARGMAX hIndexBase = forwardHAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
+    TYPE_ARGMAX dIndexBase = forwardDAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
     TYPE_ARGMAX hInput = tilingData_.hOutput;
     TYPE_ARGMAX wInput = tilingData_.wOutput;
     uint32_t highAxisActual = highAxisActual_;
@@ -237,8 +237,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t hInputActualPad = hInputActualPad_;
     uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
     uint32_t wOutputActualAligned = wOutputAligned_;
-    uint32_t dOutputActual = dOutputActual_;
-    uint32_t hOutputActual = hOutputActual_;
+    uint32_t dOutputActual = dArgmaxActual_;
+    uint32_t hOutputActual = hArgmaxActual_;
     uint32_t dStride = tilingData_.dStride;
     uint32_t hStride = tilingData_.hStride;
     uint32_t dDilation = tilingData_.dilationD;
@@ -284,23 +284,23 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 {
     uint16_t dKernel = tilingData_.dKernel;
     uint32_t wStride = tilingData_.wStride;
-    uint32_t wOutputActual = wOutputActual_;
+    uint32_t wOutputActual = wArgmaxActual_;
     uint16_t wKernel = tilingData_.wKernel;
     uint16_t hKernel = tilingData_.hKernel;
 
-    uint16_t hBatchCount = vlT2_ / wOutputActual_;
+    uint16_t hBatchCount = vlT2_ / wArgmaxActual_;
     uint32_t rate2D = wInputActualAlignedPad_ * tilingData_.hStride;
-    uint16_t hLoopTimes = hOutputActual_ / hBatchCount;
-    uint16_t hTail = hOutputActual_ - hLoopTimes * hBatchCount;
+    uint16_t hLoopTimes = hArgmaxActual_ / hBatchCount;
+    uint16_t hTail = hArgmaxActual_ - hLoopTimes * hBatchCount;
     if (hTail == 0) {
         hLoopTimes = hLoopTimes - 1;
         hTail = hBatchCount;
     }
-    uint16_t repeatsElem = hBatchCount * wOutputActual_;
-    uint16_t tailRepeatsElem = hTail * wOutputActual_;
-    TYPE_ARGMAX left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
-    TYPE_ARGMAX hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
-    TYPE_ARGMAX dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
+    uint16_t repeatsElem = hBatchCount * wArgmaxActual_;
+    uint16_t tailRepeatsElem = hTail * wArgmaxActual_;
+    TYPE_ARGMAX left = forwardWAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
+    TYPE_ARGMAX hIndexBase = forwardHAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
+    TYPE_ARGMAX dIndexBase = forwardDAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
     TYPE_ARGMAX hInput = tilingData_.hOutput;
     TYPE_ARGMAX wInput = tilingData_.wOutput;
     uint32_t highAxisActual = highAxisActual_;
@@ -308,8 +308,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t hInputActualPad = hInputActualPad_;
     uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
     uint32_t wOutputActualAligned = wOutputAligned_;
-    uint32_t dOutputActual = dOutputActual_;
-    uint32_t hOutputActual = hOutputActual_;
+    uint32_t dOutputActual = dArgmaxActual_;
+    uint32_t hOutputActual = hArgmaxActual_;
     uint32_t dStride = tilingData_.dStride;
     uint32_t hStride = tilingData_.hStride;
     uint32_t dDilation = tilingData_.dilationD;
@@ -357,9 +357,9 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(__local_mem__ TYPE_ORIG_X* computeAddr,
                                                                                         __local_mem__ TYPE_ARGMAX* argmaxAddr)
 {
-    uint16_t loopW = wOutputActual_ / vlT2_;
+    uint16_t loopW = wArgmaxActual_ / vlT2_;
     uint16_t repeatsElem = vlT2_;   
-    uint16_t tailRepeatsElem = wOutputActual_ - loopW * vlT2_;
+    uint16_t tailRepeatsElem = wArgmaxActual_ - loopW * vlT2_;
     uint16_t dKernel = tilingData_.dKernel;
     uint16_t hKernel = tilingData_.hKernel;
     uint16_t wKernel = tilingData_.wKernel;
@@ -370,15 +370,15 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t dStride = tilingData_.dStride;
     uint32_t hStride = tilingData_.hStride;
     uint32_t wStride = tilingData_.wStride;
-    TYPE_ARGMAX dIndexBase = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
-    TYPE_ARGMAX left = wAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
+    TYPE_ARGMAX dIndexBase = forwardDAxisIndex_ * tilingData_.dOutputInner * tilingData_.dStride - tilingData_.padD;
+    TYPE_ARGMAX left = forwardWAxisIndex_ * tilingData_.wOutputInner * tilingData_.wStride - tilingData_.padW;
     TYPE_ARGMAX wInput = tilingData_.wOutput;
     TYPE_ARGMAX hInput = tilingData_.hOutput;
-    TYPE_ARGMAX hIndexBase = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
+    TYPE_ARGMAX hIndexBase = forwardHAxisIndex_ * tilingData_.hOutputInner * tilingData_.hStride - tilingData_.padH;
     uint32_t highAxisActual = highAxisActual_;
-    uint32_t dOutputActual = dOutputActual_;
-    uint32_t hOutputActual = hOutputActual_;
-    uint32_t wOutputActual = wOutputActual_;
+    uint32_t dOutputActual = dArgmaxActual_;
+    uint32_t hOutputActual = hArgmaxActual_;
+    uint32_t wOutputActual = wArgmaxActual_;
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
     uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
