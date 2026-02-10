@@ -29,21 +29,39 @@ namespace optiling
 class IndexFillSimdTiling : public IndexFillCommonTiling
 {
 public:
-    explicit IndexFillSimtTiling(gert::TilingContext* context) : IndexFillCommonTiling(context)
+    explicit IndexFillSimdTiling(gert::TilingContext* context) : IndexFillCommonTiling(context)
     {
     }
-    ~IndexFillSimtTiling() override
+    ~IndexFillSimdTiling() override
     {
     }
 private:
     bool splitQ_ = false;
-    int64_t perCorePreBlockNum_;
-    int64_t tailBlockNum_;
-    int64_t usedCoreNumQ_;
-    int64_t maskUbBuffer_;
-    int64_t qTileNum_;
-    int64_t qUbFactor_;
-    int64_t qUbTail_;
+    uint64_t perCorePreBlockNum_;
+    uint64_t tailBlockNum_;
+    uint64_t usedCoreNumQ_;
+    uint64_t blockFactorQ_;
+    uint64_t blockTailQ_;
+    uint64_t blockFactorUbBufferMask_;
+    uint64_t blockFactorTileNumQ_;
+    uint64_t blockFactorUbFactorQ_;
+    uint64_t blockFactorUbTailQ_;
+    uint64_t blockTailUbBufferMask_;
+    uint64_t blockTailTileNumQ_;
+    uint64_t blockTailUbFactorQ_;
+    uint64_t blockTailUbTailQ_;
+
+
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    void SetTilingData() override;
+    uint64_t GetTilingKey() const override;
+    void DumpTilingInfo() override;
+
+private:
+    void CalcUsedCoreNum();
+    void CalcUBBlock();
 };
 
 }  // namespace optiling

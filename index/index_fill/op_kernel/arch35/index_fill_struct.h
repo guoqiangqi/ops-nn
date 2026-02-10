@@ -54,15 +54,17 @@ public:
     int64_t q;
     bool splitQ;
     int64_t usedCoreNum;
-    int64_t perCorePreBlockNum;
-    int64_t tailBlockNum;
-    int64_t usedCoreNumQ;
-    int64_t maskTileNum;
-    int64_t maskUbFactor;
-    int64_t maskUbTail;
-    int64_t qTileNum;
-    int64_t qUbFactor;
-    int64_t qUbTail;
+    uint64_t usedCoreNumQ;
+    uint64_t blockFactorQ;
+    uint64_t blockTailQ;
+    uint64_t blockFactorUbBufferMask;
+    uint64_t blockFactorTileNumQ;
+    uint64_t blockFactorUbFactorQ;
+    uint64_t blockFactorUbTailQ;
+    uint64_t blockTailUbBufferMask;
+    uint64_t blockTailTileNumQ;
+    uint64_t blockTailUbFactorQ;
+    uint64_t blockTailUbTailQ;
 };
 
 } // namespace IndexFill
