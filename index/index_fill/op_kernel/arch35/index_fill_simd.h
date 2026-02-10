@@ -36,10 +36,10 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void ProcessMaskInit();
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(
         COMP_T numValues, COMP_T numDims, COMP_T sparseUsedCoreNum, COMP_T sparseBlockOffset, COMP_T sparseDataNum,
         __gm__ IDX_T* indices, __gm__ IDX_T* outputShape, __gm__ Y_T* values, __gm__ Y_T* y);
+    __aicore__ inline void ProcessVarCopy();
 
 private:
     AscendC::GlobalTensor<T> xGm_;
@@ -48,11 +48,13 @@ private:
     AscendC::GlobalTensor<T> yGm_;
     AscendC::GlobalTensor<int8_t> maskGm_;
 
-    //TQueBind<TPosition::VECIN, TPosition::GM, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
+    TBuf<QuePosition::VECIN> indicesBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
+    int64_t indicesOffsetBase_;  //和maskGm_的关系？
+    int64_t curIndexSize_;
 };
 
 template<typename T, typename INDICES_TYPE, typename V>
@@ -70,7 +72,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Init(GM_ADDR x, GM
     AscendC::Fill(maskGm_, tilingData_.n, static_cast<int8_t>(0));
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.qUbFactor * sizeof(T));
     pipe_.InitBuffer(valueQueue_, tilingData_.qUbFactor * sizeof(V));
-    pipe_.InitBuffer(maskQueue_, tilingData_.maskUbFactor * sizeof(int8_t));
+    pipe_.InitBuffer(indicesBuf_, tilingData_.maskUbFactor * sizeof(int8_t));  //分配固定大小索引缓冲区
     SyncAll();
 }
 
@@ -89,6 +91,89 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFil
     }
 }
 
+template <typename T, typename INDICES_TYPE, typename V>
+__aicore__ inline void CopyIn(
+    LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst, uint32_t copyLen,
+    uint32_t srcStride = 0, uint32_t dstStride = 0)
+{
+    DataCopyPadExtParams<T> dataCopyPadExtParams;
+    dataCopyPadExtParams.isPad = false;
+    dataCopyPadExtParams.leftPadding = 0;
+    dataCopyPadExtParams.rightPadding = 0;
+    dataCopyPadExtParams.paddingValue = 0;
+
+    DataCopyExtParams dataCoptExtParams;
+    dataCoptExtParams.blockCount = nBurst;                // 连续传输块个数
+    dataCoptExtParams.blockLen = copyLen * sizeof(T);     // 每块大小
+    dataCoptExtParams.srcStride = srcStride * sizeof(T);  // 源地址相邻块间隔
+    dataCoptExtParams.dstStride = dstStride * sizeof(T);  // 目的地址相邻块间隔
+    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
+}
+
+template<typename T, typename INDICES_TYPE, typename V>
+__aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::ProcessValCopyIn()
+{
+    LocalTensor<V> valLocal = valueQueue_.AllocTensor<V>();
+
+    V valScalar = static_cast<V_T>(((__gm__ V*)(varGm_.GetPhyAddr()))[0]);
+    Duplicate(valLocal, valScalar,  tilingData_.qUbFactor);
+    valueQueue_.EnQue<V>(valLocal);
+}
+
+template<typename T, typename INDICES_TYPE, typename V>
+__aicore__ inline int8_t IndexFillSimdImpl<T, INDICES_TYPE, V>::GetMask(int64_t startIdx, int64_t endIdx)
+{
+    indicesOffsetBase_ = -1;  //indicesOffsetBase_如何计算
+    //UB中没有所需索引，需重新拷贝
+    if (startIdx >= indicesOffsetBase_ + tilingData_.maskUbFactor || startIdx < indicesOffsetBase_) {
+        int64_t startPIdx = startIdx / tilingData_.n;
+        int64_t startNIdx = startIdx % tilingData_.n;
+        int64_t endPIdx = endIdx / tilingData_.n;
+        int64_t endNIdx = endIdx % tilingData_.n;
+        int64_t copyLen = 0;
+        if (tilingData_.maskUbFactor >= tilingData_.n) {
+            //拷贝全部索引
+            if (endPIdx == startPIdx) {
+                copyLen = endNIdx - startNIdx + 1;
+                indicesOffsetBase_ = startNIdx;
+            } else if ((endPIdx == startPIdx + 1) && (endNIdx < startNIdx)) {
+                copyLen = tilingData_.n - startNIdx;
+                indicesOffsetBase_ = startNIdx;
+            } else {
+                copyLen = tilingData_.n;
+                indicesOffsetBase_ = 0;
+            }
+        } else {
+            //拷贝部分索引
+            if (endPIdx == startPIdx) {
+                copyLen = min(endNIdx - startNIdx + 1, tilingData_.maskUbFactor);
+                indicesOffsetBase_ = startNIdx;
+            } else {
+                copyLen = min(tilingData_.n - startNIdx, tilingData_.maskUbFactor);
+                indicesOffsetBase_ = startNIdx;
+            }
+        }
+        curIndexSize_ = copyLen;
+        LocalTensor<INDICES_TYPE> tmpLocal = indicesBuf_.Get<INDICES_TYPE>();
+
+
+
+
+    }
+}
+
+template<typename T, typename INDICES_TYPE, typename V>
+__aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::ProcessCopy()
+{
+    if (GetBlockIdx() >= GetBlockNum()) {
+        return;
+    }
+
+    if (tilingdata_.splitQ_) {
+        qCoreId = core_
+    }
+}
+
 template<typename T, typename INDICES_TYPE, typename V>
 __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Process()
 {
@@ -99,6 +184,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDICES_TYPE, V>::Process()
     AscendC::Simt::VF_CALL<IndexFillSimdImpl<T, INDICES_TYPE, V>::IndexFillSimtMaskFill>(
         AscendC::Simt::Dim3(USED_THREAD), (__gm__ INDICES_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()));
     SyncAll();
+    ProcessCopy();
 }
 }
 #endif  // INDEX_FILL_SIMD_IMPL_H
