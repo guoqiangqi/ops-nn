@@ -53,11 +53,11 @@ graphStatus InferShapeForDynamicMxQuantWithDualAxis(gert::InferShapeContext* con
 
     gert::Shape* scaleShape2 = context->GetOutputShape(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape2);
-
-    std::string errMsg = optiling::ConcatString("Input x rank[", xShape->GetDimNum(), "] should be in [2, 7].");
+    
     OP_CHECK_IF(
         xShape->GetDimNum() < 2 || xShape->GetDimNum() > MAX_DIM_NUM,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [2, 7].", xShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");
