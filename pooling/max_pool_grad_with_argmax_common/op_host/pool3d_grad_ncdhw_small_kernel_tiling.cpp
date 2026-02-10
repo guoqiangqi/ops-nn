@@ -388,15 +388,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     info << "splitData.tailCoreProcessNum: " << splitData.tailCoreProcessNum << std::endl;
     info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
     info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
-
-<<<<<<< HEAD
-<<<<<<< HEAD
     info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
-=======
->>>>>>> 15d2dd0d (dev max_pool3d_grad)
-=======
-    info << "splitData.inputBufferSize: " << splitData.inputBufferSize << std::endl;
->>>>>>> b9f17ba9 (add input buffer)
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
     info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
