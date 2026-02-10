@@ -79,7 +79,7 @@ private:
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<U> posGm_;
     AscendC::GlobalTensor<T> updatesGm_;
-    const ScatterAddWithSortedSimtTilingData* tilingData_;
+    const ScatterAddWithSortedSimtTilingData& tilingData_;
 
     uint32_t blockIdx_ = 0;
     ADDR_T indicesBlockNum_ = 0;
@@ -91,7 +91,7 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::I
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos)
 {
     blockIdx_ = GetBlockIdx();
-    if (blockIdx_ >= tilingData_->usedCoreNum) {
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }
     
@@ -100,9 +100,9 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::I
     indicesGm_.SetGlobalBuffer((__gm__ U*)indices);
     posGm_.SetGlobalBuffer((__gm__ U*)pos);
 
-    indicesBlockNum_ = tilingData_->normBlockIndices;
-    if (blockIdx_ == tilingData_->usedCoreNum) {
-        indicesBlockNum_ = tilingData_->tailBlockIndices;
+    indicesBlockNum_ = tilingData_.normBlockIndices;
+    if (blockIdx_ == tilingData_.usedCoreNum) {
+        indicesBlockNum_ = tilingData_.tailBlockIndices;
     }
 }
 
@@ -111,7 +111,7 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::I
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
 __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Process()
 {
-    if (blockIdx_ >= tilingData_->needCoreNum) {
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }
 
@@ -120,16 +120,16 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::P
     ADDR_T varFirstDimSize = static_cast<ADDR_T>(tilingData_.varShape[0]);
 
     uint32_t blockIdx = blockIdx_;
-    T updateScalarValue = ((__gm__ T*)(updates_.GetPhyAddr()))[0];
+    T updateScalarValue = ((__gm__ T*)(updatesGm_.GetPhyAddr()))[0];
     ADDR_T indicesBlockNum = indicesBlockNum_;
-    ADDR_T indicesBlockOffset = blockIdx * tilingData_->normBlockIndices;
+    ADDR_T indicesBlockOffset = blockIdx * tilingData_.normBlockIndices;
     ADDR_T updatesBlockNum = indicesBlockNum_ * totalCol;
     ADDR_T magic = 0;
     ADDR_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
 
     Simt::VF_CALL<ScatterAddWithSortedSimtCompute<T, U, ADDR_T, isUpdateScalar>>(Simt::Dim3(THREAD_NUM), 
-            totalCol, indicesBlockOffset, varFirstDimSize, magic, shift, updateScalarValue,
+            totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, updateScalarValue,
             (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
             (__gm__ T*)(updatesGm_.GetPhyAddr()));
 
