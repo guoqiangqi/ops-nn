@@ -35,7 +35,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute
 template <typename T, typename INDEX_TYPE>
 class IndexFillSimtImpl {
 public:
-    __aicore__ inline IndexFillSimtImpl(TPipe *pipe, const IndexFillSimtTilingData* __restrict tilingData): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
+    __aicore__ inline IndexFillSimtImpl(const IndexFillSimtTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value);
@@ -145,16 +145,16 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
 template <typename T, typename INDEX_TYPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q)
 {
-    int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
+    int64_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
+    int64_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
     int64_t totalNum = indices_num * p * q;
-    for (int32_t i = threadIdx; i < totalNum; i += threadNum) {
-        int32_t sliceId = i / (p * q);
-        int32_t innerId = i % (p * q);
-        int32_t nIdx = indices[sliceId];
-        int32_t pIdx = innerId / q;
-        int32_t qOffset =  innerId % q;
-        int32_t offset = pIdx * n * q + nIdx * q + qOffset;
+    for (int64_t i = threadIdx; i < totalNum; i += threadNum) {
+        int64_t sliceId = i / (p * q);
+        int64_t innerId = i % (p * q);
+        int64_t nIdx = indices[sliceId];
+        int64_t pIdx = innerId / q;
+        int64_t qOffset =  innerId % q;
+        int64_t offset = pIdx * n * q + nIdx * q + qOffset;
         y[offset] = value;
     }
 }
