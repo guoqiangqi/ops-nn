@@ -386,7 +386,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::ShrinkSplitWOIAndTryTiling(int32_t shrink
 bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelHW()
 {
     blockTiling_.isSplitKernelHW = 1U; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
-    isSplitKernelHW_ = blockTiling_.isSplitKernelHW;
     blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
     blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
 
@@ -410,7 +409,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
 {
     //直接将wo切块成k0，splitkernel标志置true
     blockTiling_.isSplitKernelHW = 1U;
-    isSplitKernelHW_ = blockTiling_.isSplitKernelHW;
     if (enableSplitW) {
         //切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
