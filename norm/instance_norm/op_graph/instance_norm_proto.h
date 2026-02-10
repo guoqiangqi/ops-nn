@@ -42,12 +42,12 @@ bfloat16/float32], [x: float32, gamma: float32].
 */
 
 REG_OP(InstanceNorm)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(gamma, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(beta, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(mean, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(variance, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .INPUT(gamma, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .INPUT(beta, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(mean, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(variance, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .ATTR(data_format, String, "NDHWC")
     .ATTR(epsilon, Float, 1e-6f)
     .OP_END_FACTORY_REG(InstanceNorm)
