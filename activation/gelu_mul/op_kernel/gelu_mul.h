@@ -241,7 +241,7 @@ __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32
     Erf<float, false, config>(tempRes, tempRes, calCount);
     PipeBarrier<PIPE_V>();
 
-    //0.5 * (1 * erf(x / sqrt(2)))
+    //0.5 * (1 + erf(x / sqrt(2)))
     Adds(tempRes, tempRes, ERF_ONE, calCount);
     PipeBarrier<PIPE_V>();
     Muls(tempRes, tempRes, ERF_DOT_FIVE, calCount);
