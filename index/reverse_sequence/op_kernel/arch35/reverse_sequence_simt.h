@@ -114,7 +114,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void ReverseSimtCompute(
         CompType reverseSizeMod = xOffset - seqPreAxis * reverseSize; // xOffSet % seqSize
         CompType seqIdx = Simt::UintDiv(seqPreAxis, m3, shift3);  // xOffSet / seqSize / seqDim
         CompType seqDimIdx = seqPreAxis - seqIdx * seqDim; // xOffSet / seqSize % seqDim
-
+        
+        if (reverseNum > seqDim) {
+            reverseNum = seqDim;
+        }
+        
         if (seqDimIdx < reverseNum) {
             CompType reverseOffset = (reverseNum - seqDimIdx - 1) * reverseSize + seqIdx * seqDim * reverseSize + reverseSizeMod; // seqDim:2,batchDim:3 (a,b,c,d) -> c余*d + ab*c*d + d余
             outLocal[i] = xGm[reverseOffset];

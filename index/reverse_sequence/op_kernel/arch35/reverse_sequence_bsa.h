@@ -488,10 +488,6 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenGatherDimBIndex(
     {
         using regType = typename VciTypeGet<U>::type;
         uint32_t updateNum = startNum;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
-        MicroAPI::RegTensor<U> v3;
         MicroAPI::RegTensor<U> vd1;
         MicroAPI::RegTensor<U> vd2;
         MicroAPI::RegTensor<U> vd3;
@@ -499,20 +495,22 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenGatherDimBIndex(
         MicroAPI::RegTensor<U> vd5;
         MicroAPI::RegTensor<U> vd6;
         MicroAPI::RegTensor<U> vd7;
+        MicroAPI::RegTensor<U> v0;
+        MicroAPI::RegTensor<U> v1;
+        MicroAPI::RegTensor<U> v2;
+        MicroAPI::RegTensor<U> v3;
         for (uint16_t i = 0; i < loopNum; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(updateNum);;
             MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, i * repeatNum);
             MicroAPI::Duplicate(v1, (U)stride, p0);
             MicroAPI::Duplicate(v2, (U)seqLen, p0);
             MicroAPI::Duplicate(v3, (U)1, p0);
-
             MicroAPI::Div(vd1, v0, v1, p0);
             MicroAPI::Sub(vd2, v2, vd1, p0);
             MicroAPI::Sub(vd3, vd2, v3, p0); 
             MicroAPI::Mul(vd4, vd3, v1, p0); // (dimSNum - i/ dimA - 1) * stride
-
             MicroAPI::Mul(vd5, vd1, v1, p0);
-            MicroAPI::Sub(vd6, v0, vd5, p0); // i % dimA
+            MicroAPI::Sub(vd6, v0, vd5, p0); // (i % dimA)
             MicroAPI::Add(vd7, vd4, vd6, p0);
             MicroAPI::DataCopy(dstAddr  + i * repeatNum, vd7, p0);
         }
