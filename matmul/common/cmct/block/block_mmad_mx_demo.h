@@ -312,9 +312,9 @@ public:
         if (l1Iter % (scaleKL1_ / kL1_) == 0) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
             // TODO
-            CopyInScaleA(tensorScaleAL1, scaleAGlobal, tileL1L0Param.curM, scaleKL1_, kL1Offset);
+            CopyInScaleA(tensorScaleAL1, scaleAGlobal, );
             // TODO
-            CopyInScaleB(tensorScaleBL1, scaleBGlobal, tileL1L0Param.curN, kL1Offset);
+            CopyInScaleB(tensorScaleBL1, scaleBGlobal, );
         }
     }
 
@@ -332,7 +332,7 @@ public:
             auto layoutAL0 = MakeNzLayout(C0_SIZE, tileL1L0Param.curKL0);
             auto tensorAL0 = MakeTensor(MakeL0AmemPtr<MxL0AType>(l0Offset), layoutAL0);
             //TODO
-            CopyInL0A(tensorAL0, tensorAL1,tensorScaleAL1,);
+            CopyInL0A(tensorAL0, tensorAL1, tensorScaleAL1,);
             // copy bias to bt
             // TODO1：确认biasL0
             auto layoutBiasL0 = MakeNzLayout(1, BIAS_C0);
@@ -370,8 +370,8 @@ public:
         tileL1L0Param.curN = Get<IDX_N_TILEIDX>(singleShape);
         GetAlignMN(tileL1L0Param);
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
-        auto layeroutL0C = MakeL0cLayout(C0_SIZE, C0_SIZE);
-        auto tensorL0C = MakeTensor(MakeL0CmemPtr<float>(l0cOffset), layeroutL0C);
+        auto layoutL0C = MakeL0cLayout(C0_SIZE, C0_SIZE);
+        auto tensorL0C = MakeTensor(MakeL0CmemPtr<float>(l0cOffset), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             // Load data to L1 and open DB
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
