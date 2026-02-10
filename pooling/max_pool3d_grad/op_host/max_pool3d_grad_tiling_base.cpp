@@ -72,16 +72,6 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
-
-<<<<<<< HEAD
-<<<<<<< HEAD
-    // data_format should be NCDHW
-=======
-    // data_format should be NCDHW or NDHWC
->>>>>>> 15d2dd0d (dev max_pool3d_grad)
-=======
-    // data_format should be NCDHW
->>>>>>> b9f17ba9 (add input buffer)
     OP_CHECK_IF(!(data_formatStr == "NCDHW"),
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NCDHW].", data_format),
                 return false);
