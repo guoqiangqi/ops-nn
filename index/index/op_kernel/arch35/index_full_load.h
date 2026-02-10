@@ -16,7 +16,7 @@
 #ifndef ASCENDC_INDEX_FULL_LOAD_H_
 #define ASCENDC_INDEX_FULL_LOAD_H_
 
-#include "kernel_operator.h"
+#include "basic_api/kernel_vec_intf.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
