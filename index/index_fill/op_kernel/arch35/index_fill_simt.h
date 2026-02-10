@@ -30,7 +30,7 @@ constexpr uint32_t THREAD_NUM = 512;
 constexpr int64_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, __ubuf__ IndexFillSimtTilingData* tilingData);
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q);
 
 template <typename T, typename INDEX_TYPE>
 class IndexFillSimtImpl {
@@ -139,23 +139,22 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
 
     // 执行index_fill核心逻辑
     AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
-        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue,
-        (__ubuf__ IndexFillSimtTilingData*)(tilingData_->GetPhyAddr()));
+        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, tilingData_->indices_num, tilingData_->p, tilingData_->n, tilingData_->q);
 }
 
 template <typename T, typename INDEX_TYPE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, __ubuf__ IndexFillSimtTilingData* tilingData)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q)
 {
     int32_t threadIdx = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetBlockNum() * Simt::GetThreadNum();
-    int64_t totalNum = tilingData->indices_num * tilingData->p * tilingData->q;
+    int64_t totalNum = indices_num * p * q;
     for (int32_t i = threadIdx; i < totalNum; i += threadNum) {
-        int32_t sliceId = i / (tilingData->p * tilingData->q);
-        int32_t innerId = i % (tilingData->p * tilingData->q);
+        int32_t sliceId = i / (p * q);
+        int32_t innerId = i % (p * q);
         int32_t nIdx = indices[sliceId];
-        int32_t pIdx = innerId / tilingData->q;
-        int32_t qOffset =  innerId % tilingData->q;
-        int32_t offset = pIdx * tilingData->n * tilingData->q + nIdx * tilingData->q + qOffset;
+        int32_t pIdx = innerId / q;
+        int32_t qOffset =  innerId % q;
+        int32_t offset = pIdx * n * q + nIdx * q + qOffset;
         y[offset] = value;
     }
 }
