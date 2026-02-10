@@ -110,19 +110,19 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyOut(int64_t offset,
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyTensor()
 {
-    int64_t loopSize = blockIdx_ < tilingData->front_core_num ? tilingData->loops_per_front_core : tilingData->loops_for_tail_core;
+    int64_t loopSize = blockIdx_ < tilingData_->front_core_num ? tilingData_->loops_per_front_core : tilingData_->loops_for_tail_core;
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopSize - 1; idx++) {
-        offset = idx * tilingData->block_size;
-        CopyIn(offset, tilingData->block_size);
-        CopyOut(offset, tilingData->block_size);
+        offset = idx * tilingData_->block_size;
+        CopyIn(offset, tilingData_->block_size);
+        CopyOut(offset, tilingData_->block_size);
     }
 
     // 尾块搬运
-    offset = (loopSize - 1) * tilingData->block_size;
-    int64_t dataLen = tilingData->block_size;
+    offset = (loopSize - 1) * tilingData_->block_size;
+    int64_t dataLen = tilingData_->block_size;
     if (blockIdx_ == blockNum_ - 1) {
-        dataLen = tilingData->tail_block_size;
+        dataLen = tilingData_->tail_block_size;
     }
     CopyIn(offset, dataLen);
     CopyOut(offset, dataLen);
