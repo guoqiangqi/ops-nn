@@ -14,7 +14,7 @@
  */
 #ifndef BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_ACT_H
 #define BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_ACT_H
-#include "matmul_act/matmul/kernel/kernel_matmul_merge_batch.h"
+#include "cmct/kernel/kernel_matmul_merge_batch.h"
 #include "batch_mat_mul_v3_mergebatch_basicapi_block_scheduler.h"
 using namespace Act;
 using namespace Act::Gemm;
