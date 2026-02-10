@@ -23,6 +23,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "index_fill_struct.h"
 
 namespace IndexFillNS {
 using namespace AscendC;
