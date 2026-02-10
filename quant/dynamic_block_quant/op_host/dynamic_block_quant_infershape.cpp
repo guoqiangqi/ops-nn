@@ -71,7 +71,7 @@ graphStatus CheckShape(gert::InferShapeContext* context, const gert::Shape* inpu
             scaleShape->SetDim(1, Ops::Base::CeilDiv(dim1, static_cast<int64_t>(*rowBlockSize)));
         }
 
-        if (dim1 == UNKNOWN_DIM_VALUE) {
+        if (dim2 == UNKNOWN_DIM_VALUE) {
             scaleShape->SetDim(2, UNKNOWN_DIM_VALUE);
         } else {
             scaleShape->SetDim(2, Ops::Base::CeilDiv(dim2, static_cast<int64_t>(*colBlockSize)));
