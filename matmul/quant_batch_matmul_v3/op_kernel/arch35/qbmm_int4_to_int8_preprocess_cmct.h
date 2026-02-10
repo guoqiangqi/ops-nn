@@ -47,6 +47,7 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM,
     GM_ADDR workspaceConverted, const void* tilingData)
 {
+    ASCENDC::printf("!!!!! qbmm_int4_to_int8_preprocess_cmct.h !!!!!!");
     // Get tiling data to know the data size
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_ =
         static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
@@ -74,7 +75,7 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
     // Calculate workspace offset for x1 converted data and x2 converted data
     GM_ADDR aConvertedGm = workspaceConverted;
     GM_ADDR bConvertedGm = workspaceConverted + DequantBmm::Align(aInt8SizeBytes);
-
+    ASCENDC::printf("!!!!! GM_ADDR aConvertedGm = workspaceConverted !!!!!!");
     // Set global tensors for original int4 inputs
     GlobalTensor<AscendC::int4b_t> aInt4Global;
     GlobalTensor<AscendC::int4b_t> bInt4Global;
