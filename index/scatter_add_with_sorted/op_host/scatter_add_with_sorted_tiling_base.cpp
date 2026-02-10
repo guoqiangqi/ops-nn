@@ -111,6 +111,11 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
                     OP_LOGE(opName, "input dtype check failed."), return ge::GRAPH_FAILED);
 
+    bool isFloat = (varDtype_ == ge::DT_FLOAT || varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16);
+    if (context_->GetDeterministic() && !isUpdateScalar_ && isFloat) {
+        isDeterminTemplate_ = 1;
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 

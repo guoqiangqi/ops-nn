@@ -41,34 +41,10 @@ private:
 
 private:
     ScatterAddWithSortedSimtTilingData* tilingData_;
-    // int64_t normalCoreColNum_ = 0;
-    // int64_t coreNumInCol_ = 0;
-    // int64_t tailCoreColNum_ = 0;
-    // int64_t coreNumInRow_ = 0;
-    // int64_t normalCoreRowNum_ = 0;
-    // int64_t tailCoreRowNum_ = 0;
-    // int64_t needCoreNum_ = 0;
-    // int64_t availableUbsize = 0;
-    // int64_t updatesBufferSize_ = 0;
-    // int64_t indicesBufferSize_ = 0;
-    // int64_t posBufferSize_ = 0;
-    // int64_t outBufferSize_ = 0;
-    // int64_t normalCoreRowUbLoop_ = 0;
-    // int64_t normalCoreNormalLoopRows_ = 0;
-    // int64_t normalCoreTailLoopRows_ = 0;
-    // int64_t tailCoreRowUbLoop_ = 0;
-    // int64_t tailCoreNormalLoopRows_ = 0;
-    // int64_t tailCoreTailLoopRows_ = 0;
-    // int64_t normalCoreColUbLoop_ = 0;
-    // int64_t normalCoreTailLoopCols_ = 0;
-    // int64_t normalCoreNormalLoopCols_ = 0;
-    // int64_t tailCoreColUbLoop_ = 0;
-    // int64_t tailCoreNormalLoopCols_ = 0;
-    // int64_t tailCoreTailLoopCols_ = 0;
-
-    // bool isSplitCol_ = false;
+    int64_t normBlockIndices_ = 0;
+    int64_t tailBlockIndices_ = 0;
+    int64_t usedCoreNum_ = 0;
     
-
 };
 }
 #endif // SCATTER_ADD_WITH_SORTED_SIMT_TILING_H

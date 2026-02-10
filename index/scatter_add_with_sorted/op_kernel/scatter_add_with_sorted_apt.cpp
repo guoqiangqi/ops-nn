@@ -18,7 +18,10 @@ using namespace AscendC;
 using namespace ScatterAddWithSorted;
 
 #define SIMD_SCATTER_ADD_WITH_SORTED_TENSOR_KEY  20001
-
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_TENSOR  30000
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_SCALAR  30001
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_TENSOR  30010
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_SCALAR  30011
 
 extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR y,
                                                 GM_ADDR workspace, GM_ADDR tiling)
@@ -34,5 +37,25 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
         ScatterAddWithSortedSIMD<DTYPE_VAR, DTYPE_SORTED_INDEX, false> op;
         op.Init(var, updates, indices, pos, y, workspace, pipe, &tilingData);
         op.Process();
-    }     
+    } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_TENSOR)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op;
+        op.Init(var, updates, indices, pos);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_SCALAR)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op;
+        op.Init(var, updates, indices, pos);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_TENSOR)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op;
+        op.Init(var, updates, indices, pos);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_SCALAR)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op;
+        op.Init(var, updates, indices, pos);
+        op.Process();
+    }
 }

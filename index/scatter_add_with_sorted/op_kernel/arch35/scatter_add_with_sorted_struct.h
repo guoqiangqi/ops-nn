@@ -17,9 +17,13 @@
 #define SCATTER_ADD_WITH_SORTED_STRUCT_H
 
 struct ScatterAddWithSortedSimtTilingData 
-{  
+{
 
-
+    int64_t varShape[2];
+    int64_t indicesNum;
+    int64_t normBlockIndices;
+    int64_t tailBlockIndices;
+    int64_t usedCoreNum;
 };
 
 struct ScatterAddWithSortedSimdTilingData 
