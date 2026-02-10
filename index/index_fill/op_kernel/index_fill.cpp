@@ -23,6 +23,7 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
                                                  GM_ADDR workspace, GM_ADDR tiling) {
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
+
 #if (defined(DTYPE_X))
     if (TILING_KEY_IS(0)) {
         index_fill_front_q<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
