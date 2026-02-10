@@ -9,5 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(batch_norm_v3 "ascend910B1" "" )
+    AddOpTestCase(batch_norm_v3 "ascend950pr_9599" "" )
 endif()
