@@ -456,7 +456,7 @@ static aclIntArray* ConstructNewPad(const aclIntArray *padding, aclOpExecutor *e
     return executor->AllocIntArray(newPad.data(), newPad.size());
 }
 
-static aclIntArray* ConstructConv2DNewStride(const aclTensor *input, const aclIntArray *stride, aclOpExecutor *executor)
+static aclIntArray* ConstructNewStride(const aclTensor *input, const aclIntArray *stride, aclOpExecutor *executor)
 {
     FVector<int64_t> newStrides;
     if (stride->Size() < DIM_2) {
@@ -471,7 +471,7 @@ static aclIntArray* ConstructConv2DNewStride(const aclTensor *input, const aclIn
     return executor->AllocIntArray(newStrides.data(), conv2dDimNum);
 }
 
-static aclIntArray* ConstructConv2DNewDilation(const aclTensor *input, const aclIntArray *dilation, aclOpExecutor *executor)
+static aclIntArray* ConstructNewDilation(const aclTensor *input, const aclIntArray *dilation, aclOpExecutor *executor)
 {
     FVector<int64_t> newDalition;
     if (dilation->Size() < DIM_2) {
@@ -517,12 +517,12 @@ static aclnnStatus Conv2dWithFlag(const aclTensor *input, const aclTensor *weigh
 {
     L0_DFX(Conv2dWithFlag, input, weight, stride, padding, dilation, groups, useHf32);
 
-    auto stride4 = ConstructConv2DNewStride(input, stride, executor);
+    auto stride4 = ConstructNewStride(input, stride, executor);
     if (stride4->Size() != PAD_DIM_4) {
         OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new stride failed.");
         return ACLNN_ERR_INNER;
     }
-    auto dilation4 = ConstructConv2DNewDilation(input, dilation, executor);
+    auto dilation4 = ConstructNewDilation(input, dilation, executor);
     if (dilation4->Size() != PAD_DIM_4) {
         OP_LOGE(ACLNN_ERR_INNER, "L0 func construct conv2d new dialtion failed.");
         return ACLNN_ERR_INNER;
@@ -561,6 +561,57 @@ static aclnnStatus Conv2dWithFlag(const aclTensor *input, const aclTensor *weigh
       output = nullptr;
       return ACLNN_ERR_INNER_FIND_KERNEL_ERROR;
     }
+    return ACLNN_SUCCESS;
+}
+
+const aclTensor *DeformableOffsetsNHWC(const aclTensor *x, const aclTensor *offset, const aclIntArray *kernelSize,
+                                       op::DataType outputDtype, const aclIntArray *stride,const aclIntArray *padding,
+                                       const aclIntArray *dilation, int64_t deformableGroups, bool modulated,
+                                       aclOpExecutor* executor)
+{
+    L0_DFX(DeformableOffsetsNHWC, x, offset, kernelSize, stride, padding, dilation, deformableGroups, modulated);
+    if (x->GetStorageFormat() != Format::FORMAT_NHWC || offset->GetStorageFormat() != Format::FORMAT_NHWC) {
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func only support inputs with NHWC format.");
+        return ACLNN_ERR_INNER;
+    }
+    auto output =
+        executor->AllocTensor(outputDtype, x->GetStorageFormat(), x->GetOriginalFormat());
+
+    auto stride4 = ConstructNewStride(x, stride, executor);
+    if (stride4->Size() != PAD_DIM_4) {
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct DeformableOffsets new stride failed.");
+        return ACLNN_ERR_INNER;
+    }
+    auto dilation4 = ConstructNewDilation(x, dilation, executor);
+    if (dilation4->Size() != PAD_DIM_4) {
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct DeformableOffsets new dialtion failed.");
+        return ACLNN_ERR_INNER;
+    }
+    auto pad4 = ConstructNewPad(padding, executor);
+    if (pad4->Size() != PAD_DIM_4) {
+        OP_LOGE(ACLNN_ERR_INNER, "L0 func construct DeformableOffsets new pad failed.");
+        return ACLNN_ERR_INNER;
+    }
+    OP_LOGD("new pad: [%ld] [%ld] [%ld] [%ld]", (*pad4)[PAD_TOP_INDEX], (*pad4)[PAD_BOTTOM_INDEX],
+      (*pad4)[PAD_LEFT_INDEX], (*pad4)[PAD_RIGHT_INDEX]);
+    OP_LOGD("new stride: [%ld] [%ld] [%ld] [%ld]", (*stride4)[DIM_0], (*stride4)[DIM_1],
+      (*stride4)[DIM_2], (*stride4)[DIM_3]);
+    OP_LOGD("new dilation: [%ld] [%ld] [%ld] [%ld]", (*dilation4)[DIM_0], (*dilation4)[DIM_1],
+      (*dilation4)[DIM_2], (*dilation4)[DIM_3]);
+
+    ge::AscendString originalFormat = op::ToString(x->GetOriginalFormat());
+    const char *dataFormat = originalFormat.GetString();
+
+    auto ret = INFER_SHAPE(DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
+        OP_ATTR(stride4, pad4, kernelSize, dilation4, dataFormat, deformableGroups, modulated));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        output = nullptr;
+        return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
+    }
+
+    ADD_TO_LAUNCHER_LIST_AICORE(DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
+        OP_ATTR(stride4, pad4, kernelSize, dilation4, dataFormat, deformableGroups, modulated));
     return ACLNN_SUCCESS;
 }
 
