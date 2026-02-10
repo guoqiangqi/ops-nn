@@ -94,22 +94,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFil
 }
 
 template <typename T>
-__aicore__ inline void CopyIn(
-    LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst, uint32_t copyLen,
-    uint32_t srcStride = 0, uint32_t dstStride = 0)
+__aicore__ inline void CommonCopyIn(
+    LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t copyLen)
 {
-    DataCopyPadExtParams<T> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
+    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
+    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams);
+}
 
-    DataCopyExtParams dataCoptExtParams;
-    dataCoptExtParams.blockCount = nBurst;                // 连续传输块个数
-    dataCoptExtParams.blockLen = copyLen * sizeof(T);     // 每块大小
-    dataCoptExtParams.srcStride = srcStride * sizeof(T);  // 源地址相邻块间隔
-    dataCoptExtParams.dstStride = dstStride * sizeof(T);  // 目的地址相邻块间隔
-    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
+template <typename T>
+__aicore__ inline void CommonCopyOut(
+    GlobalTensor<T> dstGm, LocalTensor<T> srcLocal, uint64_t offset, uint32_t copyLen)
+{
+    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
+    DataCopyPad(dstGm[offset], srcLocal, dataCoptExtParams);
 }
 
 template<typename T, typename INDICES_TYPE, typename V>
@@ -148,7 +145,7 @@ __aicore__ inline int8_t IndexFillSimdImpl<T, INDICES_TYPE, V>::GetMask(int64_t 
 
         curIndexSize_ = copyLen;
         LocalTensor<INDICES_TYPE> tmpLocal = indicesBuf_.Get<INDICES_TYPE>();
-        CopyIn(tmpLocal, indicesGm_, indicesOffsetBase_, 1, copyLen);
+        CommonCopyIn(tmpLocal, indicesGm_, indicesOffsetBase_, copyLen);
 
         event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
