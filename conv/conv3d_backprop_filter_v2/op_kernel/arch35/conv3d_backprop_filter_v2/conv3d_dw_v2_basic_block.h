@@ -424,7 +424,9 @@ protected:
     {
         const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
         segmentsH = AscendC::Std::min(segmentsNDH, ho);
-        if (this->isSplitKernelHW_) {
+        
+        // 对于SplitKernelHW分支，限制H轴切分的大小最大为256，使得padding不会超load3d的限制
+        if unlikely((this->isSplitKernelHW_)) {
             segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
         }
 
