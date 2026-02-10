@@ -23,6 +23,8 @@ using namespace IndexFillNS;
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
     AscendC::TPipe tpipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(IndexFillTilingData);
     if (TILING_KEY_IS(INDEX_FILL_SIMT_TILING_KEY)) {
         // simt为全功能模板，保底模板
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
