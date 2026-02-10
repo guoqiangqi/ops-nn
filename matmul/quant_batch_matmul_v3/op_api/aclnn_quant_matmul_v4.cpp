@@ -1645,7 +1645,7 @@ static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
         : input->GetViewShape().GetDim(viewDimNum - 1);
 
     int64_t nz_k0_value_trans =
-        input->GetDataType() == op::DataType::DT_INT8 ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
+        (input->GetDataType() == op::DataType::DT_INT8 || input->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT4_TRANS;
     int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
     int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
