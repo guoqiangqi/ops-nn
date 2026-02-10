@@ -1,0 +1,83 @@
+TILING_KEY_IS(INDEX_SIMD);
+    TILING_KEY_IS(INDEX_PERF_B64);
+    TILING_KEY_IS(INDEX_PERF_B64_INDEX_INT64);
+    TILING_KEY_IS(INDEX_B64_INDEX_INT32);
+    TILING_KEY_IS(INDEX_B128_INDEX_INT32);
+    TILING_KEY_IS(INDEX_B64_INDEX_INT64);
+    TILING_KEY_IS(INDEX_B128_INDEX_INT64);
+    TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT32);
+    TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT64);
+    TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT64_OVERLENGTH);
+    TILING_KEY_IS(NOCON_INDEX_B64_INDEX_INT32_OVERLENGTH);
+    TILING_KEY_IS(TILING_KEY_FULL_LOAD_DIM1_MODE1);
+    TILING_KEY_IS(TILING_KEY_FULL_LOAD_DIM2_MODE0);
+    TILING_KEY_IS(TILING_KEY_FULL_LOAD_DIM2_MODE1);
+
+    #if TILING_KEY_VAR == INDEX_SIMD
+      GET_TILING_DATA_WITH_STRUCT(IndexSimdTilingData, tilingData, tiling);
+      IndexSimd<DTYPE_INDICES> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, &tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == INDEX_PERF_B64
+      Process<int64_t, DTYPE_INDICES, uint32_t>(
+      (__gm__ int64_t*)output, (__gm__ int64_t*)inputX, indices,
+      (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
+    #elif TILING_KEY_VAR == INDEX_PERF_B64_INDEX_INT64
+      Process<int64_t, DTYPE_INDICES, uint64_t>(
+      (__gm__ int64_t*)output, (__gm__ int64_t*)inputX, indices,
+      (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
+    #elif TILING_KEY_VAR == INDEX_B64_INDEX_INT32
+      GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+      KernelIndex<int64_t, IndexAssign<int64_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == INDEX_B128_INDEX_INT32
+      GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+      KernelIndex<int4, IndexAssign<int4, uint32_t>, DTYPE_INDICES, uint32_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == INDEX_B64_INDEX_INT64
+      GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+      KernelIndex<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == INDEX_B128_INDEX_INT64
+      GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+      KernelIndex<int4, IndexAssign<int4, uint64_t>, DTYPE_INDICES, uint64_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == NOCON_INDEX_B64_INDEX_INT32
+      GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+      KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint32_t>, DTYPE_INDICES, uint32_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == NOCON_INDEX_B64_INDEX_INT64
+      GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+      KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == NOCON_INDEX_B64_INDEX_INT64_OVERLENGTH
+      GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+      KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == NOCON_INDEX_B64_INDEX_INT32_OVERLENGTH
+      GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
+      KernelIndexNoContiguous<int64_t, IndexAssign<int64_t, uint64_t>, DTYPE_INDICES, uint64_t> op;
+      op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+      op.Process();
+    #elif TILING_KEY_VAR == TILING_KEY_FULL_LOAD_DIM1_MODE1
+      GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
+      op.Init(inputX, indexedSizes, indices, output);
+      op.Process();
+    #elif TILING_KEY_VAR == TILING_KEY_FULL_LOAD_DIM2_MODE0
+      GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
+      op.Init(inputX, indexedSizes, indices, output);
+      op.Process();
+    #elif TILING_KEY_VAR == TILING_KEY_FULL_LOAD_DIM2_MODE1
+      GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
+      KernelIndexFullLoad<DTYPE_X, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
+      op.Init(inputX, indexedSizes, indices, output);
+      op.Process();
