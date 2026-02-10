@@ -76,8 +76,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR
     fillValue = valueGm_.GetValue(0);
 }
 
-template <typename T>
-__aicore__ inline void IndexFillSimtImpl<T>::CopyIn(int64_t offset, int64_t dataLen)
+template <typename T, typename INDEX_TYPE>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyIn(int64_t offset, int64_t dataLen)
 {
   DataCopyExtParams inParams = {
     static_cast<uint16_t>(1),
@@ -92,8 +92,8 @@ __aicore__ inline void IndexFillSimtImpl<T>::CopyIn(int64_t offset, int64_t data
   dataQueue_.EnQue(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void IndexFillSimtImpl<T>::CopyOut(int64_t offset, int64_t dataLen)
+template <typename T, typename INDEX_TYPE>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyOut(int64_t offset, int64_t dataLen)
 {
   DataCopyExtParams outParams = {
     static_cast<uint16_t>(1),
@@ -107,8 +107,8 @@ __aicore__ inline void IndexFillSimtImpl<T>::CopyOut(int64_t offset, int64_t dat
   dataQueue_.FreeTensor(yLocal);
 }
 
-template <typename T>
-__aicore__ inline void IndexFillSimtImpl<T>::CopyTensor()
+template <typename T, typename INDEX_TYPE>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyTensor()
 {
     int64_t loopSize = blockIdx_ < tilingData->front_core_num ? tilingData->loops_per_front_core : tilingData->loops_for_tail_core;
     int64_t offset = 0;
