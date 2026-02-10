@@ -490,7 +490,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);      //输入梯度
 
     LoopModeParams loopModeParamsT2;
-    if constexpr(IS_PAD){
+    if (IS_PAD){
         int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
         loopModeParamsT2.loop1Size = highAxisActual_;
         loopModeParamsT2.loop2Size = dInputActualNoPad_;
@@ -510,7 +510,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyPadExtParams<TYPE_ORIG_X> paramsT2 = {false, 0, 0, 0};
     DataCopyExtParams copyOutParamT2;
-    if constexpr (IS_PAD) { 
+    if (IS_PAD) { 
         copyOutParamT2.blockCount = static_cast<uint16_t>(hInputActualNoPad_); 
         copyOutParamT2.blockLen = static_cast<uint32_t>(wInputActualNoPad_ * sizeof(TYPE_ORIG_X));
         copyOutParamT2.srcStride = static_cast<uint32_t>((tilingData_.wOutput - wInputActualNoPad_) * sizeof(TYPE_ORIG_X));
