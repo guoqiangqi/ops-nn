@@ -150,6 +150,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
     td_.set_gammabetaCacheBufferCountTailBlock(cacheBufferCountTailBlock);
     td_.set_gammabetaResultCacheIDTailBlock(resultCacheIDTailBlock);
 
+
     td_.set_gammaBetaMTailStg2(mTailStg2);
     td_.set_gammaBetaMBasicBlockLoopStg2(mBasicBlockLoopStg2);
     td_.set_gammaBetaMMainFoldCountStg2(mMainFoldCountStg2);

@@ -1310,6 +1310,7 @@ TEST_F(LayerNormGradV3Tiling, layer_norm_grad_v3_tiling_bigm_01)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
+
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
