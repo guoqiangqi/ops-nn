@@ -1504,6 +1504,7 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
     }
 }
 
+printf(" !!!!REGISTER_TILING_TEMPLATE !!now \n");
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 1);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 2);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 3);
