@@ -241,9 +241,6 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
                       size * sizeof(gradInputResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                    return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("gradInputResult[%ld] is: %f\n", i, gradInputResult[i]);
-    }
 
     size = GetShapeSize(gradWeightShape);
     std::vector<float> gradWeightResult(size, 0);
@@ -251,19 +248,12 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
                       size * sizeof(gradWeightResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                    return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("gradWeightResult[%ld] is: %f\n", i, gradWeightResult[i]);
-    }
-
     size = GetShapeSize(gradBiasShape);
     std::vector<float> gradBiasResult(size, 0);
     ret = aclrtMemcpy(gradBiasResult.data(), gradBiasResult.size() * sizeof(gradBiasResult[0]), gradBiasDeviceAddr,
                       size * sizeof(gradBiasResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
                    return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("gradBiasResult[%ld] is: %f\n", i, gradBiasResult[i]);
-    }
     return ACL_SUCCESS;
 }
 
