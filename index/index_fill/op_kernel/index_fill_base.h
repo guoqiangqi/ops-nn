@@ -18,7 +18,6 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "arch35/index_fill_struct.h"
 
 namespace IndexFillNS {
 using namespace AscendC;
