@@ -17,41 +17,23 @@
 #include "index_fill_front_n.h"
 #include "index_fill_tail_n.h"
 #include "index_fill_tail_p.h"
-#include "arch35/index_fill_simt.h"
-#include "arch35/index_fill_struct.h"
-
-#define INDEX_FILL_SIMT_TILING_KEY           10011
-#define INDEX_FILL_SIMD_TILING_KEY           10000
-
 using namespace IndexFillNS;
 
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
+    GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
-    REGISTER_TILING_DEFAULT(IndexFillTilingData);
 #if (defined(DTYPE_X))
     if (TILING_KEY_IS(0)) {
-        GET_TILING_DATA(tilingData, tiling);
         index_fill_front_q<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(1)) {
-        GET_TILING_DATA(tilingData, tiling);
         index_fill_front_n<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(2)) {
-        GET_TILING_DATA(tilingData, tiling);
         index_fill_front_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(3)) {
-        GET_TILING_DATA(tilingData, tiling);
         index_fill_tail_n<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
     } else if (TILING_KEY_IS(4)) {
-        GET_TILING_DATA(tilingData, tiling);
         index_fill_tail_p<DTYPE_X, DTYPE_INDICES>(x, indices, value, y, workspace, tiling, &tilingData, &tpipe);
-    } else {
-        // simt为全功能模板，保底模板
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
-        GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
-        IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES> op(&tilingData, &tpipe);
-        op.Init(x, y, indices, value);
-        op.Process();
     }
 #endif
 }
