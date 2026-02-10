@@ -61,4 +61,23 @@ struct alignas(8) BatchMatmulTilingData{
 };
 #pragma pack(pop)
 
+#pragma pack(push, 8)
+struct BatchMatmulTilingDataArch30 {
+    uint32_t batchSize{0};
+    uint32_t m{0};
+    uint32_t k{0};
+    uint32_t n{0};
+    uint32_t m0{0};
+    uint32_t k0{0};
+    uint32_t n0{0};
+    uint32_t mLoop{1};
+    uint32_t kLoop{1};
+    uint32_t nLoop{1};
+    uint32_t coreLoop{1};
+    bool transA{false};
+    bool transB{false};
+    bool withBias{false};
+};
+#pragma pack(pop)
+
 #endif

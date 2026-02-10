@@ -13,6 +13,7 @@
  * \brief
  */
 #include "batch_mat_mul_v3.h"
+#include "batch_mat_mul_v3_arch30.h"
 #include "batch_mat_mul_v3_tiling_key.h"
 
 using namespace AscendC;
@@ -137,6 +138,47 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
+#define BMMV3_IMPL_CLASS_ARCH30(templateClass)                                                                          \
+    do {                                                                                                              \
+        PpMatMulNS::SetPadding<uint64_t>((uint64_t)0);                                                                \
+        PpMatMulNS::SetNdpara(1, 0, 0);                                                                               \
+        PpMatMulNS::SetAtomicnone();                                                                                  \
+        PpMatMulNS::SetMasknorm();                                                                                    \
+        if (tilingData.transA == false && tilingData.transB == false && tilingData.withBias == false) {               \
+            templateClass<false, false, false, format_x1, format_x2, format_y> op;                                    \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == false && tilingData.transB == true && tilingData.withBias == false) {         \
+            templateClass<false, true, false, format_x1, format_x2, format_y> op;                                     \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == true && tilingData.transB == false && tilingData.withBias == false) {         \
+            templateClass<true, false, false, format_x1, format_x2, format_y> op;                                     \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == true && tilingData.transB == true && tilingData.withBias == false) {          \
+            templateClass<true, true, false, format_x1, format_x2, format_y> op;                                      \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == false && tilingData.transB == false && tilingData.withBias == true) {         \
+            templateClass<false, false, true, format_x1, format_x2, format_y> op;                                     \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == false && tilingData.transB == true && tilingData.withBias == true) {          \
+            templateClass<false, true, true, format_x1, format_x2, format_y> op;                                      \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == true && tilingData.transB == false && tilingData.withBias == true) {          \
+            templateClass<true, false, true, format_x1, format_x2, format_y> op;                                      \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        } else if (tilingData.transA == true && tilingData.transB == true && tilingData.withBias == true) {           \
+            templateClass<true, true, true, format_x1, format_x2, format_y> op;                                       \
+            op.Init(aGM, bGM, cGM, biasGM, &tilingData);                                                              \
+            op.Process();                                                                                             \
+        }                                                                                                             \
+    } while (0)
+
 template<int MULTIBATCHL1FULLLOAD, int MULTIBATCH, int LOADMODE, int ISMULTIBATCHOUT, int MIXND2NZ>
 __global__ __aicore__ void batch_mat_mul_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
@@ -149,6 +191,13 @@ __global__ __aicore__ void batch_mat_mul_v3(
         MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_FALSE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
         ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
         BMMV3_IMPL_CLASS_COMMON(BatchMatMulCommonKernel, BatchMatMulCommonBaseBlock, MM_CFG_VEC_ND2NZ);
+    }
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 300
+    GET_TILING_DATA_WITH_STRUCT(BatchMatmulTilingDataArch30, tilingData, tilingGM);
+    if constexpr (MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_FALSE &&
+        MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_FALSE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
+        ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
+        BMMV3_IMPL_CLASS_ARCH30(PpMatMulNS::BatchMatMulArch30);
     }
 #else
     GET_TILING_DATA(tilingData, tilingGM);
