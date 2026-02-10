@@ -52,9 +52,12 @@ protected:
     void CalculateNBufferNum4Perblock();
     void CalculateNBufferNum4Cube();
     void CalculateNBufferNum4MX();
-    
+
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
+
+    // 双int4输入标志：x1和x2都必须为int4
+    bool isDualInt4_ = false;
 };
 }
 #endif  // ADAPTIVE_SLIDING_WINDOW_BASIC_API_TILING_H

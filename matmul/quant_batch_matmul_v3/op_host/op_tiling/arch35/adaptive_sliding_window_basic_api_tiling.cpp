@@ -72,6 +72,8 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    isDualInt4_ = (inputParams_.aDtype == ge::DT_INT4) &&
+                  (inputParams_.bDtype == ge::DT_INT4);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
@@ -122,11 +124,9 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
     AdaptiveSlidingWindowTiling::SetBf16Compat();
 
     // 双int4输入时，kernel实际处理的是转换后的int8数据，需要临时修改dtype用于L1计算
-    bool isDualInt4 = (inputParams_.aDtype == ge::DT_INT4) &&
-                      (inputParams_.bDtype == ge::DT_INT4);
     ge::DataType origADtype = inputParams_.aDtype;
     ge::DataType origBDtype = inputParams_.bDtype;
-    if (isDualInt4) {
+    if (isDualInt4_) {
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
         OP_LOGD(inputParams_.opName, "Dual int4 input, temporarily change dtype to INT8 for L1 calculation");
@@ -134,7 +134,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
 
     AdaptiveSlidingWindowTiling::CalL1Tiling();
 
-    if (isDualInt4) {
+    if (isDualInt4_) {
         // 恢复原始dtype
         inputParams_.aDtype = origADtype;
         inputParams_.bDtype = origBDtype;
@@ -207,11 +207,9 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
         uint64_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
         kL1 = stepK * tilingData_.matmulTiling.baseK;
     }
-    // 双int4输入时，实际kernel处理的是int8，需要按int8计算L1空间占用
-    bool isDualInt4 = (inputParams_.aDtype == ge::DT_INT4) && (inputParams_.bDtype == ge::DT_INT4);
 
     uint64_t usedL1Size;
-    if (isDualInt4) {
+    if (isDualInt4_) {
         // 按int8计算B矩阵L1空间: baseN * kL1 * sizeof(int8) * L1_FOUR_BUFFER
         usedL1Size = basicTiling_.baseN * kL1 * sizeof(int8_t) * L1_FOUR_BUFFER;
     } else {
@@ -226,14 +224,14 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
     }
     if (isAFullLoad_) {
         uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, !inputParams_.transA ? CUBE_REDUCE_BLOCK : CUBE_BLOCK);
-        if (isDualInt4) {
+        if (isDualInt4_) {
             // 按int8计算A矩阵L1空间: baseM * kAligned * sizeof(int8)
             usedL1Size += basicTiling_.baseM * kAligned * sizeof(int8_t);
         } else {
             usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype);
         }
     } else {
-        if (isDualInt4) {
+        if (isDualInt4_) {
             // 按int8计算A矩阵L1空间: baseM * kL1 * sizeof(int8) * L1_FOUR_BUFFER
             usedL1Size += basicTiling_.baseM * kL1 * sizeof(int8_t) * L1_FOUR_BUFFER;
         } else {
@@ -301,9 +299,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
     // 双int4输入需要额外的workspace用于存储转换后的int8数据: (A+B)*sizeof(int8) = m*k + k*n
-    bool isDualInt4 = (inputParams_.aDtype == ge::DT_INT4) &&
-                      (inputParams_.bDtype == ge::DT_INT4);
-    if (isDualInt4) {
+    if (isDualInt4_) {
         uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize;
         uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
         uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size + bInt8Size, BYTES_ALIGN_SIZE);
@@ -343,10 +339,8 @@ void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
         isAFullLoad_ = false;
         return;
     }
-    // 双int4输入时，实际kernel处理的是int8，需要按int8计算A矩阵大小
-    bool isDualInt4 = (inputParams_.aDtype == ge::DT_INT4) && (inputParams_.bDtype == ge::DT_INT4);
     uint64_t singleCoreASize = 0;
-    if (isDualInt4) {
+    if (isDualInt4_) {
         // int4转换后为int8，按int8计算: m * k * sizeof(int8)
         singleCoreASize = static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize * sizeof(int8_t);
     } else {
