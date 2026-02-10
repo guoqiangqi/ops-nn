@@ -41,6 +41,7 @@ constexpr int64_t T3_INT64 = 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t THRESHOLD= 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr int64_t ALIGN_NUM = 32;
 
 struct AdaptiveAvgPool3dGradCompileInfo {
     uint64_t coreNum;
