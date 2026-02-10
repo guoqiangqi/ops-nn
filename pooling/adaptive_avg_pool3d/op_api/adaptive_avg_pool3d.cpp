@@ -29,7 +29,8 @@ static const aclTensor* AdaptiveAvgPool3dAiCore(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     L0_DFX(AdaptiveAvgPool3dAiCore, self, outputSize, out);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3d, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(outputSize));
+    std::string dataFormat = (Ops::NN::AclnnUtil::IsRegbase()) ? "NCDHW" : "NDHWC";
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3d, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(outputSize, dataFormat));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),

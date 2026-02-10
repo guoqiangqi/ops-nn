@@ -275,7 +275,8 @@ static aclnnStatus SelectAdaptiveAvgPool3D(
     int64_t dValue = (*outputSize)[0];
     int64_t hValue = (*outputSize)[1];
     int64_t wValue = (*outputSize)[2];
-    // if inputShape == inputShape, self -> out
+
+    // if inputShape == inputShape, self -> out,maxpool 窗口大小不变
     if(dValue == selfShape.GetDim(offset + 0) && hValue == selfShape.GetDim(offset + 1) && wValue == selfShape.GetDim(offset + 2)){
         auto viewCopyResult = l0op::ViewCopy(selfShape, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
