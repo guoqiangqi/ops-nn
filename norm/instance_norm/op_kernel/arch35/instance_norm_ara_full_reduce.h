@@ -81,7 +81,6 @@ public:
         binaryAddLast_ = tilingData_->binaryAddLast;
 
         epsilon_ = tilingData_->epsilon;
-        epsilon_ = 0.000001;
         // to do
         if (powerOfTwoForR_ != 0) {
             nFactor_ = static_cast<float>(1) / static_cast<float>(powerOfTwoForR_);
@@ -159,9 +158,7 @@ public:
             LocalTensor<float> castInUb = castBuf_.Get<float>();
             xFp32InUbAddr = (__local_mem__ float*)castInUb.GetPhyAddr();
             CastToFp32(xInUbAddr, xFp32InUbAddr, curTileA0Len);
-            PipeBarrier<PIPE_V>();
             CalculateMean(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, curTileA0Len);
-            PipeBarrier<PIPE_V>();
             CalculateVar(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
         } else {
             CalculateMean(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, curTileA0Len);
@@ -1067,8 +1064,8 @@ public:
                     // Muls(y2, x2, static_cast<float>(1.0), pregLoop);
                     Sub(x2, x2, mean, pregLoop);
                     Mul(y2, x2, rsqrtVar, pregLoop);
-                    Mul(y2, y2, gamma, pregLoop);
-                    Add(y2, y2, beta, pregLoop);
+                    Mul(y2, y2, beta, pregLoop);
+                    Add(y2, y2, gamma, pregLoop);
                     if constexpr (IsSameType<T_X, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
