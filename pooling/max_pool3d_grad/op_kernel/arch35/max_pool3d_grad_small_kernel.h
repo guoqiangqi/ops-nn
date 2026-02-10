@@ -41,6 +41,7 @@ public:
     __aicore__ inline void CopyOut();
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
+    __aicore__ inline void Process();
     __aicore__ inline void ConvertIndexWithoutPadAlign(
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset);
@@ -394,28 +395,26 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     wAxisArgmaxOffset_ = wArgmaxActualStart;
     
     //forward
-    int64_t gradDOuter = dArgmax / dArgmaxActual_;
-    int64_t gradHOuter = hArgmax / hArgmaxActual_;
-    int64_t gradWOuter = wArgmax / wArgmaxActual_;   
+    int64_t gradDOuter = dArgmax_ / dArgmaxActual_;
+    int64_t gradHOuter = hArgmax_ / hArgmaxActual_;
+    int64_t gradWOuter = wArgmax_ / wArgmaxActual_;   
     int64_t d_h_w_outer = gradDOuter * gradHOuter * gradWOuter;
     int64_t h_w_outer = gradHOuter * gradWOuter;
     int64_t w_outer = gradWOuter;
 
-    int64_t baseBlockIdx = blockIdx_ * tilingData_.normalCoreProcessNum + loopNum;
-
     forwardHighAxisIndex_ = baseBlockIdx / d_h_w_outer;
     forwardhighAxisActual_ =
-        forwardhighAxisIndex_ == (tilingData_.highAxisOuter - 1) ? tilingData_.highAxisTail : tilingData_.highAxisInner;
+        forwardHighAxisIndex_ == (tilingData_.highAxisOuter - 1) ? tilingData_.highAxisTail : tilingData_.highAxisInner;
 
     int64_t base_mod_dhw = baseBlockIdx - d_h_w_outer * (baseBlockIdx / d_h_w_outer);
     forwardDAxisIndex_ = base_mod_dhw / h_w_outer;
     dOutputReal_ = dArgmaxActual_;
 
-    int64_t tempTail = baseBlockIdx - h_w_outer * (baseBlockIdx / h_w_outer);
-    forwardHAxisIndex_ = tempTail / w_outer;
+    int64_t forwardtempTail = baseBlockIdx - h_w_outer * (baseBlockIdx / h_w_outer);
+    forwardHAxisIndex_ = forwardtempTail / w_outer;
     hOutputReal_ = hArgmaxActual_;
     
-    forwardWAxisIndex_ = tempTail - w_outer * (tempTail / w_outer);
+    forwardWAxisIndex_ = forwardtempTail - w_outer * (forwardtempTail / w_outer);
     wOutputReal_ = wArgmaxActual_;
 
     wOutputActualAligned_ = CeilDivision(wOutputReal_, MAX_DATA_NUM_IN_ONE_BLOCK) * MAX_DATA_NUM_IN_ONE_BLOCK;
@@ -440,7 +439,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                                        (hOutputActual_ - 1) * tilingData_.hStride + tilingData_.hKernel -
                                        tilingData_.hOutput - tilingData_.padH;
         int64_t lRelBoundDistance =
-            wArgmaxActualStartr * tilingData_.wStride - tilingData_.padW;
+            wArgmaxActualStart * tilingData_.wStride - tilingData_.padW;
         int64_t rRelBoundDistance = wArgmaxActualStart * tilingData_.wStride +
                                        (wOutputActual_ - 1) * tilingData_.wStride + tilingData_.wKernel -
                                        tilingData_.wOutput - tilingData_.padW;
@@ -469,7 +468,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 {
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.AllocTensor<TYPE_ORIG_X>();
     LocalTensor<TYPE_ORIG_X> xLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
-    int64_t xGmOffset = highInputOffset_ + dInputOffset_ + hInputOffset_ + wInputOffset_;
+    int64_t xGmOffset = highInputOffset_ + forwarddInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
     int64_t planeHW = hArgmax_ * wArgmax_;
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_; 
     DataCopyPadExtParams<TYPE_ORIG_X> paramsT1 = {false, 0, 0, 0};
