@@ -135,7 +135,9 @@ __aicore__ inline void RepeatInterleaveGradBlockSplitR<DataT, PromoteDataT, Inde
         Duplicate<int64_t>(initBufTensor, INIT_VALUE, INIT_LENGTH);
         SetFlag<HardEvent::V_MTE3>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         WaitFlag<HardEvent::V_MTE3>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        DataCopy(workspaceGm_, initBufTensor, INIT_LENGTH);
+        DataCopyExtParams copyParam = {1, 1, 0, 0, 0};
+        copyParam.blockLen = INIT_LENGTH * sizeof(int64_t);
+        DataCopyPad(workspaceGm_, initBufTensor, copyParam);
     }
     SyncAll();
     // 先初始化一阶段buff：计算各个核上repeat的sum，搬出到workspace
