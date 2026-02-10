@@ -1,0 +1,174 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2022-2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * 
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* !
+ * \file inplace_index_add_simt_tiling.cpp
+ * \brief
+ */
+
+#include "op_common/op_host/util/platform_util.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "common/runtime2_util.h"
+#include "util/math_util.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "index_fill_tiling_simd.h"
+#include "index_fill_tiling_common.h"
+
+namespace optiling {
+constexpr uint64_t BUFFER_NUM = 2;
+constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
+constexpr uint64_t SPLITQ_SIZE = 2048;
+constexpr uint64_t MAX_MASK_SIZE = 2048;
+constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
+
+bool IndexFillSimdTiling::IsCapable()
+{
+    return true;
+}
+
+void IndexFillSimdTiling::CalcUsedCoreNum()
+{
+    perCorePreBlockNum_ = inputData.P * inputData.N / coreNum_;
+    tailBlockNum_ = inputData.P * inputData.N - perCorePreBlockNum_ * coreNum_;
+    if (perCorePreBlockNum_ > 0) {
+        usedCoreNum_ = coreNum_;
+    } else {
+        usedCoreNum_ = tailBlockNum_;
+    }
+    usedCoreNumQ_ = 1;
+    // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
+    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 &&
+           Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) * inputData.dtypeSize >= SPLITQ_SIZE) {
+        splitQ_ = true;
+        usedCoreNumQ_ += 1;
+    }
+    blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
+    blockTailQ_ = inputData.Q - blockFactorQ_ * (usedCoreNumQ_ - 1);
+    usedCoreNum_ = usedCoreNum_ * usedCoreNumQ_;
+}
+
+void IndexFillSimdTiling::CalcUBBlock()
+{
+    ubSize_ = ubSize_ - SIMD_RESERVED_SIZE - DCACHE_SIZE_SIMT;
+    uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
+    uint64_t ubBlockQ = ubBlock / inputData.dtypeSize;
+
+    uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, ubBlockQ);
+    uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    if (blockFactorAlignQ * 3 + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+        blockFactorUbBufferMask_ = blockFactorAlignMask;
+        blockFactorUbFactorQ_ = blockFactorAlignQ;
+    } else {
+        blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
+        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / static_cast<uint64_t>(3), ubBlockQ);
+        if (blockFactorUbFactorQ_ * 2 > blockFactorAlignQ) {
+            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockFactorAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
+        }
+    }
+    blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorUbFactorQ_);
+    blockFactorUbFactorQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorTileNumQ_);
+    blockFactorUbTailQ_ = blockFactorAlignQ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
+
+    uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, ubBlockQ);
+    uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    if (blockTailAlignQ * 3 + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+        blockTailUbBufferMask_ = blockTailAlignMask;
+        blockTailUbFactorQ_ = blockTailAlignQ;
+    } else {
+        blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
+        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / static_cast<uint64_t>(2), ubBlockQ);
+        if (blockTailUbFactorQ_ * 2 > blockTailAlignQ) {
+            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockTailAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
+        }
+    }
+    blockTailTileNumQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailUbFactorQ_);
+    blockTailUbFactorQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailTileNumQ_);
+    blockTailUbTailQ_ = blockTailAlignQ - (blockTailTileNumQ_ - 1) * blockTailUbFactorQ_;
+}
+
+ge::graphStatus IndexFillSimdTiling::DoOpTiling()
+{
+    CalcUsedCoreNum();
+    CalcUBBlock();
+    SetTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
+{
+    uint32_t sysWorkspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) +
+                          sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图;每个核对应一份位图.
+
+    // 涉及到核间同步，需要设置该模式.
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t IndexFillSimdTiling::GetTilingKey() const
+{
+    return INDEX_FILL_SIMT_TILING_KEY;
+}
+
+void IndexFillSimdTiling::SetTilingData()
+{
+    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    tilingData->p = static_cast<int64_t>(inputData.P);
+    tilingData->n = static_cast<int64_t>(inputData.N);
+    tilingData->q = static_cast<int64_t>(inputData.Q);
+    tilingData->splitQ = static_cast<bool>(splitQ_);
+    tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
+    tilingData->usedCoreNumQ = static_cast<int64_t>(usedCoreNumQ_);
+    tilingData->blockFactorQ = static_cast<int64_t>(blockFactorQ_);
+    tilingData->blockTailQ = static_cast<int64_t>(blockTailQ_);
+    tilingData->blockFactorUbBufferMask = static_cast<int64_t>(blockFactorUbBufferMask_);
+    tilingData->blockFactorTileNumQ = static_cast<int64_t>(blockFactorTileNumQ_);
+    tilingData->blockFactorUbFactorQ = static_cast<int64_t>(blockFactorUbFactorQ_);
+    tilingData->blockFactorUbTailQ = static_cast<int64_t>(blockFactorUbTailQ_);
+    tilingData->blockTailUbBufferMask = static_cast<int64_t>(blockTailUbBufferMask_);
+    tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
+    tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
+    tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
+}
+
+void IndexFillSimdTiling::DumpTilingInfo()
+{
+    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    std::ostringstream info;
+    info << ", p: " << tilingData->p;
+    info << ", n: " << tilingData->n;
+    info << ", q: " << tilingData->q;
+    info << ", splitQ: " << tilingData->splitQ;
+    info << ", usedCoreNum: " << tilingData->usedCoreNum;
+    info << ", usedCoreNumQ: " << tilingData->usedCoreNumQ;
+    info << ", blockFactorQ: " << tilingData->blockFactorQ;
+    info << ", blockTailQ: " << tilingData->blockTailQ;
+    info << ", blockFactorUbBufferMask: " << tilingData->blockFactorUbBufferMask;
+    info << ", blockFactorTileNumQ: " << tilingData->blockFactorTileNumQ;
+    info << ", blockFactorUbFactorQ: " << tilingData->blockFactorUbFactorQ;
+    info << ", blockFactorUbTailQ: " << tilingData->blockFactorUbTailQ;
+    info << ", blockTailUbBufferMask: " << tilingData->blockTailUbBufferMask;
+    info << ", blockTailTileNumQ: " << tilingData->blockTailTileNumQ;
+    info << ", blockTailUbFactorQ: " << tilingData->blockTailUbFactorQ;
+    info << ", blockTailUbTailQ: " << tilingData->blockTailUbTailQ;
+    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
+}
+
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 2);
+} // namespace optiling
