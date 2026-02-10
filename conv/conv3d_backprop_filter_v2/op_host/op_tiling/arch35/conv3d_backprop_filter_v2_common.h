@@ -46,7 +46,7 @@ constexpr uint32_t OUT_ALIGN_BYTE = 8;
 constexpr int32_t SPLIT_WO_THRESHOLD = 512;
 constexpr int32_t SPLIT_WO_SIZE = 128;
 
-constexpr int32_t LOAD3D_PAD_THRESHOLD= 255;
+constexpr int32_t LOAD3D_PAD_THRESHOLD = 255;
 constexpr int32_t SPLIT_WO_THRESHOLD4SPLIT_KERNEL = 256;
 
 struct PlatformCompileInfo {

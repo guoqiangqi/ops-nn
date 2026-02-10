@@ -36,7 +36,6 @@ __aicore__ inline void updateParasForSplitKernelHW(
     if (b1SrcWiLeftOffGm < 0) {
         padLeft = -b1SrcWiLeftOffGm;
     }
-    self->ctx.load3d_.padList[0] = padLeft < 0 ? (0) : Ceil(padLeft, self->ctx.tiling_->strideW);
     leftValidAddrOffset =
         Ceil(padLeft, self->ctx.tiling_->strideW) * self->ctx.tiling_->strideW + b1SrcWiLeftOffGm;
 
@@ -49,7 +48,6 @@ __aicore__ inline void updateParasForSplitKernelHW(
     
     padLeft = padLeft < 0 ? (0) : Ceil(padLeft, self->ctx.tiling_->strideW);
     padRight = padRight < 0 ? (0) : Ceil(padRight, self->ctx.tiling_->strideW);
-    self->ctx.load3d_.padList[1] = padRight < 0 ? (0) : Ceil(padRight, self->ctx.tiling_->strideW);
 
     if (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
         if (padLeft) {
