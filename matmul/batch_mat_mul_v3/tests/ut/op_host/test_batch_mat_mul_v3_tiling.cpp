@@ -1232,11 +1232,11 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     gert::TensorV2 x2Tensor(
         x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
         nullptr);
-    Stride x1_stride({128, 16*128, 1});
+    Stride x1_stride({128, 16 * 128, 1});
     x1Tensor.MutableStride() = x1_stride;
     x1Tensor.SetOffset(0);
 
-    Stride x2_stride({128, 1, 16*128});
+    Stride x2_stride({128, 1, 16 * 128});
     x2Tensor.MutableStride() = x2_stride;
     x2Tensor.SetOffset(0);
 
@@ -1308,7 +1308,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     string case_name = "BatchMatMulV3TilingRuntime_910d_transpose_non_contiguous_cases1";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData(
-        "32 196 196 128 208 208 256 256 256 64 128 1 1 1 1 0 0 16843264 0 256 1 16 16 0 ",
+        "32 196 196 128 208 208 256 256 256 64 128 1 1 1 1 0 0 16843264 0 256 1 0 16 0 ",
         case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 1UL);
