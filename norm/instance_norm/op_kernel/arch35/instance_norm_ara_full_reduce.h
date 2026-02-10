@@ -81,7 +81,6 @@ public:
         binaryAddLast_ = tilingData_->binaryAddLast;
 
         epsilon_ = tilingData_->epsilon;
-        epsilon_ = 0.000001;
         // to do
         if (powerOfTwoForR_ != 0) {
             nFactor_ = static_cast<float>(1) / static_cast<float>(powerOfTwoForR_);
@@ -102,7 +101,6 @@ public:
         varianceGm_.SetGlobalBuffer((__gm__ T_M*)var_out);
 
         int64_t xShapeLen = tileA0Len_ * totalRLen_;
-        // printf("xShapeLen:%d ", xShapeLen);
         if constexpr (IsSameType<T_X, float>::value) {
             pipe_.InitBuffer(xQueue_, BUFFER_NUM, tileA0Len_ * (totalRLen_ + 1) * sizeof(T_X));
         } else {
@@ -136,7 +134,6 @@ public:
             int64_t GammaBetaOffset = curA0Idx * tileA0Len_;        // a0 offset
             int64_t MeanVarOffset = curA1Idx * totalA0Len_ +        // a1 offset
                                     curA0Idx * tileA0Len_;          // a0 offset
-            // printf("xOffset:%d , GammaBetaOffset:%d, MeanVarOffset:%d", xOffset, GammaBetaOffset, MeanVarOffset);
             CopyInX(xOffset, totalRLen_, curTileA0Len);
             Compute(totalRLen_, curTileA0Len, GammaBetaOffset);
             CopyOutY(xOffset, totalRLen_, curTileA0Len);
@@ -159,9 +156,7 @@ public:
             LocalTensor<float> castInUb = castBuf_.Get<float>();
             xFp32InUbAddr = (__local_mem__ float*)castInUb.GetPhyAddr();
             CastToFp32(xInUbAddr, xFp32InUbAddr, curTileA0Len);
-            PipeBarrier<PIPE_V>();
             CalculateMean(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, curTileA0Len);
-            PipeBarrier<PIPE_V>();
             CalculateVar(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
         } else {
             CalculateMean(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, curTileA0Len);
