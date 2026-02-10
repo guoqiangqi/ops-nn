@@ -18,7 +18,6 @@
 namespace optiling {
 
 static constexpr int64_t ADAPTIVE_AVG_POOL3D_BIG_KERNEL_THERSHOLD = 128;  // iscaptable
-static constexpr int64_t BIG_KERNEL_B2_MAX_COUNT = 32640;                 // FloorAlign(max_int16, VRegSize/sizeof(int16_t) int16最大值对)向下对齐
 static constexpr int64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 static constexpr int64_t BIG_KERNEL_TILING_KEY = 2000;
 static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
@@ -94,8 +93,7 @@ void AdaptiveAvgPool3dBigKernelTiling::DoBlockTiling()
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTPES : FLOAT16_BYTPES;
     int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT; 
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
-    avgBigKernelInfo.maxCount = input_.xDtype == ge::DT_FLOAT16 ? std::min(defaultMaxSize / FLOAT16_BYTPES, BIG_KERNEL_B2_MAX_COUNT) : 
-                                defaultMaxSize / FLOAT32_BYTPES;
+    avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTPES;
     avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMaxDHW;
 }
 
