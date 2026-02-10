@@ -14,6 +14,7 @@
 */
 #include "arch35/scatter_add_with_sorted_struct.h" 
 #include "arch35/scatter_add_with_sorted_simd.h" 
+#include "arch35/scatter_add_with_sorted_simt.h" 
 using namespace AscendC;
 using namespace ScatterAddWithSorted;
 
