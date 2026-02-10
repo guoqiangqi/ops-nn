@@ -39,7 +39,7 @@ bool ScatterAddWithSortedSimdTiling::IsCapable()
 
 }
 
-std::set<int64_t> FindUniqueCut(int64_t usedCoreNum)
+std::set<int64_t> FindFactor(int64_t usedCoreNum)
 {
     std::set<int64_t> result;
     uint64_t upbound = std::ceil(std::sqrt(usedCoreNum) + 1);
@@ -61,7 +61,7 @@ void ScatterAddWithSortedSimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64
     usedCoreNum = std::min(usedCoreNum, std::max<int64_t>(1, rowTotalNum * colBlockTotalNum * tmpEleNum / (SINGLE_CORE_THRESHOLD)));//实际使用核心数 = min(初始核心数, 上限)  可用的核心数上限 = max(1, 总数据量 / 单核处理阈值)
 
 
-    std::set<int64_t> cutSet = FindUniqueCut(usedCoreNum);
+    std::set<int64_t> cutSet = FindFactor(usedCoreNum);
     std::vector<std::vector<int64_t>> allTiling;
 
     for (int64_t m : cutSet) {
