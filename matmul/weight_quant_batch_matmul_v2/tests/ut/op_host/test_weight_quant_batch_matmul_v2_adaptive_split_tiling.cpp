@@ -240,6 +240,10 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     map<string, string> soc_version_infos;
     soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
     soc_version_infos.insert(make_pair("NpuArch", "3510"));
+    if (soc == 1) {
+        soc_version_infos.clear();
+        soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910_55"));
+    }
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
