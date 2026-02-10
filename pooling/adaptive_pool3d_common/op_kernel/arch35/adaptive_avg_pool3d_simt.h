@@ -183,12 +183,12 @@ __aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Process()
     GetUintDivMagicAndShift<DIV_T>(magicW, shiftW, tilingDataLocal(IDX7));
     GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, tilingDataLocal(IDX1));
 
-    uintDivLocal.SetValue(IDX0, static_cast<DIV_T>(magicD));
-    uintDivLocal.SetValue(IDX1, static_cast<DIV_T>(shiftD));
+    uintDivLocal.SetValue(IDX0, static_cast<DIV_T>(magicW));
+    uintDivLocal.SetValue(IDX1, static_cast<DIV_T>(shiftW));
     uintDivLocal.SetValue(IDX2, static_cast<DIV_T>(magicH));
     uintDivLocal.SetValue(IDX3, static_cast<DIV_T>(shiftH));
-    uintDivLocal.SetValue(IDX4, static_cast<DIV_T>(magicW));
-    uintDivLocal.SetValue(IDX5, static_cast<DIV_T>(shiftW));
+    uintDivLocal.SetValue(IDX4, static_cast<DIV_T>(magicD));
+    uintDivLocal.SetValue(IDX5, static_cast<DIV_T>(shiftD));
     uintDivLocal.SetValue(IDX6, static_cast<DIV_T>(magicC));
     uintDivLocal.SetValue(IDX7, static_cast<DIV_T>(shiftC));
 
