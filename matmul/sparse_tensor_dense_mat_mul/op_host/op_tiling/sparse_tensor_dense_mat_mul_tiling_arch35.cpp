@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <unordered_set>
 #include "sparse_tensor_dense_mat_mul_tiling.h"
+#include "tiling_base/tiling_util.h"
 
 namespace {
 constexpr uint64_t TILING_KEY_B16_ADJA_ADJB = 10001;
@@ -81,7 +82,7 @@ protected:
     bool IsCapable() override
     {
         OP_LOGD(context_->GetNodeName(), "In SparseTensorDenseMatMulTilingArch35::IsCapable()");
-        return socVersion_ == platform_ascendc::SocVersion::ASCEND950;
+        return Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     }
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override
