@@ -38,7 +38,7 @@ static constexpr uint64_t IN_AR_WRLFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
 static constexpr uint64_t IN_ARA_WRLFORD_PRIORITY = 15000;
 
-constexpr float DEFAULT_EPSILON = 1e-5;
+constexpr float DEFAULT_EPSILON = 1e-6;
 constexpr int64_t INPUT_NUM = 3;
 constexpr uint32_t INPUT_X_INDEX = 0;
 constexpr uint32_t INPUT_GAMMA_INDEX = 1;
