@@ -22,7 +22,7 @@ using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
 // ------------------------------ CalL1Tiling -------------------------------------------//
-void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
+void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
 {
     uint64_t totalL1Size = availableL1Size;
     uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
@@ -97,7 +97,7 @@ void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, uint64_
     return;
 }
 
-using CalL1TilingFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
+using CalL1TilingFunc = void (*)(const MatMulV3Args &, MatMulV3RunInfo &, const uint64_t availableL1Size);
 
 const static std::map<platform_ascendc::SocVersion, CalL1TilingFunc> CalL1TilingFuncMap = {
     {platform_ascendc::SocVersion::ASCEND310P, CalL1Tiling310P},
@@ -224,7 +224,7 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                                       MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
+                                       MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
 {
     auto iter = (CalL1TilingFuncMap.find(compileInfo.socVersion) == CalL1TilingFuncMap.end())
                     ? CalL1TilingDefault
