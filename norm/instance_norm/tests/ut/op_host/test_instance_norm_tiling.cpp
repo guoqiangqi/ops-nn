@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_batch_norm_v3_tiling.cpp
- * \brief
- */
-
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -67,16 +62,15 @@ TEST_F(InstanceNormTilingTest, instance_norm_200000_001)
     gert::StorageShape out_mean_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
     gert::StorageShape out_variance_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
 
+    std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
-        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false,
-                          "Intrinsic_data_move_l12ub": true,
-                          "Intrinsic_data_move_l0c2ub": true,
-                          "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
-                          })";
+       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                         "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 64, "socVersion": "Ascend950"}
+                })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -107,6 +101,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_200000_001)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -145,14 +141,10 @@ TEST_F(InstanceNormTilingTest, instance_norm_200000_001)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 200000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    // EXPECT_EQ(
-    //     to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-    //     "12 0 4 0 2 0 8 0 1440 0 1 0 0 0 0 0 0 0 4 0 897988541 0 ");
 }
 
 TEST_F(InstanceNormTilingTest, instance_norm_300000_002)
@@ -166,16 +158,15 @@ TEST_F(InstanceNormTilingTest, instance_norm_300000_002)
     gert::StorageShape out_mean_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
     gert::StorageShape out_variance_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
 
+    std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
-        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false,
-                          "Intrinsic_data_move_l12ub": true,
-                          "Intrinsic_data_move_l0c2ub": true,
-                          "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
-                          })";
+       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                         "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 64, "socVersion": "Ascend950"}
+                })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -206,6 +197,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_300000_002)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -244,14 +237,10 @@ TEST_F(InstanceNormTilingTest, instance_norm_300000_002)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    // EXPECT_EQ(
-    //     to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-    //     "12 0 1048576 0 2 0 8 0 4672 0 39424 0 224 0 2048 0 0 0 897988541 0 ");
 }
 
 
@@ -266,16 +255,15 @@ TEST_F(InstanceNormTilingTest, instance_norm_400000_003)
     gert::StorageShape out_mean_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
     gert::StorageShape out_variance_shape = {{4, 3, 1, 1}, {4, 3, 1, 1}};
 
+    std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
-        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false,
-                          "Intrinsic_data_move_l12ub": true,
-                          "Intrinsic_data_move_l0c2ub": true,
-                          "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 48}
-                          })";
+       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                         "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 64, "socVersion": "Ascend950"}
+                })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -306,6 +294,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_400000_003)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -344,14 +334,10 @@ TEST_F(InstanceNormTilingTest, instance_norm_400000_003)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 400000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    // EXPECT_EQ(
-    //     to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-    //     "12 0 1048576 0 2 0 8 0 4672 0 39424 0 224 0 2048 0 0 0 897988541 0 ");
 }
 
 // TEST_F(InstanceNormTilingTest, instance_norm_500000_004)
@@ -443,7 +429,6 @@ TEST_F(InstanceNormTilingTest, instance_norm_400000_003)
 
 //     // workspaces nullptr return failed
 //     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-//     // todo check tiling result
 //     auto tiling_key = tiling_context->GetTilingKey();
 //     ASSERT_EQ(tiling_key, 500000);
 //     auto tilingData = tiling_context->GetRawTilingData();

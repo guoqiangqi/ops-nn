@@ -33,20 +33,6 @@ constexpr int64_t LOG_2 = 2;
 } // namespace
 
 namespace optiling {
-inline static int64_t CeilDiv(int64_t value, int64_t factor)
-{
-    int64_t valueNum = 0;
-    if (factor == 0) {
-        return value;
-    }
-    if (value % factor == 0) {
-        valueNum = value / factor;
-    } else {
-        valueNum = value / factor + 1;
-    }
-    return valueNum;
-}
-
 bool InstanceNormARAFullReduceTiling::IsCapable()
 {
     std::cout << "start IsCapable ..." << std::endl;
@@ -55,10 +41,6 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
-    }
-    int64_t gammaElemSize = FP32_BYTE;
-    if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
-        gammaElemSize = FP16_BYTE;
     }
 
     // 切a0, 尽量占多核 factorMax -> aInner
@@ -112,10 +94,6 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
     }
-    int64_t gammaElemSize = FP32_BYTE;
-    if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
-        gammaElemSize = FP16_BYTE;
-    }
 
     int64_t a0TileBase = vectorLength / sizeof(float);
 
@@ -129,22 +107,20 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
                          FP32_BYTE) /                    // rstdbuf
                         a0TileBase;
 
-    int64_t a0FactorMax = CeilDiv(a0, a0TileBase);
+    int64_t a0FactorMax = Ops::Base::CeilDiv(a0, a0TileBase);
     int64_t totalTilesMax = a1 * a0FactorMax;
-    int64_t a0InnerMax = CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
+    int64_t a0InnerMax = Ops::Base::CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
     std::cout << "a0Inner: " << a0Inner << std::endl;
     int64_t tileA0Len = a0Inner * a0TileBase;
-    int64_t a0Outer = CeilDiv(a0, tileA0Len);
+    int64_t a0Outer = Ops::Base::CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
-
-    int64_t a1Inner = 1;
 
     // 分核
     int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
+    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
+    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 
     td_.set_totalTiles(totalTiles);
     td_.set_tilesPerCore(tilesPerCore);

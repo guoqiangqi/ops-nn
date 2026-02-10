@@ -34,21 +34,6 @@ constexpr int64_t A0_UB_FACTOR_COEF = 2;
 } // namespace
 
 namespace optiling {
-
-inline static int64_t CeilDiv(int64_t value, int64_t factor) 
-{
-    int64_t valueNum = 0;
-    if (factor == 0) {
-        return value;
-    }
-    if (value % factor == 0) {
-        valueNum = value / factor;
-    } else {
-        valueNum = value / factor + 1;
-    }
-    return valueNum;
-}
-
 bool InstanceNormARAWelfordTiling::IsCapable()
 {
     return true;
@@ -132,11 +117,11 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     int64_t vlLength = vectorLength / sizeof(float);
 
     int64_t tileA0Len = vlLength * A0_UB_FACTOR_COEF;
-    int64_t a0Outer = CeilDiv(a0, tileA0Len);
+    int64_t a0Outer = Ops::Base::CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
     int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    blockNum_ = CeilDiv(totalTiles, tilesPerCore);
+    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
+    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
     
     td_.set_a0Outer(a0Outer);
     td_.set_tileA0Tail(tileA0Tail);

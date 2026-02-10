@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_batch_norm_v3_tiling.h
- * \brief test BatchNormV3CompileInfo Op Tiling
- */
 #ifndef OPS_BUILT_IN_OP_TEST_TILING_RUNTIME_BATCH_NORM_V3_H_
 #define OPS_BUILT_IN_OP_TEST_TILING_RUNTIME_BATCH_NORM_V3_H_
 

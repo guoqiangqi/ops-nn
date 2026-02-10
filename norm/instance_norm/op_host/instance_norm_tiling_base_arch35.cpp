@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_norm_v3_tiling_arch35.cpp
+ * \file instance_norm_tiling_base_arch35.cpp
  * \brief
  */
 #include <vector>
@@ -30,27 +30,10 @@ constexpr int64_t DIM_2 = 2;
 constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
 
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
-
 const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
 } // namespace
 
 namespace optiling {
-inline static int64_t CeilDiv(int64_t value, int64_t factor)
-{
-    int64_t valueNum = 0;
-    if (factor == 0) {
-        return value;
-    }
-    if (value % factor == 0) {
-        valueNum = value / factor;
-    } else {
-        valueNum = value / factor + 1;
-    }
-    return valueNum;
-}
-
-
 ge::graphStatus InstanceNormRegbaseTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -86,9 +69,6 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilonPtr = attrs->GetFloat(ATTR_EPSILON_IDX);
     epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
-
-    // 问：这里是否需要获取Attr0里的format，Attr里的format到底有没有用？因为下面有Desc
-
     // 获取输入shape
     auto xShape = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
@@ -189,22 +169,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::DoLibApiTiling()
 ge::graphStatus InstanceNormRegbaseTilingBase::GetWorkspaceSize()
 {
     // 计算workspace大小
-    workspaceSize_ = MINIMAL_WORKSPACE;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
-
-ge::graphStatus InstanceNormRegbaseTilingBase::GetA1A0Tiling()
-{
-    // 计算A0轴上的单位个数
-    a0OuterNum_ = CeilDiv(a0, a0InnerLength_);
-    a0TailLength_ = a0 - a0InnerLength_ * (a0OuterNum_ - 1);
-
-    // 分核
-    totalTiles_ = a1 * a0OuterNum_;        // 总的单位个数
-    tilesPerCore_ = CeilDiv(totalTiles_, static_cast<int64_t>(aicoreParams_.blockDim));       // 每个核上的单位个数
-    blockNum_ = CeilDiv(totalTiles_, tilesPerCore_);   // 实际使用的核数
-
-    return ge::GRAPH_SUCCESS;
-}
-
 } // namespace optiling

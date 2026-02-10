@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file instance_norm_tiling_ar_split_r_arch35.cpp
+ * \file instance_norm_tiling_ar_welford_arch35.cpp
  * \brief
  */
 
