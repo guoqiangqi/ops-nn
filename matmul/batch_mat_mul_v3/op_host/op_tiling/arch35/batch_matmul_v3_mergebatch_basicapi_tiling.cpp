@@ -34,7 +34,7 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
     if (isNotEqualBatch)  {
         return false;
     }
-    // each aic should process at least 4 batchs
+    // each aic should process at least 4 batches
     if (batchInfo_->batchC < MIN_BATCH_L0 * compileInfo_.aicNum) {
         return false;
     }
@@ -83,7 +83,7 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
     uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
         ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
     uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
-    // 4 bufer for al1_db and bl1_db
+    // 4 buffer for al1_db and bl1_db
     uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
         compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
     uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),

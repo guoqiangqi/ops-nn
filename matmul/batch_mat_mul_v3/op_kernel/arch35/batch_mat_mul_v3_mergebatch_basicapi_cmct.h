@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_mat_mul_v3_mergebatch_basicapi_act.h
+ * \file batch_mat_mul_v3_mergebatch_basicapi_cmct.h
  * \brief
  */
 #ifndef BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_ACT_H
