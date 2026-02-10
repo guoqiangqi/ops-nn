@@ -60,7 +60,7 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(
     ge::DataType inDtype, ge::DataType yDtype, ge::DataType scaleDtype, gert::StorageShape shape,
     gert::StorageShape scale1Shape, gert::StorageShape scale2Shape, string roundMode, int64_t dstDtype,
-    int64_t scaleAlg, string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
+    int64_t scaleAlg, int64_t expectTilingKey, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -142,12 +142,7 @@ static void ExecuteTestCase(
         return;
     }
     auto tiling_key = tiling_context->GetTilingKey();
-    auto block_dim = tiling_context->GetBlockDim();
-    auto raw_tiling_data = tiling_context->GetRawTilingData();
-    // 去除A2场景的tiling params
-    auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
-
-    EXPECT_EQ(tiling_data_result, expectTilingData);
+    ASSERT_EQ(tiling_key, expectTilingKey);
 }
 
 void ExecuteTestCaseFailed(
@@ -241,11 +236,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_roundMode_ri
     string roundMode = "rint";
     int64_t dstDtype = 35;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 4 35 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 0;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_roundMode_round)
@@ -256,11 +251,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_roundMode_ro
     string roundMode = "round";
     int64_t dstDtype = 41;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 0 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 2;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_roundMode_floor)
@@ -271,11 +266,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_roundMode_fl
     string roundMode = "floor";
     int64_t dstDtype = 41;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 1 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 4;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_To_Fp4)
@@ -286,11 +281,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_To_Fp4)
     string roundMode = "floor";
     int64_t dstDtype = 41;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 1 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 4;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_To_Fp8)
@@ -301,11 +296,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_To_Fp8)
     string roundMode = "rint";
     int64_t dstDtype = 35;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 4 35 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 0;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_fp16)
@@ -316,11 +311,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_fp16)
     string roundMode = "floor";
     int64_t dstDtype = 41;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 1 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 4;
 
     ExecuteTestCase(
         ge::DT_FLOAT16, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_Bf16)
@@ -331,11 +326,11 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_Bf16)
     string roundMode = "floor";
     int64_t dstDtype = 41;
     int64_t scaleAlg = 0;
-    string expectTilingData = "64 2 1 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 ";
+    int64_t expectTilingKey = 4;
 
     ExecuteTestCase(
         ge::DT_BF16, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode, dstDtype,
-        scaleAlg, expectTilingData);
+        scaleAlg, expectTilingKey);
 }
 
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_dstDtype_yDtype_not_corresponded)

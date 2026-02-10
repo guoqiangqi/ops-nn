@@ -314,7 +314,8 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
     tilingParams.dimNeg1IsOdd =
         Ops::Base::CeilDiv(tilingParams.dimNeg1, tilingParams.blockSize) % DIGIT_TWO == 0 ? 0 : 1; // 尾轴scale奇数列补0
     tilingParams.dimNeg2IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.blockSize) % DIGIT_TWO == 0 ?
-                                    0 : 1; // 非尾轴scale奇数行补0
+                                    0 :
+                                    1; // 非尾轴scale奇数行补0
 
     tilingParams.blockCountPerBatch = tilingParams.dimNeg2SplitBlockNum * tilingParams.dimNeg1BlockNum;
     tilingParams.scale1ColCountPerBatch =
@@ -359,15 +360,6 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::DoTiling()
     SetTilingData();
     PrintTilingData();
 
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    auto rawTilingData = context_->GetRawTilingData();
-    if (tilingData.GetDataSize() > rawTilingData->GetCapacity()) {
-        OP_LOGD(context_->GetNodeName(), "Tiling DataSize Greater than capacity, please check.");
-        return ge::GRAPH_FAILED;
-    }
-    tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
 
@@ -397,31 +389,31 @@ void DynamicMxQuantWithDualAxisTiling::SetTilingKey()
 
 void DynamicMxQuantWithDualAxisTiling::SetTilingData()
 {
-    tilingData.set_totalCoreNum(tilingParams.totalCoreNum);
-    tilingData.set_usedCoreNum(tilingParams.usedCoreNum);
-    tilingData.set_roundMode(tilingParams.roundMode);
-    tilingData.set_dstType(tilingParams.dstType);
-    tilingData.set_scaleAlg(tilingParams.scaleAlg);
-    tilingData.set_blockSize(tilingParams.blockSize);
-    tilingData.set_dim0(tilingParams.dim0);
-    tilingData.set_dimNeg2(tilingParams.dimNeg2);
-    tilingData.set_dimNeg1(tilingParams.dimNeg1);
-    tilingData.set_blockW(tilingParams.blockW);
-    tilingData.set_tilingKey(tilingParams.tilingKey);
-    tilingData.set_splitBlockH(tilingParams.splitBlockH);
-    tilingData.set_dimNeg2Tail(tilingParams.dimNeg2Tail);
-    tilingData.set_dimNeg1Tail(tilingParams.dimNeg1Tail);
-    tilingData.set_dimNeg2SplitBlockNum(tilingParams.dimNeg2SplitBlockNum);
-    tilingData.set_dimNeg1BlockNum(tilingParams.dimNeg1BlockNum);
-    tilingData.set_blockPerHeadCore(tilingParams.blockPerHeadCore);
-    tilingData.set_blockPerTailCore(tilingParams.blockPerTailCore);
-    tilingData.set_headCoreNum(tilingParams.headCoreNum);
-    tilingData.set_dimNeg2IsOdd(tilingParams.dimNeg2IsOdd);
-    tilingData.set_dimNeg1IsOdd(tilingParams.dimNeg1IsOdd);
-    tilingData.set_dimNeg1IsPad(tilingParams.dimNeg1IsPad);
-    tilingData.set_blockCountPerBatch(tilingParams.blockCountPerBatch);
-    tilingData.set_scale1ColCountPerBatch(tilingParams.scale1ColCountPerBatch);
-    tilingData.set_scale2RowCountPerBatch(tilingParams.scale2RowCountPerBatch);
+    tilingData.totalCoreNum = tilingParams.totalCoreNum;
+    tilingData.usedCoreNum = tilingParams.usedCoreNum;
+    tilingData.roundMode = tilingParams.roundMode;
+    tilingData.dstType = tilingParams.dstType;
+    tilingData.scaleAlg = tilingParams.scaleAlg;
+    tilingData.blockSize = tilingParams.blockSize;
+    tilingData.dim0 = tilingParams.dim0;
+    tilingData.dimNeg2 = tilingParams.dimNeg2;
+    tilingData.dimNeg1 = tilingParams.dimNeg1;
+    tilingData.blockW = tilingParams.blockW;
+    tilingData.tilingKey = tilingParams.tilingKey;
+    tilingData.splitBlockH = tilingParams.splitBlockH;
+    tilingData.dimNeg2Tail = tilingParams.dimNeg2Tail;
+    tilingData.dimNeg1Tail = tilingParams.dimNeg1Tail;
+    tilingData.dimNeg2SplitBlockNum = tilingParams.dimNeg2SplitBlockNum;
+    tilingData.dimNeg1BlockNum = tilingParams.dimNeg1BlockNum;
+    tilingData.blockPerHeadCore = tilingParams.blockPerHeadCore;
+    tilingData.blockPerTailCore = tilingParams.blockPerTailCore;
+    tilingData.headCoreNum = tilingParams.headCoreNum;
+    tilingData.dimNeg2IsOdd = tilingParams.dimNeg2IsOdd;
+    tilingData.dimNeg1IsOdd = tilingParams.dimNeg1IsOdd;
+    tilingData.dimNeg1IsPad = tilingParams.dimNeg1IsPad;
+    tilingData.blockCountPerBatch = tilingParams.blockCountPerBatch;
+    tilingData.scale1ColCountPerBatch = tilingParams.scale1ColCountPerBatch;
+    tilingData.scale2RowCountPerBatch = tilingParams.scale2RowCountPerBatch;
 }
 
 void DynamicMxQuantWithDualAxisTiling::PrintTilingData()
@@ -435,14 +427,13 @@ void DynamicMxQuantWithDualAxisTiling::PrintTilingData()
         "blockPerHeadCore: %ld, blockPerTailCore: %ld, headCoreNum: %ld, "
         "dimNeg2IsOdd: %ld, dimNeg1IsOdd: %ld, dimNeg1IsPad: %ld, blockCountPerBatch: %ld, "
         "scale1ColCountPerBatch: %ld, scale2RowCountPerBatch: %ld ",
-        tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum(), tilingData.get_roundMode(),
-        tilingData.get_dstType(), tilingData.get_scaleAlg(), tilingData.get_dim0(), tilingData.get_dimNeg2(),
-        tilingData.get_dimNeg1(), tilingData.get_blockSize(), tilingData.get_blockW(), tilingData.get_tilingKey(),
-        tilingData.get_splitBlockH(), tilingData.get_dimNeg2Tail(), tilingData.get_dimNeg1Tail(),
-        tilingData.get_dimNeg2SplitBlockNum(), tilingData.get_dimNeg1BlockNum(), tilingData.get_blockPerHeadCore(),
-        tilingData.get_blockPerTailCore(), tilingData.get_headCoreNum(), tilingData.get_dimNeg2IsOdd(),
-        tilingData.get_dimNeg1IsOdd(), tilingData.get_dimNeg1IsPad(), tilingData.get_blockCountPerBatch(),
-        tilingData.get_scale1ColCountPerBatch(), tilingData.get_scale2RowCountPerBatch());
+        tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.roundMode, tilingData.dstType, tilingData.scaleAlg,
+        tilingData.dim0, tilingData.dimNeg2, tilingData.dimNeg1, tilingData.blockSize, tilingData.blockW,
+        tilingData.tilingKey, tilingData.splitBlockH, tilingData.dimNeg2Tail, tilingData.dimNeg1Tail,
+        tilingData.dimNeg2SplitBlockNum, tilingData.dimNeg1BlockNum, tilingData.blockPerHeadCore,
+        tilingData.blockPerTailCore, tilingData.headCoreNum, tilingData.dimNeg2IsOdd, tilingData.dimNeg1IsOdd,
+        tilingData.dimNeg1IsPad, tilingData.blockCountPerBatch, tilingData.scale1ColCountPerBatch,
+        tilingData.scale2RowCountPerBatch);
 }
 
 static ge::graphStatus TilingForDynamicMxQuantWithDualAxis(gert::TilingContext* context)
