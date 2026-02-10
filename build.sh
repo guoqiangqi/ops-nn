@@ -24,6 +24,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
+  "simulator"
 )
 
 source "./install_deps.sh"
@@ -286,6 +287,7 @@ usage() {
         echo "    bash build.sh --run_example mat_mul_v3 eager --example_name=mm"
         echo "    bash build.sh --run_example mat_mul_v3 eager cust"
         echo "    bash build.sh --run_example mat_mul_v3 eager cust --vendor_name=custom"
+        echo "    bash build.sh --run_example mat_mul_v3 eager cust --vendor_name=custom --simulator"
         return
         ;;
       genop)
@@ -614,6 +616,7 @@ checkopts() {
   OP_KERNEL_AICPU=FALSE
   ENABLE_CREATE_LIB=FALSE
   ENABLE_RUN_EXAMPLE=FALSE
+  ENABLE_SIMULATOR=FALSE
   BUILD_LIBS=()
   UT_TARGES=()
 
@@ -789,6 +792,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
+        simulator) ENABLE_SIMULATOR=TRUE ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
