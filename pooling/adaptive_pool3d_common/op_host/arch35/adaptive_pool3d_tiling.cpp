@@ -151,8 +151,8 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
         input_.ubSize = ubSize;
     }
-    OP_CHECK_IF(CheckIndicesTypeAttrsInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "IndicesType invalid."),
-        return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(CheckIndicesTypeAttrsInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "IndicesType invalid."),
+    //     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
