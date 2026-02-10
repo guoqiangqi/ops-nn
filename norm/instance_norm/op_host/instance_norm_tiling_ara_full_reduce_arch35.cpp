@@ -35,9 +35,10 @@ constexpr int64_t LOG_2 = 2;
 namespace optiling {
 bool InstanceNormARAFullReduceTiling::IsCapable()
 {
-    std::cout << "start IsCapable ..." << std::endl;
+    if (format != FORMAT_NHWC && format != FORMAT_NDHWC) {
+        return false;
+    }
     int64_t a0TileBase = VECTOR_LENGTH / sizeof(float);
-
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
@@ -52,7 +53,6 @@ bool InstanceNormARAFullReduceTiling::IsCapable()
                          FP32_BYTE * 2 +                 // gamma + beta
                          FP32_BYTE) /                    // rstdbuf
                         a0TileBase;
-    std::cout << "factorMax: " << factorMax << std::endl;
     if (factorMax >= 1) {
         return true;
     }
@@ -89,7 +89,6 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
 
 ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
 {
-    std::cout << "start DoOpTiling ..." << std::endl;
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
@@ -112,7 +111,6 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     int64_t a0InnerMax = Ops::Base::CeilDiv(totalTilesMax, static_cast<int64_t>(aicoreParams_.blockDim));
     int64_t a0Inner = a0InnerMax < factorMax ? a0InnerMax : factorMax;
     a0Inner = a0Inner < a0FactorMax ? a0Inner : a0FactorMax;
-    std::cout << "a0Inner: " << a0Inner << std::endl;
     int64_t tileA0Len = a0Inner * a0TileBase;
     int64_t a0Outer = Ops::Base::CeilDiv(a0, tileA0Len);
     int64_t tileA0Tail = a0 - tileA0Len * (a0Outer - 1);
