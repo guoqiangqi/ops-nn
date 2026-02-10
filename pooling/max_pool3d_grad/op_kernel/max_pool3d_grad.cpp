@@ -41,5 +41,4 @@ extern "C" __global__ __aicore__ void max_pool3d_grad(
     Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int64_t, true> op(pipe, tilingData);
     op.Init(orig_x, orig_y, grads, y);
     op.Process();
-#endif
 }
