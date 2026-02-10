@@ -61,14 +61,6 @@ struct MaxPoolGradWithArgmaxInputInfoCommon {
     ge::Format inputFormat{ge::Format::FORMAT_NHWC};
 };
 
-<<<<<<< HEAD
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
- if (inShape.IsScalar()) {
-   return g_vec_1_shape;
- }
- return inShape;
-}
-=======
 static constexpr int64_t DIMS_FOUR = 4;
 static constexpr int64_t ATTR_INDEX_KSIZE = 0;
 static constexpr int64_t ATTR_INDEX_STRIDES = 1;
@@ -84,7 +76,6 @@ static constexpr int64_t DTYPE_INT64 = 9;
 static constexpr int64_t INPUT_X = 0;
 static constexpr int64_t INPUT_GRAD = 1;
 static constexpr int64_t INPUT_ARGMAX = 2;
->>>>>>> 6fbc950c (dev max_pool3d_grad)
 
 struct MaxPoolGradWithArgmaxHardwareInfo {
     int64_t coreNum{0};
