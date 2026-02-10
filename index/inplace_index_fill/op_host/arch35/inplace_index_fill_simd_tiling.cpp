@@ -23,7 +23,7 @@ namespace optiling
 {
 constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
 constexpr int64_t INDICES_UB_BUFFER_SIZE_THRESHOLD = 2048;
-constexpr int64_t BLOCK_SIZE = GetUbBlockSize();
+constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 constexpr uint64_t TILING_KEY_SIMD = 1000;
 
 bool InplaceIndexFillTilingSimd::IsCapable()
@@ -82,7 +82,7 @@ void InplaceIndexFillTilingSimd::UBTiling() {
 
 ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 {
- 	BlockTiling()
+ 	BlockTiling();
     UBTiling();
  	SetTilingData();
  	return ge::GRAPH_SUCCESS;
@@ -90,7 +90,7 @@ ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 
 void InplaceIndexFillTilingSimd::DumpTilingInfo()
 {
- 	OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+ 	OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
 }
 
 void InplaceIndexFillTilingSimd::SetTilingData() {
@@ -115,7 +115,7 @@ void InplaceIndexFillTilingSimd::SetTilingData() {
  	
 }
 
-uint64_t GetTilingKey() const{
+uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{
     return TILING_KEY_SIMD;
 }
  
