@@ -110,5 +110,33 @@ public :
     MaxPoolGradWithArgmaxInputInfoCommon inputData;
     MaxPoolGradWithArgmaxHardwareInfo hardwareData;
 };
+ 
+ static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
+ {
+    int64_t tmpHGrad, tmpWGrad;
+    if (padModeStr == "VALID") {
+      tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
+      tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
+    } else if (padModeStr == "SAME") {
+      tmpHGrad = (inputData.hX + inputData.hStride -1) / inputData.hStride;
+      tmpWGrad = (inputData.wX + inputData.wStride -1) / inputData.wStride;
+    }
+
+    if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad || inputData.nX != inputData.nGrad ||
+        inputData.cX != inputData.cGrad) {
+        std::string s = "MaxPoolGradWithArgmax";
+        OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
+                inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
+                inputData.wGrad);
+        return false;
+    }
+    return true;
+ }
+
+ static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+ {
+     int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
+     return planeSize > static_cast<int64_t>(INT32_MAX);
+ }
 }  // namespace optiling
 #endif
