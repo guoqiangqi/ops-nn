@@ -36,7 +36,6 @@ bool ScatterAddWithSortedSimtTiling::IsCapable()
     }
     bool isSimt = varShape_[1] * updatesDtypeSize_ < SIMT_INNER_THRES;
     return isSimt ;
-
 }
 
 void ScatterAddWithSortedSimtTiling::SetTilingData()
@@ -44,12 +43,11 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_ = context_->GetTilingData<ScatterAddWithSortedSimtTilingData>();
     tilingData_->varShape[0] = varShape_[0];
     tilingData_->varShape[1] = varShape_[1];
-    tilingData_->indicesNum = indicesNum_;
     tilingData_->normBlockIndices = normBlockIndices_;
-    tilingData_->indicesNum = tailBlockIndices_;
+    tilingData_->tailBlockIndices = tailBlockIndices_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
-    return;
+    return ge::GRAPH_SUCCESS;;
 }
 
 
@@ -103,7 +101,6 @@ void ScatterAddWithSortedSimtTiling::DumpTilingInfo()
     info << ", usedCoreNum: " << tilingData_->usedCoreNum;
     info << ", varShape[0]: " << tilingData_->varShape[0];
     info << ", varShape[1]: " << tilingData_->varShape[1];
-    info << ", indicesNum: " << tilingData_->indicesNum;
     info << ", normBlockIndices: " << tilingData_->normBlockIndices;
     info << ", indicesNum: " << tilingData_->tailBlockIndices;
 
