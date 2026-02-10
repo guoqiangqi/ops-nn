@@ -335,13 +335,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     wAxisIndex_ = tempTail2 % wOutputOuter_;
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
-    // printf("dAxisIndex_:%ld", dAxisIndex_);
-    // printf("dOutputActual_:%ld", dOutputActual_);
-    // printf("hAxisIndex_:%ld", hAxisIndex_);
-    // printf("hOutputActual_:%ld", hOutputActual_);
-    // printf("wAxisIndex_:%ld", wAxisIndex_);
-    // printf("wOutputActual_:%ld", wOutputActual_);
-
     // 以上计算得到 本ub在gm上的所有偏移
     // 计算 左上角的 std sth stw
     // 计算 右下角的 edd edh edw
@@ -353,24 +346,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     hEndRightCornerIdx = GetEndFromOutputInputSize(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_, hOutput_);
     wEndRightCornerIdx = GetEndFromOutputInputSize(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_, wOutput_);
 
-    // printf("dStLeftCornerIdx:%ld", dStLeftCornerIdx);
-    // printf("hStLeftCornerIdx:%ld", hStLeftCornerIdx);
-    // printf("wStLeftCornerIdx:%ld", wStLeftCornerIdx);
-    // printf("dEndRightCornerIdx:%ld", dEndRightCornerIdx);
-    // printf("hEndRightCornerIdx:%ld", hEndRightCornerIdx);
-    // printf("wEndRightCornerIdx:%ld", wEndRightCornerIdx);
-
     // 32B对齐 Ceil 也不需要?
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
-    // // 根据input反算argmax需要的范围
-    // // Adamaxpool 直接左上角右下角一算就可以得到grad的范围了
-    // int64_t dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_, strideD_);
-    // int64_t dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
-    // int64_t hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
-    // int64_t hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
-    // int64_t wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
-    // int64_t wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
 
     // 算一下 要把argmax也搬进来
     wGradInputActual_ = wEndRightCornerIdx - wStLeftCornerIdx;
@@ -433,10 +411,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CopyOut()
     int64_t hBase = hAxisIndex_ * hOutputInner_ * wOutput_;
     int64_t wBase = wAxisIndex_ * wOutputInner_;
     int64_t outputGmOffset = ncBase + dBase + hBase + wBase;
-
-    if (blockIdx_ == 0) {
-        printf("outputGmOffset: %ld", outputGmOffset);
-    }
 
     LoopModeParams loopModeParamsT;
     loopModeParamsT.loop1Size = dOutputActual_;
@@ -714,17 +688,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
         INDEX gradStWIdx = gmStWAddr[loopGradInputIdx];
         INDEX gradEdWIdx = gmEdWAddr[loopGradInputIdx];
 
-        if (blockIdx_ == 0) {
-            printf("gradInputValue[%d]:%f", loopGradInputIdx, gradInputValue);
-            printf("gradHightIdx[%d]:%d", loopGradInputIdx, gradHightIdx);
-            printf("gradStDIdx[%d]:%d", loopGradInputIdx, gradStDIdx);
-            printf("gradEdDIdx[%d]:%d", loopGradInputIdx, gradEdDIdx);
-            printf("gradStHIdx[%d]:%d", loopGradInputIdx, gradStHIdx);
-            printf("gradEdHIdx[%d]:%d", loopGradInputIdx, gradEdHIdx);
-            printf("gradStWIdx[%d]:%d", loopGradInputIdx, gradStWIdx);
-            printf("gradEdWIdx[%d]:%d", loopGradInputIdx, gradEdWIdx);
-        }
-
         INDEX gradKernelD = gradEdDIdx - gradStDIdx;
         INDEX gradKernelH = gradEdHIdx - gradStHIdx;
         INDEX gradKernelW = gradEdWIdx - gradStWIdx;
@@ -743,10 +706,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
             uint16_t wloopCount = gradKernelW / vlFullSize;
             uint32_t wloopCountTail = gradKernelW % vlFullSize;
-            if (blockIdx_ == 0) {
-                printf("wloopCount[%d]:%d", loopGradInputIdx, wloopCount);
-                printf("wloopCountTail[%d]:%d", loopGradInputIdx, wloopCountTail);
-            }
+
             for (uint32_t dloopIdx = gradStDIdx; dloopIdx < gradEdDIdx; ++dloopIdx) {
                 for (uint32_t hloopIdx = gradStHIdx; hloopIdx < gradEdHIdx; ++hloopIdx) {
                     // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
@@ -777,9 +737,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         }
                     }
                     highDHWOffset += wloopCount * vlFullSize;
-                    if (blockIdx_ == 0) {
-                        printf("highDHWOffset[%d]:%d", loopGradInputIdx, highDHWOffset);
-                    }
+
                     // 计算尾部
                     __VEC_SCOPE__
                     {
@@ -812,14 +770,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
             // 头部数量 这里一定不高于 GRADINPUT_ONE_VL
             uint32_t maskCountFull = gradKernelW * maxWParaNum;
             uint32_t maskCountTail = gradKernelW * hwloopCountTail;
-
-            if (blockIdx_ == 0) {
-                printf("maxWParaNum[%d]:%d", loopGradInputIdx, maxWParaNum);
-                printf("hwloopCount[%d]:%d", loopGradInputIdx, hwloopCount);
-                printf("hwloopCountTail[%d]:%d", loopGradInputIdx, hwloopCountTail);
-                printf("maskCountFull[%d]:%d", loopGradInputIdx, maskCountFull);
-                printf("maskCountTail[%d]:%d", loopGradInputIdx, maskCountTail);
-            }
 
             for (uint32_t dloopIdx = gradStDIdx; dloopIdx < gradEdDIdx; ++dloopIdx) {
                 // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
@@ -869,9 +819,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
                     }
                 }
-                if (blockIdx_ == 0) {
-                    printf("highDHOffset[%d]:%d", loopGradInputIdx, highDHOffset);
-                }
+
                 // 尾部hw
                 __VEC_SCOPE__
                 {
@@ -933,14 +881,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
             uint32_t hOutputActualU32 = hOutputActual_;
             uint32_t wOutputAlignedU32 = wOutputAligned_;
             uint32_t outputHWAlign = hOutputActualU32 * wOutputAlignedU32;
-
-            if (blockIdx_ == 0) {
-                printf("maxHWParaNum[%d]:%d", loopGradInputIdx, maxHWParaNum);
-                printf("dhwloopCount[%d]:%d", loopGradInputIdx, dhwloopCount);
-                printf("dhwloopCountTail[%d]:%d", loopGradInputIdx, dhwloopCountTail);
-                printf("maskCountFull[%d]:%d", loopGradInputIdx, maskCountFull);
-                printf("maskCountTail[%d]:%d", loopGradInputIdx, maskCountTail);
-            }
 
             // 不需要外抛的D循环了
             // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
@@ -1005,9 +945,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
                 }
             }
-            if (blockIdx_ == 0) {
-                printf("highOffset[%d]:%d", loopGradInputIdx, highOffset);
-            }
+
             // 尾部dhw
             __VEC_SCOPE__
             {
