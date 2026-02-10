@@ -413,10 +413,16 @@ __aicore__ inline void InitTque(Intf *self)
     uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer + bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
-
+    uint32_t aMatrixByteSizeAligned = AlignUp(aMatrixByteSize, 32);
+    uint32_t bMatrixByteSizeAligned = AlignUp(bMatrixByteSize, 32);
+    auto addral1ping = Std::make_tuple(0, aMatrixByteSizeAligned - 1);
+    auto addral1pong = Std::make_tuple(256 * 1024, 256 * 1024 + aMatrixByteSizeAligned -1);
+    auto addrbl1ping = Std::make_tuple(aMatrixByteSizeAligned, aMatrixByteSizeAligned + bMatrixByteSizeAligned - 1);
+    auto addrbl1pong = Std::make_tuple(256 * 1024 + aMatrixByteSizeAligned, 256 * 1024 + aMatrixByteSizeAligned + bMatrixByteSizeAligned - 1);
     if (IsL1bUseTQue<Intf>(self)) {
         if ASCEND_IS_AIC {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
+            // self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping, addrbl1pong);
         }
     } else {
         self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
@@ -426,7 +432,8 @@ __aicore__ inline void InitTque(Intf *self)
     }
 
     if ASCEND_IS_AIC {
-        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        //self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, addral1ping, addral1pong);
 
         uint32_t baseMN = self->ctx.tiling_->baseM * self->ctx.tiling_->baseN;
         self->ctx.pipe_.InitBuffer(self->ctx.outQueL0C_, self->ctx.tiling_->cl0Pbuffer, baseMN * sizeof(typename Intf::L0cT));
