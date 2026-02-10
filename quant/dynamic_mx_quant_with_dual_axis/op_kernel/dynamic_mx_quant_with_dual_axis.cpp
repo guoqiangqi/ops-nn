@@ -14,6 +14,7 @@
  */
 
 #include "arch35/dynamic_mx_quant_with_dual_axis_base.h"
+#include "arch35/dynamic_mx_quant_with_dual_axis_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -54,7 +55,8 @@ __global__ __aicore__ void dynamic_mx_quant_with_dual_axis(
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-    GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantWithDualAxisTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(DynamicMxQuantWithDualAxisTilingData);
+    GET_TILING_DATA(tilingData, tiling);
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
     DynamicMxQuantWithDualAxisBase<DTYPE_X, DTYPE_Y1, DTYPE_Y2, ascendcRoundMode, scaleAlg> op(&tilingData, &pipe);
