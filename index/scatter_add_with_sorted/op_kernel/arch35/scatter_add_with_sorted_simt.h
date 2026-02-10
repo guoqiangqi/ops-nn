@@ -68,9 +68,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
 class ScatterAddWithSortedSIMT {
 public:
-    __aicore__ inline ScatterAddWithSortedSIMT(void){};
-    __aicore__ inline ScatterAddWithSortedSIMT(const ScatterAddWithSortedSimtTilingData& tilingData, TPipe& pipe)
-        : tilingData_(tilingData), pipe_(pipe){};
+    __aicore__ inline ScatterAddWithSortedSIMT(const ScatterAddWithSortedSimtTilingData& tilingData)
+        : tilingData_(tilingData){};
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos);
     __aicore__ inline void Process();
@@ -80,8 +79,6 @@ private:
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<U> posGm_;
     AscendC::GlobalTensor<T> updatesGm_;
-
-    TPipe& pipe_;
     const ScatterAddWithSortedSimtTilingData* tilingData_;
 
     uint32_t blockIdx_ = 0;
@@ -90,7 +87,7 @@ private:
 
 
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
-__aicore__ inline void ScatterAddWithSortedSIMT<T, U, updatesIsScalar>::Init(
+__aicore__ inline void ScatterAddWithSortedSIMT<T, U, isUpdateScalar>::Init(
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos)
 {
     blockIdx_ = GetBlockIdx();

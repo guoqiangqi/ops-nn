@@ -40,22 +40,22 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_TENSOR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op;
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_SCALAR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op;
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_TENSOR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op;
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_SCALAR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op;
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     }
