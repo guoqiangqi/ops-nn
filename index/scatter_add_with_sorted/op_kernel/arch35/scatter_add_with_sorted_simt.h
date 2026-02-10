@@ -116,7 +116,6 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::P
     }
 
     ADDR_T totalCol = static_cast<uint32_t>(tilingData_.varShape[1]);
-    ADDR_T indicesSize = static_cast<ADDR_T>(tilingData_.indicesSize);
     ADDR_T varFirstDimSize = static_cast<ADDR_T>(tilingData_.varShape[0]);
 
     uint32_t blockIdx = blockIdx_;
