@@ -86,7 +86,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>-</td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
-      <td>(k，m)</td>
+      <td>2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>-</td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
-      <td>(k，n)</td>
+      <td>2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -110,7 +110,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>(ceil(k / 64), m, 2)</td>
+      <td>3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -124,7 +124,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>(ceil(k / 64), n, 2)</td>
+      <td>3</td>
       <td>√</td>
     </tr>
     <tr>
@@ -138,7 +138,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       </td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>(M，N)</td>
+      <td>2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -261,10 +261,14 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 - 确定性说明：aclnnQuantBatchMatmulInplaceAdd 默认确定性实现。
 - 当前仅支持 transposeX1 为 true，transposeX2 为 false。
 - 动态量化（mx 量化）场景支持的数据类型为：
-  - 数据类型组合要满足下表：
+  - 输入和输出支持以下数据类型组合：
     | x1 | x2 | x1Scale | x2Scale | outRef |
     |:-------:|:-------:| :------- | :------ | :------ |
     |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| FLOAT8_E8M0 | FLOAT8_E8M0 | FLOAT32 |
+  - x1数据类型、x2数据类型、x1、x2、x1Scale、x2Scale和groupSize的取值关系：
+      | x1数据类型 | x2数据类型 | x1 shape | x2 shape | x1Scale Shape | x2Scale Shape | yRef Shape | [gsM, gsN, gsK] | groupSize |
+      |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
+      |FLOAT8_E5M2/FLOAT8_E4M3FN |FLOAT8_E5M2/FLOAT8_E4M3FN| (k, m) | (k, n) | (ceil(k / 64), m, 2) | (ceil(k / 64), n, 2) | (m, n) | [1, 1, 32] | 32 |
 
 ## 调用示例
 
