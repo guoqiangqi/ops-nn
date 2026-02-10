@@ -33,7 +33,7 @@ extern "C" __global__ __aicore__ void max_pool3d_grad(
 
     TPipe pipe;
     // KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    // REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
+    REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
     GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
     Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int64_t, true> op(pipe, tilingData);
     op.Init(orig_x, orig_y, grads, y);
