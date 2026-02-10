@@ -37,9 +37,8 @@ constexpr int64_t UB_RESVERVED_SIZE = 512;
 constexpr int64_t N_BUFFER = 2;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
-static constexpr uint64_t INDEX_FILL_SIMT_TILING_KEY         = 10011;
-static constexpr uint64_t INDEX_FILL_SIMD_BIG_Q_TILING_KEY   = 10000;
-static constexpr uint64_t INDEX_FILL_SIMD_SMALL_Q_TILING_KEY = 10001;
+static constexpr uint64_t INDEX_FILL_SIMT_TILING_KEY = 10011;
+static constexpr uint64_t INDEX_FILL_SIMD_TILING_KEY = 10000;
 
 struct IndexFillInputInfo {
     int64_t xDims;
