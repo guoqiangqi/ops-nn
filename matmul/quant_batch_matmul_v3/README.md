@@ -8,6 +8,9 @@
 |Ascend 950PR/Ascend 950DT|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|√|
+|Atlas 训练系列产品|x|
 |Kirin X90 处理器系列产品|√|
 |Kirin 9030 处理器系列产品|√|
 
@@ -52,6 +55,19 @@
       $$
       out = x1@x2 * scale * pertokenScaleOptional + bias
       $$
+  
+  - <term>Atlas 推理系列产品</term>：
+    - 无bias：
+
+      $$
+      out = x1@x2 * scale + offset
+      $$
+
+    - bias int32：
+
+      $$
+      out = (x1@x2 + bias) * scale + offset
+      $$
 
 ## 参数说明
 
@@ -68,14 +84,14 @@
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">x1</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">输入</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算中的左矩阵。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">INT8, INT4, HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E1M2, FLOAT4_E2M1</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">INT8, INT4, HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND, FRACTAL_NZ</span></td>
   </tr>
   <tr>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">x2</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">输入</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">矩阵乘运算中的右矩阵。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">INT8, INT4, HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E1M2, FLOAT4_E2M1</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">INT8, INT4, HIFLOAT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND, FRACTAL_NZ</span></td>
   </tr>
   <tr>
@@ -110,12 +126,12 @@
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">y</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">输出</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算的计算结果。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16, INT8, BF16, INT32, FLOAT32, HIFLOAT8, FLOAT8_E4M3FN</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16, INT8, BF16, INT32, FLOAT32</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
   </tr>
 </tbody></table>
 
-- Atlas A2 训练系列产品/Atlas A2 推理系列产品：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   - x1只支持INT8、INT4数据类型。
   - x2只支持INT8、INT4数据类型。
   - scale只支持UINT64、FLOAT32、INT64、BF16数据类型。
@@ -123,14 +139,13 @@
   - offset只支持FLOAT32数据类型。
   - pertoken_scale只支持FLOAT32数据类型。
   - y只支持FLOAT16和BFLOAT16数据类型。
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品：
-  - x1只支持INT8、INT4数据类型。
-  - x2只支持INT8、INT4数据类型。
-  - scale只支持UINT64、FLOAT32、INT64、BF16数据类型。
-  - bias只支持INT32，BFLOAT16，FLOAT16，FLOAT32数据类型。
-  - offset只支持FLOAT32数据类型。
-  - pertoken_scale只支持FLOAT32数据类型。
-  - y只支持FLOAT16和BFLOAT16数据类型。
+- <term>Atlas 推理系列产品</term>：
+  - x1只支持INT8数据类型。
+  - x2只支持INT8数据类型。
+  - scale只支持UINT64数据类型。
+  - bias只支持INT32数据类型。
+  - y只支持FLOAT16和INT32数据类型。
+  - pertoken_scale暂不支持。
 ## 约束说明
 
 - 不支持空tensor。
