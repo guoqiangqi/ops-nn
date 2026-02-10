@@ -28,7 +28,7 @@ public:
     ~MatMulV3BasicAswtTiling() override = default;
     bool CheckBL1FullLoad91095(uint64_t kAlignedValue, uint64_t nAlignedValue);
     bool CheckAL1FullLoad91095(uint64_t kAlignedValue, uint64_t mAlignedValue);
-    void AdjustBL1Tiling91095Basic(uint64_t biasBatchDimAll);
+    void AdjustBL1Tiling91095Basic(uint64_t biasBatchDimAll) const;
     void AdjustAL1Tiling91095Basic(uint64_t biasBatchDimAll);
 
 protected:
