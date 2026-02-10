@@ -28,8 +28,7 @@ static const size_t BASE_WSP_SIZE = 0;
 static const size_t GRAD_OUT_NUM = 3;
 
 bool LayerNormGradTilingBase::CheckShapeSame(
-    const gert::TilingContext* context_, const size_t leftIndex, const size_t rightIndex, const bool isLeftInput,
-    const bool isRightInput)
+    const size_t leftIndex, const size_t rightIndex, const bool isLeftInput, const bool isRightInput)
 {
     const gert::StorageShape* leftShape = nullptr;
     const gert::StorageShape* rightShape = nullptr;
@@ -65,8 +64,8 @@ bool LayerNormGradTilingBase::CheckShapeSame(
 }
 
 ge::graphStatus LayerNormGradTilingBase::InputDtypeCheck(
-    gert::TilingContext* context_, ge::DataType dyDtype, ge::DataType xDtype, 
-    ge::DataType varianceDtype, ge::DataType meanDtype, ge::DataType gammaDtype)
+    ge::DataType dyDtype, ge::DataType xDtype, ge::DataType varianceDtype,
+    ge::DataType meanDtype, ge::DataType gammaDtype)
 {
     // input check
     OP_CHECK_IF(
