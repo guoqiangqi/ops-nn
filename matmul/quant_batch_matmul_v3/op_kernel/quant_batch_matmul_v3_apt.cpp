@@ -72,6 +72,7 @@
 
 using namespace AscendC;
 using namespace matmul;
+using namespace QuantBatchMatmulV3;
 
 #ifndef FORMAT_FRACTAL_NZ
 #define FORMAT_FRACTAL_NZ
