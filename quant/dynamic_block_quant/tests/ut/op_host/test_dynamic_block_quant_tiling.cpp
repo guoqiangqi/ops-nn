@@ -597,3 +597,40 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
 }
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_single_row) {
+    gert::StorageShape shape = {{2, 40, 256}, {2, 40, 256}};
+    gert::StorageShape scaleShape = {{2, 40, 2}, {2, 40, 2}};
+    float minScale = 0.0;
+    string roundMode = "rint";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 80 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 1 ";
+
+    ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
+}
+
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8e4m3_smallBlock) {
+    gert::StorageShape shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape scaleShape = {{2, 1, 2}, {2, 1, 2}};
+    float minScale = 0.0;
+    string roundMode = "rint";
+    int64_t rowBlockSize = 128;
+    int64_t colBlockSize = 128;
+    string expectTilingData = "1210 64 253952 256 0 1 36 128 128 2 128 256 1 2 2 1 1 128 128 4 2 2 1 1 1 1 2 2 0 0 ";
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
+}
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_hifloat8_largeBlock) {
+    gert::StorageShape shape = {{2, 851, 312}, {2, 851, 312}};
+    gert::StorageShape scaleShape = {{2, 4, 2}, {2, 4, 2}};
+    float minScale = 0.0;
+    string roundMode = "round";
+    int64_t rowBlockSize = 256;
+    int64_t colBlockSize = 192;
+    string expectTilingData = "4222 64 253952 256 0 4 34 256 192 2 851 312 4 8 2 1 1 256 192 16 8 2 1 1 1 1 8 2 0 0 ";
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, expectTilingData);
+}

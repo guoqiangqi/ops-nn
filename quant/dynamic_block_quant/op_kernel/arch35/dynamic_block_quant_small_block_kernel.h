@@ -35,11 +35,11 @@ public:
 
 private:
     __aicore__ inline void CopyIn(
-        int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock);
+        int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock);
     __aicore__ inline void CopyOut(
-        int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset,
+        int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t baseXGmOffset,
         int64_t baseScaleOffset, int64_t nowRowBlock);
-    __aicore__ inline void Compute(int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t nowRowBlock);
+    __aicore__ inline void Compute(int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t nowRowBlock);
     __aicore__ inline void ComputeVF(int64_t rowNum, int64_t colNum, __ubuf__ T *xAddr, __ubuf__ float *scaleOutAddr, __ubuf__ U * yOutAddr);
     __aicore__ inline void ParseTilingData(const DynamicBlockQuantTilingData& tilingData);
 
@@ -274,12 +274,12 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Process()
         int64_t endBatch = endRowBlockNum / singleBatchRowBlockLoopNum_;
         int64_t endSingleBatchBlock = endRowBlockNum % singleBatchRowBlockLoopNum_;
 
-        int32_t blockRowNum = (endBatch - nowBatch) * rowNum_ + (endSingleBatchBlock - nowSingleBatchBlock) * blockSizeRow_;
+        int64_t blockRowNum = (endBatch - nowBatch) * rowNum_ + (endSingleBatchBlock - nowSingleBatchBlock) * blockSizeRow_;
         for (int32_t colUbLoopIdx = 0; colUbLoopIdx < colUbLoop_; colUbLoopIdx++) {
             int32_t blockCol = colUbLoopIdx == colUbLoop_ - 1 ? colCoreTileNum_ - colUbLoopIdx * colUbBlockLoopNum_ :
                                                                 colUbBlockLoopNum_;
             int64_t baseXGmOffset = ((nowBatch - preBatch_) * rowNum_ + (nowSingleBatchBlock - preSingleBatchBlock_) * blockSizeRow_) * colNum_ + colUbLoopIdx * colUbBlockLoopNum_ * blockSizeCol_;
-            int32_t blockColNum = colUbLoopIdx == colUbLoop_ - 1 ?
+            int64_t blockColNum = colUbLoopIdx == colUbLoop_ - 1 ?
                                       coreColNum_ - colUbLoopIdx * colUbBlockLoopNum_ * blockSizeCol_ :
                                       colUbBlockLoopNum_ * blockSizeCol_;
             int64_t baseScaleOffset =
@@ -293,7 +293,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Process()
 
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::CopyIn(
-    int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock)
+    int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t baseXGmOffset, int64_t nowRowBlock)
 {
     LocalTensor<T> inLocal = inQueue_.AllocTensor<T>();
 
@@ -413,7 +413,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::ComputeVF(int64
 
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Compute(
-    int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t nowRowBlock)
+    int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t nowRowBlock)
 {
     LocalTensor<T> inLocal = inQueue_.DeQue<T>();
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
@@ -423,23 +423,23 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Compute(
 
     LocalTensor<U> outLocal = outQueue_.AllocTensor<U>();
     __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
-    int32_t ubOffset = 0;
-    int32_t yOffset = 0;
+    int64_t ubOffset = 0;
+    int64_t yOffset = 0;
     int32_t inputColAlign = BLOCK_BYTE_32 / sizeof(T);
     int32_t outputColAlign = BLOCK_BYTE_32 / sizeof(U);
     
     for (int32_t rowIdx = 0; rowIdx < blockRow; rowIdx++) {
         int64_t tmpBlock = nowRowBlock + rowIdx;
         // 当前block的行数
-        int32_t rowBlockSize = 0;
+        int64_t rowBlockSize = 0;
         if (tmpBlock % singleBatchRowBlockLoopNum_ == singleBatchRowBlockLoopNum_ - 1) {
             rowBlockSize = tailBlockSizeRow_;
         } else {
             rowBlockSize = blockSizeRow_;
         }
         for (int32_t colIdx = 0; colIdx < blockCol; colIdx++) {
-            int32_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
-            int32_t scaleOffset = (rowIdx * blockCol + colIdx) * 8;
+            int64_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
+            int64_t scaleOffset = (rowIdx * blockCol + colIdx) * 8;
             ComputeVF(rowBlockSize, colBlockSize, xLocalAddr + ubOffset, scaleLocalAddr + scaleOffset, outLocalAddr + yOffset);
             int64_t xTotalNum = rowBlockSize * colBlockSize;
             ubOffset = ubOffset + (xTotalNum + inputColAlign - 1) / inputColAlign * inputColAlign;
@@ -454,7 +454,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::Compute(
 
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
-    int32_t blockRow, int32_t blockCol, int32_t blockRowNum, int32_t blockColNum, int64_t baseXGmOffset,
+    int32_t blockRow, int32_t blockCol, int64_t blockRowNum, int64_t blockColNum, int64_t baseXGmOffset,
     int64_t baseScaleOffset, int64_t nowRowBlock)
 {
     LocalTensor<U> outLocal = outQueue_.DeQue<U>();
@@ -481,7 +481,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
             outGmOffset = baseXGmOffset + outGmRowOffset + colIdx * blockSizeCol_;
             scaleUbOffset = (rowIdx * blockCol + colIdx) * 8;
             scaleGmOffset = baseScaleOffset + (rowIdx * colBlockLoopNum_ + colIdx);
-            int32_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
+            int64_t colBlockSize = colIdx == blockCol - 1 ? blockColNum - colIdx * blockSizeCol_ : blockSizeCol_;
 
             DataCopyExtParams outCopyParams = {
                 static_cast<uint16_t>(rowBlockSize), static_cast<uint32_t>(colBlockSize * sizeof(U)), 0,
