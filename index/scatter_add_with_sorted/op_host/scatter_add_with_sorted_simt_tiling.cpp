@@ -45,7 +45,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->varShape[0] = varShape_[0];
     tilingData_->varShape[1] = varShape_[1];
     tilingData_->indicesNum = indicesNum_;
-    tilingData_->needCoreNum = normBlockIndices_;
+    tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->indicesNum = tailBlockIndices_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
@@ -65,7 +65,7 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 
     normBlockIndices_ = Ops::Base::CeilDiv(indicesNum_, totalCoreNum_);
     normBlockIndices_ = std::max(SIMT_MIN_BLOCK_NUM, normBlockIndices_);
-    usedCoreNum_ = Ops::Base::CeilDiv(indicesNum_, normBlockIndices_);
+    usedCoreNum_ = Ops::Base::CeilDiv(static_cast<int64_t>(indicesNum_), normBlockIndices_);
     tailBlockIndices_ = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
 
     SetTilingData();
