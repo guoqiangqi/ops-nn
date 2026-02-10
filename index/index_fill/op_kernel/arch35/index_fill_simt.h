@@ -138,7 +138,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
     SyncAll();
 
     // 执行index_fill核心逻辑
-    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
+    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
         (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, tilingData_->indices_num, tilingData_->p, tilingData_->n, tilingData_->q);
 }
 
