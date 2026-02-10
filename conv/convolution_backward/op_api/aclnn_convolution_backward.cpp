@@ -1702,7 +1702,7 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
     batchMmInput.rightData = inputND;
     batchMmInput.isRightTranspose = false;
   } else if(conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL){
-    op::Shape gradOutputShape2d = op::Shape({gradOutput->GetViewShape()[0], gradOutput->GetViewShape()[1], CalcCountByAxisVec(gradOutput->GetViewShape(), {1, 2, 3, 4})});
+    op::Shape gradOutputShape2d = op::Shape({gradOutput->GetViewShape()[0], gradOutput->GetViewShape()[1], CalcCountByAxisVec(gradOutput->GetViewShape(), {2, 3, 4})});
     auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
     CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
