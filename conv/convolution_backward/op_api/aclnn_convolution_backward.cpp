@@ -849,6 +849,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
               op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
             return ACLNN_ERR_INNER_NULLPTR);
     }
+    OP_LOGD("inputTensor.gradOutput: %s", inputTensor.gradOutput->ToString().GetString());
     CHECK_RET(BiasPreProcess(inputTensor, "bias", params, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("inputTensor.gradOutput: %s", inputTensor.gradOutput->ToString().GetString());
 
