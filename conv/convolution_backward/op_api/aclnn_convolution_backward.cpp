@@ -361,14 +361,14 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
 
 static aclnnStatus BiasPreProcess(ConvolutionBackwardInputTensor &inputTensor, const string &tensorName,
                                    ConvolutionBackwardParams &params, aclOpExecutor *executor) {
-    OP_LOGE("BiasPreProcess start, cubeMathType: %d, gradOutput DataType = %s", params.cubeMathType,
+    OP_LOGD("BiasPreProcess start, cubeMathType: %d, gradOutput DataType = %s", params.cubeMathType,
             op::ToString(inputTensor.gradOutput->GetDataType()).GetString());
     if (params.cubeMathType == USE_FP16 && inputTensor.gradOutput->GetDataType() != op::DataType::DT_BF16) {
       auto castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT16, executor);
       OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast return nullptr.",
                tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
       inputTensor.gradOutput = castedTensor;
-      OP_LOGE("BiasPreProcess end");
+      OP_LOGD("BiasPreProcess end");
     }
     return ACLNN_SUCCESS;
 }
