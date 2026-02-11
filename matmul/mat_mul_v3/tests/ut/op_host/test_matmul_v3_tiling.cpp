@@ -27,6 +27,16 @@ using namespace ge;
 using namespace gert;
 
 namespace {
+
+string get_map_string(const std::map<string, string>& map, const string& key) {
+  auto it = map.find(key);
+  if (it != map.end()) {
+    return it->second;
+  } else {
+    return "0";
+  }
+}
+
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
     // 0-18 22-27 30-32 48-57 表示mm实际用到的tilingdata
@@ -180,7 +190,9 @@ static void TestSlice(const TilingTestParam &param) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -257,7 +269,9 @@ static void TestOneParamCase(const TilingTestParam &param) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1118,7 +1132,9 @@ TEST_F(MatMulV3BiasTilingRuntime, bias_cases) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1206,7 +1222,9 @@ TEST_F(MatMulV3BiasTilingRuntime, 950_bias_cases) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1296,7 +1314,9 @@ TEST_F(MatMulV3BiasTilingRuntime, 950_aFullload_bias_cases) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
       "AICoreintrinsicDtypeMap", intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1385,7 +1405,9 @@ TEST_F(MatMulV3BiasTilingRuntime, big_axis_cases) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1461,7 +1483,9 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_bias_dim_value_case) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1537,7 +1561,9 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_wrong_k_case) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1612,7 +1638,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_fp32) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1694,7 +1722,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleM) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1776,7 +1806,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleN) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1858,7 +1890,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddK) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -1940,7 +1974,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddM) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2022,7 +2058,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddN) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2104,7 +2142,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_invalidRatio) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2186,7 +2226,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_bigMN) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2268,7 +2310,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_targetShape) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2349,7 +2393,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape1) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2430,7 +2476,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape2) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2511,7 +2559,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigK) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2592,7 +2642,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigN) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2673,7 +2725,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_bigM) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2754,7 +2808,9 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -2843,7 +2899,9 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case) {
   kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                           intrinsics);
   ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-  platform_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
 
   auto tiling_data = gert::TilingData::CreateCap(2048);
   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
