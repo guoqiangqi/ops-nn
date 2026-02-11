@@ -58,7 +58,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:420px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:420px">使用说明</th>
@@ -287,14 +287,10 @@ aclnnStatus aclnnConvDepthwise2d(
    <tr>
      <th scope="row">bias</th>
      <td>
-        <ul>
-          bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。
-        </ul>
+        bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。
      </td>
      <td>
-        <ul>
-          当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
-        </ul>
+        当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
      </td>
    </tr>
    <tr>
@@ -317,17 +313,13 @@ aclnnStatus aclnnConvDepthwise2d(
    <tr>
      <th scope="row">kernelSize 约束</th>
      <td colspan="4">
-        <ul>
-          kernelSize 数值为 weight 的 H、W 两维的大小。
-        </ul>
+        kernelSize 数值为 weight 的 H、W 两维的大小。
      </td>
    </tr>
    <tr>
      <th scope="row">其他约束</th>
      <td colspan="4">
-        <ul>
-          self, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
-        </ul>
+        self, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
      </td>
    </tr>
    </tbody>

@@ -78,7 +78,7 @@ aclnnStatus aclnnConvolution(
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
@@ -358,40 +358,28 @@ aclnnStatus aclnnConvolution(
    <tr>
      <th scope="row">stride</th>
      <td>
-        <ul>
-          conv3d transposed=true场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。conv1d和conv2d transposed=true场景，各个值都应该大于等于1。conv3d正向场景，strideH和strideW应该在[1,63]的范围内。
-        </ul>
+        conv3d transposed=true场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。conv1d和conv2d transposed=true场景，各个值都应该大于等于1。conv3d正向场景，strideH和strideW应该在[1,63]的范围内。
      </td>
      <td>
-        <ul>
-          conv3d transposed=true场景，strideD、strideH、strideW应该大于等于1。conv3d transposed=false场景，strideH、strideW应该在[1,63]的范围内，strideD应该在[1, 1000000]的范围内。
-        </ul>
+        conv3d transposed=true场景，strideD、strideH、strideW应该大于等于1。conv3d transposed=false场景，strideH、strideW应该在[1,63]的范围内，strideD应该在[1, 1000000]的范围内。
      </td>
    </tr>
    <tr>
      <th scope="row">padding</th>
      <td>
-        <ul>
-          conv3d transposed=true场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。conv1d和conv2d transposed=false场景，各个值都应该在[0,255]的范围内。conv3d正向场景，paddingH和paddingW应该在[0,255]的范围内。
-        </ul>
+        conv3d transposed=true场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。conv1d和conv2d transposed=false场景，各个值都应该在[0,255]的范围内。conv3d正向场景，paddingH和paddingW应该在[0,255]的范围内。
      </td>
      <td>
-        <ul>
-          conv3d transposed=true场景，paddingD、paddingH、paddingW应该大于等于0。conv3d transposed=false场景，paddingH、paddingW应该在[0,255]范围内，paddingD应该在[0, 1000000]的范围内。
-        </ul>
+        conv3d transposed=true场景，paddingD、paddingH、paddingW应该大于等于0。conv3d transposed=false场景，paddingH、paddingW应该在[0,255]范围内，paddingD应该在[0, 1000000]的范围内。
      </td>
    </tr>
    <tr>
      <th scope="row">dilation</th>
      <td>
-        <ul>
-          conv1d、conv2d和conv3d transposed=true场景，各个值都应该在[1,255]的范围内。conv3d正向场景，dilationH和dilationW应该在[1,255]的范围内。
-        </ul>
+        conv1d、conv2d和conv3d transposed=true场景，各个值都应该在[1,255]的范围内。conv3d正向场景，dilationH和dilationW应该在[1,255]的范围内。
      </td>
      <td>
-        <ul>
-          conv3d transposed=true场景，dilationD、dilationH、dilationW应该大于等于1。conv3d transposed=false场景，dilationH、dilationW应该在[1,255]范围内，dilationD应该在[1, 1000000]的范围内。
-        </ul>
+        conv3d transposed=true场景，dilationD、dilationH、dilationW应该大于等于1。conv3d transposed=false场景，dilationH、dilationW应该在[1,255]范围内，dilationD应该在[1, 1000000]的范围内。
      </td>
    </tr>
    <tr>
@@ -415,14 +403,10 @@ aclnnStatus aclnnConvolution(
    <tr>
      <th scope="row">其他约束</th>
      <td>
-        <ul>
-          input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
-        </ul>
+        input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
      </td>
      <td>
-        <ul>
-          transposed为true的场景，支持1D、2D和3D卷积，支持空 Tensor。
-        </ul>
+        transposed为true的场景，支持1D、2D和3D卷积，支持空 Tensor。
      </td>
    </tr>
    </tbody>

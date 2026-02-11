@@ -53,7 +53,7 @@ aclnnStatus aclnnConvTbc(
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
@@ -261,17 +261,13 @@ aclnnStatus aclnnConvTbc(
      <th scope="row">bias</th>
      <td>-</td>
      <td>
-        <ul>
-          当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
-        </ul>
+        当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
      </td>
    </tr>
    <tr>
      <th scope="row">out</th>
      <td>
-        <ul>
-          out 支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。
-        </ul>
+        out 支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。
      </td>
      <td>
         <ul>

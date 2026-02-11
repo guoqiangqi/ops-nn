@@ -66,7 +66,7 @@ aclnnStatus aclnnQuantConvolution(
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
@@ -334,7 +334,7 @@ aclnnStatus aclnnQuantConvolution(
    <tr>
      <th scope="row">input、weight</th>
      <td>
-        <ul>input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。</ul>
+        input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。
      </td>
    </tr>
    <tr>
