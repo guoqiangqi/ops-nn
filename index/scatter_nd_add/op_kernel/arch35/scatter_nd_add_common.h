@@ -530,13 +530,25 @@ public:
     __aicore__ void ComputeIdxCount(
         LocalTensor<U> outOfstLocal, int64_t rowLen, int64_t colLen)
     {
-        LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
+        LocalTensor<CAST_T> sortIndicesLocal = sortIndicesQue_.Get<CAST_T>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.AllocTensor<uint32_t>();
-        LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
-        AscendC::Sort<U, false, sortConfig>(
-            shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
-        Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+        LocalTensor<CAST_T> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        if constexpr (castType == CAST_0) {
+            AscendC::Sort<U, false, sortConfig>(
+                shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
+            Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+        } else {
+            LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
+            IndicesSortCast(outOfstLocal, indicesCastLocal, uniqueIdCountLocal, rowLen);
+            AscendC::Sort<CAST_T, false, sortConfig>(
+                shiftSortLocal, updatesOriginIdexLocal, indicesCastLocal, static_cast<uint32_t>(rowLen));
+            Duplicate(sortIndicesLocal, (CAST_T)-1, shiftOffset_);
+        }
+        event_t eventIdV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIdV2S);
+        WaitFlag<HardEvent::V_S>(eventIdV2S);
+
         shiftSortLocal(rowLen) = -1;
         PipeBarrier<PIPE_V>();
 
@@ -548,26 +560,38 @@ public:
     __aicore__ void ComputeSumForUniqueIdx(
         LocalTensor<U> outOfstLocal, LocalTensor<T> updatesLocal, int64_t rowLen, int64_t colLen)
     {
-        LocalTensor<U> sortIndicesLocal = sortIndicesQue_.Get<U>();
+        LocalTensor<CAST_T> sortIndicesLocal = sortIndicesQue_.Get<CAST_T>();
         LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
         LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.AllocTensor<uint32_t>();
-        LocalTensor<U> shiftSortLocal = sortIndicesLocal[shiftOffset_];
-        AscendC::Sort<U, false, sortConfig>(
-            shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
-        Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+        LocalTensor<CAST_T> shiftSortLocal = sortIndicesLocal[shiftOffset_];
+        if constexpr (castType == CAST_0) {
+            AscendC::Sort<U, false, sortConfig>(
+                shiftSortLocal, updatesOriginIdexLocal, outOfstLocal, static_cast<uint32_t>(rowLen));
+            Duplicate(sortIndicesLocal, (U)-1, shiftOffset_);
+        } else {
+            LocalTensor<CAST_T> indicesCastLocal = castIndicesQue_.Get<CAST_T>();
+            IndicesSortCast(outOfstLocal, indicesCastLocal, uniqueIdCountLocal, rowLen);
+            AscendC::Sort<CAST_T, false, sortConfig>(
+                shiftSortLocal, updatesOriginIdexLocal, indicesCastLocal, static_cast<uint32_t>(rowLen));
+        }
+        event_t eventIdV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIdV2S);
+        WaitFlag<HardEvent::V_S>(eventIdV2S);
+
         shiftSortLocal(rowLen) = -1;
         PipeBarrier<PIPE_V>();
 
         LocalTensor<U> updateSumIdxLocal = updateSumIdxQue_.AllocTensor<U>();
         LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
-        uniqueIdNum_ = ComputeUniqueIdNumDeter(sortIndicesLocal, uniqueIdCountLocal, rowLen);
+        uniqueIdNum_ = ComputeUniqueIdNum(sortIndicesLocal, uniqueIdCountLocal, rowLen);
+        // uniqueIdNum_ = ComputeUniqueIdNumDeter(sortIndicesLocal, uniqueIdCountLocal, rowLen);
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIdVToS);
         WaitFlag<HardEvent::V_S>(eventIdVToS);
 
         for (uint32_t idx = 0; idx < uniqueIdNum_; idx++) {
             auto offset = uniqueIdCountLocal(idx);
-            updateSumIdxLocal(idx) = shiftSortLocal(offset);
+            updateSumIdxLocal(idx) = static_cast<U>shiftSortLocal(offset);
         }
         event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIdSToV);
@@ -635,6 +659,7 @@ public:
                 shiftSortLocal, updatesOriginIdexLocal, indicesCastLocal, static_cast<uint32_t>(rowLen));
             Duplicate(sortIndicesLocal, (CAST_T)-1, shiftOffset_);
         }
+
         event_t eventIdV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIdV2S);
         WaitFlag<HardEvent::V_S>(eventIdV2S);
