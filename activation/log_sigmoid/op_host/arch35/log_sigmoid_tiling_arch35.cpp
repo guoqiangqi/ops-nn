@@ -16,7 +16,7 @@
 #include <iostream>
 
 #include "platform/platform_ascendc.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 #include "error_util.h"
 #include "graph/utils/type_utils.h"

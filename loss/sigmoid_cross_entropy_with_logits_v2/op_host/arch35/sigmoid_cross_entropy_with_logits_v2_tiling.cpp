@@ -19,7 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "common/runtime2_util.h"
 #include "op_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 

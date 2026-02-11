@@ -15,7 +15,7 @@
 
 #include <algorithm>
 #include "op_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "softmax_v2_tiling.h"
 #include "util/math_util.h"
 
