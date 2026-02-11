@@ -26,10 +26,14 @@ constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
 constexpr int64_t INDICES_UB_BUFFER_SIZE_THRESHOLD = 2048;
 constexpr uint64_t TILING_KEY_SIMD = 1000;
 constexpr int64_t DOUBLE = 2;
+constexpr int64_t SIMD_THRESHOLD = 128;
+
 
 bool InplaceIndexFillTilingSimd::IsCapable()
 {
- 	return true;
+    if (inputData.Q * inputData.xDtypeSize > 128) {
+	    return true;
+    }
 }
 
 void InplaceIndexFillTilingSimd::BlockTiling() 
