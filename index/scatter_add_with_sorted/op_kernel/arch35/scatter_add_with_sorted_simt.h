@@ -49,7 +49,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
 
         ADDR_T colIdx = i - indiceRow * totalCol;
         T sumRes = 0;
-        for (ADDR_T j = indiceRow + 1; j < endIndices; j++) {
+        for (ADDR_T j = indiceRow; j < endIndices; j++) {
             if (sortedIndices[j] != varRow) {
                 break;
             }

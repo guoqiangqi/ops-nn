@@ -23,7 +23,7 @@ static constexpr int64_t BASE_BLOCK_ALIGN = 512;
 static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;
 static constexpr int64_t NUM_FOUR = 4;
 static constexpr int64_t COL_TILING_THRES = 8 * 1024;
-static constexpr int64_t SIMT_MIN_BLOCK_NUM = 4;
+static constexpr int64_t SIMT_MIN_BLOCK_NUM = 128;
 static constexpr int64_t TEN = 10;
 static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
 
