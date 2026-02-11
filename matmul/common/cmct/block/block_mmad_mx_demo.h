@@ -380,11 +380,11 @@ private:
     uint64_t l1BufferScaleAOffset_[2] = {0UL}; // default 2 buffer
     uint64_t l1BufferScaleBOffset_[2] = {0UL}; // default 2 buffer
     uint64_t l1BufferBiasOffset_[2] = {0UL}; // default 2 buffer
-    AscendC::LocalTensor<AType> tensorAL1{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
-    AscendC::LocalTensor<BType> tensorBL1{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
-    AscendC::LocalTensor<BiasType> tensorBiasL1{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE / sizeof(BiasType)};
-    AscendC::LocalTensor<fp8_e8m0_t> tensorScaleAL1{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
-    AscendC::LocalTensor<fp8_e8m0_t> tensorScaleBL1{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
+    AscendC::LocalTensor<AType> tensorAL1;
+    AscendC::LocalTensor<BType> tensorBL1;
+    AscendC::LocalTensor<BiasType> tensorBiasL1;
+    AscendC::LocalTensor<fp8_e8m0_t> tensorScaleAL1;
+    AscendC::LocalTensor<fp8_e8m0_t> tensorScaleBL1;
 };
 }  // namespace Block
 }  // namespace Gemm
