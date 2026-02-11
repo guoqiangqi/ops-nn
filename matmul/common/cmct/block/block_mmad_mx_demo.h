@@ -40,16 +40,16 @@ struct TileL1L0Param {
     uint64_t curKL0 = 0;
 };
 
-template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
+template <class DispatchPolicy_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+          class LayoutB_, class CType_, class BiasType_, class LayoutBias_, class TileCopy_,
           class Enable = void>
 class BlockMmadMx {
     static_assert(AscendC::Std::always_false_v<DispatchPolicy_>, "Should not be here!");
 };
 
-template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_>
-class BlockMmadMx<DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_,
+template <class DispatchPolicy_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+          class LayoutB_, class CType_, class BiasType_, class LayoutBias_, class TileCopy_>
+class BlockMmadMx<DispatchPolicy_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_,
                 BiasType_, LayoutBias_, TileCopy_,
                 AscendC::Std::enable_if_t<
                     AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
@@ -61,8 +61,6 @@ public:
     using CType = CType_;
     using LayoutA = LayoutA_;
     using LayoutB = LayoutB_;
-    using LayoutC = LayoutC_;
-    using L1TileShape = L1TileShape_;
     using L0TileShape = L0TileShape_;
     using MxL0AType = typename GetL0DataType<AType, true>::Type;
     using MxL0BType = typename GetL0DataType<BType, true>::Type;
