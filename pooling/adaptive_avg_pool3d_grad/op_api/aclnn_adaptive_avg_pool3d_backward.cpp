@@ -313,19 +313,21 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     return ACLNN_SUCCESS;
 }
 
+
 static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout << "wyh-debug: Do950CommonAdaptiveAvgPool3dBackward\n";
     auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
     CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
-
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout << "wyh-debug: 进入SelectAdaptiveAvgPool3dBackward函数\n"；
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
@@ -335,8 +337,9 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        std::cout << "wyh-debug 进入ASCEND950\n";
         return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
-    }
+    } 
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
 
