@@ -108,6 +108,7 @@ struct WeightQuantBatchMatmulInfo {
     uint64_t batchX = 1UL;
     uint64_t batchWeight = 1UL;
     uint64_t batchY = 1UL;
+    uint64_t c0Size = 0L;
 };
 
 struct WeightQuantBatchMatmulV2CompileInfo {
@@ -191,7 +192,7 @@ bool CheckAntiQuantDtype(
 
 bool CheckQuantDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams);
 
-bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion);
+bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch);
 
 bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* biasShape);
 
@@ -200,7 +201,7 @@ bool CheckQuantShape(
     const gert::StorageShape* quantOffsetShape);
 
 bool CheckShape(
-    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion);
+    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch);
 
 bool CheckAntiQuantShape(
     WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape,

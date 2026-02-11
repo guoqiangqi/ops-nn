@@ -186,6 +186,7 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     compileInfo.aicNum = static_cast<uint64_t>(ascendcPlatform.GetCoreNumAic());
     compileInfo.aivNum = static_cast<uint64_t>(ascendcPlatform.GetCoreNumAiv());
     compileInfo.socVersion = ascendcPlatform.GetSocVersion();
+    compileInfo.npuArch = ascendcPlatform.GetCurNpuArch();
     compileInfo.btSize = compileInfo.supportL0c2out ? 1024UL : 0UL;                    // 1024 is btSize
     compileInfo.btSize = compileInfo.supportL12BtBf16 ? 4096 : compileInfo.btSize; // 4096 is btSize
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo.ubSize);
@@ -2231,12 +2232,6 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
         return MixNd2NzType::NO_ND2NZ; // current not support mix kernel
     }
     if (compileInfo_.supportL0c2out) {
-        if (args_.nd2nzA && !args_.nd2nzB && args_.unAlignProcessType > 0 &&
-            tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BL1_FULL_LOAD &&
-            tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
-            tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE) {
-            return MixNd2NzType::V_PARALELL_ND2NZ;
-        }
         if (args_.nd2nzA || args_.nd2nzB) {
             return MixNd2NzType::V_HEAD_ND2NZ;
         }

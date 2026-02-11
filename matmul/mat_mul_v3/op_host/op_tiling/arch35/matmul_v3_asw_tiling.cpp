@@ -115,8 +115,8 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND950, BASE);
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, RESERVED_VERSION, BASE); // supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_RESV, BASE); // supportMmadS8S4平台
 
 void MatMulV3AswTiling::CalcTailBasicBlock()
 {
@@ -523,11 +523,6 @@ ge::graphStatus MatMulV3AswTiling::DoOpTiling()
     }
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    uint64_t remainSizeForAL1BL1 =
-        args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
-    runInfo_.stepKa =
-        remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
-    runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
     return ge::GRAPH_SUCCESS;
 }
 

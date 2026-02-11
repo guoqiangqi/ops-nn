@@ -24,12 +24,10 @@
 using AscendC::int4b_t;
 
 namespace WeightQuantBatchMatmulV2 {
-using Cmct::CeilAlign;
-using Cmct::CeilDiv;
 using Cmct::Gemm::GemmType;
 using Cmct::Gemm::KB_ELEM;
 using Cmct::Gemm::MmadAPrefetchBAntiquantScmc;
-using Cmct::Gemm::Arch::Ascend950;
+using Cmct::Gemm::Arch::DAV3510;
 using Cmct::Gemm::Block::BlockMmad;
 using Cmct::Gemm::Block::BlockSchedulerTailResplitExpanded;
 using Cmct::Gemm::Kernel::KernelMatmulAPrefetchBAntiquant;
@@ -85,13 +83,13 @@ struct XWeightStride<InnerK, true, DtypeA, DtypeB> {
             // stride(以m,k为例) m1*m0*k0, m0*k0(256), k0(16), 1
             return AscendC::MakeStride(
                 AscendC::MakeStride(Cmct::Gemm::_16{}, Cmct::Gemm::_256{}),
-                AscendC::MakeStride(Cmct::Gemm::_1{}, CeilAlign(outer, 16UL) * 16UL));
+                AscendC::MakeStride(Cmct::Gemm::_1{}, Cmct::CeilAlign(outer, 16UL) * 16UL));
         } else {
             // k, n -> n1, k1, k0(16), n0(16)
             // k, m -> m1, k1, k0(16), m0(16)
             // stride(以k,m为例) k1*k0*m0, k0*m0(256), m0(16), 1
             return AscendC::MakeStride(
-                AscendC::MakeStride(Cmct::Gemm::_1{}, CeilAlign(k, 16UL) * 16UL),
+                AscendC::MakeStride(Cmct::Gemm::_1{}, Cmct::CeilAlign(k, 16UL) * 16UL),
                 AscendC::MakeStride(Cmct::Gemm::_16{}, Cmct::Gemm::_256{}));
         }
     }
@@ -135,7 +133,7 @@ struct ScaleOffsetStride<
     __aicore__ inline decltype(auto) operator()(uint64_t n, uint64_t k, int32_t groupSize)
     {
         return AscendC::Std::make_tuple(
-            groupSize == 0 ? k : CeilDiv(k, static_cast<uint64_t>(groupSize)), Cmct::Gemm::_1{});
+            groupSize == 0 ? k : Cmct::CeilDiv(k, static_cast<uint64_t>(groupSize)), Cmct::Gemm::_1{});
     }
 };
 
@@ -226,8 +224,8 @@ struct XWeightShapeObj<true> {
     __aicore__ inline decltype(auto) operator()(uint64_t outer, uint64_t k)
     {
         return AscendC::MakeShape(
-            AscendC::MakeShape(Cmct::Gemm::_16{}, CeilDiv(outer, 16UL)),
-            AscendC::MakeShape(Cmct::Gemm::_16{}, CeilDiv(k, 16UL)));
+            AscendC::MakeShape(Cmct::Gemm::_16{}, Cmct::CeilDiv(outer, 16UL)),
+            AscendC::MakeShape(Cmct::Gemm::_16{}, Cmct::CeilDiv(k, 16UL)));
     }
 };
 
@@ -257,7 +255,7 @@ struct ScaleOffsetShapeObj<
         AntiquantType == Cmct::Gemm::QuantType::PER_GROUP || AntiquantType == Cmct::Gemm::QuantType::MX>> {
     __aicore__ inline decltype(auto) operator()(uint64_t n, uint64_t k, int32_t groupSize)
     {
-        return AscendC::Std::make_tuple(n, CeilDiv(k, static_cast<uint64_t>(groupSize)));
+        return AscendC::Std::make_tuple(n, Cmct::CeilDiv(k, static_cast<uint64_t>(groupSize)));
     }
 };
 
@@ -308,7 +306,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_K = 256;
     static_assert(VF_K == ubMte2InnerSize);
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend950, HighBitType, ScaleType, !bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum,
+        DAV3510, HighBitType, ScaleType, !bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum,
         ubMte2InnerSize, VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE,
         ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
@@ -332,7 +330,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = 32;
     static constexpr uint64_t VF_K = 512;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend950, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        DAV3510, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -355,7 +353,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = bTrans ? 64 : 256;
     static constexpr uint64_t VF_K = bTrans ? 256 : 64;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend950, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        DAV3510, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -378,7 +376,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = bTrans ? 64 : 256;
     static constexpr uint64_t VF_K = bTrans ? 256 : 64;
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend950, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        DAV3510, HighBitType, ScaleType, bTrans, false, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 
@@ -401,7 +399,7 @@ struct ConfigBAntiquantScmc<
     static constexpr uint64_t VF_N = static_cast<uint64_t>(32 * KB_ELEM<HighBitType> / ubMte2InnerSize);
     static constexpr uint64_t VF_K = static_cast<uint64_t>(ubMte2InnerSize);
     using Type = Cmct::Prologue::BAntiquantScmc<
-        Ascend950, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
+        DAV3510, HighBitType, ScaleType, !bTrans, true, AIV_NUM, hasAntiquantOffset, ubMte2BufNum, ubMte2InnerSize,
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE, ANTIQUANT_SCALE_AFTER_CAST_SIZE>;
 };
 

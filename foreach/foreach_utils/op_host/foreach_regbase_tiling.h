@@ -19,6 +19,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info_def.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -41,10 +42,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
-            return false;
-        }
-        return true;
+        return Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     }
     // 检查output shape
     ge::graphStatus CheckOutput();
@@ -62,7 +60,7 @@ protected:
 
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType scalarDtype_ = ge::DT_UNDEFINED;
-    int64_t blockDim_ = 0;
+    int64_t numBlocks_ = 0;
     int64_t tensorDataCountList_[MAX_TENSOR_CONT_910D] = {0};
     uint16_t tensorStartList_[MAX_CORE_CONT_910D] = {0};
     uint16_t tensorEndList_[MAX_CORE_CONT_910D] = {0};

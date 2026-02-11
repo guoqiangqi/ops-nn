@@ -16,63 +16,74 @@
 - 接口功能：完成量化的矩阵乘计算。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。支持T-C、T-T、K-C、K-T、mx[量化模式](../../../docs/zh/context/量化介绍.md)。
 
 - 计算公式：
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
-        - 无x1Scale无bias：
+    <details>
+    <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term></summary>
 
-        $$
-        out = x1@x2 * x2Scale + x2Offset
-        $$
+    - 无x1Scale无bias：
 
-        - bias INT32：
+    $$
+    out = x1@x2 * x2Scale + x2Offset
+    $$
 
-        $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
-        $$
+    - bias INT32：
 
-        - bias BFLOAT16/FLOAT32（此场景无x2Offset）：
+    $$
+    out = (x1@x2 + bias) * x2Scale + x2Offset
+    $$
 
-        $$
-        out = x1@x2 * x2Scale + bias
-        $$
+    - bias BFLOAT16/FLOAT32（此场景无x2Offset）：
 
-        - x1Scale无bias：
+    $$
+    out = x1@x2 * x2Scale + bias
+    $$
 
-        $$
-        out = x1@x2 * x2Scale * x1Scale
-        $$
+    - x1Scale无bias：
 
-        - x1Scale， bias INT32(此场景无x2Offset)：
+    $$
+    out = x1@x2 * x2Scale * x1Scale
+    $$
 
-        $$
-        out = (x1@x2 + bias) * x2Scale * x1Scale
-        $$
+    - x1Scale， bias INT32(此场景无x2Offset)：
 
-        - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无x2Offset）：
+    $$
+    out = (x1@x2 + bias) * x2Scale * x1Scale
+    $$
 
-        $$
-        out = x1@x2 * x2Scale * x1Scale + bias
-        $$
-    - <term>Ascend 950PR/Ascend 950DT</term>：
+    - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无x2Offset）：
+
+    $$
+    out = x1@x2 * x2Scale * x1Scale + bias
+    $$
+    </details>
+
+    <details>
+    <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
  
-       - **mx量化模式**
+    - **mx量化模式**
  
        $$
        out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
        $$
  
        其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops], kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。mx量化模式下包含bias。对于mx量化模式，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1，1，32]。
-    - <term>Atlas 推理系列产品</term>：
-        - 无x1Scale无bias：
+    </details>
+    
+    <details>
 
-        $$
-        out = x1@x2 * x2Scale + x2Offset
-        $$
+    <summary><term>Atlas 推理系列产品</term></summary>
+    
+    - 无x1Scale无bias：
 
-        - bias INT32：
+    $$
+    out = x1@x2 * x2Scale + x2Offset
+    $$
 
-        $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
-        $$
+    - bias INT32：
+
+    $$
+    out = (x1@x2 + bias) * x2Scale + x2Offset
+    $$
+    </details>
 
 ## 函数原型
 
@@ -141,7 +152,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX1为true情况下各个维度表示：（batch，k，m），batch可不存在。</li>
           </ul>
       </td>
-        <td>INT8、FLOAT8_E4M3FN</td>
+        <td>INT4、INT8、FLOAT8_E4M3FN</td>
         <td>ND</td>
         <td>2-6</td>
         <td>x</td>
@@ -156,7 +167,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
               <li>在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16， n0 = 32， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1, x2 shape中的n1与out的n满足以下关系: ceil(n / n0) = n1。</li>
           </ul>
         </td>
-        <td>INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN</td>
+        <td>INT4、INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN</td>
         <td>NZ</td>
         <td>4-8</td>
         <td>x</td>
@@ -351,32 +362,46 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
     $$
 
-- <term>Atlas 推理系列产品</term>：
+    <details>
+
+    <summary><term>Atlas 推理系列产品</term></summary>
+
     - x1支持的数据类型INT8。
-    - x2支持的数据类型INT8，x2不支持非连续的tensor。
+    - x2支持的数据类型INT8，x2不支持[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - 不支持x1Scale。
     - x2Scale数据类型支持UINT64、INT64。
     - bias数据类型支持INT32。
     - 不支持yScale
     - 不支持groupSize，groupSize传0。
     - out数据类型支持FLOAT16、INT8。
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    </details>
+
+    <details>
+
+    <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+
     - x1支持的数据类型INT8。
-    - x2支持的数据类型INT8，x2不支持非连续的tensor。
+    - x2支持的数据类型INT8，x2不支持[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - x1Scale数据类型支持FLOAT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
     - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
     - 不支持groupSize，groupSize传0。
     - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
-- <term>Ascend 950PR/Ascend 950DT</term>：
+    </details>
+
+    <details>
+
+    <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+
     - x1支持的数据类型INT8、FLOAT8_E4M3FN。
-    - x2支持的数据类型INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN。x2支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
+    - x2支持的数据类型INT8、FLOAT4_E2M1、FLOAT32、FLOAT8_E4M3FN。x2支持最后两根轴转置情况下的[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式, 不能调用该接口。
     - x1Scale数据类型支持FLOAT32、FLOAT8_E8M0，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0。
     - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
     - yScale数据类型支持INT64、UINT64。
     - 支持groupSize传非0。
     - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32、FLOAT32。
+    </details>
 
 
 - **返回值：**
@@ -486,6 +511,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null          | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
     | INT8 | INT8 | FLOAT32      | FLOAT32          | null          | null/INT32/FLOAT16/FLOAT32  | FLOAT16  |
     | INT8 | INT8 | null         | FLOAT32/BFLOAT16 | null          | null/INT32                  | INT32    |
+    | INT4 | INT4 | null/FLOAT32 | BFLOAT16         | null/FLOAT32  | null/BFLOAT16               | BFLOAT16 |
+    | INT4 | INT4 | null/FLOAT32 | FLOAT32          | null/FLOAT32  | null/BFLOAT16               | BFLOAT16 |
+ 	| INT4 | INT4 | null/FLOAT32 | UINT64           | null/FLOAT32  | null/INT32                  | FLOAT16  |
+ 	| INT4 | INT4 | null/FLOAT32 | FLOAT32          | null/FLOAT32  | null/INT32                  | FLOAT16  |
 
 </details>
 <details>
@@ -846,6 +875,622 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       auto ret = aclnnQuantMatmulWeightNzTest(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret);
                     return ret);
+
+      Finalize(deviceId, stream);
+      return 0;
+  }
+  ```
+- <term>Atlas 推理系列产品</term>：
+  x2为NZ格式场景下的示例代码如下(transposeX2=true)。
+
+  ```Cpp
+  #include <iostream>
+  #include <memory>
+  #include <vector>
+
+  #include "acl/acl.h"
+  #include "aclnnop/aclnn_permute.h"
+  #include "aclnnop/aclnn_quant_matmul_weight_nz.h"
+  #include "aclnnop/aclnn_trans_matmul_weight.h"
+  #include "aclnnop/aclnn_trans_quant_param_v2.h"
+
+  #define CHECK_RET(cond, return_expr) \
+      do {                             \
+          if (!(cond)) {               \
+              return_expr;             \
+          }                            \
+      } while (0)
+
+  #define CHECK_FREE_RET(cond, return_expr) \
+      do {                                  \
+          if (!(cond)) {                    \
+              Finalize(deviceId, stream);   \
+              return_expr;                  \
+          }                                 \
+      } while (0)
+
+  #define LOG_PRINT(message, ...)         \
+      do {                                \
+          printf(message, ##__VA_ARGS__); \
+      } while (0)
+
+  int64_t GetShapeSize(const std::vector<int64_t> &shape)
+  {
+      int64_t shapeSize = 1;
+      for (auto i : shape) {
+          shapeSize *= i;
+      }
+      return shapeSize;
+  }
+
+  int Init(int32_t deviceId, aclrtStream *stream)
+  {
+      // 固定写法，资源初始化
+      auto ret = aclInit(nullptr);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtSetDevice(deviceId);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtCreateStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+      return 0;
+  }
+
+  template <typename T>
+  int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
+                      aclDataType dataType, aclTensor **tensor)
+  {
+      auto size = GetShapeSize(shape) * sizeof(T);
+      // 调用aclrtMalloc申请device侧内存
+      auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+      // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+      ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      // 计算连续tensor的strides
+      std::vector<int64_t> strides(shape.size(), 1);
+      for (int64_t i = shape.size() - 2; i >= 0; i--) {
+          strides[i] = shape[i + 1] * strides[i + 1];
+      }
+
+      // 调用aclCreateTensor接口创建aclTensor
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                shape.data(), shape.size(), *deviceAddr);
+      return 0;
+  }
+
+  void Finalize(int32_t deviceId, aclrtStream stream)
+  {
+      aclrtDestroyStream(stream);
+      aclrtResetDevice(deviceId);
+      aclFinalize();
+  }
+
+  template <typename T>
+  int CreateAclTensorX2(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
+                        aclDataType dataType, aclTensor **tensor)
+  {
+      auto size = static_cast<uint64_t>(GetShapeSize(shape));
+
+      const aclIntArray *mat2Size = aclCreateIntArray(shape.data(), shape.size());
+      auto ret = aclnnCalculateMatmulWeightSizeV2(mat2Size, dataType, &size);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMatmulWeightSizeV2 failed. ERROR: %d\n", ret);
+                return ret);
+      size *= sizeof(T);
+
+      // 调用aclrtMalloc申请device侧内存
+      ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+      // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+      ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      // 计算连续tensor的strides
+      std::vector<int64_t> strides(shape.size(), 1);
+      for (int64_t i = shape.size() - 2; i >= 0; i--) {
+          strides[i] = shape[i + 1] * strides[i + 1];
+      }
+
+      std::vector<int64_t> storageShape;
+      storageShape.push_back(GetShapeSize(shape));
+
+      // 调用aclCreateTensor接口创建aclTensor
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                storageShape.data(), storageShape.size(), *deviceAddr);
+      return 0;
+  }
+
+  int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream &stream)
+  {
+      auto ret = Init(deviceId, &stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      std::vector<int64_t> x1Shape = {5, 32};
+      std::vector<int64_t> x2Shape = {32, 32};
+      std::vector<int64_t> x2TransposedShape = {32, 32};
+      std::vector<int64_t> biasShape = {32};
+      std::vector<int64_t> offsetShape = {32};
+      std::vector<int64_t> scaleShape = {32};
+      std::vector<int64_t> outShape = {5, 32};
+      void *x1DeviceAddr = nullptr;
+      void *x2DeviceAddr = nullptr;
+      void *x2TransposedDeviceAddr = nullptr;
+      void *scaleDeviceAddr = nullptr;
+      void *quantParamDeviceAddr = nullptr;
+      void *offsetDeviceAddr = nullptr;
+      void *biasDeviceAddr = nullptr;
+      void *outDeviceAddr = nullptr;
+      aclTensor *x1 = nullptr;
+      aclTensor *x2 = nullptr;
+      aclTensor *x2Transposed = nullptr;
+      aclTensor *bias = nullptr;
+      aclTensor *scale = nullptr;
+      aclTensor *quantParam = nullptr;
+      aclTensor *offset = nullptr;
+      aclTensor *out = nullptr;
+      std::vector<int8_t> x1HostData(5 * 32, 1);
+      std::vector<int8_t> x2HostData(32 * 32, 1);
+      std::vector<int8_t> x2TransposedHostData(32 * 32, 1);
+      std::vector<int32_t> biasHostData(32, 1);
+      std::vector<float> scaleHostData(32, 1);
+      std::vector<float> offsetHostData(32, 1);
+      std::vector<uint16_t> outHostData(5 * 32, 1);  // 实际上是float16半精度方式
+      // 创建x1 aclTensor
+      ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_INT8, &x1);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x1TensorPtr(x1, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建NZ格式的x2 aclTensor
+      ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x2HPTensorPtr(x2, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> x2HPDeviceAddrPtr(x2DeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建NZ格式的x2Transposed aclTensor
+      ret = CreateAclTensorX2(x2TransposedHostData, x2TransposedShape, &x2TransposedDeviceAddr,
+                              aclDataType::ACL_INT8, &x2Transposed);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> x2TransposedHPTensorPtr(x2Transposed,
+                                                                                            aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> x2TransposedHPDeviceAddrPtr(x2TransposedDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建scale aclTensor
+      ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> scaleTensorPtr(scale, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建quantParam aclTensor
+      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
+                                                                                        aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建offset aclTensor
+      ret = CreateAclTensor(offsetHostData, offsetShape, &offsetDeviceAddr, aclDataType::ACL_FLOAT, &offset);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> offsetTensorPtr(offset, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> offsetDeviceAddrPtr(offsetDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建bias aclTensor
+      ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, aclDataType::ACL_INT32, &bias);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> biasTensorPtr(bias, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> biasDeviceAddrPtr(biasDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建out aclTensor
+      ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> outTensorPtr(out, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void *)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      bool transposeX1 = false;
+      bool transposeX2 = true;
+
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      uint64_t workspaceSize = 0;
+      aclOpExecutor *executor;
+      void *workspaceAddr = nullptr;
+
+      // x2的shape需要transpose成nk格式，再进行transdata
+      std::vector<int64_t> dimsData = {1, 0};
+      // 创建dims aclIntArray
+      aclIntArray *dims = aclCreateIntArray(dimsData.data(), dimsData.size());
+      // 调用aclnnPermute第一段接口
+      ret = aclnnPermuteGetWorkspaceSize(x2, dims, x2Transposed, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      std::unique_ptr<void, aclError (*)(void *)> workspaceAddrPtrPermute(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceAddrPtrPermute.reset(workspaceAddr);
+      }
+      // 调用aclnnPermute第二段接口
+      ret = aclnnPermute(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+      workspaceSize = 0;
+      // 调用aclnnTransMatmulWeight第一段接口
+      ret = aclnnTransMatmulWeightGetWorkspaceSize(x2Transposed, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      std::unique_ptr<void, aclError (*)(void *)> workspaceAddrPtrTrans(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceAddrPtrTrans.reset(workspaceAddr);
+      }
+      // 调用aclnnTransMatmulWeight第二段接口
+      ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
+
+      // FLOAT数据类型的scale需要提前调用TransQuantParamV2算子的aclnn接口
+      // 调用aclnnTransQuantParamV2第一段接口
+      ret = aclnnTransQuantParamV2GetWorkspaceSize(scale, offset, quantParam, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV2GetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      workspaceAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void *)> workspaceAddrPtrV2(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceAddrPtrV2.reset(workspaceAddr);
+      }
+      // 调用aclnnTransQuantParamV2第二段接口
+      ret = aclnnTransQuantParamV2(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParamV2 failed. ERROR: %d\n", ret); return ret);
+
+      // 调用aclnnQuantMatmulWeightNz第一段接口
+      workspaceSize = 0;
+      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, x2Transposed, nullptr, quantParam, nullptr, nullptr,
+                                                    nullptr, nullptr, bias, transposeX1, transposeX2, 0, out,
+                                                    &workspaceSize, &executor);
+
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+
+      std::unique_ptr<void, aclError (*)(void *)> workspaceAddrPtrNZ(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceAddrPtrNZ.reset(workspaceAddr);
+      }
+      // 调用aclnnQuantMatmulWeightNz第二段接口
+      ret = aclnnQuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
+
+      // 4. （固定写法）同步等待任务执行结束
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      auto size = GetShapeSize(outShape);
+      std::vector<uint16_t> resultData(
+          size, 0);  // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                        size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                return ret);
+      for (int64_t i = 0; i < size; i++) {
+          LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+      }
+      return ACL_SUCCESS;
+  }
+
+  int main()
+  {
+      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 根据自己的实际device填写deviceId
+      int32_t deviceId = 0;
+      aclrtStream stream;
+      auto ret = aclnnQuantMatmulWeightNzTest(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret);
+                    return ret);
+
+      Finalize(deviceId, stream);
+      return 0;
+  }
+  ```
+
+
+- <term>昇腾910_95 AI处理器</term>：
+  x2为NZ格式场景下的示例代码如下(transposeX2=true)。
+  ```Cpp
+  #include <iostream>
+  #include <memory>
+  #include <vector>
+
+  #include "acl/acl.h"
+  #include "aclnnop/aclnn_cast.h"
+  #include "aclnnop/aclnn_npu_format_cast.h"
+  #include "aclnnop/aclnn_quant_matmul_weight_nz.h"
+
+  #define CHECK_RET(cond, return_expr) \
+      do {                             \
+          if (!(cond)) {               \
+              return_expr;             \
+          }                            \
+      } while (0)
+
+  #define CHECK_FREE_RET(cond, return_expr) \
+      do {                                  \
+          if (!(cond)) {                    \
+              Finalize(deviceId, stream);   \
+              return_expr;                  \
+          }                                 \
+      } while (0)
+
+  #define LOG_PRINT(message, ...)         \
+      do {                                \
+          printf(message, ##__VA_ARGS__); \
+      } while (0)
+
+  int64_t GetShapeSize(const std::vector<int64_t>& shape)
+  {
+      int64_t shapeSize = 1;
+      for (auto i : shape) {
+          shapeSize *= i;
+      }
+      return shapeSize;
+  }
+
+  int Init(int32_t deviceId, aclrtStream* stream)
+  {
+      // 固定写法，资源初始化
+      auto ret = aclInit(nullptr);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtSetDevice(deviceId);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtCreateStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+      return 0;
+  }
+
+  template <typename T>
+  int CreateAclTensor(
+      const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
+      aclTensor** tensor)
+  {
+      auto size = GetShapeSize(shape) * sizeof(T);
+      // 调用aclrtMalloc申请device侧内存
+      auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+      // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+      ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      // 计算连续tensor的strides
+      std::vector<int64_t> strides(shape.size(), 1);
+      for (int64_t i = shape.size() - 2; i >= 0; i--) {
+          strides[i] = shape[i + 1] * strides[i + 1];
+      }
+
+      // 调用aclCreateTensor接口创建aclTensor
+      *tensor = aclCreateTensor(
+          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
+          *deviceAddr);
+      return 0;
+  }
+
+  void Finalize(int32_t deviceId, aclrtStream stream)
+  {
+      aclrtDestroyStream(stream);
+      aclrtResetDevice(deviceId);
+      aclFinalize();
+  }
+
+  // 将bloat16的uint16_t表示转换为float表示
+  float Bf16ToFloat(uint16_t h)
+  {
+      uint32_t sign = (h & 0x8000U) ? 0x80000000U : 0x00000000U; // sign bit
+      uint32_t exponent = (h >> 7) & 0x00FFU;                    // exponent bits
+      uint32_t mantissa = h & 0x007FU;                           // mantissa bits
+      // 指数偏移不变
+      // mantissa 左移 23 - 7 ，其余补0
+      uint32_t fBits = sign | (exponent << 23) | (mantissa << (23 - 7));
+      // 强转float
+      return *reinterpret_cast<float*>(&fBits);
+  }
+
+  template <typename T>
+  int CreateAclTensorWithFormat(
+      const std::vector<T>& hostData, const std::vector<int64_t>& shape, int64_t** storageShape,
+      uint64_t* storageShapeSize, void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format)
+  {
+      auto size = hostData.size() * sizeof(T);
+      // 调用aclrtMalloc申请device侧内存
+      auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+      // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+      ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      // 计算连续tensor的strides
+      std::vector<int64_t> strides(shape.size(), 1);
+      for (int64_t i = shape.size() - 2; i >= 0; i--) {
+          strides[i] = shape[i + 1] * strides[i + 1];
+      }
+
+      *tensor = aclCreateTensor(
+          shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape, *storageShapeSize, *deviceAddr);
+      return 0;
+  }
+
+  int AclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
+  {
+      auto ret = Init(deviceId, &stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+      // 2. 构造输入与输出，需要根据API的接口自定义构造
+      int64_t m = 5;
+      int64_t k = 64;
+      int64_t n = 128;
+      bool transposeX1 = false;
+      bool transposeX2 = true;
+      int64_t groupSize = 32;
+      std::vector<int64_t> x1Shape = {m, k};
+      std::vector<int64_t> x2Shape = {n, k};
+      std::vector<int64_t> x1ScaleShape = {m, k / groupSize};
+      std::vector<int64_t> x2ScaleShape = {n, k / groupSize};
+      std::vector<int64_t> outShape = {m, n};
+      void* x1DeviceAddr = nullptr;
+      void* x2DeviceAddr = nullptr;
+      void* x2NzDeviceAddr = nullptr;
+      void* x2NzFp4DeviceAddr = nullptr;
+      void* x1ScaleDeviceAddr = nullptr;
+      void* x2ScaleDeviceAddr = nullptr;
+      void* outDeviceAddr = nullptr;
+      aclTensor* x1 = nullptr;
+      aclTensor* x2 = nullptr;
+      aclTensor* x1Scale = nullptr;
+      aclTensor* x2Scale = nullptr;
+      aclTensor* bias = nullptr;
+      aclTensor* out = nullptr;
+      std::vector<uint8_t> x1HostData(m * k, 0b00111000);                  // float8_e4m3的1.0
+      std::vector<float> x2HostData(n * k, 1);                             // 输入为fp32，转Nz后再Cast成fp4
+      std::vector<uint8_t> x1ScaleHostData(m * k / groupSize, 0b01111111); // float8_e8m0的1.0
+      std::vector<uint8_t> x2ScaleHostData(n * k / groupSize, 0b10000101); // float8_e8m0的1.0*64，参考文档需要扩大64倍输入
+      std::vector<uint16_t> outHostData(m * k, 0);                         // 实际上是bfloat16
+      std::vector<int32_t> x2NzHostData(k * n, 0);
+      std::vector<int32_t> x2NzFp4HostData(k * n, 0);
+      int64_t* dstShape = nullptr;
+      uint64_t dstShapeSize = 0;
+      void* dstDeviceAddr = nullptr;
+      aclTensor* x2Nz = nullptr;
+      aclTensor* x2NzFp4 = nullptr;
+      int actualFormat;
+
+      // 创建x1 aclTensor
+      ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x1);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建x2 aclTensor
+      ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x2DeviceAddrPtr(x2DeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建x1Scale aclTensor
+      ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, &x1ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x1Scale);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1ScaleTensorPtr(x1Scale, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x1ScaleDeviceAddrPtr(x1ScaleDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建x2Scale aclTensor
+      ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &x2Scale);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+      // 创建out aclTensor
+      ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_BF16, &out);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      uint64_t workspaceSize = 0;
+      aclOpExecutor* executor = nullptr;
+      // x2转Nz
+      // 计算目标tensor的shape和format
+      aclDataType srcDtype = aclDataType::ACL_FLOAT;
+      aclDataType additionalDtype = aclDataType::ACL_FLOAT;
+      ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
+                return ret);
+
+      ret = CreateAclTensorWithFormat(
+          x2NzHostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2Nz,
+          static_cast<aclFormat>(actualFormat));
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzTensorPtr(x2Nz, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x2NzDeviceAddrPtr(x2NzDeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
+
+      ret = CreateAclTensorWithFormat(
+          x2NzFp4HostData, x2Shape, &dstShape, &dstShapeSize, &x2NzFp4DeviceAddr, aclDataType::ACL_FLOAT4_E2M1, &x2NzFp4,
+          static_cast<aclFormat>(actualFormat));
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzFp4TensorPtr(x2NzFp4, aclDestroyTensor);
+      std::unique_ptr<void, aclError (*)(void*)> x2NzFp4DeviceAddrPtr(x2NzFp4DeviceAddr, aclrtFree);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
+
+      // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
+      ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2Nz, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      void* workspaceNzAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void*)> workspaceNzAddrPtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceNzAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceNzAddrPtr.reset(workspaceNzAddr);
+      }
+
+      // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
+      ret = aclnnNpuFormatCast(workspaceNzAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
+
+      // 4. （固定写法）同步等待任务执行结束
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+      // 调用cast把x2的fp32转为fp4_e2m1
+      ret = aclnnCastGetWorkspaceSize(x2Nz, aclDataType::ACL_FLOAT4_E2M1, x2NzFp4, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCastGetWorkspaceSize0 failed. ERROR: %d\n", ret); return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      void* workspaceCastAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void*)> workspaceCastAddrPtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceCastAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceCastAddrPtr.reset(workspaceCastAddr);
+      }
+      ret = aclnnCast(workspaceCastAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast0 failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+      // 调用aclnnQuantMatmulWeightNz第一段接口
+      workspaceSize = 0;
+      executor = nullptr;
+      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(
+          x1, x2NzFp4, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, bias, transposeX1, transposeX2, groupSize,
+          out, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      // 根据第一段接口计算出的workspaceSize申请device内存
+      void* workspaceAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+          workspaceAddrPtr.reset(workspaceAddr);
+      }
+      // 调用aclnnQuantMatmulWeightNz第二段接口
+      ret = aclnnQuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
+
+      // 4. （固定写法）同步等待任务执行结束
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+      // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+      auto size = GetShapeSize(outShape);
+      std::vector<uint16_t> resultData(
+          size, 0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+      ret = aclrtMemcpy(
+          resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
+          ACL_MEMCPY_DEVICE_TO_HOST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+      for (int64_t i = 0; i < size; i++) {
+          LOG_PRINT("result[%ld] is: %.1f\n", i, Bf16ToFloat(resultData[i]));
+      }
+      return ACL_SUCCESS;
+  }
+
+  int main()
+  {
+      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 根据自己的实际device填写deviceId
+      int32_t deviceId = 0;
+      aclrtStream stream;
+      auto ret = AclnnQuantMatmulWeightNzTest(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret); return ret);
 
       Finalize(deviceId, stream);
       return 0;

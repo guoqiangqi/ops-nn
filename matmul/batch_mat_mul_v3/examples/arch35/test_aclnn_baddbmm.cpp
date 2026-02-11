@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -169,6 +169,8 @@ int AclnnBaddbmmTest(int32_t deviceId, aclrtStream& stream) {
     // 创建beta aclScalar
     beta = aclCreateScalar(&betaValue, aclDataType::ACL_BF16);
     CHECK_RET(beta != nullptr, return ret);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> alphaTensorPtr(alpha, aclDestroyScalar);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> betaTensorPtr(beta, aclDestroyScalar);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_BF16, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);

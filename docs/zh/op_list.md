@@ -765,6 +765,16 @@
     <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
   </tr>
   <tr>
+    <td>conv</td>
+    <td><a href="../../conv/deformable_offsets/README.md">deformable_offsets</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于计算变形卷积（Deformable Convolution）输出的函数。通过引入偏移参数offsets，使得卷积核在输入特征图上的位置可以动态调整，从而适配不规则的集合变化。</td>
+  </tr>
+  <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
     <td>✓</td>
@@ -1366,6 +1376,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/embedding_dense_grad/README.md">embedding_dense_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现Embedding的反向计算，将相同索引indices对应grad的一行累加到out上。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding_dense_grad_v2/README.md">embedding_dense_grad_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1412,7 +1432,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对于输入张量 self 和 输入张量 indices，将数据切片收集到输出张量out中。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -1932,7 +1952,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算输入logits与标签target之间的BCELoss损失</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -2023,6 +2043,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>矩阵乘与通用向量计算融合。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/fused_quant_mat_mul/README.md">fused_quant_mat_mul</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>量化矩阵乘与通用向量计算融合。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2353,6 +2383,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>GroupNorm用于计算输入张量的组归一化结果，均值，标准差的倒数，该算子是对GroupNorm的反向计算。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/group_norm_silu_quant/README.md">group_norm_silu_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>x</td>
+    <td>AI Core</td>
+    <td>计算输入self的组归一化，均值meanOut，标准差的倒数rstdOut，以及对silu的输出进行量化的结果out。</td>
   </tr>
   <tr>
     <td>norm</td>
