@@ -150,7 +150,6 @@ public:
     explicit InstanceNormARAFullReduceTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
     {}
     ~InstanceNormARAFullReduceTiling() override = default;
-    void Reset(gert::TilingContext* context) override {};
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
