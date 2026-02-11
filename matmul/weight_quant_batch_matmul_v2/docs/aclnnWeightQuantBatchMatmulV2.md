@@ -92,9 +92,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
         <th>描述</th>
         <th>使用说明</th>
         <th>数据类型</th>
-        <th><a href="../../../docs/zh/context/数据格式.md" target="_blank">数据格式</a></th>
+        <th>数据格式</th>
         <th style="white-space: nowrap">维度(shape)</th>
-        <th><a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a></th>
+        <th>非连续的Tensor</th>
       </tr>
     </thread>
     <tbody>
