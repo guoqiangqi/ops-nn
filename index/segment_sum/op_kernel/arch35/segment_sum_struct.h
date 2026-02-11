@@ -19,8 +19,8 @@ struct SegmentSumSimtTilingData
     uint64_t initNumTailCore{0};
     uint32_t isDeterministic{0};
     uint32_t maxSegIdsInUb{0};
-    uint32_t loopTimes{0};   // 整核循环次数
-    uint32_t loopTimesTailCore{0}; // 尾核循环次数
+    int32_t loopTimes{0};   // 整核循环次数
+    int32_t loopTimesTailCore{0}; // 尾核循环次数
     uint32_t segIdsPerLoop{0};  //整核整循环处理多少id
     uint32_t segIdsPerLoopTailCore{0}; //尾核整循环处理多少id
     uint32_t segIdsTailLoop{0}; // 整核尾循环处理多少id
