@@ -45,8 +45,9 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_DYN 
 static inline bool CheckPlatform()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isSupport = Ops::NN::AclnnUtil::IsRegbase(curArch) || curArch == NpuArch::DAV_2201;
     OP_CHECK(
-        Ops::NN::AclnnUtil::IsRegbase(curArch),
+        isSupport,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u is not implemented.", static_cast<uint32_t>(curArch)),
         return false);
     return true;
