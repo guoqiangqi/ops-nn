@@ -62,9 +62,13 @@ inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, b
 {
     if (isFirstToPrint) {
         if (isExecutorInferface) {
-            OP_LOGW("%s is deprecated, use aclnnQuantMatmulV4 instead", interfaceName);
+            OP_LOGW("%s aclnnQuantMatmulGetWorkspaceSize is scheduled to be deprecated in December 2026, "
+                        "and will be replaced by the aclnnQuantMatmulV5. "
+                        "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", interfaceName);
         } else {
-            OP_LOGW("%s is deprecated, use aclnnQuantMatmulV4GetWorkspaceSize instead", interfaceName);
+            OP_LOGW("%s aclnnQuantMatmulGetWorkspaceSize is scheduled to be deprecated in December 2026, "
+                        "and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. "
+                        "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", interfaceName);
         }
         isFirstToPrint = false;
     }
