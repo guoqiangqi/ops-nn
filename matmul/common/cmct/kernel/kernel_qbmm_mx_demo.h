@@ -105,8 +105,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessSingleBatch(
-        const Params& params, BlockSchedulerOp& bs);
+    __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
