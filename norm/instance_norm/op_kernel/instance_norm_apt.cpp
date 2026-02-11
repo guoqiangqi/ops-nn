@@ -14,6 +14,7 @@
  */
 
 #include "kernel_operator.h"
+#include "arch35/instance_norm_tiling_data.h"
 #include "arch35/instance_norm_common.h"
 #include "arch35/instance_norm_ar_full_reduce.h"
 #include "arch35/instance_norm_ar_welford.h"
@@ -33,6 +34,7 @@ extern "C" __global__ __aicore__ void instance_norm(
     GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(InstanceNormARFullReduceTilingData);
     if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormARFullReduceTilingData, tilingData, tiling);
         InstanceNormARFullReduce<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);

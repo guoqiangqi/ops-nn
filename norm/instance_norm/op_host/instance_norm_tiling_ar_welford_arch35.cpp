@@ -52,10 +52,10 @@ bool InstanceNormARWelfordTiling::IsCapable()
 
 ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
 {
-    td_.set_r(r);
-    td_.set_a1(a1);
-    td_.set_a0(a0);
-    td_.set_epsilon(epsilon);
+    td_.r = r;
+    td_.a1 = a1;
+    td_.a0 = a0;
+    td_.epsilon = epsilon;
 
     GammaBetaTypeSize = WELFORD_B32_SIZE;
     if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
@@ -71,12 +71,12 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
     blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 
-    td_.set_totalTiles(totalTiles);
-    td_.set_tilesPerCore(tilesPerCore);
-    td_.set_blockNum(blockNum_);
-    td_.set_a0Outer(a0Outer);
-    td_.set_a0Inner(a0Inner);
-    td_.set_a0Tail(a0Tail);
+    td_.totalTiles = totalTiles;
+    td_.tilesPerCore = tilesPerCore;
+    td_.blockNum = blockNum_;
+    td_.a0Outer = a0Outer;
+    td_.a0Inner = a0Inner;
+    td_.a0Tail = a0Tail;
 
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu !", r);
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a1 is %lu !", a1);
@@ -87,7 +87,6 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Outer is %lu !", a0Outer);
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Inner is %lu !", a0Inner);
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Tail is %lu !", a0Tail);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -115,16 +114,16 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     }
 
     // mean rstd welfordTemp size
-    meanSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
-    varianceSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * WELFORD_B32_SIZE;
+    meanSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * WELFORD_B32_SIZE;
+    varianceSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * WELFORD_B32_SIZE;
     welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
-    welfordTempSize += td_.get_a0Inner() * WELFORD_B32_SIZE;
-    td_.set_welfordTempSize(welfordTempSize);
+    welfordTempSize += td_.a0Inner * WELFORD_B32_SIZE;
+    td_.welfordTempSize = welfordTempSize;
     cntBufSize = welfordTileLength * WELFORD_B32_SIZE;
 
     // gamma beta size
-    gammaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
-    betaSize = WELFORD_DOUBLE_BUFFER * td_.get_a0Inner() * GammaBetaTypeSize;
+    gammaSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * GammaBetaTypeSize;
+    betaSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * GammaBetaTypeSize;
 
     // apiTemp size
     int64_t welfordUpdateApiTempSize = 0;
@@ -138,7 +137,7 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
     welfordFinalizeApiTempSize = minValue;
     apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
-    td_.set_apiTempBufferSize(apiTempSize);
+    td_.apiTempBufferSize = apiTempSize;
 
     // total size
     int64_t totalSize =
@@ -165,9 +164,9 @@ ge::graphStatus InstanceNormARWelfordTiling::DoLibApiTiling()
     int64_t welfordUpdateTail = r - welfordUpdateTimes * welfordTileLength;
     OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTail is %lu !", welfordUpdateTail);
     
-    td_.set_welfordTileLength(welfordTileLength);
-    td_.set_welfordUpdateTimes(welfordUpdateTimes);
-    td_.set_welfordUpdateTail(welfordUpdateTail);
+    td_.welfordTileLength = welfordTileLength;
+    td_.welfordUpdateTimes = welfordUpdateTimes;
+    td_.welfordUpdateTail = welfordUpdateTail;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -183,14 +182,20 @@ ge::graphStatus InstanceNormARWelfordTiling::PostTiling()
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
-        td_.GetDataSize() > rawTilingData->GetCapacity(),
+        sizeof(td_) > rawTilingData->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            td_.GetDataSize(), rawTilingData->GetCapacity()),
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(td_),
+            rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
-    td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(td_.GetDataSize());
-
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&td_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }
 

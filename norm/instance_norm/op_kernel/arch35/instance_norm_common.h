@@ -15,6 +15,7 @@
 #ifndef INSTANCE_NORM_AR_COMMON_H_
 #define INSTANCE_NORM_AR_COMMON_H_
 
+#include "instance_norm_tiling_data.h"
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 
