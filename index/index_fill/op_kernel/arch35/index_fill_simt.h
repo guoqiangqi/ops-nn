@@ -56,7 +56,7 @@ private:
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
     const IndexFillSimtTilingData* tilingData_;
     uint32_t blockIdx_ = 0;
-    int64_t offset_ = 0;
+    uint64_t offset_ = 0;
     uint32_t blockNum_ = 0;
     T fillValue;
 };
@@ -64,7 +64,7 @@ private:
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
-    int64_t numel_per_core = 0;
+    uint32_t numel_per_core = 0;
     if (blockIdx_ < tilingData_->front_core_num) {
         numel_per_core = tilingData_->loops_per_front_core * tilingData_->block_size;
         offset_ = blockIdx_ * numel_per_core;
