@@ -16,6 +16,7 @@
  
 #include "inplace_index_fill_tiling_simt.h"
 #include "log/log.h"
+#include "tiling_base/tiling_templates_registry.h"
 
 namespace optiling
 {
@@ -24,9 +25,9 @@ bool InplaceIndexFillTilingSimt::IsCapable()
     return true;
 }
 
-void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t coreNum, uint64_t threadNum)
+void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t numCores, uint64_t threadNum)
 {
-    uint64_t perBlockData = (dataSize + coreNum - 1) / coreNum;
+    uint64_t perBlockData = (dataSize + numCores - 1) / numCores;
     perBlockData = ((perBlockData + threadNum - 1) / threadNum) * threadNum;
     uint64_t usedCoreNum = (dataSize + perBlockData - 1) / perBlockData;
     uint64_t tailBlockData = dataSize - (usedCoreNum - 1) * perBlockData;
@@ -39,7 +40,7 @@ void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t coreNum
 ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
 {
     coreNum_ = coreNum;
-    uint64_t dataSize = InputData.totalDataSize;
+    uint64_t dataSize = inputData.totalDataSize;
     uint64_t threadNum = MAX_THREAD_NUM;
     
     BlockTiling(dataSize, coreNum_, threadNum);
@@ -58,7 +59,7 @@ uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 {   
     uint64_t totalDataSize = tilingData_->totalDataSize;
     if (totalDataSize > INT32_MAX) {
-        return TILING_KEY_SIMT_INT64
+        return TILING_KEY_SIMT_INT64;
     }
     return TILING_KEY_SIMT_INT32;
 }
@@ -69,13 +70,25 @@ void InplaceIndexFillTilingSimt::SetTilingData()
     tilingData_->p = inputData.P;
     tilingData_->n = inputData.N;
     tilingData_->q = inputData.Q;
-    tilingData_->indicesNum = InputData.indicesNum;
+    tilingData_->indicesNum = inputData.indicesNum;
     tilingData_->tilingKeySimt = GetTilingKey();
 }
 
 void InplaceIndexFillTilingSimt::DumpTilingInfo()
 {
-    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+    std::ostringstream info;
+    info << "tilingKeySimt: " << tilingData_->tilingKeySimt << std::endl;
+    info << "p: " << tilingData_->p << std::endl;
+    info << "n: " << tilingData_->n << std::endl;
+    info << "q: " << tilingData_->q << std::endl;
+    info << "indicesNum: " << tilingData_->indicesNum << std::endl;
+    info << "totalDataSize: " << tilingData_->totalDataSize << std::endl;
+    info << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
+    info << "perBlockData: " << tilingData_->perBlockData << std::endl;
+    info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
+    info << "threadNum: " << tilingData_->threadNum << std::endl;
+    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
+
 REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimt, 10);
 }

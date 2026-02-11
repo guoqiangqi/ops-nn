@@ -33,21 +33,21 @@ class InplaceIndexFillTilingSimt : public InplaceIndexFillTilingBase
 public:
     explicit InplaceIndexFillTilingSimt(gert::TilingContext* context) : InplaceIndexFillTilingBase(context)
     {}
-    ~InplaceIndexFillTilingSimt() override
+    ~InplaceIndexFillTilingSimt()
     {}
 
 protected:
-    InplaceIndexFillTiling::InplaceIndexFillSimtTilingData* tilingData_ = 
-        context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimtTilingData>();
-    int64_t coreNum_ = 0;
+    InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData_ = 
+        context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimtTilingData>(); 
 
 protected:
     bool IsCapable() override;
-    void BlockTiling(uint64_t dataSize, uint64_t coreNum, uint64_t threadNum) override;
+    void BlockTiling(uint64_t dataSize, uint64_t coreNum, uint64_t threadNum);
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-    void SetTilingData() override;
+    void SetTilingData();
     void DumpTilingInfo() override;
+    int64_t coreNum_ = 0;
 };
 
 }   // namespace optiling

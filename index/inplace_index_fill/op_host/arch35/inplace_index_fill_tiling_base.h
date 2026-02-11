@@ -17,18 +17,20 @@
 #define INPLACE_INDEX_FILL_TILING_BASE_H_
 
 #include "register/tilingdata_base.h"
+#include "tiling_base/tiling_base.h"
+#include "register/op_def_registry.h"
 
 namespace optiling {
+using namespace Ops::NN::Optiling;
+
 const uint64_t INPUT_X_IDX = 0;
 const uint64_t INPUT_INDICES_IDX = 1;
 const uint64_t INPUT_VALUE_IDX = 2;
 const uint64_t OUTPUT_X_IDX = 0;
 const uint64_t ATTR_IDX = 0;
-// const int64_t ASCEND_WORKSPACE = 16 * 1024 * 1024;
-
 
 struct InplaceIndexFIllInputInfo {
-    int64_t dim_;        // 指定的维度，用于填充操作
+    int64_t dim;        // 指定的维度，用于填充操作
     int64_t P = 1;      // x在dim轴前面的轴维度乘积
     int64_t N = 0;      // dim轴的维度
     int64_t Q = 1;      // x在dim轴后面的轴维度乘积
@@ -46,21 +48,21 @@ class InplaceIndexFillTilingBase : public TilingBaseClass
 public:
     explicit InplaceIndexFillTilingBase(gert::TilingContext* context) : TilingBaseClass(context) 
     {}
-    ~InplaceIndexFillTilingBase() override
+    ~InplaceIndexFillTilingBase()
     {}
 
 protected:
     InplaceIndexFIllInputInfo inputData;
-    ge::graphStatus CheckDataType() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    void CalculatePQ(const Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputData);
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
-    uint64_t GetTilingKey() const override;
+    ge::graphStatus CheckDataType();
+    ge::graphStatus GetPlatformInfo();
+    ge::graphStatus GetShapeAttrsInfo();
+    ge::graphStatus GetWorkspaceSize();
+    ge::graphStatus PostTiling();
+    void CalculatePQ(const gert::Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputData);
+    bool IsCapable();
+    ge::graphStatus DoOpTiling();
+    ge::graphStatus DoLibApiTiling();
+    uint64_t GetTilingKey() const;
 
 public:
     int64_t coreNum = 1;
