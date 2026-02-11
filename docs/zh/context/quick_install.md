@@ -151,7 +151,7 @@ source /usr/local/Ascend/cann/set_env.sh
 
 ## 源码下载
 
-通过如下命令下载项目源码，同时安装其他依赖。${tag_version}请替换为分支标签名，本源码仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
+通过如下命令下载项目源码，同时安装其他依赖。\$\{tag\_version\}请替换为分支标签名，本源码仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
 
 ```bash
 # 下载项目对应分支源码
