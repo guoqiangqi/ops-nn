@@ -1,11 +1,17 @@
 # aclnnThreshold&aclnnInplaceThreshold
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/threshold)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -147,11 +153,15 @@ aclnnStatus aclnnInplaceThreshold(
     </tr>
   </tbody>
   </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -306,11 +316,15 @@ aclnnStatus aclnnInplaceThreshold(
     </tr>
     </tbody>
   </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64。
 
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -391,7 +405,9 @@ aclnnStatus aclnnInplaceThreshold(
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -531,7 +547,7 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
-
+  
   auto inplaceSize = GetShapeSize(selfShape);
   std::vector<float> inplaceResultData(inplaceSize, 0);
   ret = aclrtMemcpy(inplaceResultData.data(), inplaceResultData.size() * sizeof(inplaceResultData[0]), outDeviceAddr, inplaceSize * sizeof(inplaceResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);

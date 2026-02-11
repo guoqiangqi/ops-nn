@@ -31,8 +31,6 @@
 
 #define SUCCESS 0
 
-#ifdef USE_LEGACY_COMMON
-
 using namespace std;
 using namespace ge;
 
@@ -68,6 +66,7 @@ struct Conv3DBpInputV2TilingTestParam {
     std::vector<int64_t> dilations;
     int64_t groups;
     std::string data_format;
+    bool enable_hf32;
     std::string padding;
     int64_t _op_impl_mode_enum;
 
@@ -171,6 +170,7 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
                            {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
                            {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
                            {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
                            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
                            {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
                       .NodeInputTd(0, test_dtype, param.input_size_format, param.input_size_format)
@@ -224,6 +224,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NDHWC",
+     0,
      "",
      0,
      true,
@@ -256,6 +257,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -288,6 +290,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -320,6 +323,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -352,6 +356,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -384,6 +389,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -416,6 +422,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -448,6 +455,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -480,6 +488,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -512,6 +521,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -544,6 +554,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -578,6 +589,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NDHWC",
+     0,
      "",
      0,
      true,
@@ -610,6 +622,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -642,6 +655,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -674,6 +688,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -706,6 +721,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -738,6 +754,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -770,6 +787,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -802,6 +820,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     1,
      "",
      0x40,
      true,
@@ -834,6 +853,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      320,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -866,6 +886,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      320,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -898,6 +919,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -929,6 +951,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 1, 1},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -961,6 +984,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 2, 2, 2},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -993,6 +1017,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      {1, 1, 1, 255, 255},
      1,
      "NCDHW",
+     0,
      "",
      0,
      true,
@@ -1042,4 +1067,3 @@ INSTANTIATE_TEST_CASE_P(
     MilanBinary2, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_24_core_num_cases_params));
 
 } // namespace
-#endif

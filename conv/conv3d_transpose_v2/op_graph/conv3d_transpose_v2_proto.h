@@ -1,11 +1,18 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+ 
+ * The code snippet comes from Huawei's open-source Mindspore project.
+ * Copyright 2019 Huawei Technologies Co., Ltd
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * http://www.apache.org/licenses/LICENSE-2.0
  */
 
 /*!
@@ -76,6 +83,8 @@ namespace ge {
  * @li output_padding: Optional. The size will be added in the output shape.
  * Defaults to [0, 0, 0, 0, 0]. The N and C dimensions must be 0.
  * @li offset_x: Optional. Defaults to 0. Reserved. \n
+ * @li enable_hf32: Optional. An optional bool parameter. Used to enable hf32 computation.
+ * If true, enable hf32 computation, otherwise, disable hf32 computation. Defaults to false. \n
 
 *@par Outputs:
  * y: A tensor that has the type bfloat16, float16, float32, hifloat8, float8_e4m3fn. It has the same format as "x".
@@ -94,6 +103,7 @@ REG_OP(Conv3DTransposeV2)
     .ATTR(data_format, String, "NDHWC")
     .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
+    .ATTR(enable_hf32, Bool, false)
     .OP_END_FACTORY_REG(Conv3DTransposeV2)
 
 } // namespace ge

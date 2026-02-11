@@ -1,5 +1,7 @@
 # aclnnAddRelu&aclnnInplaceAddRelu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/relu)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
@@ -24,8 +26,8 @@
   relu(self) = \begin{cases} self, & self\gt 0 \\ 0, & self\le 0 \end{cases}
   $$
 
-
 ## 函数原型
+
 - aclnnAddRelu和aclnnInplaceAddRelu实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
 
   - aclnnAddRelu：需新建一个输出张量对象存储计算结果。
@@ -42,6 +44,7 @@
     uint64_t          *workspaceSize,
     aclOpExecutor    **executor)
   ```
+
   ```Cpp
   aclnnStatus aclnnAddRelu(
     void             *workspace,
@@ -49,6 +52,7 @@
     aclOpExecutor    *executor,
     aclrtStream       stream)
   ```
+
   ```Cpp
   aclnnStatus aclnnInplaceAddReluGetWorkspaceSize(
     aclTensor         *selfRef,
@@ -57,6 +61,7 @@
     uint64_t          *workspaceSize,
     aclOpExecutor    **executor)
   ```
+
   ```Cpp
   aclnnStatus aclnnInplaceAddRelu(
     void             *workspace,
@@ -152,7 +157,7 @@
         <td>-</td>
       </tr>
     </tbody></table>
-    
+
     - <term>Atlas 训练系列产品</term>：参数`self`、`other`、`alpha`、`out`的数据类型不支持BFLOAT16。
 
 - **返回值：**
@@ -317,7 +322,7 @@
         <td>-</td>
       </tr>
     </tbody></table>
-    
+
     - <term>Atlas 训练系列产品</term>：参数`selfRef`、`other`、`alpha`的数据类型不支持BFLOAT16。
 
 - **返回值：**
@@ -402,12 +407,12 @@
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性计算：
   - aclnnAddRelu&aclnnInplaceAddRelu默认确定性实现。
 
@@ -415,6 +420,7 @@
     由于cast算子将INT32转换成INT8类型时存在精度问题（具体参见[aclnnCast](https://gitcode.com/cann/ops-math/blob/master/math/cast/docs/aclnnCast.md)），该场景下输出结果精度无法保证。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp

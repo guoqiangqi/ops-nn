@@ -12,9 +12,11 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "level0/squeeze.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
+#include "aclnn/aclnn_base.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "level0/mul.h"
 #include "level0/reduce_sum_op.h"
@@ -23,8 +25,6 @@
 #include "level0/pow.h"
 #include "level0/div.h"
 #include "level0/unsqueeze.h"
-#include "aclnn/aclnn_base.h"
-#include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -372,13 +372,12 @@ const aclTensor* TransposeRevert(const aclTensor* output, const aclTensor* input
     auto inputShape = input->GetViewShape();
     int64_t inputDim = inputShape.GetDimNum();
 
-    // nchw -> ndchw
-    const int64_t orignShape4d[] = {inputShape[1], inputShape[0], inputShape[2], inputShape[3]};
-    const int64_t orignShape5d[] = {inputShape[1], inputShape[0], inputShape[2], inputShape[3], inputShape[4]};
     aclIntArray* ndchwArray;
     if (inputDim == BN2D_INPUT_DIMS) {
+        const int64_t orignShape4d[] = {inputShape[1], inputShape[0], inputShape[2], inputShape[3]};
         ndchwArray = executor->AllocIntArray(orignShape4d, sizeof(orignShape4d) / sizeof(int64_t));
     } else {
+        const int64_t orignShape5d[] = {inputShape[1], inputShape[0], inputShape[2], inputShape[3], inputShape[4]};
         ndchwArray = executor->AllocIntArray(orignShape5d, sizeof(orignShape5d) / sizeof(int64_t));
     }
     auto outputReshape = l0op::Reshape(output, ndchwArray, executor);
@@ -408,7 +407,8 @@ bool FastBatchNormBackwardProcTransposeCalc(
     for (size_t i = 2; i < gradOutDims; i++) {
         hwShape *= gradOutShape[i];
     }
-    if (gradOutShape[0] > BN_TRANSPOSE_N_LIMIT && gradOutShape[1] > 1 && hwShape <= BN_TRANSPOSE_HW_LIMIT) {
+    if (static_cast<size_t>(gradOutShape[0]) > BN_TRANSPOSE_N_LIMIT && gradOutShape[1] > 1 &&
+        hwShape <= BN_TRANSPOSE_HW_LIMIT) {
         *gradOutContiguous = Transpose(*gradOutContiguous, executor);
         CHECK_RET(*gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

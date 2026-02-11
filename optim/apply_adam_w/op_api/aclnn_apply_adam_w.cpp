@@ -22,6 +22,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -35,20 +36,19 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFromSocVersion() {
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  switch (socVersion) {
-    case SocVersion::ASCEND910B:
-    case SocVersion::ASCEND910_93: {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  switch (curArch) {
+    case NpuArch::DAV_2201: {
       return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
-    case SocVersion::ASCEND910_95: {
-      return ASCEND910_95_DTYPE_SUPPORT_LIST;
+    case NpuArch::DAV_3510: {
+      return ASCEND950_DTYPE_SUPPORT_LIST;
     }
-    case SocVersion::ASCEND910: {
+    case NpuArch::DAV_1001: {
       return ASCEND910_DTYPE_SUPPORT_LIST;
     }
     default: {

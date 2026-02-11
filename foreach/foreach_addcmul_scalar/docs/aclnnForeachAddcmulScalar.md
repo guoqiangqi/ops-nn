@@ -1,19 +1,25 @@
 # aclnnForeachAddcmulScalar
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_addcmul_scalar)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>                  |    √     |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
 - 接口功能：先对张量列表x2和张量列表x3执行逐元素乘法，再乘以张量scalar，最后将之前计算的结果与张量列表x1执行逐元素相加。
 
 - 计算公式：
-
+  
   $$
   x1 = [{x1_0}, {x1_1}, ... {x1_{n-1}}], x2 = [{x2_0}, {x2_1}, ... {x2_{n-1}}], x3 = [{x3_0}, {x3_1}, ... {x3_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
@@ -73,7 +79,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>x1（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中加法的第一个输入张量列表。对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参`x2`、`x3`的shape一致。</li></ul></td>
@@ -83,7 +89,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2</td>
+      <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第二个输入张量列表。对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
@@ -93,7 +99,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>x3</td>
+      <td>x3（aclTensorList*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第三个输入张量列表。对应公式中的`x3`。</td>
      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
@@ -103,7 +109,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalar</td>
+      <td>scalar（aclTensor*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第一个输入张量。对应公式中的`scalar`。</td>
       <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据格式与入参`x1`一致。</li></ul></td>
@@ -113,7 +119,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
@@ -123,7 +129,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -133,7 +139,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -146,7 +152,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
   </table>
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
+    
     参数`scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
     - 当`x1`的数据类型为FLOAT32、FLOAT16、INT32时，数据类型与`x1`的数据类型保持一致。
     - 当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。
@@ -154,13 +160,15 @@ aclnnStatus aclnnForeachAddcmulScalar(
     - 参数`x1`、`x2`、`x3`、`out`支持包含的最大Tensor个数均为50。
     - 参数`scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为FLOAT32、INT32时，数据类型与`x1`的数据类型保持一致。
-      - 当`x1`的数据类型为BFLOAT16、FLOAT16时，数据类型支持FLOAT32。
+      - 当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。
+      - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32。
+
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-
+  
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">

@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
+#include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "level0/unsqueeze.h"
 #include "level0/mul.h"
 #include "level0/reduce_sum_op.h"
@@ -32,6 +32,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "batch_norm_backward.h"
 #include "aclnn_batch_norm_backward.h"
 
@@ -60,10 +61,10 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
 
 static inline bool isBatchNormSupportNcdhw(void)
 {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     return (
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) ||
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) ||
-        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P));
+        (curArch == NpuArch::DAV_2201) ||
+        (curArch == NpuArch::DAV_2002));
 }
 
 static bool CheckInputNotNull(const aclTensor* gradOut, const aclTensor* input)
@@ -82,7 +83,7 @@ static bool CheckMaskNotNull(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputMask size should not less than 1.");
         return false;
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_NULL(outputMask, return false);
         if (outputMask->Size() != BN_GRAD_V3_RESULT_CNT) {
             OP_LOGE(
@@ -105,8 +106,8 @@ static bool CheckMaskNotNull(
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
@@ -179,7 +180,7 @@ static bool CheckFormat(
             op::ToString(gradInput->GetStorageFormat()).GetString());
         return false;
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
             ((input->GetStorageFormat() != Format::FORMAT_NCDHW) &&
              (input->GetStorageFormat() != Format::FORMAT_NDHWC))) {
@@ -248,9 +249,13 @@ static bool CheckOtherShape(
     return true;
 }
 
-static bool CheckSaveMeanSaveInvstdShape(int dimC, const aclTensor* saveMean, const aclTensor* saveInvstd)
+static bool CheckSaveMeanSaveInvstdShape(int dimC, const aclTensor* saveMean, const aclTensor* saveInvstd,
+                                         bool training)
 {
-    if (saveMean != nullptr && (saveMean->GetViewShape().GetDimNum() != 1 || saveMean->GetViewShape()[0] != dimC)) {
+    if (saveMean != nullptr &&
+        (saveMean->GetViewShape().GetDimNum() != 1 ||
+         (saveMean->GetViewShape()[0] != dimC &&
+          (training || saveMean->GetViewShape()[0] != 0)))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Dim of saveMean should be one and shape is channel num of input[%d], but got [%s].", dimC,
@@ -258,7 +263,9 @@ static bool CheckSaveMeanSaveInvstdShape(int dimC, const aclTensor* saveMean, co
         return false;
     }
     if (saveInvstd != nullptr &&
-        (saveInvstd->GetViewShape().GetDimNum() != 1 || saveInvstd->GetViewShape()[0] != dimC)) {
+        (saveInvstd->GetViewShape().GetDimNum() != 1 ||
+         (saveInvstd->GetViewShape()[0] != dimC &&
+          (training || saveInvstd->GetViewShape()[0] != 0)))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Dim of saveInvstd should be one and shape is channel num of input[%d], but got [%s].", dimC,
@@ -296,7 +303,7 @@ static bool CheckGradWeightGradBiasShape(
 static int64_t GetDimC(const aclTensor* input)
 {
     auto viewShape = input->GetViewShape();
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (input->GetStorageFormat() == Format::FORMAT_NDHWC || input->GetStorageFormat() == Format::FORMAT_NHWC) {
             return viewShape[viewShape.GetDimNum() - 1];
         }
@@ -366,7 +373,7 @@ static bool DavidCheckDtypeSame(
 static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* gradInput, const aclTensor* gradWeight,
     const aclTensor* gradBias, const aclBoolArray* outputMask, const aclTensor* weight, const aclTensor* runningMean,
-    const aclTensor* runningVar, const aclTensor* saveMean, const aclTensor* saveInvstd)
+    const aclTensor* runningVar, const aclTensor* saveMean, const aclTensor* saveInvstd, bool training)
 {
     CHECK_RET(CheckMaskNotNull(gradInput, gradWeight, gradBias, outputMask), ACLNN_ERR_PARAM_NULLPTR);
 
@@ -374,7 +381,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckGradDtypeValid(gradInput, gradWeight, gradBias, outputMask), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOtherDtypeValid(weight, runningMean, runningVar, saveMean, saveInvstd), ACLNN_ERR_PARAM_INVALID);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(
             DavidCheckDtypeSame(
                 gradOut, gradInput, gradWeight, gradBias, outputMask, weight, runningMean, runningVar, saveMean,
@@ -388,9 +395,9 @@ static aclnnStatus CheckParams(
     int dimC = GetDimC(input);
     CHECK_RET(CheckOtherShape(dimC, weight, runningMean, runningVar), ACLNN_ERR_PARAM_INVALID);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         // 校验saveMean和saveInvstd的shape
-        CHECK_RET(CheckSaveMeanSaveInvstdShape(dimC, saveMean, saveInvstd), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckSaveMeanSaveInvstdShape(dimC, saveMean, saveInvstd, training), ACLNN_ERR_PARAM_INVALID);
         // 校验gradWeight和gradBias的shape
         CHECK_RET(CheckGradWeightGradBiasShape(dimC, gradWeight, gradBias, outputMask), ACLNN_ERR_PARAM_INVALID);
     }
@@ -667,21 +674,41 @@ aclnnStatus BatchNormBackwardProcDavid(
     auto weightContiguous = l0op::Contiguous(weight, executor);
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    if (gradOutContiguous->GetDataType() == op::DataType::DT_FLOAT) {
+        weightContiguous = l0op::Cast(weightContiguous, op::DataType::DT_FLOAT, executor);
+        CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     auto runningMeanContiguous = l0op::Contiguous(runningMean, executor);
     CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto runningVarContiguous = l0op::Contiguous(runningVar, executor);
     CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    if (gradOutContiguous->GetDataType() == op::DataType::DT_FLOAT ||
+            weightContiguous->GetDataType() == op::DataType::DT_FLOAT) {
+        runningMeanContiguous = l0op::Cast(runningMeanContiguous, op::DataType::DT_FLOAT, executor);
+        CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        runningVarContiguous = l0op::Cast(runningVarContiguous, op::DataType::DT_FLOAT, executor);
+        CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto saveMeanContiguous = l0op::Contiguous(saveMean, executor);
     CHECK_RET(saveMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    if (saveMeanContiguous->IsEmpty()) {
+        auto saveMeanTmp = const_cast<aclTensor*>(saveMeanContiguous);
+        saveMeanTmp->SetDataType(op::DataType::DT_FLOAT);
+        saveMeanContiguous = saveMeanTmp;
+    }
     auto saveMeanCast = l0op::Cast(saveMeanContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveMeanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto saveInvstdContiguous = l0op::Contiguous(saveInvstd, executor);
     CHECK_RET(saveInvstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    if (saveInvstdContiguous->IsEmpty()) {
+        auto saveInvstdTmp = const_cast<aclTensor*>(saveInvstdContiguous);
+        saveInvstdTmp->SetDataType(op::DataType::DT_FLOAT);
+        saveInvstdContiguous = saveInvstdTmp;
+    }
     auto saveInvstdCast = l0op::Cast(saveInvstdContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveInvstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -703,6 +730,7 @@ aclnnStatus BatchNormBackwardProcDavid(
     *gradInput = grad[idx++];
     *gradWeight = grad[idx++];
     *gradBias = grad[idx++];
+
     return ACLNN_SUCCESS;
 }
 
@@ -751,7 +779,8 @@ aclnnStatus BatchNormBackwardDavid(
     CHECK_RET(bnResult == ACLNN_SUCCESS, bnResult);
 
     *gradInput = result;
-    if (dimNum < BN2D_INPUT_DIMS) {
+    if ((*outputMask)[0] && dimNum < BN2D_INPUT_DIMS) {
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto outputFormat = op::ResizeToND(result, input, executor);
         CHECK_RET(outputFormat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -785,8 +814,16 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
 
     auto ret = CheckParams(
         gradOut, input, gradInput, gradWeight, gradBias, outputMask, weight, runningMean, runningVar, saveMean,
-        saveInvstd);
+        saveInvstd, training);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    bool canEarlyReturn = Ops::NN::AclnnUtil::IsRegbase() &&
+      !(*outputMask)[0] && !(*outputMask)[GRAD_WEIGHT_INDEX] && !(*outputMask)[GRAD_BIAS_INDEX];
+    if (canEarlyReturn) {
+        *workspaceSize = 0UL;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -807,13 +844,14 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
     aclTensor* bnGradWeight = nullptr;
     aclTensor* bnGradBias = nullptr;
     aclnnStatus bnResult;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         bnResult = BatchNormBackwardDavid(
             gradOutContigous, inputContiguous, weight, runningMean, runningVar, saveMean, saveInvstd, training, eps,
             outputMask, &bnGradInput, &bnGradWeight, &bnGradBias, uniqueExecutor.get());
         CHECK_RET(bnResult == ACLNN_SUCCESS, bnResult);
 
         if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+            CHECK_RET(bnGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto gradWeightCast = l0op::Cast(bnGradWeight, gradWeight->GetDataType(), uniqueExecutor.get());
             CHECK_RET(gradWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto gradWeightResult = l0op::ViewCopy(gradWeightCast, gradWeight, uniqueExecutor.get());
@@ -821,6 +859,7 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
         }
 
         if ((*outputMask)[GRAD_BIAS_INDEX]) {
+            CHECK_RET(bnGradBias != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto gradBiasCast = l0op::Cast(bnGradBias, gradBias->GetDataType(), uniqueExecutor.get());
             CHECK_RET(gradBiasCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto gradBiasResult = l0op::ViewCopy(gradBiasCast, gradBias, uniqueExecutor.get());
@@ -828,6 +867,7 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
         }
 
         if ((*outputMask)[0]) {
+            CHECK_RET(bnGradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto viewCopyInput = BatchNormPost(inputShape, bnGradInput, gradInput, uniqueExecutor.get());
             CHECK_RET(viewCopyInput == ACLNN_SUCCESS, viewCopyInput);
         }

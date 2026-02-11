@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,19 +15,21 @@
 #ifndef QUANT_BATCH_MATMUL_V3_H
 #define QUANT_BATCH_MATMUL_V3_H
 
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
 #include "quant_batch_matmul_v3_base.h"
 
 namespace AscendC {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetMDLConfig(false, false, 0, true);
-#elif (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#elif (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG =
     GetMDLConfig(false, false, 0, false, false, false, true, true, true, false, false, true);
 #else
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetMDLConfig(false, false, 0, false, false, false, true);
 #endif
 
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 constexpr MatmulConfig BMM_DEQUANT_PRELOAD_CFG =
     GetMDLConfig(false, false, 2, false, false, false, false, true, true, false, false, true);
 #else

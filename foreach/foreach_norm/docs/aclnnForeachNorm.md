@@ -1,18 +1,24 @@
 # aclnnForeachNorm
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_norm)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>|√|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量进行范数运算。
 - 计算公式：
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
     $$
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
@@ -21,6 +27,30 @@
     $$
     y = \left(\sum_{i=0}^{n-1}|x_i|^{p}\right)^{\frac{1}{{p}}}  (i=0,1,...n-1)
     $$
+
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    $$
+    x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
+    $$
+
+    - scalar = +Inf:
+
+      $$
+      y = \max|x_i|
+      $$
+
+    - int(scalar) = 1:
+
+      $$
+      y = \sum_{i=0}^{n-1}|x_i|
+      $$
+
+    - other:
+
+      $$
+      y = \left(\sum_{i=0}^{n-1}|x_i|^{2}\right)^{\frac{1}{{2}}}
+      $$
 
 ## 函数原型
 
@@ -70,7 +100,7 @@ aclnnStatus aclnnForeachNorm(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行范数运算的输入张量列表，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -80,7 +110,7 @@ aclnnStatus aclnnForeachNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalar</td>
+      <td>scalar（aclScalar*）</td>
       <td>输入</td>
       <td>表示进行范数运算的阶数，对应公式中的`p`。</td>
       <td>-</td>
@@ -90,7 +120,7 @@ aclnnStatus aclnnForeachNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示范数运算的输出张量列表，对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape size为1。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
@@ -100,7 +130,7 @@ aclnnStatus aclnnForeachNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -110,7 +140,7 @@ aclnnStatus aclnnForeachNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -121,6 +151,8 @@ aclnnStatus aclnnForeachNorm(
     </tr>
   </tbody>
   </table>
+
+  - <term>Ascend 950PR/Ascend 950DT</term>：参数`x`、`out`支持的最大长度为256个。
 
 - **返回值**：
 
@@ -296,7 +328,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;

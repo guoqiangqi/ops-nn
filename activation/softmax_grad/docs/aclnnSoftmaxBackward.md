@@ -4,17 +4,21 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                     |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                     |    ×     |
+| <term>Atlas 推理系列产品 </term>                            |    √     |
+| <term>Atlas 训练系列产品</term>                             |    √     |
 
 ## 功能说明
 
 - 接口功能：完成[softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
 - 计算公式：对于Softmax函数的求导，可以使用以下公式：
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
+
   $$
   out = gradOutput \cdot output - sum(gradOutput \cdot output)\cdot output
   $$
@@ -22,6 +26,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftmaxBackward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -100,7 +105,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>out</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值。</td>
-      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
+      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（FP64、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -128,14 +133,13 @@ aclnnStatus aclnnSoftmaxBackward(
     </tr>
     </tbody>
   </table>
-  
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。 
- 
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -169,7 +173,6 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>gradOutput、output、out的shape不一致。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnSoftmaxBackward
 
@@ -222,6 +225,7 @@ aclnnStatus aclnnSoftmaxBackward(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -363,4 +367,3 @@ int main() {
   return 0;
 }
 ```
-

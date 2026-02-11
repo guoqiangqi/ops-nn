@@ -26,21 +26,22 @@ public:
     MatMulV3BasicAswtTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
         : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
-    bool CheckBL1FullLoad91095(uint64_t kAlignedValue, uint64_t nAlignedValue);
-    bool CheckAL1FullLoad91095(uint64_t kAlignedValue, uint64_t mAlignedValue);
-    void AdjustBL1Tiling91095Basic(uint64_t biasBatchDimAll);
-    void AdjustAL1Tiling91095Basic(uint64_t biasBatchDimAll);
+    bool CheckBL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t nAlignedValue);
+    bool CheckAL1FullLoadDav3510(uint64_t kAlignedValue, uint64_t mAlignedValue);
+    void AdjustBL1Tiling3510Basic(uint64_t biasBatchDimAll);
+    void AdjustAL1Tiling3510Basic(uint64_t biasBatchDimAll);
 
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
     void DoBL1FullLoad(uint64_t aBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
     void DoAL1FullLoad(uint64_t bBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
 
 private:
     void FullLoadPre();
-    uint64_t GetAFullLoadBasicNL1();
+    uint64_t GetAFullLoadBasicNL1() const;
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad();

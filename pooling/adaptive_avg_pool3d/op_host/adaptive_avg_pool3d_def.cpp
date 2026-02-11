@@ -35,7 +35,7 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend910_95");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig ascend310p_config;
         ascend310p_config.Input("x")
@@ -56,6 +56,7 @@ public:
 
         this->AICore().AddConfig("ascend310p", ascend310p_config);
         this->AICore().AddConfig("kirinx90", ascend310p_config);
+        this->AICore().AddConfig("kirin9030", ascend310p_config);
     }
 };
 

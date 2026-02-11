@@ -31,7 +31,7 @@ namespace {
 struct WeightQuantBatchMatmulV2WeightNzTilingTestParam {
     string caseName;
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -198,6 +198,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2WeightNzTilingTestPar
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
     soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend310P"));
+    soc_version_infos.insert(make_pair("NpuArch", "2002"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
@@ -207,7 +208,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2WeightNzTilingTestPar
     ASSERT_NE(tilingFunc, nullptr);
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2WeightNzTiling, generalTest)

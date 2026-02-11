@@ -82,11 +82,12 @@ public:
              .NeedCheckSupportFlag(false)
              .PrecisionReduceFlag(true)
              .ExtendCfgInfo("opFile.value", "avg_pool3_d_apt");
-        this->AICore().AddConfig("ascend910_95", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig);
         this->AICore().AddConfig("mc62cm12a", aiCoreConfig);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
     }
 
 private:

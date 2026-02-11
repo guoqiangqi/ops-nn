@@ -22,7 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTiling, ASCEND910_95, BL1_FULL_LOAD_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTiling, DAV_3510, BL1_FULL_LOAD_BASIC);
 
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
@@ -84,5 +84,11 @@ uint64_t BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingKey() const
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
+
+ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+}
+
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

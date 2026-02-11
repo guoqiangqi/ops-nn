@@ -29,7 +29,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     string caseName;
 
     // output
-    uint32_t blockDim;
+    uint32_t numBlocks;
     uint64_t tilingKey;
 };
 
@@ -70,7 +70,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16},     {"FLOAT", ge::DT_FLOAT},
                                           {"BF16", ge::DT_BF16},           {"INT8", ge::DT_INT8},
                                           {"INT4", ge::DT_INT4},           {"UINT64", ge::DT_UINT64},
-                                          {"FP8E5M2", ge::DT_FLOAT8_E5M2}, {"FP8E4M3", ge::DT_FLOAT8_E4M3FN},
+                                          {"FP8E4M3", ge::DT_FLOAT8_E4M3FN},
                                           {"HIF8", ge::DT_HIFLOAT8}};
 
     size_t idx = 0;
@@ -252,7 +252,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
+    ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)

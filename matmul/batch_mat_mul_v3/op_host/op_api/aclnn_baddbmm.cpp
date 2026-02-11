@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -22,7 +22,7 @@
 
 #include "level0/add.h"
 #include "level0/axpy.h"
-#include "batch_matmul.h"
+#include "matmul/common/op_host/op_api/batch_matmul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/muls.h"
@@ -33,9 +33,6 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 namespace {
 static const int32_t SHAPE_LIMIT = 3;
 static const int32_t FIRST_DIM = 0;
@@ -68,8 +65,8 @@ static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static bool CheckShape(const aclTensor* selfTensor, const aclTensor* batch1Tensor, const aclTensor* batch2Tensor)
@@ -181,9 +178,9 @@ static aclnnStatus CheckInputParams(
     CHECK_RET(CheckOutputNotNull(out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    auto socRule = SocMatMulRule::getInstance();
-    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(socRule->CheckInput(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    auto archRule = NpuArchMatMulRule::getInstance();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInput(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查batch1和batch2是否满足Shape、广播、Empty条件
     CHECK_RET(CheckShape(self, batch1, batch2), ACLNN_ERR_PARAM_INVALID);
@@ -200,7 +197,7 @@ static aclnnStatus CheckInputParams(
 // 对于一个 [B, M, N] 的 batch，batch1 的 B 或 M 为 0；或者 batch2 的 N 为 0
 static inline bool isProcessEmptyTensor(const aclTensor* batch1, const aclTensor* batch2)
 {
-    return (batch1->GetViewShape())[FIRST_DIM] == 0 || 
+    return (batch1->GetViewShape())[FIRST_DIM] == 0 ||
            (batch1->GetViewShape())[SHAPE_LIMIT - PENULTIMATE_DIM] == 0 ||
            (batch2->GetViewShape())[SHAPE_LIMIT - LAST_DIM] == 0;
 }
@@ -231,7 +228,9 @@ public:
         const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // mulOut = bmmOut * alpha
-        const aclTensor* mulOut = l0op::Muls(bmmOut, alpha->ToFloat(), executor);
+        const aclTensor* mulOut = reinterpret_cast<void*>(l0op::MulsInplace) != nullptr ?
+            l0op::MulsInplace(bmmOut, alpha->ToFloat(), executor) :
+            l0op::Muls(bmmOut, alpha->ToFloat(), executor);
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         convOut = mulOut;
         return ACLNN_SUCCESS;
@@ -259,17 +258,27 @@ public:
     };
 
     aclnnStatus Impl() override{
+        // check iterBatch with add -> fusedMatmul
+        bool isNeedSwapInnerTwoDim = false;
+        if (checkFusedmm(bias, matA, matB, alpha, beta, cubeMathType, isNeedSwapInnerTwoDim)) {
+            const aclTensor* bmmOut = ExecFusedmmOp(bias, matA, matB, cubeMathType, isNeedSwapInnerTwoDim, executor);
+            CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = bmmOut;
+            return ACLNN_SUCCESS;
+        }
         // self(bias) * beta
         const aclTensor* selfContiguous = l0op::Contiguous(bias, executor);
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
+        const aclTensor* mulOut = reinterpret_cast<void*>(l0op::MulsInplace) != nullptr ?
+            l0op::MulsInplace(selfContiguous, beta->ToFloat(), executor) :
+            l0op::Muls(selfContiguous, beta->ToFloat(), executor);
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // bmmOut = batch1(matA) @ batch2(matB)
         bool isBaddbmm = true;
         const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        
+
         // Add算子需要对两个输入做隐式数据类型转换，根据具体算子语义按需调用
         auto promoteTypeAdd = op::PromoteType(mulOut->GetDataType(), bmmOut->GetDataType());
         // 将输入的数据类型转换成隐式数据类型，根据具体算子语义按需调用
@@ -281,14 +290,19 @@ public:
 
         // 进行Add或Axpy计算
         const aclTensor* addOut = nullptr;
+        bool isInplace = bias->GetData() == output->GetData();
         if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
             // alpha == 0
             // addOut = mulOutCasted + bmmOutCasted
-            addOut = l0op::Add(mulOutCasted, bmmOutCasted, executor);
+            addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
+                l0op::AddInplace(mulOutCasted, bmmOutCasted, executor) :
+                l0op::Add(mulOutCasted, bmmOutCasted, executor);
         } else {
             // alpha != 0
             // addOut = mulOutCasted + bmmOutCasted * alpha
-            addOut = l0op::Axpy(mulOutCasted, bmmOutCasted, alpha->ToFloat(), executor);
+            addOut = reinterpret_cast<void*>(l0op::AxpyInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
+                l0op::AxpyInplace(mulOutCasted, bmmOutCasted, alpha->ToFloat(), executor) :
+                l0op::Axpy(mulOutCasted, bmmOutCasted, alpha->ToFloat(), executor);
         }
         CHECK_RET(addOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         convOut = addOut;
@@ -329,7 +343,7 @@ std::shared_ptr<MatmulGraphImpl> CreateBaddbmmGraphImpl(
 
 aclnnStatus aclnnBaddbmmGetWorkspaceSize(
     const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
-    const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor) 
+    const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnBaddbmm, DFX_IN(self, batch1, batch2, beta, alpha, cubeMathType), DFX_OUT(out));
     // 参数检查
@@ -339,7 +353,7 @@ aclnnStatus aclnnBaddbmmGetWorkspaceSize(
     // 创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    
+
     // 输入空Tensor处理方法，直接返回了一个空 Tensor，未做计算
     if (isProcessEmptyTensor(batch1, batch2)) {
         auto emptyOut = bmmProcessEmptyTensor(batch1, batch2, uniqueExecutor.get());
@@ -391,7 +405,3 @@ aclnnStatus aclnnInplaceBaddbmm(void* workspace, uint64_t workspaceSize, aclOpEx
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

@@ -23,7 +23,6 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "error_util.h"
 
-
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, useCore);
@@ -67,6 +66,9 @@ REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_130, AddRmsNormDynamicQuantReg
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_101, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_121, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_131, AddRmsNormDynamicQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_102, AddRmsNormDynamicQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_122, AddRmsNormDynamicQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_132, AddRmsNormDynamicQuantRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_199, AddRmsNormDynamicQuantRegbaseTilingData)
 
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantEmptyTilingData)
@@ -87,12 +89,13 @@ REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicQuant_500, AddRmsNormDynamicQuantEmp
 
 constexpr uint32_t TILING_TYPE_NORMAL = 0;
 constexpr uint32_t TILING_TYPE_SPILT = 1;
+constexpr uint32_t TILING_TYPE_PERF = 2;
 constexpr uint32_t TILING_OFFSET_HAS_QUANT = 10;
 constexpr uint32_t TILING_OFFSET_REGBASE = 100;
 constexpr uint64_t TILING_KEY_UNRUN = 199;
 
 struct AddRmsNormDynamicQuantCompileInfo {
-    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910_95;
+    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
     uint64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };
@@ -229,6 +232,10 @@ public:
     bool CheckOutputDtype();
     ge::graphStatus SetInputParams();
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
+    int64_t CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower);
+    uint64_t CalUsedSize(
+        uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, 
+        int64_t firstVcaddLength);
     ge::graphStatus SetTilingParams();
     void SetTilingData();
     void PrintTilingData();

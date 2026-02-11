@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -41,6 +41,8 @@ function(kernel_src_copy)
           DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
         )
       endif()
+    else()
+      add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
     endif()
   endforeach()
 endfunction()
@@ -89,6 +91,7 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
       set(${cache_key} "" CACHE INTERNAL "")
       return()
     endif()
+    message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with def config.")
   endif()
   
   set(is_valid TRUE)
@@ -138,13 +141,22 @@ function(add_ops_impl_target)
       endif()
 
       set(cur_op_pairs ${${compute_unit_op_cache}})
-      add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
-        COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
-        DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
-      )
+      if(ENABLE_EXPERIMENTAL)
+        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
+          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
+        )
+      else()
+        add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
+          COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
+          COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
+          DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
+        )
+      endif()
       add_custom_target(gen_compile_options_${compute_unit} ALL
         DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp)
       add_dependencies(${OPIMPL_TARGET} gen_compile_options_${compute_unit})
@@ -234,7 +246,7 @@ function(merge_graph_headers)
       ${MGPROTO_OUT_DIR}/ops_proto_nn.h
       ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
     DEPENDS ${MGPROTO_OUT_DIR}/ops_proto_nn.h
-  )
+    )
   add_custom_target(${MGPROTO_TARGET} ALL
     DEPENDS ${MGPROTO_OUT_DIR}/ops_proto_nn.h ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
   )
@@ -341,7 +353,7 @@ function(prepare_compile_from_config)
     COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_opc.sh
             ${CONFCMP_OP_TYPE}
             ${CONFCMP_COMPUTE_UNIT}
-            ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM}
+            ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM} ${ENABLE_DUMP_CCE}
     WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
     DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
             ascendc_kernel_src_copy
@@ -402,7 +414,8 @@ function(compile_from_config)
     set(_BUILD_COMMAND)
     List(APPEND _BUILD_COMMAND export TILINGKEY_PAR_COMPILE=1 &&)
     List(APPEND _BUILD_COMMAND export BIN_FILENAME_HASHED=1 &&)
-    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe.sh ${CONFCMP_OUT_DIR}/bin ${idx})
+    List(APPEND _BUILD_COMMAND export ASCEND_SLOG_PRINT_TO_STDOUT=1 &&)
+    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task.sh ${CONFCMP_OUT_DIR}/bin ${idx})
     List(APPEND _BUILD_COMMAND && echo $(MAKE))
     add_custom_target(exe_compile_${CONFCMP_COMPUTE_UNIT}_${idx}
       COMMAND ${_BUILD_COMMAND}
@@ -517,10 +530,8 @@ function(gen_ops_info_and_python)
   endif()
 
   add_custom_target(common_copy
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
-    COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
-    COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/matmul_act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
@@ -528,12 +539,8 @@ function(gen_ops_info_and_python)
 
   if(ENABLE_PACKAGE)
     install(
-      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act/
-      DESTINATION ${IMPL_INSTALL_DIR}/common/act
-    )
-    install(
-      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act/
-      DESTINATION ${IMPL_INSTALL_DIR}/common/matmul_act
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/cmct
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
@@ -544,6 +551,7 @@ function(gen_ops_info_and_python)
       DESTINATION ${IMPL_INSTALL_DIR}/inc
     )
   endif()
+
   add_ops_impl_target(
     TARGET ascendc_impl_gen
     OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}

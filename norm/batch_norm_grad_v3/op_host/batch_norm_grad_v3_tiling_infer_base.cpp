@@ -45,7 +45,6 @@ void BatchNormGradV3InferBase::Reset()
     weightDimLen_ = 0;
     runningVarDimLen_ = 0;
 
-    tilingKeyOffset_ = 0;
     epsilon_ = DEFAULT_EPSILON;
 }
 
@@ -88,12 +87,12 @@ ge::graphStatus BatchNormGradV3InferBase::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aicoreParams_.blockDim = ascendcPlatform.GetCoreNumAiv();
+        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
     } else {
-        aicoreParams_.blockDim = compileInfo->coreNum;
+        aicoreParams_.numBlocks = compileInfo->coreNum;
         aicoreParams_.ubSize = compileInfo->ubSize;
     }
 
@@ -237,7 +236,6 @@ ge::graphStatus BatchNormGradV3InferBase::CheckInputValid()
             weightDtype_ == validInputDtypes[i][DTYPE_WEIGHT_OFFSET] &&
             runningVarDtype_ == validInputDtypes[i][DTYPE_RUNNINGVAR_OFFSET]) {
             dtypeValid = true;
-            tilingKeyOffset_ = i;
             break;
         }
     }

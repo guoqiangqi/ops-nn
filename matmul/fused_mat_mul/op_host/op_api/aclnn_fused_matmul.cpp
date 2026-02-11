@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "fusedmatmul.h"
+#include "matmul/common/op_host/op_api/fusedmatmul.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -33,7 +33,8 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
-static constexpr size_t DIM_LEN = 2;
+static constexpr size_t DIM_LEN_MIN = 2;
+static constexpr size_t DIM_LEN_MAX = 3;
 
 bool IsBuiltInScene(const char* fusedOpType)
 {
@@ -75,6 +76,10 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
+    if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
+        return false;
+    }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
@@ -135,19 +140,49 @@ static bool CheckDtypeValid(
 
 static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const aclTensor* y)
 {
-    // check x dims number is 2
-    OP_CHECK_WRONG_DIMENSION(x, DIM_LEN, return false);
+    // check x dims number is 2 or 3(bmm)
+    OP_CHECK_MAX_DIM(x, DIM_LEN_MAX, return false);
+    OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
 
-    // Check x2 dims number is 2
-    OP_CHECK_WRONG_DIMENSION(x2, DIM_LEN, return false);
+    // check x2 dims number is 2 or 3(bmm)
+    OP_CHECK_MAX_DIM(x2, DIM_LEN_MAX, return false);
+    OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
+
+    // check dimensions of x and x2 must be same
+    if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x dimension and x2 dimension should be the same, but x dimension is %d, x2 dimension is %d.",
+            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+    }
+
+    // check dimensions of x and y must be same
+    if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "x dimension and x2 dimension should be the same, but x dimension is %d, y dimension is %d.",
+            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+    }
 
     if (x3 != nullptr) {
-        // check x3 dims number is 2
-        OP_CHECK_WRONG_DIMENSION(x3, DIM_LEN, return false);
-        if (x3->GetViewShape() != y->GetViewShape()) {
+        // check x3 dims number is 2 or 3(bmm)
+        OP_CHECK_MAX_DIM(x3, DIM_LEN_MAX, return false);
+        OP_CHECK_MIN_DIM(x3, DIM_LEN_MIN, return false);
+
+        // mm or bmm
+        if (y->GetViewShape().GetDimNum() == DIM_LEN_MIN && x3->GetViewShape() != y->GetViewShape()) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "Shape of x3 and y should be the same, but x3shape is %s, yshape is %s.",
                 op::ToString(x3->GetViewShape()).GetString(), op::ToString(y->GetViewShape()).GetString());
+            return false;
+        }
+
+        if (x3->GetViewShape().GetDimNum() == DIM_LEN_MAX && x3->GetViewShape()[0] != 1 &&
+            x3->GetViewShape()[0] != y->GetViewShape()[0]) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Batch of x3 must be 1 or same as batch of y, but x3batch is %ld, ybatch is %ld.",
+                x3->GetViewShape()[0], y->GetViewShape()[0]);
             return false;
         }
     }
@@ -240,10 +275,6 @@ static const aclTensor* BuildFusedMatMulGraph(
 
 } // namespace
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,
     int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -278,7 +309,3 @@ aclnnStatus aclnnFusedMatmul(void* workspace, uint64_t workspaceSize, aclOpExecu
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

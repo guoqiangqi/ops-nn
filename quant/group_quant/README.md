@@ -4,8 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -65,8 +71,7 @@
     <tr>
       <td>dst_type</td>
       <td>可选属性</td>
-      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。<!--INT32(3)acln
-      n中有--></li><li>默认值为DT_INT8。</li></ul></td>
+      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>

@@ -16,6 +16,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -27,14 +28,14 @@ OP_TYPE_REGISTER(ScatterAdd);
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32};
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_910_95 = {
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
-    op::DataType::DT_UINT8};
+    op::DataType::DT_UINT8, op::DataType::DT_BF16};
 
 inline static bool IsAiCoreSupport(const aclTensor* varRef)
 {
-    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95) {
-        return CheckType(varRef->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95);
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return CheckType(varRef->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_950);
     } else {
         return CheckType(varRef->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
     }

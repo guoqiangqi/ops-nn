@@ -27,7 +27,7 @@ constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint64_t UB_RESERVED_BYTE = 256;
 constexpr int32_t MAX_ROW_STEP = 255;
 
-constexpr uint32_t TILING_910_95_PREFIX = 8000;
+constexpr uint32_t TILING_REGBASE_PREFIX = 8000;
 // full-load: 000, welford: 100
 constexpr uint32_t TILING_WELFORD = 100;
 // no bias: 0, bias elewise: 1, bias brc: 2
@@ -111,7 +111,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     tiling->set_eps(this->eps_);
     tiling->set_outputX(this->needOutputX_);
 
-    uint32_t tilingKey = TILING_910_95_PREFIX;
+    uint32_t tilingKey = TILING_REGBASE_PREFIX;
     if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
         tilingKey += TILING_WELFORD;
     }
@@ -705,8 +705,9 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     size_t outScaleDimNum = outScale1Shape->GetStorageShape().GetDimNum();
     OP_LOGI("CheckOptionalTensor", "outScaleDimNum=%zu", outScaleDimNum);
     if (this->isDynamicQuant_) {
+        // elewiseDimNum等于weightDimNum时，有场景会把outScale shape由[]转换为[1]
         OP_CHECK_IF(
-            (outScaleDimNum != elewiseDimNum - weightDimNum),
+            ((outScaleDimNum != elewiseDimNum - weightDimNum) && (elewiseDimNum != weightDimNum)),
             OP_LOGE("CheckOptionalTensor",
                     "The dim num of x1 %zu should be equal to the sum of the dim num of weight %zu and outScale1 %zu.",
                     elewiseDimNum, weightDimNum, outScaleDimNum),

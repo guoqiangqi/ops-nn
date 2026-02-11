@@ -150,6 +150,7 @@ public:
             .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend310p", config_310p);
         this->AICore().AddConfig("kirinx90", config_310p);
+        this->AICore().AddConfig("kirin9030", config_310p);
 
         OpAICoreConfig config_910d;
         config_910d.Input("x1")
@@ -215,7 +216,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_layer_norm_apt");
-        this->AICore().AddConfig("ascend910_95", config_910d);
+        this->AICore().AddConfig("ascend950", config_910d);
         this->AICore().AddConfig("mc62cm12a", config_910d);
     }
 };

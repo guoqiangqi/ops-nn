@@ -49,6 +49,8 @@ constexpr uint64_t TILING_KEY_NONE = 0;
 constexpr uint64_t TILING_KEY_MEAN = 1;
 constexpr uint64_t TILING_KEY_SUM = 2;
 
+constexpr uint32_t BATCH_MODE = 1;
+
 uint64_t maxUbSize;
 uint64_t coreNum;
 
@@ -89,26 +91,6 @@ inline int64_t GetCeilAlign(const int64_t value1, const int64_t value2) {
   return (value1 + value2 - 1) / value2 * value2;
 }
 
-static bool IsRegbaseSocVersion4CELOSSGrad(platform_ascendc::SocVersion version)
-{
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
-    };
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
-}
-
-bool IsRegbaseSocVersion4CELOSSGrad(const gert::TilingContext* context)
-{
-    if (context == nullptr) {
-      OP_LOGE("CrossEntropyLossGrad", "Tiling context is nullptr");
-      return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return IsRegbaseSocVersion4CELOSSGrad(socVersion);
-}
-
 static void PrintInfo(gert::TilingContext* context) {
   auto nodeName = context;
   OP_LOGD(nodeName, ">>>>>>>>>>>>>>> Start to print CrossEntropyLossGrad tiling data <<<<<<<<<<<<<<<<");
@@ -147,15 +129,15 @@ static void InitSplitInfo(gert::TilingContext* context) {
   uint64_t rowVal = ceLossGradTiling.get_rowVal();
   uint64_t frontCoreNum = GetDivRem(rowVal, coreNum) != 0ULL ? GetDivRem(rowVal, coreNum) : coreNum;
   uint64_t tailCoreNum = rowVal <= coreNum ? 0 : coreNum - frontCoreNum;
-  uint64_t blockDim = frontCoreNum + tailCoreNum;
+  uint64_t numBlocks = frontCoreNum + tailCoreNum;
   uint64_t frontRowNum = GetCeilInt(rowVal, coreNum);
   uint64_t tailRowNum = GetDiv(rowVal, coreNum);
   ceLossGradTiling.set_frontCoreNum(frontCoreNum);
   ceLossGradTiling.set_tailCoreNum(tailCoreNum);
-  ceLossGradTiling.set_usedCoreNum(blockDim);
+  ceLossGradTiling.set_usedCoreNum(numBlocks);
   ceLossGradTiling.set_frontRowNum(frontRowNum);
   ceLossGradTiling.set_tailRowNum(tailRowNum);
-  context->SetBlockDim(blockDim);
+  context->SetBlockDim(numBlocks);
 }
 
 static ge::graphStatus CELossGradCoreSplitInfo(gert::TilingContext* context,
@@ -280,6 +262,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context, uint64_t& red
   } else if (strcmp(reduction, "mean") == 0) {
     OP_LOGD(nodeName, "Attr reduction is mean.");
     reductionKey = TILING_KEY_MEAN;
+    context->SetScheduleMode(BATCH_MODE);
   } else if (strcmp(reduction, "sum") == 0) {
     OP_LOGD(nodeName, "Attr reduction is sum.");
     reductionKey = TILING_KEY_SUM;
@@ -301,7 +284,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
   }
   auto nodeName = context;
   OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling start");
-  if (IsRegbaseSocVersion4CELOSSGrad(context)) {
+  if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
     CrossEntropyLossGradRegbaseTiling regbaseTiling(context);
     return regbaseTiling.RunTiling();
   }

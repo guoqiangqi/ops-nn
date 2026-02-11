@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,8 +16,7 @@
 #define WEIGHT_QUANT_BATCHMATMUL_V2_BASIC_BLOCK_H
 
 #include "basic_block_config.h"
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_cube_compute.h"
 #include "weight_quant_batch_matmul_v2_vec_compute.h"
@@ -76,18 +75,18 @@ __aicore__ inline void
 WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig, vecConfig>::Init(
     uint64_t aPreloadSize, const TCubeTiling* __restrict matmulTiling, TPipe* tPipe)
 {
-    TBuf<TPosition::TSCM> l1Tbuf;
     uint64_t weightL1Space = matmulTiling->baseN * matmulTiling->stepKb * matmulTiling->baseK; // weight单块大小
+    uint64_t totalSize = 0;
     if constexpr (IsSameType<yType, int8_t>::value) {
-        tPipe->InitBuffer(l1Tbuf, 504 * 1024); // 除去quantScale, 共使用504KB
+        totalSize = 504 * 1024;  // 除去quantScale, 共使用504KB
         weightF16L1DbOffset_ = 504 * GetKBUnit<half>() - weightL1Space;
     } else {
-        tPipe->InitBuffer(l1Tbuf, 512 * 1024);
+        totalSize = 512 * 1024;
         weightF16L1DbOffset_ = 512 * GetKBUnit<half>() - weightL1Space;
     }
-    weightF16L1_ = l1Tbuf.Get<xType>();
+    weightF16L1_ = LocalTensor<xType>(TPosition::TSCM, 0, totalSize / sizeof(xType)); 
     if ASCEND_IS_AIC {
-        cubeCompute_.Init(l1Tbuf, weightL1Space, aPreloadSize, matmulTiling, tPipe);
+        cubeCompute_.Init(totalSize, weightL1Space, aPreloadSize, matmulTiling, tPipe);
     } else {
         vectorCompute_.Init(tPipe);
     }

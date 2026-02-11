@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,8 +16,10 @@
 #define QUANT_BATCH_MATMUL_V3_BASE_H
 
 #include <cstdint>
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
+#include "quantization/ascend_dequant_utils.h"
+#include "pad/broadcast.h"
+#include "quantization/ascend_dequant.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
@@ -67,7 +69,7 @@ constexpr MatmulConfig MM_CFG_MULTI_BATCH = GetMMConfig<configMode>(batchParams)
 constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG =
     GetMDLConfig(false, false, 0, false, false, false, true, true, false, false, false, true);
 constexpr MatmulConfig MM_DEFAULT_MDL_CFG =
@@ -122,7 +124,7 @@ enum class FusedOpType : uint32_t {
     GELU_ERF = 4UL
 };
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 template<typename yType, typename scaleType>
 struct EpilogueParams {
     AscendC::GlobalTensor<int32_t> &curMmOutGm;
@@ -228,6 +230,7 @@ enum class BasicQuantMode : uint32_t {
     PERTOKEN_MODE = 0x1U << 2,
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
+    PERGROUP_MODE = 0x1U << 5,
 };
 
 namespace DequantBmm {
@@ -292,9 +295,8 @@ __aicore__ inline constexpr uint32_t GetC0Size()
 #endif
     } else if constexpr (AscendC::IsSameType<T, AscendC::int4b_t>::value) {
         return K0_INT4;
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if constexpr (AscendC::IsSameType<T, fp4x2_e2m1_t>::value ||
-                         AscendC::IsSameType<T, fp4x2_e1m2_t>::value) {
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+    } else if constexpr (AscendC::IsSameType<T, fp4x2_e2m1_t>::value) {
         return K0_INT4;
 #endif
     } else if constexpr (sizeof(T) == sizeof(float)) {
@@ -319,9 +321,8 @@ __aicore__ inline constexpr uint64_t GetSizeWithDataType(uint64_t shapeSize)
 #endif
         is8BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value);
     } else {
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-        is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value || AscendC::IsSameType<T, fp4x2_e2m1_t>::value ||
-                       AscendC::IsSameType<T, fp4x2_e1m2_t>::value);
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+        is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value || AscendC::IsSameType<T, fp4x2_e2m1_t>::value);
 #else
         is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value);
 #endif
@@ -356,7 +357,7 @@ __aicore__ inline uint64_t CalcAL1Size(uint64_t mL1, uint64_t kL1)
  */
 __aicore__ inline constexpr uint32_t GetTaskRation()
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
     return 2U; // aiv corenum is 2 in C310 platform
 #else
     return 1U;
@@ -364,7 +365,7 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
 }
 
 
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()
 {
@@ -374,11 +375,11 @@ __aicore__ inline constexpr bool IsMxType()
 template <typename T>
 __aicore__ inline constexpr bool IsFp4()
 {
-    return (AscendC::IsSameType<T, fp4x2_e2m1_t>::value || AscendC::IsSameType<T, fp4x2_e1m2_t>::value);
+    return AscendC::IsSameType<T, fp4x2_e2m1_t>::value;
 }
 #endif
 
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 __aicore__ inline void CalcDequantParams(uint32_t curAivM, uint32_t curAivN, AscendC::DequantParams &dequantParams,
                                          bool needUpdate = true)
 {

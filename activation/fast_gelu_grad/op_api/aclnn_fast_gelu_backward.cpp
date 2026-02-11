@@ -18,23 +18,22 @@
 #include "opdev/data_type_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> ASCEND910D_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
 static const std::initializer_list<DataType> NULL_SUPPORT_LIST = {};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) {
-        return ASCEND910D_DTYPE_SUPPORT_LIST;
+    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        return DTYPE_SUPPORT_LIST_WITH_BF16;
     } else {
         return NULL_SUPPORT_LIST;
     }
@@ -50,9 +49,10 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
-    // 检查gradOutput和self的dtype是否与gradInput的一致
+    // 检查gradOutput和self的dtype是否一致
+    OP_CHECK_DTYPE_NOT_SAME(self, gradOutput, return false);
+    // 检查gradOutput和gradInput的dtype是否一致
     OP_CHECK_DTYPE_NOT_SAME(gradOutput, gradInput, return false);
-    OP_CHECK_DTYPE_NOT_SAME(self, gradInput, return false);
 
     // 检查gradInput的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, GetDtypeSupportList(), return false);
@@ -61,9 +61,10 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
 
 static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
-    // 校验gradOutput、self和gradInput的shape是否一致
+    // 校验gradOutput和self的shape是否一致
+    OP_CHECK_SHAPE_NOT_EQUAL(self, gradOutput, return false);
+    // 校验gradOutput和gradInput的shape是否一致
     OP_CHECK_SHAPE_NOT_EQUAL(gradOutput, gradInput, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL(self, gradInput, return false);
     // 校验self shape维度是否小于8维
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     return true;

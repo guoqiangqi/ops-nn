@@ -69,6 +69,7 @@ class GroupNormSilu : public OpDef {
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true);
     this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
 
     OpAICoreConfig aicore_config;
     aicore_config.DynamicCompileStaticFlag(true)
@@ -149,7 +150,7 @@ class GroupNormSilu : public OpDef {
         .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
     this->AICore().AddConfig("ascend910b", aicore_config);
     this->AICore().AddConfig("ascend910_93", aicore_config);
-    this->AICore().AddConfig("ascend910_95", regbase_config);
+    this->AICore().AddConfig("ascend950", regbase_config);
   }
 };
 

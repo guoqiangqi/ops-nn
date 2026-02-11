@@ -16,6 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #define QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #include <memory>
+#include <set>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"
@@ -111,7 +112,7 @@ public:
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
 };
 
-enum class QuantBatchMatmulV3Trans : uint32_t{
+enum class QuantBatchMatmulV3Trans : uint32_t {
     NO_TRANS = 0, // transA 0 transB 0
     A_TRANS = 1,  // transA 1 transB 0
     B_TRANS = 2,  // transA 0 transB 1
@@ -125,6 +126,7 @@ enum class BasicQuantMode : uint32_t {
     PERTOKEN_MODE = 0x1U << 2,
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
+    PERGROUP_MODE = 0x1U << 5,
 };
 
 class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
@@ -180,6 +182,10 @@ protected:
     void AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB);
     void DoBatchFusion(uint64_t fusedDimValue);
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
+    bool CheckShape4WeightNz() const;
+    bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
+    bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
+        uint64_t x2StorageLastFourthDim) const;
     void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
     virtual bool SetPlatformInfoForTiling();
 
@@ -207,7 +213,7 @@ protected:
     template <typename T>
     T GetShapeWithDataType(T size, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ) {
+        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
             return size + size;
         } else {
             return size / static_cast<T>(ge::GetSizeByDataType(dtype));
@@ -217,7 +223,7 @@ protected:
     template <typename T>
     T GetSizeWithDataType(T shape, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
+        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4) {
             return (shape + 1) >> 1;
         } else {
             return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
@@ -229,6 +235,15 @@ protected:
     static constexpr uint32_t ROW_FIRST = 1;
     static constexpr uint32_t COL_FIRST = 2;
     static constexpr uint64_t NUM_DB = 2;
+    static constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+    static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+    static constexpr size_t LAST_THIRD_DIM_INDEX = 3;
+    static constexpr size_t LAST_FOURTH_DIM_INDEX = 4;
+    static constexpr size_t WEIGHTNZ_STORAGE_MIN_DIM = 4;
+    static constexpr size_t WEIGHTNZ_STORAGE_MAX_DIM = 8;
+    static constexpr uint64_t WEIGHTNZ_STORAGE_LAST_DIM_32 = 32UL;
+    static constexpr uint64_t WEIGHTNZ_STORAGE_LAST_DIM_64 = 64UL;
+    static constexpr uint64_t WEIGHTNZ_STORAGE_PENULTIMATE_DIM = 16UL;
 
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
     QuantBatchMatmulInfo &inputParams_;

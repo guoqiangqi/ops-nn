@@ -117,16 +117,6 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GemmV3TilingFunc(gert::TilingContext* context)
-{
-    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("GemmV3", "context is null"), return ge::GRAPH_FAILED);
-    return GemmV3Tiling(context).DoTiling();
-}
-
-ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext* context)
-{
-    return InitCompileInfo(context);
-}
 
 } // namespace
 
@@ -252,9 +242,9 @@ ge::graphStatus GemmV3Tiling::DoTiling()
     GemmV3TilingKey GemmV3TilingKey_;
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_), &GemmV3TilingKey_);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    platform_ascendc::SocVersion socVersion =
-        static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->socVersion;
-    MMRegisterCfg registerCfg{"MatMulV3", socVersion, strategy::GetGemmV3Priorities(socVersion)};
+    NpuArch npuArch =
+        static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->npuArch;
+    MMRegisterCfg registerCfg{"MatMulV3", npuArch, strategy::GetGemmV3Priorities(npuArch)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 } // namespace gemmv3

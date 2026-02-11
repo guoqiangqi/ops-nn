@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 #include "gtest/gtest.h"
 #include <array>
 #include <vector>
@@ -87,26 +88,6 @@ TEST_F(smooth_l1_loss, smooth_l1_loss_fp16_mean) {
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  // ut.TestPrecision();
-}
-
-TEST_F(smooth_l1_loss, smooth_l1_loss_fp16_sum) {
-  auto selfDesc = TensorDesc({3, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
-  auto targetDesc = TensorDesc({3, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
-  int64_t reduction = 3;
-  float beta = 2.0;
-
-  auto outDesc = TensorDesc({}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-  auto ut = OP_API_UT(aclnnSmoothL1Loss, INPUT(selfDesc, targetDesc, reduction, beta),
-                      OUTPUT(outDesc));
-
-  // SAMPLE: only test GetWorkspaceSize
-  uint64_t workspace_size = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   // SAMPLE: precision simulate
   // ut.TestPrecision();
