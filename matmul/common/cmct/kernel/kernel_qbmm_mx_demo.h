@@ -223,7 +223,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
                 batchAOffset_ = batchA3Offset;
                 batchBOffset_ = batchB3Offset;
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
-                    ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC));
+                    ProcessSingleBatch(params, bs);
                     curBatchC++;
                     batchCOffset_ += 1;
                     batchAOffset_ += multiA4C4;
@@ -269,7 +269,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch)
+    const Params& params, BlockSchedulerOp& bs)
 {
     BlockCoord blockIdx;
     while (bs.GetTileIdx(blockIdx)) {
