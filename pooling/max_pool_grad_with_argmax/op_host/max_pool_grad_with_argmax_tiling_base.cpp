@@ -38,39 +38,39 @@ static constexpr int64_t INPUT_GRAD = 1;
 static constexpr int64_t INPUT_ARGMAX = 2;
 static constexpr int64_t DIGIT_TWO = 2;
 
- static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
- {
-    int64_t tmpHGrad = 0, tmpWGrad = 0;
-    if (padModeStr == "VALID") {
-      tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
-      tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
-    } else if (padModeStr == "SAME") {
-      tmpHGrad = (inputData.hX + inputData.hStride -1) / inputData.hStride;
-      tmpWGrad = (inputData.wX + inputData.wStride -1) / inputData.wStride;
-    }
+//  static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
+//  {
+//     int64_t tmpHGrad = 0, tmpWGrad = 0;
+//     if (padModeStr == "VALID") {
+//       tmpHGrad = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
+//       tmpWGrad = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
+//     } else if (padModeStr == "SAME") {
+//       tmpHGrad = (inputData.hX + inputData.hStride -1) / inputData.hStride;
+//       tmpWGrad = (inputData.wX + inputData.wStride -1) / inputData.wStride;
+//     }
 
-    if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad || inputData.nX != inputData.nGrad ||
-        inputData.cX != inputData.cGrad) {
-        std::string s = "MaxPoolGradWithArgmax";
-        OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
-                inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
-                inputData.wGrad);
-        return false;
-    }
-    return true;
- }
-  static bool IsInvalidPaddingMode(std::string padMode)
- {
-     const std::set<std::string> supportedPadModeList = {"SAME", "VALID"};
-     bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
-     return padModeInValid;
- }
+//     if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad || inputData.nX != inputData.nGrad ||
+//         inputData.cX != inputData.cGrad) {
+//         std::string s = "MaxPoolGradWithArgmax";
+//         OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
+//                 inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
+//                 inputData.wGrad);
+//         return false;
+//     }
+//     return true;
+//  }
+//   static bool IsInvalidPaddingMode(std::string padMode)
+//  {
+//      const std::set<std::string> supportedPadModeList = {"SAME", "VALID"};
+//      bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
+//      return padModeInValid;
+//  }
 
- static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
- {
-     int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
-     return planeSize > static_cast<int64_t>(INT32_MAX);
- }
+//  static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+//  {
+//      int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
+//      return planeSize > static_cast<int64_t>(INT32_MAX);
+//  }
 
  ge::graphStatus MaxPoolGradWithArgmaxBaseTiling::GetShapeAttrsInfo() {
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxBaseTiling::GetShapeAttrsInfo()");
