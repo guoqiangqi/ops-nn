@@ -10,7 +10,7 @@
 
 
 /*!
- * \file inplace_index_fill.h
+ * \file inplace_index_fill_simd.h
  * \brief indices process and other public function
  */
 #ifndef INPLACE_INDEX_FILL_SIMD_H
@@ -22,12 +22,11 @@
 namespace InplaceIndexFill {
 using namespace AscendC;
 
-
 template <typename X_T, typename INDICES_T>
-class InplaceIndexFillSIMD 
+class InplaceIndexFillSimd 
 {
 public:
-  __aicore__ inline InplaceIndexFillSIMD(const InplaceIndexFillSimdTilingData* tilingData, TPipe* tPipe):tilingData_(tilingData), pipe_(pipe) {};
+  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& tPipe):tilingData_(tilingData), pipe_(pipe) {};
 
   __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
 
@@ -61,7 +60,7 @@ private:
 };
 
 template <typename X_T, typename INDICES_T>
-__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
     varRefGm_.SetGlobalBuffer((__gm__ X_T*)(x));
@@ -74,7 +73,7 @@ __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Init(GM_ADDR x, GM_
 }
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Process() 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process() 
 {
 
     if (blockIdx_ >= tilingData_->usedCoreNum) {
@@ -148,14 +147,14 @@ __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Process()
 } 
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
     DataCopyPad(xGm_[offset], valuesLocal, copyParams);
 }
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyInIndices(int64_t offset, int64_t count) 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyInIndices(int64_t offset, int64_t count) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDICES_T)), 0, 0, 0};
     DataCopyPadExtParams<INDICES_T> padParams = {false, 0, 0, 0};
@@ -163,7 +162,7 @@ __aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyInIndices(int64
 }
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline INDICES_T InplaceIndexFillSIMD<X_T, INDICES_T>::GetIndex(int64_t idx) 
+__aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64_t idx) 
 {
     //gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部 
     if (idx > indicesOffsetBase_ + tillingData_->indicesUbFactor || idx < indicesOffsetBase_){
