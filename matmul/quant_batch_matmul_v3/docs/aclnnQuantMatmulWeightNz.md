@@ -66,18 +66,23 @@
        $$
  
        其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops], kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。mx量化模式下包含bias。对于mx量化模式，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1，1，32]。
-    - <term>Atlas 推理系列产品</term>：
-        - 无x1Scale无bias：
+    </details>
+    
+    <details>
 
-        $$
-        out = x1@x2 * x2Scale + x2Offset
-        $$
+    <summary><term>Atlas 推理系列产品</term></summary>
+    
+    - 无x1Scale无bias：
 
-        - bias INT32：
+    $$
+    out = x1@x2 * x2Scale + x2Offset
+    $$
 
-        $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
-        $$
+    - bias INT32：
+
+    $$
+    out = (x1@x2 + bias) * x2Scale + x2Offset
+    $$
     </details>
 
 ## 函数原型
@@ -375,26 +380,13 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
     <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
 
-    - <term>Atlas 推理系列产品</term>：
-    
-        - x1支持的数据类型INT8。
-        - x2支持的数据类型INT8，x2不支持[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)。
-        - 不支持x1Scale。
-        - x2Scale数据类型支持UINT64、INT64。
-        - bias数据类型支持INT32。
-        - 不支持yScale
-        - 不支持groupSize，groupSize传0。
-        - out数据类型支持FLOAT16、INT8。
-
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
-        - x1支持的数据类型INT8。
-        - x2支持的数据类型INT8，x2不支持非连续的tensor。
-        - x1Scale数据类型支持FLOAT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
-        - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。
-        - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
-        - 不支持groupSize，groupSize传0。
-        - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
+    - x1支持的数据类型INT8。
+    - x2支持的数据类型INT8，x2不支持[非连续的tensor](../../../docs/zh/context/非连续的Tensor.md)。
+    - x1Scale数据类型支持FLOAT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
+    - x2Scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。
+    - bias数据类型支持INT32、BFLOAT16、FLOAT16、FLOAT32。
+    - 不支持groupSize，groupSize传0。
+    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
     </details>
 
     <details>
