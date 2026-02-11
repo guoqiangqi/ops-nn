@@ -81,8 +81,9 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
     GM_ADDR bConvertedGm = workspaceConverted + AscendC::CeilAlign(aInt8SizeBytes, 32);
 
     // Get core info for parallel processing
-    uint32_t coreId = GetBlockIdx() * GetAivNum() + GetAivIndex();
-    uint32_t totalCores = GetBlockNum() * GetAivNum();
+    // GetBlockIdx() returns the current block index, which represents the core ID in multi-core scenario
+    uint32_t coreId = GetBlockIdx();
+    uint32_t totalCores = GetBlockNum();
 
     AscendC::printf("!!!!! coreId=%u, totalCores=%u, aDataSizeBatch=%u, bDataSizeBatch=%u !!!!!!\n",
                     coreId, totalCores, aDataSizeBatch, bDataSizeBatch);

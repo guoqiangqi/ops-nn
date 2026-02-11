@@ -278,15 +278,15 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
-uint64_t AdaptiveSlidingWindowBasicAPITiling::GetKernelType() const
-{
-    // 双int4输入场景需要使用int4预处理kernel类型
-    if (isDualInt4_) {
-        printf("!!!!!!!!!! in GetKernelType return TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS !!!\n");
-        return static_cast<uint64_t>(QuantBatchMatmulV3Arch35TilingKey::TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS);
-    }
-    return AdaptiveSlidingWindowTiling::GetKernelType();
-}
+// uint64_t AdaptiveSlidingWindowBasicAPITiling::GetKernelType() const
+// {
+//     // 双int4输入场景需要使用int4预处理kernel类型
+//     if (isDualInt4_) {
+//         printf("!!!!!!!!!! in GetKernelType return TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS !!!\n");
+//         return static_cast<uint64_t>(QuantBatchMatmulV3Arch35TilingKey::TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS);
+//     }
+//     return AdaptiveSlidingWindowTiling::GetKernelType();
+// }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
 {
