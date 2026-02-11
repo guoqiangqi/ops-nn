@@ -48,4 +48,3 @@ extern "C" __global__ __aicore__ void inplace_index_fill(
         inplaceIndexfillOp.Process();
     }
 }
-
