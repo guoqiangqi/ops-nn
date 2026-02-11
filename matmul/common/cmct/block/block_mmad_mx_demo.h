@@ -252,16 +252,16 @@ public:
             // A, B L1->L0
             auto layoutAL0 = MakeNzLayout(tileL1L0Param.curM, tileL1L0Param.curKL0);
             auto layoutBL0 = MakeZnLayout(tileL1L0Param.curKL0, tileL1L0Param.curN);
-            auto tensorAL0 = MakeTensor(MakeL0AmemPtr<MxL0AType>(l0Offset), layoutAL0);
-            auto tensorBL0 = MakeTensor(MakeL0BmemPtr<MxL0BType>(l0Offset), layoutBL0);
+            auto tensorAL0 = MakeTensor(MakeL0AmemPtr<AType>(l0Offset), layoutAL0);
+            auto tensorBL0 = MakeTensor(MakeL0BmemPtr<BType>(l0Offset), layoutBL0);
             Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1, MakeCoord(0, iter1 * baseK_));
             Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBL0, tensorBL1, MakeCoord(iter1 * baseK_, 0));
 
             // scaleA, scaleB L1->L0
             auto layoutScaleAL0 = MakeZZLayout(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE));
             auto layoutScaleBL0 = MakeNNLayout(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE), tileL1L0Param.curN);
-            auto tensorScaleAL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(), layoutScaleAL1);
-            auto tensorScaleBL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(), layoutScaleBL1);
+            auto tensorScaleAL0 = MakeTensor(MakeL0AmemPtr<fp8_e8m0_t>(l0Offset + tileL1L0Param.curM * tileL1L0Param.curKL0 * sizeof(AType)), layoutScaleAL1);
+            auto tensorScaleBL0 = MakeTensor(MakeL0BmemPtr<fp8_e8m0_t>(l0Offset + tileL1L0Param.curKL0 * tileL1L0Param.curN * sizeof(BType)), layoutScaleBL1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
             // TODO
             Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleAL0, tensorScaleAL1, MakeCoord(0, ));
