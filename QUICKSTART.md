@@ -19,6 +19,7 @@
 这里将以**AddExample**算子作为实践对象，源文件位于`ops-nn/examples/add_example`目录，请参考下面步骤快速体验起来吧！
 
 ## 目录导读
+
 1.  **[环境安装](#一环境安装)**：搭建算子开发和运行环境。
 2.  **[编译部署](#二编译部署)**：编译自定义算子包并部署安装，实现快速调用算子。
 3.  **[算子开发](#三算子开发)**：通过修改现有算子Kernel，体验开发、编译、验证的完整闭环。
@@ -35,14 +36,14 @@
 
 * **Docker环境**：以Atlas A2产品（910B）为例，环境里宿主机已安装Docker引擎（版本1.11.2及以上）。
 
-*   **驱动与固件**：宿主机已安装昇腾NPU的[驱动与固件](https://www.hiascend.com/hardware/firmware-drivers/community?product=1&model=30&cann=8.0.RC3.alpha002&driver=1.0.26.alpha)Ascend HDK 24.1.0版本以上。安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/softwareinst/instg/instg_0005.html?Mode=PmIns&OS=openEuler&Software=cannToolKit)》。
+* **驱动与固件**：宿主机已安装昇腾NPU的[驱动与固件](https://www.hiascend.com/hardware/firmware-drivers/community?product=1&model=30&cann=8.0.RC3.alpha002&driver=1.0.26.alpha)Ascend HDK 24.1.0版本以上。安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/softwareinst/instg/instg_0005.html?Mode=PmIns&OS=openEuler&Software=cannToolKit)》。
     
     > **注意**：使用`npu-smi info`查看对应的驱动与固件版本。
 
 #### 下载镜像
 拉取已预集成CANN软件包及`ops-nn`所需依赖的镜像。
 
-*   **操作步骤**：
+**操作步骤**：
     1.  以root用户登录宿主机。
     2.  执行拉取命令（请根据你的宿主机架构选择）：
         * ARM架构：
@@ -70,6 +71,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 | `-v /usr/local/Ascend/driver/lib64/:/usr/local/Ascend/driver/lib64/` | 关键挂载：将宿主机的NPU驱动库映射到容器内。 | - |
 
 #### 检查环境
+
 进入容器后，验证环境和驱动是否正常。
 
 -   **检查NPU设备**
@@ -81,6 +83,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 -   **检查CANN安装**
     
     执行如下命令查看CANN Toolkit版本信息，默认最新商发版本，目前是CANN 8.5.0。
+    
     ```bash
     cat /usr/local/Ascend/ascend-toolkit/latest/opp/version.info
     ```
@@ -88,6 +91,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 你已经拥有了一个“开箱即用”的算子开发环境。接下来，需要在这个环境里验证从源码到可运行算子的完整工具链。
 
 ### 2. 无环境场景：WebIDE开发（内测中）
+
 对于无环境的用户，提供WebIDE开发平台，即“**算子一站式开发平台**”。该平台为您提供在线可直接运行的昇腾环境，环境中已安装必备的软件包，无需手动安装。
 
 > **前提说明：**
@@ -110,6 +114,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
         ```
     
     -   **检查CANN安装**：
+
         执行如下命令查看CANN Toolkit版本信息，默认最新商发版本，目前是CANN 8.5.0。
         
         ```bash
