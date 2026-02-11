@@ -21,6 +21,7 @@ namespace optiling {
 ge::graphStatus Tiling4MaxPoolV3(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling for max_pool_v3 is running.");
+    OP_LOGD(context->GetNodeName(), "Tiling for max_pool_v3 is running with 950.");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 

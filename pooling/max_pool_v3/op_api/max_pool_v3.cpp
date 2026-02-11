@@ -96,6 +96,7 @@ const aclTensor *MaxPoolV3(const aclTensor *self, const aclIntArray *kernelShape
     static const std::string padsMode = "CALCULATED";
     const bool globalPooling = false;
 
+    OP_LOGD("enter infer shape..");
     auto ret = INFER_SHAPE(MaxPoolV3,
                            OP_INPUT(self),
                            OP_OUTPUT(out),
@@ -108,6 +109,7 @@ const aclTensor *MaxPoolV3(const aclTensor *self, const aclIntArray *kernelShape
 
     if (IsAiCoreSupport(self)) {
         // 调用Aicore算子计算
+        OP_LOGD("enter MaxPoolV3AiCore..");
         return MaxPoolV3AiCore(self, kernelShape4, strides4, padsMode, pads4, dataFormat, globalPooling,
                                ceilModeBool, out, executor);
     }

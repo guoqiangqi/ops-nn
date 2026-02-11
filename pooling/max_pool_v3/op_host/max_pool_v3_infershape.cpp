@@ -222,6 +222,7 @@ static const std::vector<std::pair<std::string, InferShapePaddingFunc>> kFuncMap
 
 static ge::graphStatus InferShape4MaxPoolV3(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "MaxPoolV3InferShape enter..");
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
