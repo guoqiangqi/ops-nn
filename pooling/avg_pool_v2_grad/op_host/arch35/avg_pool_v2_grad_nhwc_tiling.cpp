@@ -304,24 +304,24 @@ void AvgPoolV2GradCommonNHWCTiling::SplitUnalignHWC()
     } else if (IsMeetUBSize()) {
         splitData.cOutputInner = baseData.proDataNumInOneBeat;
         return;
-} else {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.channels / 2, baseData.proDataNumInOneBeat);
-        int64_t bestSplit = 1;
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.cOutputInner = mid * baseData.proDataNumInOneBeat;
+    } else {
+            int64_t left = 1;
+            int64_t right = Ops::Base::CeilDiv(inputData.channels / 2, baseData.proDataNumInOneBeat);
+            int64_t bestSplit = 1;
+            while (left <= right) {
+                int64_t mid = left + (right - left) / 2;
+                splitData.cOutputInner = mid * baseData.proDataNumInOneBeat;
 
-            if (IsMeetUBSize()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
+                if (IsMeetUBSize()) {
+                    bestSplit = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
             }
+            splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeat;
+            return;
         }
-        splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeat;
-        return;
-    }
     return;
 }
 
