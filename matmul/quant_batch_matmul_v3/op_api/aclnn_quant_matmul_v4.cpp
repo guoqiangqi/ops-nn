@@ -1602,6 +1602,8 @@ aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor *x1, const aclTen
                                                const aclTensor *offset, const aclTensor *bias, bool transposeX1,
                                                bool transposeX2, const aclTensor *out, uint64_t *workspaceSize,
                                                aclOpExecutor **executor) {
+    static bool isFirstToPrint = true;
+    Ops::NN::FirstPrint(isFirstToPrint, "aclnnQuantMatmulV3GetWorkspaceSize", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV3, DFX_IN(x1, x2, scale, offset, bias), DFX_OUT(out));
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempPtr = nullptr;
@@ -1622,6 +1624,8 @@ aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor *x1, const aclTen
                                                const aclTensor *bias, bool transposeX1, bool transposeX2,
                                                const aclTensor *out, uint64_t *workspaceSize,
                                                aclOpExecutor **executor) {
+    static bool isFirstToPrint = true;
+    Ops::NN::FirstPrint(isFirstToPrint, "aclnnQuantMatmulV4GetWorkspaceSize", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV4, DFX_IN(x1, x2, scale, offset, pertokenScaleOptional, bias), DFX_OUT(out));
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempYScalePtr = nullptr;
@@ -1876,12 +1880,16 @@ affinity format.");
 
 aclnnStatus aclnnQuantMatmulV3(void *workspace, uint64_t workspaceSize,
                                aclOpExecutor *executor, aclrtStream stream) {
+    static bool isFirstToPrint = true;
+    Ops::NN::FirstPrint(isFirstToPrint, "aclnnQuantMatmulV3", "aclnnQuantMatmulV5");
     L2_DFX_PHASE_2(aclnnQuantMatmulV3);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
 aclnnStatus aclnnQuantMatmulV4(void *workspace, uint64_t workspaceSize,
                                aclOpExecutor *executor, aclrtStream stream) {
+    static bool isFirstToPrint = true;
+    Ops::NN::FirstPrint(isFirstToPrint, "aclnnQuantMatmulV4", "aclnnQuantMatmulV5");
     L2_DFX_PHASE_2(aclnnQuantMatmulV4);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
