@@ -22,6 +22,7 @@ import random
 import numpy as np
 import os
 import json
+import uuid
 
 
 @register("ascend_method_dequant_swiglu_quant")
@@ -69,7 +70,7 @@ class MethodDequantSwigluQuant(BaseApi):
 
         res_y = torch.zeros([x.shape[0], x.shape[1] // 2], dtype=torch.float32)
         res_scale = torch.zeros([x.shape[0]], dtype=torch.float32)
-
+        scale_out = torch.tensor(0.0)
         offset = 0
         for g_idx in range(group_index.shape[0]):
             groupIdx = group_index[g_idx].to(torch.int32)
@@ -155,15 +156,17 @@ class MethodDequantSwigluQuant(BaseApi):
             quant_mode = 0
         else:
             quant_mode = 1
+        x = input_data.kwargs.get("x")
         quant_offset = input_data.kwargs.get("quant_offset", None) if quant_mode == 0 else None
         group_index = json.loads(input_data.kwargs.get("group_index", None))
         group_index = torch.tensor(group_index, dtype = torch.int64)
-
+        weight_scale = input_data.kwargs.get("weight_scale")
+        activation_scale = input_data.kwargs.get("activation_scale")
         if self.device == "cpu":
             y, scale = self.golden(
-                input_data.kwargs["x"],
-                input_data.kwargs["weight_scale"],
-                input_data.kwargs["activation_scale"],
+                x,
+                weight_scale,
+                activation_scale,
                 input_data.kwargs.get("bias", None),
                 input_data.kwargs["quant_scale"],
                 quant_offset,
@@ -183,12 +186,12 @@ class MethodDequantSwigluQuant(BaseApi):
         if self.device == "npu":
             model = Model()
             y, scale = model.forward(
-                input_data.kwargs["x"],
-                input_data.kwargs["weight_scale"],
-                input_data.kwargs["activation_scale"],
+                x.npu(),
+                weight_scale.npu(),
+                activation_scale.npu(),
                 input_data.kwargs.get("bias", None),
                 input_data.kwargs["quant_scale"],
-                quant_offset,
+                quant_offset.npu() if quant_offset is not None else None,
                 group_index.npu(),
                 input_data.kwargs.get("activate_left", True),
                 quant_mode,
@@ -197,7 +200,6 @@ class MethodDequantSwigluQuant(BaseApi):
                 input_data.kwargs.get("glu_alpha", 1.702),
                 input_data.kwargs.get("glu_bias", 1.0),
             )
-
             if quant_mode == 0:
                 scale = torch.zeros(10, dtype=torch.float)
             return y, scale
@@ -216,12 +218,14 @@ class DequantSwigluQuantAclnnApi(AclnnBaseApi):
         null_tensor_ptr = ctypes.cast(null_void_ptr, AclTensorPtr)
         if input_data.kwargs.get("bias", None) == None:
             input_data.kwargs["bias"] = null_tensor_ptr
-
+        if input_data.kwargs.get("quant_scale", None) == None:
+            input_data.kwargs["quant_scale"] = null_tensor_ptr
         self.quant_mode = input_data.kwargs.get("quant_mode")
         if self.quant_mode == "static":
             input_data.kwargs["quant_offset"] = input_data.kwargs.get("quant_offset", None)
         else:
             input_data.kwargs["quant_offset"] = null_tensor_ptr
+        x = input_data.kwargs.get("x")
         group_index_list = json.loads(input_data.kwargs.get("group_index", "[]"))
         input_data.kwargs["group_index"] = torch.tensor(
             group_index_list, dtype=torch.int64
@@ -237,10 +241,10 @@ class DequantSwigluQuantAclnnApi(AclnnBaseApi):
         outputs = []
         for output_pack in output_packages:
             outputs.append(self.acl_tensor_to_torch(output_pack))
-
         if self.quant_mode == "static":
             outputs[1] = torch.zeros(10, dtype=torch.float)
         return outputs[0], outputs[1]
+
 
 class Model(torch.nn.Module):
     def __init__(self):
