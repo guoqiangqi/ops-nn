@@ -22,9 +22,9 @@ using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
 // ------------------------------ CalL1Tiling -------------------------------------------//
-void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
 {
-    uint64_t totalL1Size = compileInfo.l1Size;
+    uint64_t totalL1Size = availableL1Size;
     uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
     runInfo.depthA1 = totalL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
     runInfo.depthB1 = totalL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
@@ -61,7 +61,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Ar
     return;
 }
 
-void CalL1Tiling310P(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
 {
     runInfo.stepM = 1UL;
     runInfo.stepN = 1UL;
@@ -80,7 +80,7 @@ void CalL1Tiling310P(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args 
         // ka全载
         if (args.mValue <= runInfo.baseM) {
             runInfo.baseM = args.mValue;
-            if (runInfo.baseM * args.kValue * args.aDtypeSize < (compileInfo.l1Size / NUM_TWO)) {
+            if (runInfo.baseM * args.kValue * args.aDtypeSize < (availableL1Size / NUM_TWO)) {
                 runInfo.depthA1 = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
                 runInfo.stepKa = runInfo.depthA1;
             }
@@ -88,7 +88,7 @@ void CalL1Tiling310P(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args 
         // kb全载
         if (args.nValue <= runInfo.baseN) {
             runInfo.baseN = args.nValue;
-            if (runInfo.baseN * args.kValue * args.bDtypeSize < (compileInfo.l1Size / NUM_TWO)) {
+            if (runInfo.baseN * args.kValue * args.bDtypeSize < (availableL1Size / NUM_TWO)) {
                 runInfo.depthB1 = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
                 runInfo.stepKb = runInfo.depthB1;
             }
@@ -224,12 +224,17 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                                       MatMulV3RunInfo &runInfo)
+                                       MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
 {
     auto iter = (CalL1TilingFuncMap.find(compileInfo.npuArch) == CalL1TilingFuncMap.end())
                     ? CalL1TilingDefault
+<<<<<<< HEAD
                     : CalL1TilingFuncMap.at(compileInfo.npuArch);
     iter(compileInfo, args, runInfo);
+=======
+                    : CalL1TilingFuncMap.at(compileInfo.socVersion);
+    iter(args, runInfo, availableL1Size);
+>>>>>>> dd8fc2842... CalL1Tiling复用
 }
 
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
