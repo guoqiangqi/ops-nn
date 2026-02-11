@@ -85,9 +85,7 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
     int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     maxDivUseNum_ = std::max({tilingData_->dInDim * tilingData_->dOutDim, tilingData_->hInDim * tilingData_->hOutDim, tilingData_->wInDim * tilingData_->wOutDim, outputSize});
     maxDivUseNum_ = std::max({maxDivUseNum_, tilingData_->nDim * tilingData_->cDim * tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim});
-    int64_t threads = std::min(outputSize, MAX_THREAD_NUM);
-    int64_t blockNum = Ops::Base::CeilDiv(outputSize, threads);
-    blockNum = std::min(blockNum, static_cast<int64_t>(input_.coreNum));
+    int64_t blockNum = std::min(outputSize, static_cast<int64_t>(input_.coreNum));
     context_->SetBlockDim(blockNum);
     return ge::GRAPH_SUCCESS;
 }
