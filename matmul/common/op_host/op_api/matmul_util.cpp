@@ -111,9 +111,21 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
+    uint64_t alignUnit = BASIC_BLOCK_K_256_BYTE;
+    if ((mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 &&
+         mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16) ||
+        (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16)) {
+        alignUnit = BASIC_BLOCK_K_256_BYTE;
+    } else if (
+        mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT && mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT) {
+        alignUnit = BASIC_BLOCK_SIZE_128;
+    } else {
+        return false;
+    }
+
     return (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
-           (mmOpInfo.shapeInfo.nDim % HALF_ALIGN_UNIT == 0);
+           (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
 }
 
 static bool CheckDtypeValid(
