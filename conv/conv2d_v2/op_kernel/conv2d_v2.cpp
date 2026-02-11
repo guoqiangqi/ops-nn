@@ -69,10 +69,8 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     if (workspace == nullptr) {
         return;
     }
-
     SetSysWorkspace(workspace);
     GM_ADDR user = GetUserWorkspace(workspace);
-
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)
