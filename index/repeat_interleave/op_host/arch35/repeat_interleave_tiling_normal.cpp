@@ -81,7 +81,7 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     }
     // CP轴切分后，核数还是不满，则切分repeats shape
     if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
-        (repeatShape_.GetDim(0) > MIN_SHAPE_THRESHOLD || (mergedDim_[cpAxis] == 1 && repeatShape_.GetDim(0) != 1)) &&
+        (repeatShape_.GetDim(0) > MIN_SHAPE_THRESHOLD) &&
         (totalRepeatSum_ > MIN_TOTAL_REPEATS_SUM)) {
         SplitRepeatsShape();
     }
