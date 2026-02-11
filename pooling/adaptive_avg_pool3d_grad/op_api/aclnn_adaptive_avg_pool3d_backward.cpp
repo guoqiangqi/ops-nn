@@ -335,8 +335,9 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        std::cout << "wyh-debug ASCEND950\n";
         return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
-    }
+    } 
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
 
