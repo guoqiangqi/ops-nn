@@ -77,6 +77,13 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
                 VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
                                                 "Invalid params, nSize only support aligned to 64 when weight format is NZ, but nSize is %lu.",
                                                 inputParams_.nSize), return false);
+        // A8W4场景，bias仅支持Fp16/Bf16
+        OP_CHECK_IF(
+            (inputParams_.biasDtype != ge::DT_BF16) && (inputParams_.biasDtype != ge::DT_FLOAT16),
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Invalid params, bias only support DT_BF16 or DT_FLOAT16. Actual is: %s.",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str()),
+            return false);
     } else {
         OP_LOGE(inputParams_.opName,
                 "Only support x1 Dtype: %s, x2 Dtype: %s, y Dtype: %s, groupSize: "
