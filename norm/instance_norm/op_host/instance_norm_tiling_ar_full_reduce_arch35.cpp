@@ -94,17 +94,17 @@ bool InstanceNormARFullReduceTiling::IsCapable()
     uint64_t perCoreCnt = Ops::Base::CeilDiv(totalTileCnt, aicoreParams_.blockDim);
     blockNum_ = Ops::Base::CeilDiv(totalTileCnt, perCoreCnt);
 
-    td_.set_numN(a1);
-    td_.set_numC(a0);
-    td_.set_numR(r);
-    td_.set_rAlign(rAlign);
-    td_.set_cInner(cInner);
-    td_.set_cOuter(cOuter);
-    td_.set_cTail(cTail);
-    td_.set_binaryAddQuotient(binAddQuotient);
-    td_.set_perCoreCnt(perCoreCnt);
-    td_.set_epsilon(epsilon);
-    td_.set_avgFactor(1.0 / r);
+    td_.numN  = a1;
+    td_.numC  = a0;
+    td_.numR  = r;
+    td_.rAlign  = rAlign;
+    td_.cInner  = cInner;
+    td_.cOuter  = cOuter;
+    td_.cTail  = cTail;
+    td_.binaryAddQuotient  = binAddQuotient;
+    td_.perCoreCnt  = perCoreCnt;
+    td_.epsilon  = epsilon;
+    td_.avgFactor  = 1.0 / r;
     return true;
 }
 
@@ -126,14 +126,20 @@ ge::graphStatus InstanceNormARFullReduceTiling::PostTiling()
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
-        td_.GetDataSize() > rawTilingData->GetCapacity(),
+        sizeof(td_) > rawTilingData->GetCapacity(),
         OP_LOGE(
             context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            td_.GetDataSize(), rawTilingData->GetCapacity()),
+            sizeof(td_), rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
-    td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(td_.GetDataSize());
-
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&td_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }
 

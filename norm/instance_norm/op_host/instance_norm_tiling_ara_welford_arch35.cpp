@@ -71,14 +71,14 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
     if (rFactor > r) {
         rFactor = Ops::Base::FloorAlign(r, ARA_BINARY_ADD_THRESHOLD);
     }
-    td_.set_welfordrFactor(rFactor);
+    td_.welfordrFactor = rFactor;
 
     int64_t binaryQuotient = ARA_BINARY_ADD_THRESHOLD;
     while (binaryQuotient < rFactor) {
         binaryQuotient *= BINARY_ADD_COEF;
     }
     binaryQuotient /= BINARY_ADD_COEF;
-    td_.set_binaryAddQuotient(binaryQuotient);
+    td_.binaryAddQuotient = binaryQuotient;
     int64_t binaryAddNum = binaryQuotient / ARA_BINARY_ADD_THRESHOLD;
     int64_t binaryAddK = 0;
     int64_t curBinaryAddNum = 1;
@@ -87,11 +87,11 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
         curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
     }
     if (curBinaryAddNum == binaryAddNum) {
-        td_.set_binaryAddK(binaryAddK);
-        td_.set_binaryAddLast(0);
+        td_.binaryAddK = binaryAddK;
+        td_.binaryAddLast = 0;
     } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
-        td_.set_binaryAddK(binaryAddK - 1);
-        td_.set_binaryAddLast(1);
+        td_.binaryAddK = binaryAddK - 1;
+        td_.binaryAddLast = 1;
     } else {
         OP_LOGE(context_->GetNodeName(), "Binary add calculate error.");
         return ge::GRAPH_FAILED;
@@ -103,11 +103,11 @@ ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, 
 ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
 {
     // dim
-    td_.set_r(r);
-    td_.set_a1(a1);
-    td_.set_a0(a0);
+    td_.r = r;
+    td_.a1 = a1;
+    td_.a0 = a0;
     // attr
-    td_.set_epsilon(epsilon);
+    td_.epsilon = epsilon;
 
     int64_t elemSize = FP32_BYTE;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
@@ -127,18 +127,18 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
     blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
     
-    td_.set_a0Outer(a0Outer);
-    td_.set_tileA0Tail(tileA0Tail);
-    td_.set_totalTiles(totalTiles);
-    td_.set_tileA0Len(tileA0Len);
-    td_.set_tilesPerCore(tilesPerCore);
-    td_.set_usedCoreNum(blockNum_);
+    td_.a0Outer = a0Outer;
+    td_.tileA0Tail = tileA0Tail;
+    td_.totalTiles = totalTiles;
+    td_.tileA0Len = tileA0Len;
+    td_.tilesPerCore = tilesPerCore;
+    td_.usedCoreNum = blockNum_;
 
     int64_t powerOfTwoForR = 1;
     while (powerOfTwoForR < r) {
         powerOfTwoForR *= BINARY_ADD_COEF;
     }
-    td_.set_powerOfTwoForR(powerOfTwoForR);
+    td_.powerOfTwoForR = powerOfTwoForR;
 
     return BinaryAddTiling(elemSize, gammaElemSize, tileA0Len);
 }
@@ -155,14 +155,20 @@ ge::graphStatus InstanceNormARAWelfordTiling::PostTiling()
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
-        td_.GetDataSize() > rawTilingData->GetCapacity(),
+        sizeof(td_) > rawTilingData->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            td_.GetDataSize(), rawTilingData->GetCapacity()),
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(td_),
+            rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
-    td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(td_.GetDataSize());
-
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&td_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }
 

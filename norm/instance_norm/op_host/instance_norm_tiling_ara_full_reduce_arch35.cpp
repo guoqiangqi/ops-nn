@@ -66,7 +66,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
         binaryQuotient *= BINARY_ADD_COEF;
     }
     binaryQuotient /= BINARY_ADD_COEF;
-    td_.set_binaryAddQuotient(binaryQuotient);
+    td_.binaryAddQuotient = binaryQuotient;
     int64_t binaryAddNum = binaryQuotient / ARA_BINARY_ADD_THRESHOLD;
     int64_t binaryAddK = 0;
     int64_t curBinaryAddNum = 1;
@@ -75,11 +75,11 @@ ge::graphStatus InstanceNormARAFullReduceTiling::BinaryAddTiling()
         curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
     }
     if (curBinaryAddNum == binaryAddNum) {
-        td_.set_binaryAddK(binaryAddK);
-        td_.set_binaryAddLast(0);
+        td_.binaryAddK = binaryAddK;
+        td_.binaryAddLast = 0;
     } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
-        td_.set_binaryAddK(binaryAddK - 1);
-        td_.set_binaryAddLast(1);
+        td_.binaryAddK = binaryAddK - 1;
+        td_.binaryAddLast = 1;
     } else {
         OP_LOGE(context_->GetNodeName(), "Binary add calculate error.");
         return ge::GRAPH_FAILED;
@@ -120,21 +120,21 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
     blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 
-    td_.set_totalTiles(totalTiles);
-    td_.set_tilesPerCore(tilesPerCore);
-    td_.set_usedCoreNum(blockNum_);
-    td_.set_totalA1Len(a1);
-    td_.set_totalRLen(r);
-    td_.set_totalA0Len(a0);
-    td_.set_a0Outer(a0Outer);
-    td_.set_tileA0Len(tileA0Len);
-    td_.set_tileA0Tail(tileA0Tail);
+    td_.totalTiles = totalTiles;
+    td_.tilesPerCore = tilesPerCore;
+    td_.usedCoreNum = blockNum_;
+    td_.totalA1Len = a1;
+    td_.totalRLen = r;
+    td_.totalA0Len = a0;
+    td_.a0Outer = a0Outer;
+    td_.tileA0Len = tileA0Len;
+    td_.tileA0Tail = tileA0Tail;
     // attr
-    td_.set_epsilon(epsilon);
+    td_.epsilon = epsilon;
 
     uint64_t powerOfTwoForR = std::floor(std::log(r - 1) / std::log(2));
     powerOfTwoForR = std::pow(LOG_2, powerOfTwoForR);
-    td_.set_powerOfTwoForR(powerOfTwoForR);
+    td_.powerOfTwoForR = powerOfTwoForR;
 
     if (r <= ARA_BINARY_ADD_THRESHOLD) {
         return ge::GRAPH_SUCCESS;
@@ -155,14 +155,20 @@ ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
-        td_.GetDataSize() > rawTilingData->GetCapacity(),
+        sizeof(td_) > rawTilingData->GetCapacity(),
         OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", td_.GetDataSize(),
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(td_),
             rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
-    td_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(td_.GetDataSize());
-
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&td_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }
 

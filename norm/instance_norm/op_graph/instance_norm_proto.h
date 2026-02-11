@@ -48,7 +48,7 @@ REG_OP(InstanceNorm)
     .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(mean, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(variance, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .ATTR(data_format, String, "NDHWC")
+    .ATTR(data_format, String, "NCHW")
     .ATTR(epsilon, Float, 1e-6f)
     .OP_END_FACTORY_REG(InstanceNorm)
 } // namespace ge
