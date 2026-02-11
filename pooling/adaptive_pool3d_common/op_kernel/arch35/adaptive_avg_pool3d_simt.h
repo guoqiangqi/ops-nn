@@ -103,7 +103,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool3
         DIV_T divW = Simt::UintDiv<DIV_T>(divC, uintDivData[IDX0], uintDivData[IDX1]);
         DIV_T divH = Simt::UintDiv<DIV_T>(divW, uintDivData[IDX2], uintDivData[IDX3]);
         DIV_T divD = Simt::UintDiv<DIV_T>(divH, uintDivData[IDX4], uintDivData[IDX5]);
-        DIV_T curCOutIdx = idxOut - divC * tilingData->wOutDim;
+        DIV_T curCOutIdx = idxOut - divC * tilingData->cDim;
         DIV_T curWOutIdx = divC - divW * tilingData->wOutDim;
         DIV_T curHOutIdx = divW - divH * tilingData->hOutDim;
         DIV_T curDOutIdx = divH - divD * tilingData->dOutDim;
