@@ -73,6 +73,8 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
     OP_CHECK_IF(
         !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDType),
         OP_LOGE(context_->GetNodeName(), "indices should be of type int32 or int64."), return ge::GRAPH_FAILED);
+    inputData.xDtypeSize = ge::GetSizeByDataType(xDType);
+    inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDType);
 }
 
 // 校验shape与合轴处理
