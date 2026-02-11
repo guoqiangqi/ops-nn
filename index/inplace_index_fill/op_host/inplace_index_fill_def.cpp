@@ -38,14 +38,26 @@ class InplaceIndexFill : public OpDef {
 public:
     explicit InplaceIndexFill(const char* name) : OpDef(name)
     {
-        this->Input("x").ParamType(REQUIRED).DataType(xDataType).Format(formatList).UnknownShapeFormat(formatList);
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataType)
+            .Format(formatList)
+            .UnknownShapeFormat(formatList);
         this->Input("indices")
             .ParamType(REQUIRED)
             .DataType(indicesDataType)
             .Format(formatList)
             .UnknownShapeFormat(formatList);
-        this->Input("value").ParamType(REQUIRED).DataType(xDataType).Format(formatList).UnknownShapeFormat(formatList);
-        this->Output("x").ParamType(REQUIRED).DataType(xDataType).Format(formatList).UnknownShapeFormat(formatList);
+        this->Input("value")
+            .ParamType(REQUIRED)
+            .DataType(xDataType)
+            .Format(formatList)
+            .UnknownShapeFormat(formatList);
+        this->Output("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataType)
+            .Format(formatList)
+            .UnknownShapeFormat(formatList);
         this->Attr("dim").AttrType(REQUIRED).Int();
 
         OpAICoreConfig aicore_config;

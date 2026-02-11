@@ -13,7 +13,7 @@
  * \file inplace_index_fill_simt.h
  * \brief
  */
-#ifdef INPLACE_INDEX_FILL_SIMT_H_
+#ifndef INPLACE_INDEX_FILL_SIMT_H_
 #define INPLACE_INDEX_FILL_SIMT_H_
 
 #include "kernel_operator.h"
@@ -33,8 +33,6 @@ private:
     AscendC::GlobalTensor<T_X> xGm_;
     AscendC::GlobalTensor<V> valueGm_;
     AscendC::GlobalTensor<INDEX_TYPE> indices_;
-    // uint32_t blockIdx_ = 0;
-    // int64_t offset_ = 0;
     T_X fillValue;
     const InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData_;
 };
@@ -52,18 +50,15 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE>::Init(GM_ADDR x
 // 核心操作
 template <typename T_X, typename INDEX_TYPE>
 __simt_vf__ __aicore__
-LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimtCompute()
+LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimtCompute(T_X threadIdx, T_X perBlockData, T_X threadNum, T_X curOffset, T_X magic0, T_X shift0, T_X indicesNum, T_X q, __gm__ INDEX_TYPE* indices, T_X n, T_X value)
 {
-    for (T_X i = threadIdx; i < curCoreData; i += threadNum) {
-        uint64_t curIdx = i + ? ? ? ? ;
-        // sliceId = i / (tilingData->p * tilingData->q);
-        T_X sliceId = Simt::UintDiv(i, magic, shift);
-        uint64_t innerId = curIdx - sliceIdx * (tilingData->p * tilingData->q);
-        uint64_t nIdx = indices[sliceId];
-        uint64_t pIdx = innerId / tilingData->q;         // 这里快除？
-        uint64_t qOffset = innerId - pIdx* tilingData->q // innerId % tilingData->q;
-                                         uint64_t offset =
-                               pIdx * tilingData->n * tilingData->q + nIdx * tilingData->q + qOffset;
+    for (T_X i = threadIdx; i < perBlockData; i += threadNum) {
+        T_X curIdx = i + curOffset;
+        T_X pIdx = Simt::UintDiv(curIdx, magic0, shift0);
+        T_X mIdx = Simt::UintDiv(static_cast<T_X>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
+        T_X qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
+        T_X nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
+        T_X offset = pIdx * n * q + nIdx * q + qIdx;
         x[offset] = value;
     }
 }
@@ -72,22 +67,30 @@ template <typename T_X, typename INDEX_TYPE>
 __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE>::Process()
 {
     T_X threadIdx = static_cast<T_X>(Simt::GetThreadIdx());
-    // T_X totalSize = tilingData->totalDataSize;
     T_X curOffset = static_cast<T_X>(Simt::GetBlockIdx() * tilingData_->perBlockData);
     T_X perBlockData = static_cast<T_X>(tilingData_->perBlockData);
     T_X threadNum = THREAD_NUM;
-
+    T_X indicesNum = static_cast<T_X>(tilingData_->indicesNum);
+    T_X q = static_cast<T_X>(tilingData_->q);
+    T_X n = static_cast<T_X>(tilingData_->n);
+    T_X totalSize = tilingData->totalDataSize;
+    
     T_X magic0 = 0;
     T_X shift0 = 0;
-    GetUintDivMagicAndShift(magic0, shift0, static_cast<T_X>(tilingData_->p * tilingData_->q));
+    GetUintDivMagicAndShift(magic0, shift0, indicesNum * q);
     T_X magic1 = 0;
     T_X shift1 = 0;
-    GetUintDivMagicAndShift(magic1, shift1, static_cast<T_X>(tilingData_->q));
+    GetUintDivMagicAndShift(magic1, shift1, q);
+
+    T_X usedCoreNum = static_cast<T_X>(tilingData_->usedCoreNum);
 
     // 执行inplace_index_fill核心逻辑
+    if (blockIdx = usedCoreNum - 1) {
+        perBlockData = static_cast<T_X>(tilingData_->tailBlockData);
+    }
+        
     AscendC::Simt::VF_CALL<InplaceIndexFillSimtCompute<T_X>>(
-        AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T_X*)x_.GetPhyAddr(), (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(),
-        fillValue);
+        AscendC::Simt::Dim3{THREAD_NUM}, threadIdx, perBlockData, threadNum, curOffset, magic0, shift0, indicesNum, q, (__gm__ INDEX_TYPE*) (indices_.GetPhyAddr()), n, fillValue);
 }
 
 } // namespace InplaceIndexFillSimt

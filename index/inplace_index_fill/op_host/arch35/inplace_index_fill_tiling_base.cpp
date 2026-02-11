@@ -73,8 +73,6 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType(const gert::TilingCont
     OP_CHECK_IF(
         !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDType),
         OP_LOGE(context->GetNodeName(), "indices should be of type int32 or int64."), return ge::GRAPH_FAILED);
-    inputData.xDtypeSize = ge::GetSizeByDataType(xDType);
-    inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDType);
 }
 
 // 校验shape与合轴处理
@@ -124,6 +122,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo(
     auto indicesShape = indicesShapePtr->GetStorageShape();
     inputData.indicesNum = indicesShape.GetDim(0);
     inputData.totalDataSize = inputData.P * inputData.indicesNum * inputData.Q;
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -212,4 +211,4 @@ ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context)
 IMPL_OP_OPTILING(InplaceIndexFill)
     .Tiling(InplaceIndexFillTilingArch35Func)
     .TilingParse<IndexFillCompileInfoArch35>(TilingPrepareForInplaceIndexFill);
-} // namespace optiling
+} // namespace optiling/

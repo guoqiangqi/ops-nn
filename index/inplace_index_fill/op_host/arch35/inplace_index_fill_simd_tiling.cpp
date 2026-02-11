@@ -24,15 +24,17 @@ namespace optiling
 {
 constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
 constexpr int64_t INDICES_UB_BUFFER_SIZE_THRESHOLD = 2048;
-constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
+constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize(context_);
 constexpr uint64_t TILING_KEY_SIMD = 1000;
+constexpr int64_t DOUBLE = 2;
 
 bool InplaceIndexFillTilingSimd::IsCapable()
 {
  	return true;
 }
 
-void InplaceIndexFillTilingSimd::BlockTiling() {
+void InplaceIndexFillTilingSimd::BlockTiling() 
+{
     //TODO base需要新增变量
     perBlockData_ = inputData.P * inputData.indicesNum / coreNum;  
     tailBlockData_ = inputData.P * inputData.indicesNum - perBlockData_ * coreNum;
@@ -54,7 +56,8 @@ void InplaceIndexFillTilingSimd::BlockTiling() {
     usedCoreNum_ = usedCoreNum_ * qUsedCoreNum_; 
 }
 
-void InplaceIndexFillTilingSimd::UBTiling() {
+void InplaceIndexFillTilingSimd::UBTiling() 
+{
     int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, BLOCK_SIZE);
     int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, BLOCK_SIZE);
     if (qAlignSize + indicesAlignSize < ubSize) {
@@ -69,7 +72,7 @@ void InplaceIndexFillTilingSimd::UBTiling() {
         qBufferSize_ = Ops::Base::FloorAlign(ubSize - indicesBufferSize_, BLOCK_SIZE);
         if (2 * qBufferSize_ > qAlignSize &&  qBufferSize_ < qAlignSize) {
             // q刚好分块的时候，均匀分配
-            qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, 2) , BLOCK_SIZE);
+            qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, DOUBLE) , BLOCK_SIZE);
             indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, BLOCK_SIZE);
         }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
@@ -94,7 +97,7 @@ void InplaceIndexFillTilingSimd::DumpTilingInfo()
  	// OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
 }
 
-void InplaceIndexFillTilingSimd::SetTilingData() {
+void InplaceIndexFillTilingSimd::SetTilingData()  {
  	tilingData_->p = inputData.P;
  	tilingData_->n = inputData.N;
  	tilingData_->q = inputData.Q;
@@ -113,7 +116,6 @@ void InplaceIndexFillTilingSimd::SetTilingData() {
     tilingData_->qUbFactor = qUbFactor_;
     tilingData_->qLoopSize = qLoopSize_;
     tilingData_->qUbTailFactor = qUbTailFactor_;
- 	
 }
 
 uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{

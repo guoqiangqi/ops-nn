@@ -41,8 +41,8 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     coreNum_ = coreNum;
     uint64_t dataSize = InputData.totalDataSize;
     uint64_t threadNum = MAX_THREAD_NUM;
-
-    BlockTiling(dataSize, coreNum, threadNum);
+    
+    BlockTiling(dataSize, coreNum_, threadNum);
 
     while (tilingData_->usedCoreNum <= coreNum_ / 2 && threadNum > MIN_THREAD_NUM) {
         threadNum /= 2;
