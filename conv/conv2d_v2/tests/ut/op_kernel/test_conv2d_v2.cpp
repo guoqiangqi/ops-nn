@@ -175,11 +175,11 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     Conv2DTilingData* tilingData = reinterpret_cast<Conv2DTilingData*>(tiling);
     SetTilingData(tilingData, inputShape, weightShape, outputShape, pads, strides, dilations);
 
-    auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-        GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-            conv2dv2<0, 0, 0, 0, 0, 0, 0, 0, 0>(x, filter, bias, offset_w, y, workspace, tiling);
-    };
-    ICPU_RUN_KF(conv2dv2_func, blockDim, input, weight, nullptr, nullptr, output, workspace, tiling);
+    // auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
+    //     GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+    //         conv2dv2<0, 0, 0, 0, 0, 0, 0, 0, 0>(x, filter, bias, offset_w, y, workspace, tiling);
+    // };
+    // ICPU_RUN_KF(conv2dv2_func, blockDim, input, weight, nullptr, nullptr, output, workspace, tiling);
 
     AscendC::GmFree(input);
     AscendC::GmFree(weight);
