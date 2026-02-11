@@ -264,7 +264,12 @@ template <class Intf>
 __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(L0_SYBC_DB_CLOSE);
+    // Wait for previous compute to finish and previous load to complete (if started in prev iteration)
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    if (!isFirst) {
+        // Wait for load from previous iteration to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     if (!((self->ctx.convTiling->kAL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadAL0Flag))) {
         self->ctx.al0 = self->ctx.wholeAl0Tensor;
         // kAL0Iter is maintained by incrementing counter, no modulo needed
@@ -286,7 +291,12 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 271)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     // Increment counters and reset at boundaries (replaces modulo operations)
@@ -315,7 +325,13 @@ template <class Intf>
 __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongFlag, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(al0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(al0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
     self->ctx.al0 =
         self->ctx.wholeAl0Tensor[(al0PingPongFlag) * L0A_HALF_SIZE / Intf::sizeOfFmap];
     // kAL0Iter is maintained by incrementing counter, no modulo needed
@@ -341,7 +357,12 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongF
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 328)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     al0PingPongFlag ^= 1;
@@ -371,7 +392,13 @@ template <class Intf>
 __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongFlag, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(bl0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(bl0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
  
     self->ctx.bl0 =
         self->ctx.wholeBl0Tensor[(bl0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
@@ -399,7 +426,12 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
     }
 
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 390)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     bl0PingPongFlag ^= 1;
@@ -428,12 +460,18 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
 template <class Intf>
 __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPongFlag, bool isFirst)
 {
+    event_t eventID = static_cast<event_t>(al0PingPongFlag);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(al0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
     self->ctx.al0 =
         self->ctx.wholeAl0Tensor[(al0PingPongFlag) * L0A_HALF_SIZE / Intf::sizeOfFmap];
     self->ctx.bl0 =
         self->ctx.wholeBl0Tensor[(al0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
-    event_t eventID = static_cast<event_t>(al0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
     // kAL0Iter is maintained by incrementing counter, no modulo needed
     self->ctx.loadAL0Ins.LoadAL0(isFirst);
     if constexpr (Intf::isDmaFlag) {
@@ -450,7 +488,12 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPo
         Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 454)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     al0PingPongFlag ^= 1;
