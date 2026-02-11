@@ -55,7 +55,11 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
         return ge::GRAPH_SUCCESS;
     }
-    return MatMulV3BasicAswtTiling::DoOpTiling();
+    ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
+    if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+    }
+    return status;
 }
 
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
@@ -67,14 +71,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (opType == "add" && opType == "mul") {
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-            .GetTilingKey();
-    }
-    if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(fullLoad_)
-            .SetModel(MatMulV3Model::BASIC)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
