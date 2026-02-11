@@ -1,5 +1,5 @@
 #!/bin/sh
-# ----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -7,7 +7,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------------------------------------
 
 # 版本状态配置文件处理
 # 版本状态配置文件格式为
@@ -192,58 +192,31 @@ add_cfg_version_comment() {
     sed -i "1i # version: ${_CFG_VERSION}" "${filepath}"
 }
 
-# 移除子包版本
-unset_package_version() {
-    local dirpath="$1"
-    local package="$2"
-    local target_type="$3"
-    local filepath filepath_new line cfg_items package_name attr_type
-    local cleanup="" ret mod
+# 处理移除子包版本配置行
+__process_unset_package_line() {
+    local line="$1" 
+    local package="$2" 
+    local target_type="$3" 
+    local filepath_new="$4"
+    local cfg_items package_name attr_type
 
-    get_version_cfg_path "filepath" "${dirpath}"
-    get_version_cfg_new_path "filepath_new" "${dirpath}"
+    parse_cfg_line "cfg_items" "${line}"
+    [ "${cfg_items}" = "" ] && return
 
-    # 版本状态配置文件不存在则正常退出
-    if [ ! -f "${filepath}" ]; then
-        return 0
+    __index_list_by_cut "${cfg_items}" 0 "package_name" 1 "attr_type"
+
+    if [ "${attr_type}" = "${target_type}" ]; then
+        [ "${package_name}" != "${package}" ] && echo "${line}" >> "${filepath_new}"
+    else
+        echo "${line}" >> "${filepath_new}"
     fi
+}
 
-    check_cfg_version_with_log "${filepath}"
-    if [ $? -ne 0 ]; then
-        return 1
-    fi
-
-    # 保存当前目录的权限
-    get_file_mod "mod" "${dirpath}"
-
-    # 添加目录写权限
-    chmod u+w "${dirpath}"
-    ret="$?" && [ $ret -ne 0 ] && return $ret
-
-    # 恢复权限
-    cleanup="chmod ${mod} \"${dirpath}\""
-
-    rm -f "${filepath_new}"
-    if [ $? -ne 0 ]; then
-        log "ERROR" "delete ${filepath_new} failed!"
-        eval "${cleanup}"
-        return 1
-    fi
-
-    while read line; do
-        parse_cfg_line "cfg_items" "${line}"
-        [ "${cfg_items}" = "" ] && continue
-
-        __index_list_by_cut "${cfg_items}" 0 "package_name" 1 "attr_type"
-
-        if [ "${attr_type}" = "${target_type}" ]; then
-            if [ "${package_name}" != "${package}" ]; then
-                echo "${line}" >> "${filepath_new}"
-            fi
-        else
-            echo "${line}" >> "${filepath_new}"
-        fi
-    done < "${filepath}"
+# 处理文件更新和清理
+__finalize_version_file() {
+    local filepath="$1"
+    local filepath_new="$2"
+    local cleanup="$3"
 
     if [ -f "${filepath_new}" ]; then
         add_cfg_version_comment "${filepath_new}"
@@ -263,8 +236,48 @@ unset_package_version() {
     fi
 
     eval "${cleanup}"
+    local ret="$?" && [ $ret -ne 0 ] && return $ret
+}
+
+# 移除子包版本
+unset_package_version() {
+    local dirpath="$1"
+    local package="$2"
+    local target_type="$3"
+    local filepath filepath_new line cfg_items package_name attr_type
+    local cleanup="" ret mod
+
+    get_version_cfg_path "filepath" "${dirpath}"
+    get_version_cfg_new_path "filepath_new" "${dirpath}"
+
+    # 版本状态配置文件不存在则正常退出
+    [ ! -f "${filepath}" ] && return 0
+
+    check_cfg_version_with_log "${filepath}" || return 1
+
+    # 保存当前目录的权限
+    get_file_mod "mod" "${dirpath}"
+
+    # 添加目录写权限
+    chmod u+w "${dirpath}"
     ret="$?" && [ $ret -ne 0 ] && return $ret
 
+    # 恢复权限
+    cleanup="chmod ${mod} \"${dirpath}\""
+
+    rm -f "${filepath_new}"
+    if [ $? -ne 0 ]; then
+        log "ERROR" "delete ${filepath_new} failed!"
+        eval "${cleanup}"
+        return 1
+    fi
+
+    while read line; do
+        __process_unset_package_line "${line}" "${package}" "${target_type}" "${filepath_new}"
+    done < "${filepath}"
+
+    __finalize_version_file  "${filepath}" "${filepath_new}" "${cleanup}"
+    ret="$?" && [ $ret -ne 0 ] && return $ret
     return 0
 }
 
@@ -298,41 +311,14 @@ get_package_version_version_cfg() {
     return 0
 }
 
-# 设置运行子包版本
-set_running_package_version() {
-    local dirpath="$1"
-    local package="$2"
-    local version="$3"
-    local version_dir="$4"
-    local filepath filepath_new line cfg_items package_name attr_type running_version
-    local setted="false" cleanup="" ret mod
-
-    get_version_cfg_path "filepath" "${dirpath}"
-    get_version_cfg_new_path "filepath_new" "${dirpath}"
-
-    check_cfg_version_with_log "${filepath}"
-    if [ $? -ne 0 ]; then
-        return 1
-    fi
-
-    pack_running_version "running_version" "${package}" "${version}" "${version_dir}"
-
-    # 保存当前目录的权限
-    get_file_mod "mod" "${dirpath}"
-
-    # 添加目录写权限
-    chmod u+w "${dirpath}"
-    ret="$?" && [ $ret -ne 0 ] && return $ret
-
-    # 恢复权限
-    cleanup="chmod ${mod} \"${dirpath}\""
-
-    rm -f "${filepath_new}"
-    if [ $? -ne 0 ]; then
-        log "ERROR" "delete ${filepath_new} failed!"
-        eval "${cleanup}"
-        return 1
-    fi
+# 处理单个配置文件
+__process_cfg_file() {
+    local filepath="$1" 
+    local package="$2" 
+    local running_version="$3" 
+    local filepath_new="$4"
+    local cfg_items package_name attr_type line
+    local setted="false"
 
     touch "${filepath}"
     while read line; do
@@ -371,7 +357,46 @@ set_running_package_version() {
         echo "${running_version}" >> "${filepath_new}"
         setted="true"
     fi
+}
 
+# 设置运行子包版本
+set_running_package_version() {
+    local dirpath="$1"
+    local package="$2"
+    local version="$3"
+    local version_dir="$4"
+    local filepath filepath_new line cfg_items package_name attr_type running_version
+    local setted="false" cleanup="" ret mod
+
+    get_version_cfg_path "filepath" "${dirpath}"
+    get_version_cfg_new_path "filepath_new" "${dirpath}"
+
+    check_cfg_version_with_log "${filepath}"
+    if [ $? -ne 0 ]; then
+        return 1
+    fi
+
+    pack_running_version "running_version" "${package}" "${version}" "${version_dir}"
+
+    # 保存当前目录的权限
+    get_file_mod "mod" "${dirpath}"
+
+    # 添加目录写权限
+    chmod u+w "${dirpath}"
+    ret="$?" && [ $ret -ne 0 ] && return $ret
+
+    # 恢复权限
+    cleanup="chmod ${mod} \"${dirpath}\""
+
+    rm -f "${filepath_new}"
+    if [ $? -ne 0 ]; then
+        log "ERROR" "delete ${filepath_new} failed!"
+        eval "${cleanup}"
+        return 1
+    fi
+
+    __process_cfg_file "${filepath}" "${package}" "${running_version}" "${filepath_new}"
+    
     add_cfg_version_comment "${filepath_new}"
     mv -f "${filepath_new}" "${filepath}"
     if [ $? -ne 0 ]; then
@@ -403,6 +428,62 @@ get_running_package_version() {
     get_package_version_version_cfg "${_outvar}" "${_dirpath}" "${_package}" "running"
 }
 
+# 处理升级版本文件操作和清理
+__finalize_upgrade_file() {
+    local filepath="$1" filepath_new="$2" setted="$3" upgrade_version="$4" cleanup="$5"
+
+    if [ "${setted}" = "false" ]; then
+        echo "${upgrade_version}" >> "${filepath_new}"
+        setted="true"
+    fi
+
+    add_cfg_version_comment "${filepath_new}"
+    mv -f "${filepath_new}" "${filepath}"
+    if [ $? -ne 0 ]; then
+        log "ERROR" "replace ${filepath} failed!"
+        eval "${cleanup}"
+        return 1
+    fi
+
+    eval "${cleanup}"
+    local ret="$?" && [ $ret -ne 0 ] && return $ret
+    return 0
+}
+
+# 处理设置升级版本配置行
+__process_set_upgrade_line() {
+    local line="$1"
+    local package="$2"
+    local upgrade_version="$3"
+    local filepath_new="$4"
+    local -n setted_ref="$5"
+    local cfg_items package_name attr_type
+
+    parse_cfg_line "cfg_items" "${line}"
+    [ "${cfg_items}" = "" ] && return
+
+    __index_list_by_cut "${cfg_items}" 0 "package_name" 1 "attr_type"
+
+    if [ "${attr_type}" = "upgrade" ]; then
+        if [ "${package_name}" = "${package}" ]; then
+            if [ "${setted_ref}" = "false" ]; then
+                echo "${upgrade_version}" >> "${filepath_new}"
+                setted_ref="true"
+            fi
+        else
+            echo "${line}" >> "${filepath_new}"
+        fi
+    elif [ "${attr_type}" = "installed" ]; then
+        if [ "${setted_ref}" = "false" ]; then
+            echo "${upgrade_version}" >> "${filepath_new}"
+            setted_ref="true"
+        fi
+        echo "${line}" >> "${filepath_new}"
+    else
+        echo "${line}" >> "${filepath_new}"
+    fi
+}
+
 # 设置子包升级版本
 set_upgrade_package_version() {
     local dirpath="$1"
@@ -415,10 +496,7 @@ set_upgrade_package_version() {
     get_version_cfg_path "filepath" "${dirpath}"
     get_version_cfg_new_path "filepath_new" "${dirpath}"
 
-    check_cfg_version_with_log "${filepath}"
-    if [ $? -ne 0 ]; then
-        return 1
-    fi
+    check_cfg_version_with_log "${filepath}" || return 1
 
     pack_upgrade_version "upgrade_version" "${package}" "${version}" "${version_dir}"
 
@@ -441,45 +519,10 @@ set_upgrade_package_version() {
 
     touch "${filepath}"
     while read line; do
-        parse_cfg_line "cfg_items" "${line}"
-        [ "${cfg_items}" = "" ] && continue
-
-        __index_list_by_cut "${cfg_items}" 0 "package_name" 1 "attr_type"
-
-        if [ "${attr_type}" = "upgrade" ]; then
-            if [ "${package_name}" = "${package}" ]; then
-                if [ "${setted}" = "false" ]; then
-                    echo "${upgrade_version}" >> "${filepath_new}"
-                    setted="true"
-                fi
-            else
-                echo "${line}" >> "${filepath_new}"
-            fi
-        elif [ "${attr_type}" = "installed" ]; then
-            if [ "${setted}" = "false" ]; then
-                echo "${upgrade_version}" >> "${filepath_new}"
-                setted="true"
-            fi
-            echo "${line}" >> "${filepath_new}"
-        else
-            echo "${line}" >> "${filepath_new}"
-        fi
+        __process_set_upgrade_line "${line}" "${package}" "${upgrade_version}" "${filepath_new}" "setted"
     done < "${filepath}"
 
-    if [ "${setted}" = "false" ]; then
-        echo "${upgrade_version}" >> "${filepath_new}"
-        setted="true"
-    fi
-
-    add_cfg_version_comment "${filepath_new}"
-    mv -f "${filepath_new}" "${filepath}"
-    if [ $? -ne 0 ]; then
-        log "ERROR" "replace ${filepath} failed!"
-        eval "${cleanup}"
-        return 1
-    fi
-
-    eval "${cleanup}"
+    __finalize_upgrade_file "${filepath}" "${filepath_new}" "${setted}" "${upgrade_version}" "${cleanup}"
     ret="$?" && [ $ret -ne 0 ] && return $ret
 
     return 0
@@ -607,32 +650,12 @@ add_installed_package_version() {
     fi
 }
 
-# 删除安装子包版本
-del_installed_package_version() {
-    local dirpath="$1"
-    local package="$2"
-    local version="$3"
-    local version_dir="$4"
-    local filepath filepath_new line cfg_items package_name attr_type value versions len_versions
-
-    get_version_cfg_path "filepath" "${dirpath}"
-    get_version_cfg_new_path "filepath_new" "${dirpath}"
-
-    # 版本状态配置文件不存在则正常退出
-    if [ ! -f "${filepath}" ]; then
-        return 0
-    fi
-
-    check_cfg_version_with_log "${filepath}"
-    if [ $? -ne 0 ]; then
-        return 1
-    fi
-
-    rm -f "${filepath_new}"
-    if [ $? -ne 0 ]; then
-        log "ERROR" "delete ${filepath_new} failed!"
-        return 1
-    fi
+__process_install_cfg_line() {
+    local package="$1"
+    local version="$2"
+    local version_dir="$3"
+    local filepath_new="$4"
+    local line cfg_items package_name attr_type value versions len_versions
 
     while read line; do
         parse_cfg_line "cfg_items" "${line}"
@@ -652,6 +675,31 @@ del_installed_package_version() {
             echo "${line}" >> "${filepath_new}"
         fi
     done < "${filepath}"
+}
+
+# 删除安装子包版本
+del_installed_package_version() {
+    local dirpath="$1"
+    local package="$2"
+    local version="$3"
+    local version_dir="$4"
+    local filepath filepath_new line cfg_items package_name attr_type value versions len_versions
+
+    get_version_cfg_path "filepath" "${dirpath}"
+    get_version_cfg_new_path "filepath_new" "${dirpath}"
+
+    # 版本状态配置文件不存在则正常退出
+    [ ! -f "${filepath}" ] && return 0
+
+    check_cfg_version_with_log "${filepath}" || return 1
+
+    rm -f "${filepath_new}"
+    if [ $? -ne 0 ]; then
+        log "ERROR" "delete ${filepath_new} failed!"
+        return 1
+    fi
+
+    __process_del_installed_line "${package}" "${version}" "${version_dir}" "${filepath_new}"
 
     if [ -f "${filepath_new}" ]; then
         add_cfg_version_comment "${filepath_new}"
