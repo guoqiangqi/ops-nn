@@ -35,7 +35,7 @@ bool ScatterAddWithSortedSimtTiling::IsCapable()
         isDeterminTemplate_ = 1;
     }
     bool isSimt = varShape_[1] * updatesDtypeSize_ < SIMT_INNER_THRES;
-    return isSimt ;
+    return isSimt;
 }
 
 void ScatterAddWithSortedSimtTiling::SetTilingData()
@@ -47,7 +47,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->tailBlockIndices = tailBlockIndices_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
-    return ge::GRAPH_SUCCESS;;
+    return;
 }
 
 
