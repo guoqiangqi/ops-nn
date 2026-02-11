@@ -12,7 +12,10 @@
  * \file unique_consecutive_def.cpp
  * \brief
  */
+#include <vector>
+#include <unordered_set>
 #include "register/op_def_registry.h"
+#include "graph/operator.h"
 
 namespace ops
 {
