@@ -17,11 +17,11 @@
 #include "kernel_operator.h"
 namespace DeformableOffsets {
 using namespace AscendC;
-const T1 WIDTH_OFFSET_INDEX = 0;
-const T1 HEIGHT_OFFSET_INDEX = 1;
-const T1 POINT_WEIGHT_OFFSET_INDEX = 2;
-const T1 VF_MAX_THREAD_NUM = 512;
-const T1 OFFSET_DIM_VALUE = 3;
+const int32_t WIDTH_OFFSET_INDEX = 0;
+const int32_t HEIGHT_OFFSET_INDEX = 1;
+const int32_t POINT_WEIGHT_OFFSET_INDEX = 2;
+const int32_t VF_MAX_THREAD_NUM = 512;
+const int32_t OFFSET_DIM_VALUE = 3;
 template <typename T, typename T1, typename T2>
 class DeformableOffset {
 public:
