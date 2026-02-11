@@ -1,0 +1,127 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License")
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+ /*!
+  * \file inplace_index_fill_simd_tiling.cpp
+  * \brief
+  */
+#ifndef INPLACE_INDEX_FILL_TILING_SIMD_CPP_
+#define INPLACE_INDEX_FILL_TILING_SIMD_CPP_
+
+
+#include "inplace_index_fill_simd_tiling.h"
+#include "log/log.h"
+
+
+namespace optiling
+{
+constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
+constexpr int64_t INDICES_UB_BUFFER_SIZE_THRESHOLD = 2048;
+constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize(context_);
+constexpr uint64_t TILING_KEY_SIMD = 1000;
+constexpr int64_t DOUBLE = 2;
+
+bool InplaceIndexFillTilingSimd::IsCapable()
+{
+ 	return true;
+}
+
+void InplaceIndexFillTilingSimd::BlockTiling() 
+{
+    //TODO base需要新增变量
+    perBlockData_ = inputData.P * inputData.indicesNum / coreNum;  
+    tailBlockData_ = inputData.P * inputData.indicesNum - perBlockData_ * coreNum;
+
+    //如果无法整除，将tailBlockData数据平分到前面tailBlockData个核，每个核多处理的
+    tailBlockNum_ = tailBlockData_;
+    if(perBlockData_ > 0) {
+        usedCoreNum_ = coreNum;
+    } else {
+        usedCoreNum_ = tailBlockNum_;
+    }
+    qUsedCoreNum_ = 1;
+    
+    while (usedCoreNum_ * qUsedCoreNum_ < coreNum / 2 && Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_) >= BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize) {
+        qUsedCoreNum_ += 1;
+    }
+    qBlockFactor_ = Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_);
+    qUsedCoreNum_ = Ops::Base::CeilDiv(inputData.Q, qBlockFactor_);
+    usedCoreNum_ = usedCoreNum_ * qUsedCoreNum_; 
+}
+
+void InplaceIndexFillTilingSimd::UBTiling() 
+{
+    int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, BLOCK_SIZE);
+    int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, BLOCK_SIZE);
+    if (qAlignSize + indicesAlignSize < ubSize) {
+        qBufferSize_ = qAlignSize;
+        indicesBufferSize_ = indicesAlignSize;
+        indicesUbFactor_ = inputData.indicesNum;
+        qUbFactor_ = qBlockFactor_;
+        qUbTailFactor_ = qBlockFactor_;
+        qLoopSize_ = 1;
+    } else {
+        indicesBufferSize_ = std::min(INDICES_UB_BUFFER_SIZE_THRESHOLD, indicesAlignSize);
+        qBufferSize_ = Ops::Base::FloorAlign(ubSize - indicesBufferSize_, BLOCK_SIZE);
+        if (2 * qBufferSize_ > qAlignSize &&  qBufferSize_ < qAlignSize) {
+            // q刚好分块的时候，均匀分配
+            qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, DOUBLE) , BLOCK_SIZE);
+            indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, BLOCK_SIZE);
+        }
+        indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
+        qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
+        qLoopSize_ = Ops::Base::CeilAlign(qBlockFactor_, qUbFactor_);
+        
+        //TODO :kernel侧需要区分, tilings还是否还必须
+        qUbTailFactor_ = qBlockFactor_ - (qLoopSize_ -1) * qUbFactor_;
+    }
+}
+
+ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
+{
+ 	BlockTiling();
+    UBTiling();
+ 	SetTilingData();
+ 	return ge::GRAPH_SUCCESS;
+}
+
+void InplaceIndexFillTilingSimd::DumpTilingInfo()
+{
+ 	// OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+}
+
+void InplaceIndexFillTilingSimd::SetTilingData()  {
+ 	tilingData_->p = inputData.P;
+ 	tilingData_->n = inputData.N;
+ 	tilingData_->q = inputData.Q;
+    tilingData_->m = inputData.indicesNum;
+    tilingData_->perBlockData = perBlockData_;
+    tilingData_->tailBlockData = tailBlockData_;
+    tilingData_->tailBlockNum = tailBlockNum_;
+    tilingData_->qBlockFactor = qBlockFactor_;
+    tilingData_->qUsedCoreNum = qUsedCoreNum_;
+    tilingData_->usedCoreNum = usedCoreNum_;
+
+    //UB参数
+    tilingData_->qBufferSize = qBufferSize_;
+    tilingData_->indicesBufferSize = indicesBufferSize_;
+    tilingData_->indicesUbFactor = indicesUbFactor_;
+    tilingData_->qUbFactor = qUbFactor_;
+    tilingData_->qLoopSize = qLoopSize_;
+    tilingData_->qUbTailFactor = qUbTailFactor_;
+}
+
+uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{
+    return TILING_KEY_SIMD;
+}
+ 
+REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimd, 1);
+}
+#endif

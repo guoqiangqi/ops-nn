@@ -1,0 +1,182 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+
+/*!
+ * \file inplace_index_fill.h
+ * \brief indices process and other public function
+ */
+#ifndef INPLACE_INDEX_FILL_SIMD_H
+#define INPLACE_INDEX_FILL_SIMD_H
+
+#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_operator.h"
+
+namespace InplaceIndexFill {
+using namespace AscendC;
+
+
+template <typename X_T, typename INDICES_T>
+class InplaceIndexFillSIMD 
+{
+public:
+  __aicore__ inline InplaceIndexFillSIMD(const InplaceIndexFillSimdTilingData* tilingData, TPipe* tPipe):tilingData_(tilingData), pipe_(pipe) {};
+
+  __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
+
+  __aicore__ inline void Process();
+
+  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<T> qValuesLocal);
+
+  __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
+
+  __aicore__ inline INDICES_T GetIndex(int64_t idx);
+
+private:
+    TPipe& pipe_;
+    const InplaceIndexFillSimdTilingData& tilingData_;
+    GlobalTensor<X_T> xGm_;
+    GlobalTensor<INDICES_T> indicesGm_;
+    GlobalTensor<X_T> valueGm_;
+    
+    TBuf<QuePosition::VECCALC> qValueBuf_;
+    TBuf<QuePosition::VECCALC> indicesBuf_;
+
+    LocalTensor<INDICES_T> indicesLocal_;
+    uint32_t blockIdx_;
+    int64_t start_;
+    int64_t end_;
+    int64_t currentBlockElements_;
+    int64_t blockOffsetBase_;
+    int64_t indicesOffsetBase_ = 0;
+    int64_t copyInIndicesCount_;
+    X_T value_;
+};
+
+template <typename X_T, typename INDICES_T>
+__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
+{
+    blockIdx_ = GetBlockIdx();
+    varRefGm_.SetGlobalBuffer((__gm__ X_T*)(x));
+    indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
+    valueGm_.setGlobalBuffer((__gm__ X_T*)(value))
+
+    pipe_.InitBuffer(qValueBuf_, tilingData_->qBufferSize);
+    pipe_.InitBuffer(indicesBuf_, tilingData_->indicesBufferSize);
+    value_ = valueGm_(0); 
+}
+
+template <typename X_T, typename INDICES_T> 
+__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::Process() 
+{
+
+    if (blockIdx_ >= tilingData_->usedCoreNum) {
+        continue;
+    }
+    if (blockIdx_ < tilingData->tailBlockData) {
+        // 前面的每个核多处理一个
+        blockOffsetBase_= (tilingData->perBlockData + 1) * blockIdx_;
+        currentBlockElements_ = tilingData->perBlockData + 1;
+    } else {
+        blockOffsetBase_= tilingData->perBlockData  * blockIdx_ + tilingData->tailBlockData;
+        currentBlockElements_ = tilingData->perBlockData;
+    }
+
+    LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
+    //Duplicate
+    Duplicate(qValueBuf_, value_, tilingData_->qUbFactor);
+    event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+
+    // splitQ
+    if (tilingData_->qUsedCoreNum > 1) {
+        int64_t qCoreId = blockIdx_ % tilingData_->qUsedCoreNum;
+        int64_t pmIdx = blockIdx_ / tillingData_->qUsedCoreNum;
+        int64_t mIdx = pmIdx % tillingData_->m;
+        int64_t pIdx = pmIdx / tillingData_->m;
+
+        int64_t indiceValue = static_cast<int64_t>(indicesGm_(mIdx));
+        if (indiceValue < 0) {
+            indiceValue = indiceValue + tillingData_->m;
+        }
+
+        int64_t qLoopSize = tillingData_->qLoopSize;
+        int64_t qUbTailFactor = tillingData_->qUbTailFactor;
+
+        // 重新计算按Q切分分核场景，每一行的行尾的Q对应的blockFactor, loopSize
+        if (qCoreId == tilingData_->qUsedCoreNum - 1) {
+            int64_t tailQBlockFactor = tillingData_->q - (tilingData_->qUsedCoreNum - 1) * tillingData_->qBlockFactor;
+            qLoopSize = Ops::Base::CeilAlign(tailQBlockFactor, tilingData_->qUbFactor);
+            qUbTailFactor = tailQBlockFactor - (qLoopSize-1) * tilingData_->qUbFactor;
+        }
+
+        for (int i=0; i < qLoopSize; i++) {
+            int64_t xGmOffset = pIdx * tillingData_->n * tillingData_->q + indiceValue * tillingData_->q + qCoreId * tillingData_->qBlockFactor + i * tillingData_->qUbFactor;
+            int64_t dataLen = i == qLoopSize - 1 ?  qUbTailFactor : tillingData_->qUbFactor;
+            CopyOutValues(xGmOffset, dataLen, qValues_);
+        } 
+    } else {
+        start_ = blockOffsetBase_;
+        end_ = blockOffsetBase_ + currentBlockElements_;
+        copyInIndicesCount_ = tillingData_->indiceUbFactor;
+        
+        // 设置初值
+        indicesOffsetBase_ = -1;
+        indicesLocal_ = indicesBuf_.Get<INDICES_T>();
+        for (int64_t idx = start_; idx < end_; idx++) {
+            int64_t pIdx = idx / tillingData_->m;
+            int64_t mIdx = idx % tillingData_->m;
+            int64_t indiceValue = static_cast<int64_t>(GetIndex(mIdx));
+            if (indiceValue < 0) {
+                indiceValue = indiceValue + tillingData_->m;
+            }
+            for (int i=0; i < tillingData_->qLoopSize; i++) {
+                int64_t xGmOffset = pIdx * tillingData_->n * tillingData_->q + indiceValue * tillingData_->q + i * tillingData_->qUbFactor;
+                int64_t dataLen = i == tillingData_->qLoopSize - 1 ? tillingData_->qUbTailFactor : tillingData_->qUbFactor;
+                CopyOutValues(xGmOffset, dataLen, qValues_);
+            } 
+        }
+    }
+} 
+
+template <typename X_T, typename INDICES_T> 
+__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
+{
+    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
+    DataCopyPad(xGm_[offset], valuesLocal, copyParams);
+}
+
+template <typename X_T, typename INDICES_T> 
+__aicore__ inline void InplaceIndexFillSIMD<X_T, INDICES_T>::CopyInIndices(int64_t offset, int64_t count) 
+{
+    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDICES_T)), 0, 0, 0};
+    DataCopyPadExtParams<INDICES_T> padParams = {false, 0, 0, 0};
+    DataCopyPad(indicesLocal_, indicesGm_[offset], copyParams, padParams);
+}
+
+template <typename X_T, typename INDICES_T> 
+__aicore__ inline INDICES_T InplaceIndexFillSIMD<X_T, INDICES_T>::GetIndex(int64_t idx) 
+{
+    //gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部 
+    if (idx > indicesOffsetBase_ + tillingData_->indicesUbFactor || idx < indicesOffsetBase_){
+        if (idx + copyInIndicesCount_ > tillingData_->m) {
+            copyInIndicesCount_ = tillingData_->m - idx; 
+        }
+        CopyInIndices(idx, copyInIndicesCount_);
+        indicesOffsetBase_ = idx;
+        event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+    } 
+    return indicesLocal_.GetValue(idx - indicesOffsetBase_);
+}
+}
+#endif

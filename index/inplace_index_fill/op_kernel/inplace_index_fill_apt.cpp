@@ -38,4 +38,3 @@ extern "C" __global__ __aicore__ void iplace_index_fill(
     }
 }
 
-GM_ADDR x, GM_ADDR indices, GM_ADDR value

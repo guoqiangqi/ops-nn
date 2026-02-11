@@ -26,11 +26,34 @@ public:
     int64_t q;  // x在dimi后面的轴维度乘积
     int64_t indicesNum; // indices的长度
     int64_t totalDataSize;  // 需处理的总数据量
-    int64_t usedCoreNum;    // 使用核个数
+    int64_t usedCorenum;    // 尾核个数
     int64_t perBlockData;   // 核处理的数据量
     int64_t tailBlockData;  // 尾核处理的数据量
     int64_t threadNum;      // 核内处理线程数
 };
 
+class InplaceIndexFillSimdTilingData {
+public:
+    int64_t p;   // x在dim轴前面的维度乘积
+    int64_t n;   // dim轴的维度
+    int64_t q;   // x在dim轴后面的轴维度乘积
+    int64_t m;   //indicesNum
+
+    int64_t perBlockData;
+    int64_t tailBlockData;
+    int64_t tailBlockNum;
+    int64_t qBlockFactor;
+    int64_t qUsedCoreNum;
+    int64_t usedCoreNum;
+
+    //UB参数
+    int64_t qBufferSize;
+    int64_t indicesBufferSize;
+    int64_t indicesUbFactor;
+    int64_t qUbFactor;
+    int64_t qLoopSize;
+    int64_t qUbTailFactor;
+};
+
 }   // namspace InplaceIndexFill
-#endif //INPLACE_INDEX_FILL_STRUCT_H_
+#endif //INPLACE_INDEX_FILL_STRUCT_H_/**
