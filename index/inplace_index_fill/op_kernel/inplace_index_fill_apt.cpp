@@ -38,12 +38,12 @@ extern "C" __global__ __aicore__ void inplace_index_fill(
         op.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFillSimt<DTYPE_X, DTYPE_INDICES, uint32_t> inplaceIndexfillOp;
+        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> inplaceIndexfillOp;
         inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
         inplaceIndexfillOp.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT64)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFillSimt<DTYPE_X, DTYPE_INDICES, uint64_t> inplaceIndexfillOp;
+        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> inplaceIndexfillOp;
         inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
         inplaceIndexfillOp.Process();
     }
