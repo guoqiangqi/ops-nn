@@ -48,7 +48,8 @@ private:
     TBuf<TPosition::VECCALC> segmentIdsBuf_;
     TPipe* pipe_;
     const SegmentSumSimtTilingData* tilingData_;
-    uint32_t loopTimes, segIds, tailSegIds;
+    int32_t loopTimes;
+    uint32_t segIds, tailSegIds;
     uint32_t threadNum, threadBlock;
     LocalTensor<int32_t> uniqueIdPosLocal;
     LocalTensor<Index> segmentIdsLocal, segmentIdsLocal_real;
@@ -198,9 +199,9 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic
             int32_t outputOffset = segmentIdsAddr[baseOffset + uniqueIdPosAddr[i]] * colSize + threadIdx.x;
             outputAddr[outputOffset] = res;
         }
-        if (uniqueIdNum == 1 && threadIdx.y == 0 && threadIdx.x == 0) {
-            tmpIdWs[get_block_idx() * TMP_ROWS_PER_CORE + 1] = -1;
-        }
+    }
+    if (uniqueIdNum == 1 && threadIdx.y == 0 && threadIdx.x == 0) {
+        tmpIdWs[get_block_idx() * TMP_ROWS_PER_CORE + 1] = static_cast<Index>(-1);
     }
     return;
 }
@@ -209,26 +210,33 @@ template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeInWs(__gm__ TX* xWs, __gm__ Index* segmentIdsWs, 
                                                                     __gm__ TX* outputAddr, uint32_t colSize)
 {
-    if (get_block_idx() == 1) {   // 只启动第一个核计算ws中的128行
-        for (uint32_t i = threadIdx.y; i < TMP_ROWS; i += blockDim.y) {  // 每组线程对应一行
-            if (segmentIdsWs[i] == -1 || (threadIdx.y > 0 && segmentIdsWs[i] == segmentIdsWs[i - 1])) {  // 如果当前线程组对应id非0且跟前一行id相同，则跳过
+    for (uint32_t i = threadIdx.y; i < TMP_ROWS; i += blockDim.y) {  // 每组线程对应一行
+        if (segmentIdsWs[i] == -1) {
+            continue;
+        } else {
+            int32_t prevId = i - 1;
+            if (segmentIdsWs[prevId] == -1) {
+                prevId = i - 2;
+            }
+            if (threadIdx.y > 0 && segmentIdsWs[i] == segmentIdsWs[prevId]) {  // 如果当前线程组对应id非0且跟前一行id相同，则跳过
                 continue;
             }
-            TX res = xWs[i * colSize + threadIdx.x];  // 走到这里要么是第0组的线程要么是当前线程组对应的id跟前面id不同
-            for (Index j = threadIdx.y + 1; j < TMP_ROWS; j++) {  // 从当前组线程开始往后加，知道id跟自己对应的id不同
-                if (segmentIdsWs[j] == -1) {
-                    continue;
-                }
-                if (segmentIdsWs[i] != segmentIdsWs[j]) {
-                    break;
-                }
-                res += xWs[j * colSize + threadIdx.x];
+        }
+        TX res = xWs[i * colSize + threadIdx.x];  // 走到这里要么是第0组的线程要么是当前线程组对应的id跟前面id不同
+        for (Index j = i + 1; j < TMP_ROWS; j++) {  // 从当前组线程开始往后加，知道id跟自己对应的id不同
+            if (segmentIdsWs[j] == -1) {
+                continue;
             }
-            int32_t outputOffset = segmentIdsWs[i] * colSize + threadIdx.x;
-            outputAddr[outputOffset] = res;
-        }   
-    }    
-}
+            if (segmentIdsWs[i] != segmentIdsWs[j]) {
+                break;
+            }
+            res += xWs[j * colSize + threadIdx.x];
+        }
+        int32_t outputOffset = segmentIdsWs[i] * colSize + threadIdx.x;
+        asc_atomic_add(outputAddr + outputOffset, res);
+    }   
+}    
+
 
 template <typename TX, typename Index>
 __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segmentIdsNum, uint64_t baseOffset)
@@ -264,10 +272,10 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic
                                 inputAddr, segmentIdsAddr, outputAddr, xWsAddr, segmentIdsWsAddr, tilingData_->innerDim,
                                 uniqueIdNum, (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
                                 baseOffset, segmentIdsNum);
-    if (uniqueIdNum == 1) {
-        tmpIdWs(coreId * TMP_ROWS_PER_CORE + 1) = static_cast<Index>(-1);
-    }
     SyncAll();
+    if (coreId > 0) {
+        return;
+    }
     asc_vf_call<ComputeInWs<TX, Index>>(xWsAddr, segmentIdsWsAddr, outputAddr, tilingData_->innerDim);  
 }
 
