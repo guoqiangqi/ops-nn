@@ -77,6 +77,8 @@ struct TensorInfo {
 
 op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last = 1UL, int64_t secondLast = 2UL);
 
+void FirstPrint(bool& isFirstToPrint, const char* oldInterfaceName, const char* newInterfaceName);
+
 bool IsInputSupportFp32();
 
 bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::Shape& batch1, const op::Shape& batch2);
