@@ -33,6 +33,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
+    baseData.indexBytes = inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE;
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum; 
