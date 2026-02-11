@@ -49,7 +49,7 @@ aclnnStatus aclnnConvTbc(
 
 ## aclnnConvTbcGetWorkspaceSize
 
-- **参数说明：**
+**参数说明：**
 
   <table>
   <tr>
@@ -144,17 +144,23 @@ aclnnStatus aclnnConvTbc(
   </tr>
   </table>
 
-- **返回值：**
+**返回值：**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   一段接口完成入参校验，出现以下场景时报错：
 
-  <table>
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
+    <col style="width:250px">
+    <col style="width:130px">
+    <col style="width:1050px">
+    </colgroup>
+   <thead>
+
   <tr>
-  <td align="center">返回值</td>
-  <td align="center">错误码</td>
-  <td align="center">描述</td>
+  <td>返回值</td>
+  <td>错误码</td>
+  <td>描述</td>
   </tr>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
@@ -188,7 +194,7 @@ aclnnStatus aclnnConvTbc(
 
 ## aclnnConvTbc
 
-- **参数说明：**
+**参数说明：**
 
   <table>
   <tr>
@@ -218,7 +224,7 @@ aclnnStatus aclnnConvTbc(
   </tr>
   </table>
 
-- **返回值：**
+**返回值：**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
