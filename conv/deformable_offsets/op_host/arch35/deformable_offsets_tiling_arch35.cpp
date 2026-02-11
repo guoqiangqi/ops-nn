@@ -42,7 +42,7 @@ static constexpr int64_t POINT_NOT_WEIGHT_SIZE = 2;
 static constexpr int64_t VF_MAX_THREAD_NUM = 512;
 static constexpr int64_t EXCEPTED_KERNEL_SIZE = 2;
 static constexpr int64_t SIMT_COMMON_TILING_KEY = 1000;
-static constexpr int64_t INT32_MAX = 2147483647; // int32最大值
+static constexpr int64_t DATA_INT32_MAX = 2147483647; // int32最大值
 static const std::set<ge::DataType> supportDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 ge::graphStatus CheckDeformableOffsetParams(
@@ -360,7 +360,7 @@ ge::graphStatus DeformableOffsetTiling(gert::TilingContext* context, int64_t max
     int64_t input1Size = inputOffsetShape.GetShapeSize();
     int64_t outputSize = outputShapeInfo.GetShapeSize();
     int64_t tilingKey = SIMT_COMMON_TILING_KEY;
-    if (input0Size > INT32_MAX || input1Size > INT32_MAX || outputSize > INT32_MAX) {
+    if (input0Size > DATA_INT32_MAX || input1Size > DATA_INT32_MAX || outputSize > DATA_INT32_MAX) {
         tilingKey = tilingKey + 1;
     }
     context->SetTilingKey(tilingKey);
