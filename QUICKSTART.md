@@ -37,24 +37,26 @@
 * **Docker环境**：以Atlas A2产品（910B）为例，环境里宿主机已安装Docker引擎（版本1.11.2及以上）。
 
 * **驱动与固件**：宿主机已安装昇腾NPU的[驱动与固件](https://www.hiascend.com/hardware/firmware-drivers/community?product=1&model=30&cann=8.0.RC3.alpha002&driver=1.0.26.alpha)Ascend HDK 24.1.0版本以上。安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/softwareinst/instg/instg_0005.html?Mode=PmIns&OS=openEuler&Software=cannToolKit)》。
-    
+  
     > **注意**：使用`npu-smi info`查看对应的驱动与固件版本。
 
 #### 下载镜像
 拉取已预集成CANN软件包及`ops-nn`所需依赖的镜像。
 
-**操作步骤**：
-    1.  以root用户登录宿主机。
-    2.  执行拉取命令（请根据你的宿主机架构选择）：
-        * ARM架构：
+1.  以root用户登录宿主机。
+2.  执行拉取命令（请根据你的宿主机架构选择）：
+    
+    * ARM架构：
+      
         ```bash
         docker pull --platform=arm64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
         ```
-        * X86架构：
+    * X86架构：
+    
         ```bash
         docker pull --platform=amd64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
         ```
-        > **注意**：正常网速下，镜像下载时间约为5-10分钟。
+> **注意**：正常网速下，镜像下载时间约为5-10分钟。
 
 #### Docker运行
 
