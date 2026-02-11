@@ -22,7 +22,7 @@
 
 using namespace InplaceIndexFill;
 
-extern "C" __global__ __aicore__ void iplace_index_fill(
+extern "C" __global__ __aicore__ void inplace_index_fill(
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {

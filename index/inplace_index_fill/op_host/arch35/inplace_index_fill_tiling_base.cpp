@@ -17,6 +17,8 @@
 #include "inplace_index_fill_tiling_base.h"
 #include "inplace_index_fill_tiling_simt.h"
 #include "log/log.h"
+#include "tiling_base/tiling_templates_registry.h"
+
 // #include "util/math_util.h"
 
 namespace optiling {
@@ -73,17 +75,21 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
     OP_CHECK_IF(
         !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDType),
         OP_LOGE(context_->GetNodeName(), "indices should be of type int32 or int64."), return ge::GRAPH_FAILED);
+    inputData.xDtypeSize = ge::GetSizeByDataType(xDType);
+    inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDType);
+
+    return ge::GRAPH_SUCCESS;
 }
 
 // 校验shape与合轴处理
 void InplaceIndexFillTilingBase::CalculatePQ(
-    const gert::Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputData)
+    const gert::Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputDataParam)
 {
     for (int64_t i = 0; i < dim; i++) {
-        inputData.P *= xShape.GetDim(i);
+        inputDataParam.P *= xShape.GetDim(i);
     }
     for (int64_t i = dim + 1; i < xDim; i++) {
-        inputData.Q *= xShape.GetDim(i);
+        inputDataParam.Q *= xShape.GetDim(i);
     }
 }
 ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
@@ -92,6 +98,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
     auto xShapePtr = context_->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
+    int64_t xDim = xShape.GetDimNum();
     auto yShapePtr = context_->GetInputShape(OUTPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
@@ -100,17 +107,16 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
         xShape != yShape, OP_LOGE(context_->GetNodeName(), "input x and output y shape must be same, please check."),
         return ge::GRAPH_FAILED);
     // 校验dim满足xShape
-    auto dimAttr = context_->GetAttrs(ATTR_IDX);
+    auto dimAttr = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, dimAttr);
     auto dimIdx = 0;
     auto dimP = dimAttr->GetAttrPointer<int64_t>(dimIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dimP);
     auto dim_ = *dimP;
     OP_CHECK_IF(
-        !(-xShape.size() <= dim_ < xShape.size()),
+        !((-xDim <= dim_) && (dim_ < xDim)),
         OP_LOGE(context_->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
     // dim处理
-    int64_t xDim = xShape.GetDimNum();
     auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
     inputData.dim = curDim;
     inputData.N = xShape.GetDim(curDim);
@@ -209,5 +215,5 @@ ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context_)
 
 IMPL_OP_OPTILING(InplaceIndexFill)
     .Tiling(InplaceIndexFillTilingArch35Func)
-    .TilingParse<IndexFillCompileInfoArch35>(TilingPrepareForInplaceIndexFill);
-} // namespace optiling/
+    .TilingParse<InplaceIndexFillCompileInfo>(TilingPrepareForInplaceIndexFill);
+} // namespace optiling

@@ -16,9 +16,9 @@
 #ifndef INPLACE_INDEX_FILL_TILING_BASE_H_
 #define INPLACE_INDEX_FILL_TILING_BASE_H_
 
-#include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
 #include "register/op_def_registry.h"
+#include "register/tilingdata_base.h"
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
@@ -28,6 +28,7 @@ const uint64_t INPUT_INDICES_IDX = 1;
 const uint64_t INPUT_VALUE_IDX = 2;
 const uint64_t OUTPUT_X_IDX = 0;
 const uint64_t ATTR_IDX = 0;
+const uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
 
 struct InplaceIndexFIllInputInfo {
     int64_t dim;        // 指定的维度，用于填充操作
@@ -42,7 +43,7 @@ struct InplaceIndexFIllInputInfo {
 
 struct InplaceIndexFillCompileInfo {
     int64_t coreNum = 0;
-    int64_t ubSize = 0;
+    uint64_t ubSize = 0;
 };
 
 class InplaceIndexFillTilingBase : public TilingBaseClass
@@ -60,7 +61,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo();
     ge::graphStatus GetWorkspaceSize();
     ge::graphStatus PostTiling();
-    void CalculatePQ(const gert::Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputData);
+    void CalculatePQ(const gert::Shape& xShape, int64_t dim, int64_t xDim, InplaceIndexFIllInputInfo& inputDataParam);
     bool IsCapable();
     ge::graphStatus DoOpTiling();
     ge::graphStatus DoLibApiTiling();
@@ -68,7 +69,7 @@ protected:
 
 public:
     int64_t coreNum = 1;
-    int64_t ubSize = 0;
+    uint64_t ubSize = 0;
 };
 
 ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context);
