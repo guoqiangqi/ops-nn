@@ -1635,6 +1635,16 @@ const aclTensor* ExecGemmV3Op(
     return castOut;
 }
 
+void FirstPrint(bool& isFirstToPrint, const char* oldInterfaceName, const char* newInterfaceName)
+{
+    if (isFirstToPrint) {
+        OP_LOGW("%s is scheduled to be deprecated in December 2026, "
+                    "and will be replaced by the %s. "
+                    "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", oldInterfaceName, newInterfaceName);
+        isFirstToPrint = false;
+    }
+}
+
 bool IsInputSupportFp32() {
   if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
       op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
