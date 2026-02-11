@@ -200,7 +200,7 @@ ge::graphStatus MatMulV3StreamKTiling::DoOpTiling()
             ops::CeilAlign(MathUtil::CeilDivision(args_.kValue, runInfo_.tailInfo.kCnt), singleCoreKAlignValue);
         runInfo_.tailInfo.kCnt = MathUtil::CeilDivision(args_.kValue, skSingleCoreK);
     }
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
     // depthb1 is less than deptha1
     if (runInfo_.baseM == runInfo_.baseN && runInfo_.depthB1 == runInfo_.depthA1 * NUM_TWO) {
         runInfo_.depthA1 = runInfo_.depthA1 * NUM_TWO;

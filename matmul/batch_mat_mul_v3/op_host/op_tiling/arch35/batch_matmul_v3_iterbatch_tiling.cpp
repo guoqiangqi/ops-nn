@@ -28,7 +28,7 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, DAV_RES
 ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
     runInfo_.singleCoreM = args_.mValue;
     runInfo_.singleCoreN = args_.nValue;
     runInfo_.singleCoreK = args_.kValue;
