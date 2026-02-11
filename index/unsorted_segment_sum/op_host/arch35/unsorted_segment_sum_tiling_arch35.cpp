@@ -2338,27 +2338,6 @@
    return ge::GRAPH_SUCCESS;
  }
 
- ge::graphStatus Tiling4SegmentSum(gert::TilingContext* context) {
-   OP_LOGI(context->GetNodeName(), "Tiling4SegmentSum running.");
-
-   gert::Shape const_shape;
-   OP_CHECK_IF(!Ops::Base::GetConstIntToShape(context, INPUT_SEGMENT_IDS_IDX, const_shape),
-                   OP_LOGE(context->GetNodeName(), "GetConstIntToShape not exists."),
-                   return ge::GRAPH_FAILED);
-
-   int32_t num_segments = INT32_MIN_NUM;
-   for (size_t i = 0; i < const_shape.GetDimNum(); i++) {
-     int32_t dim_value = const_shape.GetDim(i);
-     num_segments = dim_value > num_segments ? dim_value : num_segments;
-   }
-
-   num_segments += 1;
-
-   OP_LOGD(context->GetNodeName(), "num_segments=%d", num_segments);
-
-   return Tiling4SegmentSumComm(context, num_segments);
- }
-
  ge::graphStatus TilingPrepare4SegmentSumComm(gert::TilingParseContext* context) {
    OP_LOGD(context->GetNodeName(), "begin to do TilingPrepare4SegmentSumComm.");
    auto compile_info = GetCompileInfoPtr<TilingPrepareForUnsortedSegmentSumCompileInfo>(context);
