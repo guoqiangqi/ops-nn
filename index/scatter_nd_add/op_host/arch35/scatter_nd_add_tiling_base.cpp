@@ -270,17 +270,21 @@ uint32_t ScatterNdAddSimtTiling::GetSortTmpSize(ge::DataType dataType, uint32_t 
 int64_t ScatterNdAddSimtTiling::GetRestAvailableSize(int64_t sampleNum, int64_t valueTypeBytes,
                               int64_t originalSize, int64_t postAxisSize, ge::DataType idType)
 {
+    int64_t indicesDtypeCastSize = indiceCastMode_ ? indiceCastDtypeSize_ : 0;
+    int64_t indicesRealTypeSize = indiceCastMode_ ? indiceCastDtypeSize_ : indicesTypeSize_;
+    ge::DataType sortTmpType = indiceCastMode_ ?  indiceCastDtype_ : indiceDtype_;
     auto ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
     int64_t occupy = Ops::Base::CeilAlign(sampleNum * rankSize_ * indicesTypeSize_, ubBlock) +
                     Ops::Base::CeilAlign(sampleNum * indicesTypeSize_, ubBlock) +
-                    Ops::Base::CeilAlign(sampleNum * (indicesTypeSize_ + TWO * ALIGN_SIZE), ubBlock) + 
+                    Ops::Base::CeilAlign(sampleNum * indicesDtypeCastSize, ubBlock) + 
+                    Ops::Base::CeilAlign(sampleNum * (indicesRealTypeSize + TWO * ALIGN_SIZE), ubBlock) + 
                     Ops::Base::CeilAlign(sampleNum * INT32_BYTES, ubBlock) + 
                     Ops::Base::CeilAlign(sampleNum * (INT32_BYTES * TWO), ubBlock) +
                     Ops::Base::CeilAlign(sampleNum * indicesTypeSize_, ubBlock) + 
                     sampleNum * Ops::Base::CeilAlign((varTypeSize_) * postAxisSize, ubBlock) + 
                     sampleNum * Ops::Base::CeilAlign((FP32_BYTES) * postAxisSize, ubBlock) + 
                     sampleNum * Ops::Base::CeilAlign((FP32_BYTES) * postAxisSize, ubBlock) + 
-                    GetSortTmpSize(indiceDtype_, sampleNum, false);
+                    GetSortTmpSize(sortTmpType, sampleNum, false);
     return originalSize - occupy;
 }
 
@@ -413,12 +417,17 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminsticSplitIndices()
     usedCoreNumAfter_ = Ops::Base::CeilDiv(varInAxis_, eachCoreVarCount_);
     tailCoreVarCount_ = varInAxis_ - eachCoreVarCount_ * (usedCoreNumAfter_ - 1);
 
+    /* cast方案 */
+    int64_t indicesDtypeCastSize = indiceCastMode_ ? indiceCastDtypeSize_ : 0;
+    int64_t indicesRealTypeSize = indiceCastMode_ ? indiceCastDtypeSize_ : indicesTypeSize_;
+    ge::DataType sortTmpType = indiceCastMode_ ?  indiceCastDtype_ : indiceDtype_;
+
     /* first step:搬入多少行indices,就搬入相同行数的updates, strideBuf放在RESERVE_SIZE中:
       * indicesFactor_: outOfsetBuf + indiecesQue + (sortIndicesQue + 2 * shiftOfset) + originIdxQue +
       *                 (uniqueIdCntQue_ + 1) + updateSumIdxQue_,
       * indicesFactor_ * afterAxisAlign: updatesQue_ + updatesCastQue_ + updateSumQue_
     */
-    int64_t indicesSize = oneIndexSize + indicesTypeSize_ + (indicesTypeSize_ + TWO * ALIGN_SIZE) + INT32_BYTES +
+    int64_t indicesSize = oneIndexSize + indicesTypeSize_ + indicesDtypeCastSize + (indicesRealTypeSize + TWO * ALIGN_SIZE) + INT32_BYTES +
                           (INT32_BYTES * TWO) + indicesTypeSize_;
     int64_t oneBlockSize = indicesSize + (varTypeSize_ + FP32_BYTES + FP32_BYTES) * afterAxis_;
     indicesFactor_ = halfUbSize / oneBlockSize;

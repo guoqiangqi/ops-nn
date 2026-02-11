@@ -50,11 +50,40 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
+    // uint64_t idxCastMode = 0;
+    // if (tilingData.indiceCastMode == CAST_0) {
+    //     idxCastMode = CAST_1;
+    // } else {
+    //     idxCastMode = tilingData.indiceCastMode;
+    // }
+
     if (TILING_KEY_IS(TILING_KEY_FP32_NOT_EXCEED_UINT32)) {
         if (tilingData.isDeterminstic == 1) {
-            ScatterNdAddDeterministic<float, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
         } else if (tilingData.isSimdNonDeterminstic == 1) {
             if (tilingData.indiceCastMode == CAST_0) {
                 ScatterNdAddSimd<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
@@ -118,9 +147,31 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         }
     } else if (TILING_KEY_IS(TILING_KEY_FP16_NOT_EXCEED_UINT32)) {
         if (tilingData.isDeterminstic == 1) {
-            ScatterNdAddDeterministic<half, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
         } else if (tilingData.isSimdNonDeterminstic == 1) {
             if (tilingData.indiceCastMode == CAST_0) {
                 ScatterNdAddSimd<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
@@ -309,9 +360,31 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         }
     } else if (TILING_KEY_IS(TILING_KEY_FP32_EXCEED_UINT32)) {
         if (tilingData.isDeterminstic == 1) {
-            ScatterNdAddDeterministic<float, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddDeterministic<float, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
         } else if (tilingData.isSimdNonDeterminstic == 1) {
             if (tilingData.indiceCastMode == CAST_0) {
                 ScatterNdAddSimd<float, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
@@ -373,9 +446,31 @@ extern "C" __global__ __aicore__ void scatter_nd_add(
         }
     } else if (TILING_KEY_IS(TILING_KEY_FP16_EXCEED_UINT32)) {
         if (tilingData.isDeterminstic == 1) {
-            ScatterNdAddDeterministic<half, DTYPE_INDICES> op(tilingData, pipe);
-            op.Init(x, indices, updates, y, workspace);
-            op.Process();
+            if (tilingData.indiceCastMode == CAST_0) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_1) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int16_t, CAST_1> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_2) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int32_t, CAST_2> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_3) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, int16_t, CAST_3> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_4) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, uint8_t, CAST_4> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            } else if (tilingData.indiceCastMode == CAST_5) {
+                ScatterNdAddDeterministic<half, DTYPE_INDICES, uint8_t, CAST_5> op(tilingData, pipe);
+                op.Init(x, indices, updates, y, workspace);
+                op.Process();
+            }
         } else if (tilingData.isSimdNonDeterminstic == 1) {
             if (tilingData.indiceCastMode == CAST_0) {
                 ScatterNdAddSimd<half, DTYPE_INDICES, DTYPE_INDICES, CAST_1> op(tilingData, pipe);
