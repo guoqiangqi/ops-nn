@@ -336,13 +336,10 @@ __aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_m
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
             uint32_t num1 = gradMaskCount;
             AscendC::MicroAPI::MaskReg computeI32 = AscendC::MicroAPI::UpdateMask<int32_t>(num1);
-            int32_t scatterIndexOffsetTotal = nOffset + hKernelOffset + wIdx* cOutputAligned + cOffset;
-
+            int32_t scatterIndexOffsetTotal = nOffset + hKernelOffset + wIdx* cOutputAligned;
             AscendC::MicroAPI::Adds(scatterIndexReg, scatterStartIndexReg, scatterIndexOffsetTotal, computeI32);
-
             AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(wIdx), computeI32); // y在ub的二维w index
             AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(hIdx), computeI32); // y在ub的二维h index
-
             uint32_t gradMask = gradMaskCount;
             AscendC::MicroAPI::MaskReg pregRes = AscendC::MicroAPI::UpdateMask<int32_t>(gradMask);
             if constexpr (IS_CHECK_RANGE == 1) {
@@ -477,8 +474,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
     uint16_t computeSize = V_REG_SIZE / sizeof(T1);
     uint16_t computeSizeFP32 = V_REG_SIZE / sizeof(float);
-    uint16_t cRepeatimes = cOutputActual / computeSize;
-    uint16_t cRemain = cOutputActual - cRepeatimes * computeSize;
+    uint16_t cRepeatimes = cOutputActual / computeSizeFP32;
+    uint16_t cRemain = cOutputActual - cRepeatimes * computeSizeFP32;
     uint16_t cRemainLoopTimes = cRemain == 0 ? 0 : 1;
 
     uint32_t all = computeSizeFP32;
@@ -512,7 +509,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                     AscendC::MicroAPI::Duplicate(outWStart, T3(wGradOffset * strideW));
                     for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
                         uint32_t cOffset = cIdx * computeSizeFP32;
-                        uint32_t gradOffset = ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;  // 当前y的一维索引
+                        uint32_t gradOffset = ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cIdx * computeSizeFP32;  // 当前y的一维索引
 
                         AscendC::MicroAPI::RegTensor<T3, Trait> hIndexRegTwo;
                         AscendC::MicroAPI::RegTensor<T3, Trait> wIndexRegTwo;
@@ -525,8 +522,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                         hIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)hIndexRegTwo.reg[0];
                         wIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)wIndexRegTwo.reg[0];
                         if constexpr (IS_PAD == 1) {
-                            AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(-padW), maskI32);
-                            AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(-padH), maskI32);
+                            AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(-padH), maskI32);
+                            AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(-padW), maskI32);
                         }
                         DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, computeSizeFP32,
                                                                     curHIndex, curWIndex, wOutputActual, cOutputAligned,
@@ -538,22 +535,42 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
         }
 
         // cRemain
-        // for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-        //     uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-        //     for (uint16_t hIdx = 0; hIdx < hGradActual; ++hIdx) {
-        //         for (uint16_t wIdx = 0; wIdx < wGradActual; ++wIdx) {
-        //             for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
-        //                 uint32_t cOffset = cRepeatimes * computeSize;
-        //                 uint32_t gradOffset =
-        //                     ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;
-        //                 DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, cRemain,
-        //                                                         curHIndex, curWIndex, wOutputActual, cOutputAligned,
-        //                                                         cOffset, nOffset, cOutputActual, zeroConstReg,
-        //                                                         wMaxReg, hMaxReg, wOutputConstReg);
-        //             }
-        //         }
-        //     }
-        // }
+        for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+            uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
+            for (uint16_t hIdx = 0; hIdx < hGradActual; ++hIdx) {
+                T3 hGradOffset = hIdx + hGradActualStart;
+                AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
+                for (uint16_t wIdx = 0; wIdx < wGradActual; ++wIdx) {
+                    T3 wGradOffset = wIdx + wGradActualStart;
+                    AscendC::MicroAPI::Duplicate(outWStart, T3(wGradOffset * strideW));
+                    for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
+                        uint32_t cOffset = cRepeatimes * computeSizeFP32;
+                        uint32_t gradOffset =
+                            ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;
+
+                        AscendC::MicroAPI::RegTensor<T3, Trait> hIndexRegTwo;
+                        AscendC::MicroAPI::RegTensor<T3, Trait> wIndexRegTwo;
+                        uint32_t numT = all; // todo
+                        uint32_t numI32 = all;
+                        AscendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T3, Trait>(numT);
+                        AscendC::MicroAPI::MaskReg maskI32 = AscendC::MicroAPI::UpdateMask<int32_t>(numI32);
+                        AscendC::MicroAPI::Adds(hIndexRegTwo, outHStart, T3(-curHIndex), maskT);  // y的w轴相对索引
+                        AscendC::MicroAPI::Adds(wIndexRegTwo, outWStart, T3(-curWIndex), maskT);  // y的h轴相对索引
+                        hIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)hIndexRegTwo.reg[0];
+                        wIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)wIndexRegTwo.reg[0];
+                        if constexpr (IS_PAD == 1) {
+                            AscendC::MicroAPI::Adds(hIndexReg, hIndexReg, int32_t(-padH), maskI32);
+                            AscendC::MicroAPI::Adds(wIndexReg, wIndexReg, int32_t(-padW), maskI32);
+                        }
+
+                        DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, cRemain,
+                                                                curHIndex, curWIndex, wOutputActual, cOutputAligned,
+                                                                cOffset, nOffset, cOutputActual, zeroConstReg,
+                                                                hMaxReg, wMaxReg, kH, kW, divisorOverride, hIndexReg, wIndexReg);
+                    }
+                }
+            }
+        }
     }
 }
 
