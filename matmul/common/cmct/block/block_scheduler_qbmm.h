@@ -230,10 +230,6 @@ public:
         }
         singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset_, singleCoreMSplit);
         singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset_, singleCoreNSplit);
-        AscendC::printf("singleCoreM: %d" ,singleCoreM);
-        AscendC::printf("singleCoreN: %d" ,singleCoreN);
-        AscendC::printf("mSplitAddrOffset_: %d" ,mSplitAddrOffset_);
-        AscendC::printf("nSplitAddrOffset_: %d" ,nSplitAddrOffset_);
         return {singleCoreM, singleCoreN, mSplitAddrOffset_, nSplitAddrOffset_};
     }
 
@@ -285,8 +281,6 @@ public:
         if (rowIdx & 1) {
             Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
         }
-        AscendC::printf("Get<MNK_M>(blockCoord): %d", Get<MNK_M>(blockCoord));
-        AscendC::printf("Get<MNK_N>(blockCoord): %d", Get<MNK_N>(blockCoord));
         roundIdx_++;
         return true;
     }
