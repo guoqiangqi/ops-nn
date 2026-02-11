@@ -16,26 +16,27 @@
 #include "max_pool_grad_with_argmax_tiling.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "../../../max_pool_grad_with_argmax_common/op_host/max_pool_grad_with_argmax_tiling_common.h"
 
  using namespace AscendC;
  using namespace ge;
  
  namespace optiling {
-static constexpr int64_t DIMS_FOUR = 4;
-static constexpr int64_t ATTR_INDEX_KSIZE = 0;
-static constexpr int64_t ATTR_INDEX_STRIDES = 1;
-static constexpr int64_t ATTR_INDEX_PADDING = 2;
-static constexpr int64_t ATTR_INDEX_INCLUDE_BATCH_IN_INDEX = 3;
-static constexpr int64_t ATTR_INDEX_FORMAT = 4;
-static constexpr int64_t DIM_ZERO = 0;
-static constexpr int64_t DIM_ONE = 1;
-static constexpr int64_t DIM_TWO = 2;
-static constexpr int64_t DIM_THREE = 3;
-static constexpr int64_t DTYPE_INT32 = 3;
-static constexpr int64_t DTYPE_INT64 = 9;
-static constexpr int64_t INPUT_X = 0;
-static constexpr int64_t INPUT_GRAD = 1;
-static constexpr int64_t INPUT_ARGMAX = 2;
+// static constexpr int64_t DIMS_FOUR = 4;
+// static constexpr int64_t ATTR_INDEX_KSIZE = 0;
+// static constexpr int64_t ATTR_INDEX_STRIDES = 1;
+// static constexpr int64_t ATTR_INDEX_PADDING = 2;
+// static constexpr int64_t ATTR_INDEX_INCLUDE_BATCH_IN_INDEX = 3;
+// static constexpr int64_t ATTR_INDEX_FORMAT = 4;
+// static constexpr int64_t DIM_ZERO = 0;
+// static constexpr int64_t DIM_ONE = 1;
+// static constexpr int64_t DIM_TWO = 2;
+// static constexpr int64_t DIM_THREE = 3;
+// static constexpr int64_t DTYPE_INT32 = 3;
+// static constexpr int64_t DTYPE_INT64 = 9;
+// static constexpr int64_t INPUT_X = 0;
+// static constexpr int64_t INPUT_GRAD = 1;
+// static constexpr int64_t INPUT_ARGMAX = 2;
 static constexpr int64_t DIGIT_TWO = 2;
 
  static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
