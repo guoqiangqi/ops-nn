@@ -12,10 +12,7 @@
  * \file unique_consecutive_def.cpp
  * \brief
  */
-#include <vector>
-#include <unordered_set>
 #include "register/op_def_registry.h"
-#include "graph/operator.h"
 
 namespace ops
 {
@@ -43,7 +40,7 @@ static const std::vector<ge::DataType> DataTypeCount = {ge::DT_INT32, ge::DT_INT
                                                         ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
                                                         ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
                                                         ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
-                                                   
+
 static ge::graphStatus CheckSupport(const ge::Operator& op, ge::AscendString& result) {
     bool attr_idx = false;
     std::string resultJsonStr;
