@@ -199,7 +199,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
     uint64_t kValueMax = ops::FloorAlign(
         L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
     runInfo_.baseK = std::min(runInfo_.singleCoreK, kValueMax);
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
     // depthb1 is less than deptha1
     if (runInfo_.baseM == runInfo_.baseN && runInfo_.depthB1 == runInfo_.depthA1 * NUM_TWO) {
         runInfo_.depthA1 = runInfo_.depthA1 * NUM_TWO;

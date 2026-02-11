@@ -212,11 +212,7 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
     auto tensor_x2 = context_->GetInputDesc(1);
     ge::DataType dtype_x1 = tensor_x1->GetDataType();
     ge::DataType dtype_x2 = tensor_x2->GetDataType();
-    OP_TILING_CHECK(dtype_x1 != ge::DT_FLOAT16,
-                    CUBE_INNER_ERR_REPORT(args_.opName,
-                                          "the dtype of input is only supported FLOAT16 when the scale takes effect."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(dtype_x2 != ge::DT_FLOAT16,
+    OP_TILING_CHECK(dtype_x2 != ge::DT_FLOAT16 || dtype_x1 != ge::DT_FLOAT16,
                     CUBE_INNER_ERR_REPORT(args_.opName,
                                           "the dtype of input is only supported FLOAT16 when the scale takes effect."),
                     return ge::GRAPH_FAILED);
