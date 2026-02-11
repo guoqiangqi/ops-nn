@@ -103,10 +103,10 @@ static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {op::D
                                                                            op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 
-inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInferface)
+inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInterface)
 {
     if (isFirstToPrint) {
-        if (isExecutorInferface) {
+        if (isExecutorInterface) {
             OP_LOGW("%s aclnnQuantMatmulV2GetWorkspaceSize is scheduled to be deprecated in December 2026, "
                         "and will be replaced by the aclnnQuantMatmulV5. "
                         "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", interfaceName);

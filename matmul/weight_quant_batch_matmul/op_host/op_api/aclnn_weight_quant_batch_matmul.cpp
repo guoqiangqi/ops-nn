@@ -37,10 +37,10 @@ using namespace std;
 using namespace op;
 
 namespace{
-    inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInferface)
+    inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInterface)
     {
         if (isFirstToPrint) {
-            if (isExecutorInferface) {
+            if (isExecutorInterface) {
                 OP_LOGW("%s is scheduled to be deprecated in December 2026, "
                         "and will be replaced by the aclnnWeightQuantBatchMatmulV3. "
                         "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", interfaceName);

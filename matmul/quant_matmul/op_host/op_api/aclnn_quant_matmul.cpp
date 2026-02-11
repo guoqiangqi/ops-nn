@@ -58,10 +58,10 @@ static const uint64_t INPUT_DIM_MIN_VALUE = 2;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1;
 static const int PENULTIMATE_DIM = 2;
 
-inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInferface)
+inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInterface)
 {
     if (isFirstToPrint) {
-        if (isExecutorInferface) {
+        if (isExecutorInterface) {
             OP_LOGW("%s aclnnQuantMatmulGetWorkspaceSize is scheduled to be deprecated in December 2026, "
                         "and will be replaced by the aclnnQuantMatmulV5. "
                         "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", interfaceName);
