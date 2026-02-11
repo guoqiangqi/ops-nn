@@ -26,7 +26,7 @@ template <typename X_T, typename INDICES_T>
 class InplaceIndexFillSimd 
 {
 public:
-  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& tPipe):tilingData_(tilingData), pipe_(pipe) {};
+  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& pipe):tilingData_(tilingData), pipe_(pipe) {};
 
   __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
 
@@ -63,9 +63,9 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
-    varRefGm_.SetGlobalBuffer((__gm__ X_T*)(x));
+    xGm_.SetGlobalBuffer((__gm__ X_T*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
-    valueGm_.setGlobalBuffer((__gm__ X_T*)(value))
+    valueGm_.setGlobalBuffer((__gm__ X_T*)(value));
 
     pipe_.InitBuffer(qValueBuf_, tilingData_->qBufferSize);
     pipe_.InitBuffer(indicesBuf_, tilingData_->indicesBufferSize);
@@ -79,13 +79,13 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         continue;
     }
-    if (blockIdx_ < tilingData->tailBlockData) {
+    if (blockIdx_ < tilingData_->tailBlockData) {
         // 前面的每个核多处理一个
-        blockOffsetBase_= (tilingData->perBlockData + 1) * blockIdx_;
-        currentBlockElements_ = tilingData->perBlockData + 1;
+        blockOffsetBase_= (tilingData_->perBlockData + 1) * blockIdx_;
+        currentBlockElements_ = tilingData_->perBlockData + 1;
     } else {
-        blockOffsetBase_= tilingData->perBlockData  * blockIdx_ + tilingData->tailBlockData;
-        currentBlockElements_ = tilingData->perBlockData;
+        blockOffsetBase_= tilingData_->perBlockData  * blockIdx_ + tilingData_->tailBlockData;
+        currentBlockElements_ = tilingData_->perBlockData;
     }
 
     LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
@@ -147,7 +147,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 } 
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<X_T> valuesLocal) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
     DataCopyPad(xGm_[offset], valuesLocal, copyParams);
