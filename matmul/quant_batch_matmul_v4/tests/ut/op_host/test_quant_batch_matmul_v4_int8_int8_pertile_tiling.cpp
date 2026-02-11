@@ -79,8 +79,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
         {"UINT64", ge::DT_UINT64},
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}};
+        {"FP4-E2M1", ge::DT_FLOAT4_E2M1}};
 
     map<string, ge::Format> formatMap = {{"ND", ge::FORMAT_ND}, {"NZ", ge::FORMAT_FRACTAL_NZ}};
 
@@ -219,7 +218,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                                 "L0B_SIZE" : 65536,
                                 "L0C_SIZE" : 262144,
                                 "CORE_NUM" : 32,
-                                "socVersion" : "Ascend910_95",
+                                "socVersion" : "Ascend950",
                                 "NpuArch" : "3510"
                             }})";
     map<string, string> socInfos;
@@ -329,7 +328,7 @@ static QuantBatchMatmulV4TilingTestParam casesParams[] = {
      * aicNum
      * aivNum
      */
-    {"UT-A8W4-PerGroup-ND-Testcase-0_Ascend910D_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
+    {"UT-A8W4-PerGroup-ND-Testcase-0_Ascend950_128_128_128_0_1_4303356032_ND_ND_INT8_INT8_NULL_FP32_FP32_NULL_"
      "BF16_32_64",
      32, ge::GRAPH_SUCCESS, 533UL},
 
