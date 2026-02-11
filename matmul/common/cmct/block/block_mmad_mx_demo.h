@@ -52,9 +52,7 @@ template <class DispatchPolicy_, class L0TileShape_, class AType_, class LayoutA
 class BlockMmadMx<DispatchPolicy_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_,
                 BiasType_, LayoutBias_, TileCopy_,
                 AscendC::Std::enable_if_t<
-                    AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
-                    AscendC::Std::is_base_of_v<MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>,
-                                               DispatchPolicy_>>> {
+                    AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
