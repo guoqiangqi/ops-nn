@@ -18,6 +18,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/math_util.h"
 
 namespace InplaceIndexFill {
 using namespace AscendC;
@@ -125,7 +126,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
     } else {
         start_ = blockOffsetBase_;
         end_ = blockOffsetBase_ + currentBlockElements_;
-        copyInIndicesCount_ = tilingData_.indiceUbFactor;
+        copyInIndicesCount_ = tilingData_.indicesUbFactor;
         
         // 设置初值
         indicesOffsetBase_ = -1;

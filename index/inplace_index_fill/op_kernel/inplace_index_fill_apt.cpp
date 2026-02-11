@@ -22,7 +22,7 @@
 #define SIMT_TILING_KEY_INT32 10001
 #define SIMT_TILING_KEY_INT64 10002
 
-using namespace Ascend;
+using namespace AscendC;
 using namespace InplaceIndexFill;
 
 extern "C" __global__ __aicore__ void inplace_index_fill(
