@@ -389,3 +389,4 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
 #ifdef __cplusplus
 }
 #endif
+
