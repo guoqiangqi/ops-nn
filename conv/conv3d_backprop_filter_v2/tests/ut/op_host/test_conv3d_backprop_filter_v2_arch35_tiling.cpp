@@ -398,7 +398,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {"aclnnConvolutionBackward_2DDW_AdjustSmallCaseBaseBlockForSingleCoreN", "3510", "3510", COMPILE_INFO_STR_950,
     {21, 18, 1, 570, 4155}, {21, 18, 1, 570, 4155}, {18, 18, 1, 15, 15}, {18, 18, 1, 15, 15}, {21, 18, 1, 38, 277},{21, 18, 1, 38, 277},
     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
-    {15, 15, 15, 15, 15}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
+    {1, 1, 1, 15, 15}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
     true, true, 32, 2, ""}
 };
 
