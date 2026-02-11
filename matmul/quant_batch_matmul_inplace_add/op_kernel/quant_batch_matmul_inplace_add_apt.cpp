@@ -20,7 +20,7 @@
 using namespace AscendC;
 using namespace matmul;
 
-template <int TPL_ATRANS, int TPL_BTRANS, int TPL_KERNEL_TYPE>
+template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNEL_TYPE>
 __global__ __aicore__ void quant_batch_matmul_inplace_add(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x2_scale, GM_ADDR yIn, GM_ADDR x1_scale, GM_ADDR y, GM_ADDR workspace,
     GM_ADDR tiling)

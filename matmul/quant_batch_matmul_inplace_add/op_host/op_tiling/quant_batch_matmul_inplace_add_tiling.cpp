@@ -278,7 +278,7 @@ uint64_t QuantBatchMatmulInplaceAddTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
-        GetKernelType(), USE_BASIC_API);
+        GetKernelType());
 }
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulInplaceAdd", QuantBatchMatmulInplaceAddTiling, 0);
