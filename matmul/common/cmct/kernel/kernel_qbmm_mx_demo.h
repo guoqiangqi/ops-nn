@@ -106,7 +106,7 @@ public:
 
 private:
     __aicore__ inline void ProcessSingleBatch(
-        const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
+        const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
@@ -147,7 +147,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
     mmadOp_.Init(problemShape_, l0TileShape, params.l1Params, isBias_, enableL0CPingPong);
 
     if (params.problemShape.b == 1) {
-        ProcessSingleBatch(params, bs, 0, true);
+        ProcessSingleBatch(params, bs);
         return;
     }
 
