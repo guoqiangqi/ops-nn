@@ -164,7 +164,7 @@ __aicore__ inline void MmadCompute(
     AscendC::MmadParams mmadParams;
     mmadParams.m = l0CopyAndCalcParams.mL0Size;
     mmadParams.n = l0CopyAndCalcParams.nL0Size;
-    mmadParams.k = l0CopyAndCalcParams.kL0Size;
+    mmadParams.k = Ops::Base::CeilAlign(l0CopyAndCalcParams.kL0Size, 64UL);
     mmadParams.cmatrixInitVal = l0CopyAndCalcParams.isFirstKLoop;
     mmadParams.disableGemv = true;
     mmadParams.unitFlag = l0CopyAndCalcParams.isLastKLoop ? UNIT_FALG_UPDATE : UNIT_FALG_CHECK_ONLY;
