@@ -78,7 +78,7 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NCDHW].", data_format),
                 return false);
 
-    // origXDimNum should be 5 or 4
+    // origXDimNum should be 5
     OP_CHECK_IF(((origXDimNum != NCDHW_DIM_NUM) || (origYDimNum != NCDHW_DIM_NUM) || (gradsDimNum != NCDHW_DIM_NUM)),
                 OP_LOGE(context_->GetNodeName(),
                         "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
