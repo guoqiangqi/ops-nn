@@ -1,11 +1,20 @@
 # 快速入门：基于ops-nn仓
 
-本指南旨在帮助您快速上手CANN和`ops-nn`算子仓的使用，最简化地完成环境安装、编译部署及算子运行。算子开发和贡献流程如下图，我们欢迎并鼓励您在社区贡献算子，共同丰富项目生态。
+本指南旨在帮助您快速上手CANN和`ops-nn`算子仓的使用，提供**极简化**的环境安装、编译部署及算子运行。如果您是其他场景，可参考如下步骤，获取**所有场景**详细教程：
+
+1. [环境部署指南](./docs/zh/context/quick_install.md)：不同场景下环境搭建指导，包括Docker安装、手动安装CANN软件包等。
+
+2. [编译执行算子指南](./docs/zh/invocation/quick_op_invocation.md)：不同场景下算子包编译和验证指导，例如离线编译，深入了解编译参数与调用方式。
+
+3. [算子开发指南](./docs/zh/develop/aicore_develop_guide.md)：自定义开发标准算子指南，学习从零创建算子工程、实现Tiling和Kernel。
+
+4. [调试调优指南](./docs/zh/debug/op_debug_prof.md)：不同场景下系统的调试技巧与性能优化方法。
+
+无论是极简还是标准场景，算子开发和贡献流程一般如下图，我们欢迎并鼓励您在社区贡献算子，共同丰富项目生态。
 
 ![算子开发贡献流程](./docs/zh/figures/算子开发贡献流程.png "算子开发贡献流程图")
 
-
-这里将以**AddExample**算子作为实践对象，源文件位于`ops-nn/examples/add_example`目录，请参考下述步骤快速体验起来吧！
+这里将以**AddExample**算子作为实践对象，源文件位于`ops-nn/examples/add_example`目录，请参考下面步骤快速体验起来吧！
 
 ## 目录导读
 1.  **[环境安装](#一环境安装)**：搭建算子开发和运行环境。
@@ -321,10 +330,3 @@ int main() {
 ## 六、开发贡献
 
 体验完上述操作，基本完成了一个算子开发，您可以将算子贡献到本项目`experimental`目录，贡献流程请参考[贡献指南](CONTRIBUTING.md)。过程中，任何问题可通过Issue方式咨询。
-
-如果您想要**深入了解**上述每个环节，请参考如下指南：
-
-- [环境部署](./docs/zh/context/quick_install.md)：提供不同场景环境搭建指导，包括Docker安装、手动安装CANN软件包等。
-- [编译部署及算子调用](./docs/zh/invocation/quick_op_invocation.md)：提供不同场景和方式的算子包编译和验证指导，深入了解编译参数与调用方式。
-- [算子开发](./docs/zh/develop/aicore_develop_guide.md)：提供算子开发指南，学习从零创建算子工程、实现Tiling和Kernel。
-- [调试调优](./docs/zh/debug/op_debug_prof.md)：提供更系统的调试技巧与性能优化方法。
