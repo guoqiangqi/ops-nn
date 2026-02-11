@@ -32,7 +32,7 @@ __aicore__ inline uint32_t MinUint32(uint32_t a, uint32_t b) {
 }
 
 // Helper function to divide and round up
-__aicore__ inline uint32_t DivCeil(uint32_t dividend, uint32_t divisor) {
+__aicore__ inline uint32_t DivInt4Ceil(uint32_t dividend, uint32_t divisor) {
     return (dividend + divisor - 1) / divisor;
 }
 
@@ -89,13 +89,13 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
                     coreId, totalCores, aDataSizeBatch, bDataSizeBatch);
 
     // Calculate per-core data offset and size for A matrix conversion
-    uint32_t aDataPerCore = DivCeil(aDataSizeBatch, totalCores);
+    uint32_t aDataPerCore = DivInt4Ceil(aDataSizeBatch, totalCores);
     uint32_t aCoreStart = coreId * aDataPerCore;
     uint32_t aCoreEnd = MinUint32(aCoreStart + aDataPerCore, aDataSizeBatch);
     uint32_t aCoreSize = aCoreEnd - aCoreStart;
 
     // Calculate per-core data offset and size for B matrix conversion
-    uint32_t bDataPerCore = DivCeil(bDataSizeBatch, totalCores);
+    uint32_t bDataPerCore = DivInt4Ceil(bDataSizeBatch, totalCores);
     uint32_t bCoreStart = coreId * bDataPerCore;
     uint32_t bCoreEnd = MinUint32(bCoreStart + bDataPerCore, bDataSizeBatch);
     uint32_t bCoreSize = bCoreEnd - bCoreStart;
