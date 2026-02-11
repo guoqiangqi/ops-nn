@@ -29,8 +29,8 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 #define QBMM_MX_KERNEL_CLASS_TEM_PARAMS \
-    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler, bool isAtomicAdd>
-#define QBMM_MX_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, isAtomicAdd
+    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
+#define QBMM_MX_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -44,12 +44,9 @@ public:
     __aicore__ inline ~QuantMmBatchMX()
     {}
 
-    static constexpr bool transA = BlockMmad::transA;
-    static constexpr bool transB = BlockMmad::transB;
-
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA,
-        transB>::SchedulerOp;
+        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, 
+        BlockMmad::transA, BlockMmad::transB>::SchedulerOp;
 
     using BlockMmadParams = typename BlockMmad::Params;
     using L1Params = typename BlockMmad::L1Params;
@@ -134,9 +131,6 @@ private:
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const Params& params)
 {
-    if constexpr (isAtomicAdd) {
-        AscendC::SetAtomicAdd<float>();
-    }
     Init(params);
     BlockSchedulerOp bs(params.problemShape, params.schParams);
     problemShape_ = ToShapeTuple(params.problemShape);
@@ -149,11 +143,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
         ProcessSingleBatch(params, bs);
         return;
     }
-
     ProcessWithBatch(params, bs);
-    if constexpr (isAtomicAdd) {
-        AscendC::SetAtomicNone();
-    }
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
@@ -162,26 +152,11 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Init(const
     if ASCEND_IS_AIV {
         return;
     }
-    auto layoutA = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.k));
-    auto layoutB = MakeLayout(MakeShape(params.problemShape.k, params.problemShape.n));
-    auto layoutC = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.n));
-    gmA_ = MakeTensor(MakeGmemPtr<AType>(params.mmadParams.aGmAddr), layoutA);
-    gmB_ = MakeTensor(MakeGmemPtr<BType>(params.mmadParams.bGmAddr), layoutB);
-    gmC_ = MakeTensor(MakeGmemPtr<CType>(params.mmadParams.cGmAddr), layoutC);
     if (params.qbmmParams.isBias == 1) {
         if (params.qbmmParams.biasThreeDim == 1) {
             isBiasThreeDim_ = true;
         }
         isBias_ = true;
-        auto layoutBias = MakeLayout(MakeShape(1, params.problemShape.n));
-        gmBias_ = MakeTensor(MakeGmemPtr<BiasType>(params.mmadParams.biasGmAddr), layoutBias);
-    }
-    auto layoutX1Scale = MakeLayout(MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
-    auto layoutX2Scale = MakeLayout(MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
-    gmX1scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.pertokenScaleGmAddr), layoutX1Scale);
-    gmX2scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.scaleGmAddr), layoutX2Scale);
-    if constexpr (isAtomicAdd) {
-        gmC_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
     }
 }
 
@@ -222,6 +197,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
                 batchAOffset_ = batchA3Offset;
                 batchBOffset_ = batchB3Offset;
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
+                    AddBatchOffset(params);
                     ProcessSingleBatch(params, bs);
                     curBatchC++;
                     batchCOffset_ += 1;
@@ -247,7 +223,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
 {
     Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_) = batchAOffset_ * params.problemShape.m * params.problemShape.k;
     if constexpr (FormatB == CubeFormat::NZ) {
-        if constexpr (transB) {
+        if constexpr (BlockMmad::transB) {
             Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) =
                 batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
                 Cmct::Gemm::CeilDiv(params.problemShape.n, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE * C0_SIZE_B8;
@@ -264,6 +240,21 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     if (isBiasThreeDim_) {
         Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) = batchCOffset_ * params.problemShape.n;
     }
+
+    auto layoutA = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.k));
+    auto layoutB = MakeLayout(MakeShape(params.problemShape.k, params.problemShape.n));
+    auto layoutC = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.n));
+    gmA_ = MakeTensor(MakeGmemPtr<AType>(params.mmadParams.aGmAddr + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
+    gmB_ = MakeTensor(MakeGmemPtr<BType>(params.mmadParams.bGmAddr + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
+    gmC_ = MakeTensor(MakeGmemPtr<CType>(params.mmadParams.cGmAddr + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
+    if (isBias_) {
+        auto layoutBias = MakeLayout(MakeShape(1, params.problemShape.n));
+        gmBias_ = MakeTensor(MakeGmemPtr<BiasType>(params.mmadParams.biasGmAddr + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
+    }
+    auto layoutX1Scale = MakeScaleANDLayout(MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
+    auto layoutX2Scale = MakeScaleBNDLayout(MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
+    gmX1scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.pertokenScaleGmAddr + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
+    gmX2scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.scaleGmAddr + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
@@ -276,13 +267,13 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        AddBatchOffset(params);
-        auto gmBlockA = MakeTensor(gmA_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)], MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)));
-        auto gmBlockB = MakeTensor(gmB_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)], MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)));
-        auto gmBlockX1Scale = MakeTensor(gmX1scale_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)], MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)));
-        auto gmBlockX2Scale = MakeTensor(gmX2scale_[Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)], MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)));
-        auto gmBlockBias = MakeTensor(gmBias_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)], MakeCoord(1, Get<1>(blockIdx)));
-        auto gmBlockC = MakeTensor(gmC_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)));
+        // TODO:换成Slice写法
+        auto gmBlockA = MakeTensor(gmA_, MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)));
+        auto gmBlockB = MakeTensor(gmB_, MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)));
+        auto gmBlockX1Scale = MakeTensor(gmX1scale_, MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 64), 2));
+        auto gmBlockX2Scale = MakeTensor(gmX2scale_, MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 64), Get<1>(blockIdx), 2));
+        auto gmBlockBias = MakeTensor(gmBias_, MakeCoord(1, Get<1>(blockIdx)));
+        auto gmBlockC = MakeTensor(gmC_, MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockX1Scale, gmBlockX2Scale, gmBlockBias, gmBlockC, singleShape);
     }
     bs.UpdateNextBatchBlockRoundParams();
