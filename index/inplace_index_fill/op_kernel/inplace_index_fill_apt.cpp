@@ -15,24 +15,35 @@
  */
 
 #include "arch35/inplace_index_fill_simt.h"
+#include "arch35/inplace_index_fill_simd.h"
 #include "arch35/inplace_index_fill_struct.h"
 
+#define SIMD_TILING_KEY 1000
 #define SIMT_TILING_KEY_INT32 10001
 #define SIMT_TILING_KEY_INT64 10002
 
+using namespace Ascend;
 using namespace InplaceIndexFill;
 
 extern "C" __global__ __aicore__ void inplace_index_fill(
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {
+    AscendC::TPipe pipe;
+    REGISTER_TILING_DEFAULT(InplaceIndexFillSimtTilingData);
+    if (TILING_KEY_IS(SIMD_TILING_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1000", InplaceIndexFillSimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimdTilingData, tilingData, tiling);
+        InplaceIndexFillSimd<DTYPE_X, DTYPE_INDICES> op(tilingData, pipe);
+        op.Init(x, indices, value, workspace);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFill<uint32_t, DTYPE_INDICES> inplaceIndexfillOp;
+        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> inplaceIndexfillOp;
         inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
         inplaceIndexfillOp.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT64)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFill<uint64_t, DTYPE_INDICES> inplaceIndexfillOp;
+        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> inplaceIndexfillOp;
         inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
         inplaceIndexfillOp.Process();
     }
