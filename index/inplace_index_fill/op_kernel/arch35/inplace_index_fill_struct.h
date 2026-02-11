@@ -26,7 +26,7 @@ public:
     int64_t q;  // x在dimi后面的轴维度乘积
     int64_t indicesNum; // indices的长度
     int64_t totalDataSize;  // 需处理的总数据量
-    int64_t usedCorenum;    // 尾核个数
+    int64_t usedCoreNum;    // 尾核个数
     int64_t perBlockData;   // 核处理的数据量
     int64_t tailBlockData;  // 尾核处理的数据量
     int64_t threadNum;      // 核内处理线程数

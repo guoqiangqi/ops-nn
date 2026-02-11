@@ -24,7 +24,6 @@ namespace optiling
 {
 constexpr int64_t BLOCK_SPLIT_Q_THRESHOLD = 2048;
 constexpr int64_t INDICES_UB_BUFFER_SIZE_THRESHOLD = 2048;
-constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize(context_);
 constexpr uint64_t TILING_KEY_SIMD = 1000;
 constexpr int64_t DOUBLE = 2;
 
@@ -58,8 +57,9 @@ void InplaceIndexFillTilingSimd::BlockTiling()
 
 void InplaceIndexFillTilingSimd::UBTiling() 
 {
-    int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, BLOCK_SIZE);
-    int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, BLOCK_SIZE);
+    int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
+    int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, blockSize);
+    int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, blockSize);
     if (qAlignSize + indicesAlignSize < ubSize) {
         qBufferSize_ = qAlignSize;
         indicesBufferSize_ = indicesAlignSize;
@@ -69,11 +69,11 @@ void InplaceIndexFillTilingSimd::UBTiling()
         qLoopSize_ = 1;
     } else {
         indicesBufferSize_ = std::min(INDICES_UB_BUFFER_SIZE_THRESHOLD, indicesAlignSize);
-        qBufferSize_ = Ops::Base::FloorAlign(ubSize - indicesBufferSize_, BLOCK_SIZE);
+        qBufferSize_ = Ops::Base::FloorAlign(ubSize - indicesBufferSize_, blockSize);
         if (2 * qBufferSize_ > qAlignSize &&  qBufferSize_ < qAlignSize) {
             // q刚好分块的时候，均匀分配
-            qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, DOUBLE) , BLOCK_SIZE);
-            indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, BLOCK_SIZE);
+            qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, DOUBLE) , blockSize);
+            indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, blockSize);
         }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
         qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
