@@ -21,7 +21,7 @@
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "util/math_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -47,6 +47,7 @@ public:
     bool CheckInputShape();
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckAttrShape();
+    ge::graphStatus CheckAttrVal();
     ge::graphStatus CheckInputValid();
     ge::graphStatus SetInputParams();
     ge::graphStatus SetAttrParams();
