@@ -260,8 +260,8 @@ public:
             // scaleA, scaleB L1->L0
             auto layoutScaleAL0 = MakeZZLayout(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE));
             auto layoutScaleBL0 = MakeNNLayout(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE), tileL1L0Param.curN);
-            auto tensorScaleAL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
-            auto tensorScaleBL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
+            auto tensorScaleAL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(), layoutScaleAL1);
+            auto tensorScaleBL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(), layoutScaleBL1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
             // TODO
             Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleAL0, tensorScaleAL1, MakeCoord(0, ));
