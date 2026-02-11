@@ -34,6 +34,8 @@ static constexpr int32_t UNIT_FALG_CHECK_ONLY = 2;  // 只检查标记位
 static constexpr uint64_t FIXP_DST_STRIDE = 128L;   // fixp搬出N方向stride固定128元素
 static constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
+static constexpr uint64_t kAlignment64 = 64UL;     // 处理K轴非64对齐的场景
+
 struct L0CopyAndCalcParams {
     uint64_t mL0Size; // M方向当前在L0上实际计算的大小
     uint64_t mL1Size; // M方向当前在L1上实际载入的大小
@@ -103,7 +105,7 @@ __aicore__ inline void LoadAAndScaleL1ToL0(
     aL0Load2dMx.xStep = mL0AlignSize / static_cast<uint64_t>(BLOCK_CUBE);
     aL0Load2dMx.yStep =
         Ops::Base::CeilDiv(l0CopyAndCalcParams.kL0Size, 64UL); // 64: 表示K方向跨过了几个32B分形，计算过程为k/32/2
-    aL0Load2dMx.srcStride = Ops::Base::CeilDiv(l0CopyAndCalcParams.scaleKL1Size, 64UL);
+    aL0Load2dMx.srcStride = Ops::Base::CeilDiv(l0CopyAndCalcParams.scaleKL1Size, kAlignment64);
     aL0Load2dMx.dstStride = aL0Load2dMx.yStep;
     AscendC::LoadData(aL0Tensor, aL1Tensor, scaleL1Tensor, aL0Load2dParams, aL0Load2dMx);
 }
@@ -141,8 +143,8 @@ __aicore__ inline void LoadBAndScaleL1ToL0(
     // ((kL0 / mx_gsize) / 2) * (2 * 16 * sizeof(e8m0)) / 32[B] = kL0 / 64
     // 其中mx_gsize固定为32，除以2是表示2个e8m0构成一个分形， 2 * 16 * sizeof(e8m0)表示一个分形的大小，32B是单位
     // srcStride和dstStride计算过程类似
-    bL0Load2dMx.yStep = Ops::Base::CeilDiv(l0CopyAndCalcParams.kL0Size, 64UL);
-    bL0Load2dMx.srcStride = Ops::Base::CeilDiv(l0CopyAndCalcParams.scaleKL1Size, 64UL);
+    bL0Load2dMx.yStep = Ops::Base::CeilDiv(l0CopyAndCalcParams.kL0Size, kAlignment64);
+    bL0Load2dMx.srcStride = Ops::Base::CeilDiv(l0CopyAndCalcParams.scaleKL1Size, kAlignment64);
     bL0Load2dMx.dstStride = bL0Load2dMx.yStep;
     AscendC::LoadData(bL0Tensor, bL1Tensor, scaleL1Tensor, bL0Load2dParams, bL0Load2dMx);
 }
@@ -164,7 +166,7 @@ __aicore__ inline void MmadCompute(
     AscendC::MmadParams mmadParams;
     mmadParams.m = l0CopyAndCalcParams.mL0Size;
     mmadParams.n = l0CopyAndCalcParams.nL0Size;
-    mmadParams.k = l0CopyAndCalcParams.kL0Size;
+    mmadParams.k = Ops::Base::CeilAlign(l0CopyAndCalcParams.kL0Size, kAlignment64);
     mmadParams.cmatrixInitVal = l0CopyAndCalcParams.isFirstKLoop;
     mmadParams.disableGemv = true;
     mmadParams.unitFlag = l0CopyAndCalcParams.isLastKLoop ? UNIT_FALG_UPDATE : UNIT_FALG_CHECK_ONLY;
