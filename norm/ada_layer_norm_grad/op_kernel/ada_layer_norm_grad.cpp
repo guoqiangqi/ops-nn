@@ -13,9 +13,6 @@
  * \brief
  */
 #include "kernel_operator.h"
-#include "ada_layer_norm_grad_workspace.h"
-#include "ada_layer_norm_grad_single_read.h"
-#include "ada_layer_norm_grad_transpose.h"
 #include "ada_layer_norm_grad_common.h"
 
 using namespace AdaLayerNormGrad;
