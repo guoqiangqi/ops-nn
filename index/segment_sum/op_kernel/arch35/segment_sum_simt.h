@@ -80,7 +80,6 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Init(GM_ADDR x, GM_ADDR segmen
     outputGmInit.SetGlobalBuffer((__gm__ TX *)(output) + outputGmOffset);
     InitGlobalMemory(outputGmInit, initCoreReal, static_cast<TX>(0));
     SyncAll();
-    return;
 }
 
 template <typename TX, typename Index>
@@ -304,7 +303,6 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::Process()
         CopySegmentIdsIn(segmentIdsLocal, baseOffset + (loopTimes - 1) * segIds, tailSegIds);
         ProcessEachLoop(tailSegIds, baseOffset + (loopTimes - 1) * segIds);
     }
-    return;
 }
 }
 #endif

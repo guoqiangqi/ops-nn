@@ -19,7 +19,6 @@ namespace optiling {
 
 static constexpr uint64_t SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t TEMPLATE_SIMT = 1000;
-static constexpr uint64_t TEMPLATE_SIMT_DETERMINSTIC = 1001;
 static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t ROWS_IN_WORKSPACE = 128;
 static constexpr uint32_t RESERVED_WS_SIZE = 16 * 1024 * 1024;
