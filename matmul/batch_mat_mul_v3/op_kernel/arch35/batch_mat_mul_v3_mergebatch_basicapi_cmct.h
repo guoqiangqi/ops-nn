@@ -16,8 +16,8 @@
 #define BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_ACT_H
 #include "cmct/kernel/kernel_matmul_merge_batch.h"
 #include "batch_mat_mul_v3_mergebatch_basicapi_block_scheduler.h"
-using namespace Act;
-using namespace Act::Gemm;
+using namespace Cmct;
+using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
 __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR cGM, GM_ADDR workspaceGM, const BatchMatMulV3MergeBatchBasicTilingData& tilingDataGM)
