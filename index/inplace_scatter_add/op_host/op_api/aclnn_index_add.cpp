@@ -259,6 +259,7 @@ static bool inplaceScatterAddSupport(const aclTensor * self, int64_t dim, const 
     OP_LOGD("InplaceScatterAdd Op only support self dtype is int32 or float32");
     return false;
   }
+  OP_LOGD("Will use InplaceScatterAdd Op");
   return true;
 }
 
@@ -277,6 +278,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
     index = l0op::UnsqueezeNd(index, zero, uniqueExecutor.get());
     CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
+  OP_LOGD("11111111111111111111111");
   if (source != nullptr && source->GetViewShape().GetDimNum() == 0) {
     int64_t zero = 0;
     source = l0op::UnsqueezeNd(source, zero, uniqueExecutor.get());
@@ -318,7 +320,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
   const aclTensor* indexAddOut = nullptr;
 
   if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
- 	     indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
+ 	  indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
  	} else if (useNewOp) {
     indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                        uniqueExecutor.get());
