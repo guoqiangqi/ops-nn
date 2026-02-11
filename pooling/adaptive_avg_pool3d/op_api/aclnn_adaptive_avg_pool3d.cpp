@@ -314,6 +314,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
 
     // outputSize -> outputSize3
     uint64_t size = outputSize->Size();
+    size_t offset = outputDimNum == static_cast<size_t>(cdhwShapeSize) ? 1UL : 2UL;
     if (Ops::NN::AclnnUtil::IsRegbase() && size != OUTPUT_SIZE_THREE) {
         auto selfShape = self->GetViewShape();
         int64_t  outputD = 1;
