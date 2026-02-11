@@ -60,7 +60,7 @@ void InplaceIndexFillTilingSimd::UBTiling()
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, blockSize);
     int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, blockSize);
-    if (qAlignSize + indicesAlignSize < ubSize) {
+    if (qAlignSize + indicesAlignSize < static_cast<int64_t> (ubSize)) {
         qBufferSize_ = qAlignSize;
         indicesBufferSize_ = indicesAlignSize;
         indicesUbFactor_ = inputData.indicesNum;
@@ -69,11 +69,11 @@ void InplaceIndexFillTilingSimd::UBTiling()
         qLoopSize_ = 1;
     } else {
         indicesBufferSize_ = std::min(INDICES_UB_BUFFER_SIZE_THRESHOLD, indicesAlignSize);
-        qBufferSize_ = Ops::Base::FloorAlign(ubSize - indicesBufferSize_, blockSize);
+        qBufferSize_ = Ops::Base::FloorAlign(static_cast<int64_t> (ubSize) - indicesBufferSize_, blockSize);
         if (2 * qBufferSize_ > qAlignSize &&  qBufferSize_ < qAlignSize) {
             // q刚好分块的时候，均匀分配
             qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, DOUBLE) , blockSize);
-            indicesBufferSize_ = Ops::Base::FloorAlign(ubSize - qBufferSize_, blockSize);
+            indicesBufferSize_ = Ops::Base::FloorAlign(static_cast<int64_t> (ubSize)  - qBufferSize_, blockSize);
         }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
         qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
