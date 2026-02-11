@@ -399,7 +399,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {21, 18, 1, 570, 4155}, {21, 18, 1, 570, 4155}, {18, 18, 1, 15, 15}, {18, 18, 1, 15, 15}, {21, 18, 1, 38, 277},{21, 18, 1, 38, 277},
     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
     {1, 1, 1, 15, 15}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
-    true, true, 32, 1, ""}
+    true, true, 32, 1, "1 0 1 1 1 1 1 524288 21 18 18 18 18 1 38 277 1 570 4155 1 15 15 1 1 1 15 15 0 0 0 0 0 0 1 1 1 8 2 2 2 1 1 32 16 256 16 8 16 1 1 1 1 0 90000 1024 0 1 1 32 3 16 0 1 0 16 0 21 0 2 32 32 3600 831 0 "}
 };
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,
