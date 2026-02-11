@@ -600,7 +600,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     // N和K方向如果都比较小，M方向优化满足搬运对齐，而且做边界保护
     if (baseN < l0Params.baseN) {
         // 基本块太小时计算无法掩盖scalar, 限制baseM, 避免baseK变成16
-        uint32_t maxBaseM = baseN <= tilingRunInfo_.n0 ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
+        uint32_t maxBaseM = Ops::Base::CeilDiv(static_cast<uint32_t>(32768),baseN);
         uint32_t mL0cMax = std::max(l0cMaxNum / baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
         baseM = std::min(maxBaseM, mL0cMax);
         baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
