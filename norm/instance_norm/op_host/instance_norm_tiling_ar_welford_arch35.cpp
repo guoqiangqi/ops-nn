@@ -33,7 +33,6 @@ void InstanceNormARWelfordTiling::Reset(gert::TilingContext* context)
 {
     InstanceNormRegbaseTilingBase::Reset(context);
     blockNum_ = 0;
-    // binaryAddQuotient = 0;
 }
 
 bool InstanceNormARWelfordTiling::IsCapable()

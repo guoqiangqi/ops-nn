@@ -64,28 +64,11 @@ public:
     
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
-        // printf("tilingData->a1:%d \n", tilingData->a1);
-        // printf("tilingData->a0:%d \n", tilingData->a0);
-        // printf("tilingData->r:%d \n", tilingData->r);
-
-        // printf("tilingData->blockNum:%d \n", tilingData->blockNum);
-        // printf("tilingData->totalTiles:%d \n", tilingData->totalTiles);
-        // printf("tilingData->tilesPerCore:%d \n", tilingData->tilesPerCore);
-        // printf("tilingData->a0Outer:%d \n", tilingData->a0Outer);
-        // printf("tilingData->a0Inner:%d \n", tilingData->a0Inner);
-        // printf("tilingData->a0Tail:%d \n", tilingData->a0Tail);
-
-        // printf("tilingData->welfordTileLength:%d \n", tilingData->welfordTileLength);
-        // printf("tilingData->welfordUpdateTimes:%d \n", tilingData->welfordUpdateTimes);
-        // printf("tilingData->welfordUpdateTail:%d \n", tilingData->welfordUpdateTail);
-        // printf("tilingData->welfordTempSize:%d \n", tilingData->welfordTempSize);
-        // printf("tilingData->apiTempBufferSize:%d \n", tilingData->apiTempBufferSize);
-
         this->r_ = tilingData->r;
         this->a0_ = tilingData->a0;
         this->a1_ = tilingData->a1;
 
-        this->blockNum_ = tilingData->blockNum;   // 用tiling传进来的blockNum值，可以兼容a较小的情况
+        this->blockNum_ = tilingData->blockNum;
         this->totalTiles_ = tilingData->totalTiles;
         this->tilesPerCore_ = tilingData->tilesPerCore;
         this->a0Outer_ = tilingData->a0Outer; 
@@ -98,7 +81,6 @@ public:
         this->epsilon_ = tilingData->epsilon;
         this->welfordTempSize_ = tilingData->welfordTempSize;
         this->apiTempBufferSize_ = tilingData->apiTempBufferSize;
-
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance)
