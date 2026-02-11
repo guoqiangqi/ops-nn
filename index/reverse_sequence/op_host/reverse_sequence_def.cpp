@@ -60,7 +60,7 @@ explicit ReverseSequence(const char* name) : OpDef(name) {
         .DynamicFormatFlag(false)
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
-        .NeedCheckSupportFlag(true)
+        .NeedCheckSupportFlag(false)
         .ExtendCfgInfo("opFile.value", "reverse_sequence_apt");
     this->AICore().AddConfig("ascend950", aicConfig);
 }
