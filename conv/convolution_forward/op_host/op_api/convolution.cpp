@@ -1238,7 +1238,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         }
     }
 
-    if (!CheckPreTransposeEnable(weight, groups)) {
+    if (CheckPreTransposeEnable(weight, groups)) {
         OP_LOGD("Conv3d transpose v2 support weight pre transpose.");
         // transpose weight NCDHW -> NDHWC
         auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());

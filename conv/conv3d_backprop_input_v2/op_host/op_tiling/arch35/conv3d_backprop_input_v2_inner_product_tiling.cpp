@@ -321,6 +321,8 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
+    loadB2Condition_ = 2;
+    return;
     if (tilingRunInfo_.enableC04Flag) {
         loadB2Condition_ = B2_NO_TRANSPOSE_NO_REVERSE; // 功能约束, 不转置不逆序
         return;
