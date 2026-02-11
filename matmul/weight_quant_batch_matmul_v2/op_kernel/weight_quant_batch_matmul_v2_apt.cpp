@@ -24,7 +24,7 @@
 #if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "arch35/weight_quant_batch_matmul_v2_reg_base.h"
 #endif
-#if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
+#if defined(A16) && (defined(WQBMMV2_S8) || defined(WQBMMV2_S4)) && !defined(WEIGHT_ND)
 #ifndef DTYPE_BIAS
 #if defined(ORIG_DTYPE_X) && defined(DT_FLOAT16) && ORIG_DTYPE_X == DT_FLOAT16
 #define DTYPE_BIAS DTYPE_X
@@ -154,14 +154,14 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
             DtypeBias, WeightQuantBatchMatmulV2RegBaseKernel, TRANS_A, TRANS_B, HAS_ANTIQUANT_OFFSET, antiquantType,
             IS_WEIGHT_NZ);
 #endif
-    } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT || SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK) {
+    } else if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT || SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK) {
 #if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
         InvokeKernel<
             TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
             KERNEL_PARAMS);
 #endif
-    } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_CUSTOM_BACKWARD_COMPATIBLE) {
-#if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
+    } else if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_CUSTOM_BACKWARD_COMPATIBLE) {
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(WQBMMV2_S8)) && !defined(WEIGHT_ND)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, TRANS_A, TRANS_B, antiquantType, HAS_ANTIQUANT_OFFSET,
             quantType);
