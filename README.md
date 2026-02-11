@@ -24,7 +24,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 
 1. [算子列表](docs/zh/op_list.md)：项目全量算子信息，方便快速查询。
 
-2. [QuickStart](QUICKSTART.md)：端到端快速上手指南，包括搭建环境、编译部署、算子调用/开发/调试调优、贡献等过程。
+2. [QuickStart](QUICKSTART.md)：**基于WebIDE或Docker环境**提供极简快速上手指南，包括搭建环境、编译部署、算子调用/开发/调试、贡献等。
 
 ## 📖学习教程
 
