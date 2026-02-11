@@ -41,18 +41,15 @@ struct TileL1L0Param {
 };
 
 template <class DispatchPolicy_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class BiasType_, class LayoutBias_, class TileCopy_,
-          class Enable = void>
+          class LayoutB_, class CType_, class BiasType_, class LayoutBias_, class Enable = void>
 class BlockMmadMx {
     static_assert(AscendC::Std::always_false_v<DispatchPolicy_>, "Should not be here!");
 };
 
 template <class DispatchPolicy_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class BiasType_, class LayoutBias_, class TileCopy_>
+          class LayoutB_, class CType_, class BiasType_, class LayoutBias_>
 class BlockMmadMx<DispatchPolicy_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_,
-                BiasType_, LayoutBias_, TileCopy_,
-                AscendC::Std::enable_if_t<
-                    AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_>>> {
+                BiasType_, LayoutBias_, AscendC::Std::enable_if_t<AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -242,20 +239,6 @@ public:
         AscendC::InitConstValue(bl1LocalHalf[offset], initConstValueParams);
     }
 
-    __aicore__ inline void GetAlignMN(TileL1L0Param &tileL1L0Param)
-    {
-        if constexpr (transA) {
-            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM, C0_SIZE);
-        } else {
-            tileL1L0Param.curAlignM = Cmct::Gemm::CeilAlign(tileL1L0Param.curM, BLOCK_CUBE);
-        }
-        if constexpr (!transB) {
-            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN, C0_SIZE);
-        } else {
-            tileL1L0Param.curAlignN = Cmct::Gemm::CeilAlign(tileL1L0Param.curN, BLOCK_CUBE);
-        }
-    }
-
     __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter, uint64_t l1BufId,
                                    uint64_t scaleL1BufId, AscendC::LocalTensor<float> &tensorL0C)
     {
@@ -265,23 +248,34 @@ public:
             // Load data to L0 and open DB
             uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
-            uint64_t offsetScaleL1 = BLOCK_CUBE * (l1Iter % (scaleKL1_ / kL1_)) * (kL1_ / MXFP_GROUP_SIZE);
-            auto layoutAL0 = MakeNzLayout(C0_SIZE, tileL1L0Param.curKL0);
-            auto layoutBL0 = MakeZnLayout(tileL1L0Param.curKL0, C0_SIZE);
+
+            // A, B L1->L0
+            auto layoutAL0 = MakeNzLayout(tileL1L0Param.curM, tileL1L0Param.curKL0);
+            auto layoutBL0 = MakeZnLayout(tileL1L0Param.curKL0, tileL1L0Param.curN);
             auto tensorAL0 = MakeTensor(MakeL0AmemPtr<MxL0AType>(l0Offset), layoutAL0);
             auto tensorBL0 = MakeTensor(MakeL0BmemPtr<MxL0BType>(l0Offset), layoutBL0);
-            //TODO
-            CopyInL0A(tensorAL0, tensorAL1, tensorScaleAL1, );
-            CopyInL0B(tensorBL0, tensorBL1, tensorScaleBL1, );
+            Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1, MakeCoord(0, iter1 * baseK_));
+            Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBL0, tensorBL1, MakeCoord(iter1 * baseK_, 0));
+
+            // scaleA, scaleB L1->L0
+            auto layoutScaleAL0 = MakeZZLayout(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE));
+            auto layoutScaleBL0 = MakeNNLayout(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE), tileL1L0Param.curN);
+            auto tensorScaleAL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
+            auto tensorScaleBL0 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
+            // TODO
+            Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleAL0, tensorScaleAL1, MakeCoord(0, ));
+            Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleBL0, tensorScaleBL1, MakeCoord(, 0));
+
+            // bias L1->L0
             if (NeedBias(l1Iter, iter1)) {
-                auto layoutBiasL0 = MakeNzLayout(1, BIAS_C0);
+                auto layoutBiasL0 = MakeNzLayout(1, tileL1L0Param.curN);
                 auto tensorBiasL0 = MakeTensor(MakeBTmemPtr<BiasType>(baseN_ * biasBufId_ ), layoutBiasL0);
-                // TODO
-                CopyInC2(tensorBiasL0, tensorBiasL1, MakeCoord());
+                Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBiasL0, tensorBiasL1, MakeCoord(0, 0));
             }
+
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-            // TODO
             tileMmad(tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, NeedBias(l1Iter, iter1));
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
             l0PingPong_++;
@@ -299,48 +293,49 @@ public:
         TileL1L0Param tileL1L0Param;
         tileL1L0Param.curM = Get<IDX_M_TILEIDX>(singleShape);
         tileL1L0Param.curN = Get<IDX_N_TILEIDX>(singleShape);
-        GetAlignMN(tileL1L0Param);
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
         auto layoutL0C = MakeL0cLayout(tileL1L0Param.curM, tileL1L0Param.curN);
         auto tensorL0C = MakeTensor(MakeL0CmemPtr<float>(l0cOffset), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
-            auto layoutScaleAL1 = MakeNzLayout(tileL1L0Param.curAlignM, Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, MXFP_DIVISOR_SIZE));
-            auto layoutScaleBL1 = MakeNzLayout(Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, MXFP_DIVISOR_SIZE), tileL1L0Param.curAlignN);
-            tensorScaleAL1 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
-            tensorScaleBL1 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
-            if (iter0 % (scaleKL1_ / kL1_) == 0) {
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
-                // TODO
-                CopyInScaleA(tensorScaleAL1, scaleAGlobal, MakeCoord(, ));
-                CopyInScaleB(tensorScaleBL1, scaleBGlobal, MakeCoord(, ));
-            }
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-            biasBufId_ = abL1LoopCnt_ & 1;
-            UpdateKL1(tileL1L0Param, iter0);
             tileL1L0Param.curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
             tileL1L0Param.curPadBKL1 = Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, MXFP_DIVISOR_SIZE);
             tileL1L0Param.curGmAKL1 = tileL1L0Param.curGmBKL1;
             tileL1L0Param.curPadAKL1 = tileL1L0Param.curPadBKL1;  // pad to 64 align
-            auto layoutAL1 = MakeNzLayout(tileL1L0Param.curAlignM, tileL1L0Param.curPadAKL1);
-            auto layoutBL1 = MakeZnLayout(tileL1L0Param.curPadBKL1, tileL1L0Param.curAlignN);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+
+            // A, B GM->L1
+            auto layoutAL1 = MakeNzLayout(tileL1L0Param.curM, tileL1L0Param.curPadAKL1);
+            auto layoutBL1 = MakeZnLayout(tileL1L0Param.curPadBKL1, tileL1L0Param.curN);
             tensorAL1 = MakeTensor(MakeL1memPtr<AType>(l1BufferAOffset_[l1BufId]), layoutAL1);
             tensorBL1 = MakeTensor(MakeL1memPtr<BType>(l1BufferBOffset_[l1BufId]), layoutBL1);
             InitA1(tensorAL1, tileL1L0Param);
             InitB1(tensorBL1, tileL1L0Param);
-            //TODO
-            CopyInA1(tensorAL1, aGlobal, MakeCoord(0,iter0 * kL1_)); 
-            CopyInB1(tensorBL1, bGlobal, MakeCoord(iter0 * kL1_, 0));
-            if (isBias_ && iter0 == 0) {
-                auto layoutBiasL1 = MakeNDLayout(1, tileL1L0Param.curAlignN);
-                tensorBiasL1 = MakeTensor(MakeL1memPtr<BiasType>(l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)), layoutBiasL1);
-                // TODO
-                CopyInBias(tensorBiasL1, biasGlobal, MakeCoord(, 0));
+            Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorAL1, aGlobal, MakeCoord(0, iter0 * kL1_));
+            Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBL1, bGlobal, MakeCoord(iter0 * kL1_, 0));
+
+            // scaleA, scaleB GM->L1
+            if (iter0 % (scaleKL1_ / kL1_) == 0) {
+                auto layoutScaleAL1 = MakeZZLayout(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, MXFP_DIVISOR_SIZE));
+                auto layoutScaleBL1 = MakeNNLayout(Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, MXFP_DIVISOR_SIZE), tileL1L0Param.curN);
+                tensorScaleAL1 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
+                tensorScaleBL1 = MakeTensor(MakeL1memPtr<fp8_e8m0_t>(l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
+                Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorScaleAL1, scaleAGlobal, MakeCoord(0, iter0 * scaleKL1_));
+                Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorScaleBL1, scaleBGlobal, MakeCoord(iter0 * scaleKL1_, 0));
             }
+
+            // bias GM->L1
+            biasBufId_ = abL1LoopCnt_ & 1;
+            if (isBias_ && iter0 == 0) {
+                auto layoutBiasL1 = MakeNDLayout(1, tileL1L0Param.curN);
+                tensorBiasL1 = MakeTensor(MakeL1memPtr<BiasType>(l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)), layoutBiasL1);
+                Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBiasL1, biasGlobal, MakeCoord(0, 0));
+            }
+
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-
             Iterate(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, tensorL0C);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             if ((iter0 + 1) % (scaleKL1_ / kL1_) == 0 || iter0 == kL1Iter_ - 1) {
@@ -349,8 +344,8 @@ public:
             }
             abL1LoopCnt_++;
         }
-        // TODO
-        CopyOut(cGlobal, tensorL0C, MakeCoord(0, 0));
+        // C L0C->GM
+        Copy(CopyAtom<CopyTraits<CopyL02GM, FixpipeTraitDefault>>{}, cGlobal, tensorL0C, MakeCoord(0, 0));
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
