@@ -1,5 +1,7 @@
 # aclnnQuantMatmulV4
 
+**该接口后续版本会废弃，请使用最新接口[aclnnQuantMatmulV5](../../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)。**
+
 ## 产品支持情况
 
 | 产品                                                         |  是否支持   |
