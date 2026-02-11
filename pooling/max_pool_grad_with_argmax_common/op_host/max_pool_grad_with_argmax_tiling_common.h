@@ -140,7 +140,7 @@ public :
     return true;
  }
 
- static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+ static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
  {
      int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
      return planeSize > static_cast<int64_t>(INT32_MAX);

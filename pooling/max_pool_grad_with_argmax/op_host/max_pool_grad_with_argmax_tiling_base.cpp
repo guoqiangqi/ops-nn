@@ -253,7 +253,7 @@ static constexpr int64_t DIGIT_TWO = 2;
        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolGradWithArgmax: grad shape is invalid"),
        return ge::GRAPH_FAILED);
 
-   if (IsGreaterThanInt32Max(inputData)) {
+   if (IsGreaterThanInt32MaxNHWC(inputData)) {
        inputData.isInt32Meet = 0;
    } else {
        inputData.isInt32Meet = 1;
