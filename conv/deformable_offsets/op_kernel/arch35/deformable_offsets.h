@@ -22,7 +22,7 @@ const T1 HEIGHT_OFFSET_INDEX = 1;
 const T1 POINT_WEIGHT_OFFSET_INDEX = 2;
 const T1 VF_MAX_THREAD_NUM = 512;
 const T1 OFFSET_DIM_VALUE = 3;
-template <typename T, typename T1>
+template <typename T, typename T1, typename T2>
 class DeformableOffset {
 public:
     __aicore__ inline DeformableOffset()
@@ -40,8 +40,8 @@ private:
     const DeformableOffsetsTilingDataSimt* tiling_;
 };
 
-template <typename T, typename T1>
-__aicore__ inline void DeformableOffset<T,  T1>::Init(
+template <typename T, typename T1, typename T2>
+__aicore__ inline void DeformableOffset<T, T1, T2>::Init(
     GM_ADDR x, GM_ADDR offsets, GM_ADDR y, GM_ADDR workspace,
     const DeformableOffsetsTilingDataSimt* __restrict tilingData)
 {
@@ -57,7 +57,7 @@ __aicore__ __attribute__((always_inline)) inline float GetFloorValue(float x)
     return __floorf(x);
 }
 
-template <typename T, typename T1>
+template <typename T, typename T1, typename T2>
 __aicore__ __attribute__((always_inline)) inline T GetInputPointValue(
     __gm__ T* inputImgGmAddr, T1 inputHeight, T1 inputWidth, T1 channelIndex,
     T1 inputDataBatchOffset, T1 imgHeight, T1 imgWidth, T1 imgWidthStride, T1 imgChannel)
@@ -69,7 +69,7 @@ __aicore__ __attribute__((always_inline)) inline T GetInputPointValue(
     return static_cast<T>(0.0);
 }
 
-template <typename T, typename T1>
+template <typename T, typename T1, typename T2>
 __aicore__ __attribute__((always_inline)) inline T DeformableOffsetBilinear(
     __gm__ T* inputImgGmAddr, float pointHeight, float pointWidth, T1 channelIndex, T offsetPointWeight,
     T1 inputDataBatchOffset, T1 imgHeight, T1 imgWidth, T1 imgWidthStride, T1 imgChannel)
@@ -111,7 +111,7 @@ __aicore__ __attribute__((always_inline)) inline T DeformableOffsetBilinear(
 }
 
 // LAUNCH_BOUND
-template <typename T, typename T1>
+template <typename T, typename T1, typename T2>
 __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOffset(
     __gm__ T* inputImgGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGmAddr, T1 blockNumber, T1 numKernels,
     T1 imgOutWidth, T1 imgChannel, T1 imgHeight, T1 imgWidth, T1 strideH,
@@ -119,8 +119,8 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOff
     T1 dimKw, T1 outputPointWidthStride, T1 outputWidthStride, T1 outputKernelWidthStride,
     T1 outputBatchStride, T1 offsetBatchStride, T1 offsetKernelElementStride,
     T1 offsetPointStride, T1 offsetWidthStride, T1 imgBatchStride, T1 imgWidthStride,
-    T1 groups, T1 outImgSize, T1 shiftB_, T1 mB_, T1 shiftH_, T1 mH_,
-    T1 shiftW_, T1 mW_, T1 shiftC_, T1 mC_, T1 blockId_)
+    T1 groups, T1 outImgSize, T2 shiftB_, T2 mB_, T2 shiftH_, T2 mH_,
+    T2 shiftW_, T2 mW_, T2 shiftC_, T2 mC_, T1 blockId_)
 {
     T1 offsetGroupKernelStride = dimKh * dimKw;
     T1 heightOffset = HEIGHT_OFFSET_INDEX * offsetKernelElementStride;
@@ -132,16 +132,16 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOff
         // output info (N H K_h W K_w, groups, groupC)
         T1 batchNum, heightCol, widthCol, channelIndex, groupsIndex;
         // fast division, addr/factor
-        batchNum = Simt::UintDiv(index, mB_, shiftB_);
+        batchNum = Simt::UintDiv(static_cast<T2>(index), mB_, shiftB_);
         T1 remain = index - batchNum * outImgSize;
 
-        heightCol = Simt::UintDiv(remain, mH_, shiftH_);
+        heightCol = Simt::UintDiv(static_cast<T2>(remain), mH_, shiftH_);
         remain = remain - heightCol * (imgOutWidth * imgChannel);
 
-        widthCol = Simt::UintDiv(remain, mW_, shiftW_);
+        widthCol = Simt::UintDiv(static_cast<T2>(remain), mW_, shiftW_);
         channelIndex = remain - widthCol * imgChannel;
 
-        groupsIndex = Simt::UintDiv(channelIndex, mC_, shiftC_);
+        groupsIndex = Simt::UintDiv(static_cast<T2>(channelIndex), mC_, shiftC_);
 
         T1 newIndex = batchNum * outputBatchStride;
         T1 heightInput = heightCol * strideH - padsH;
@@ -176,16 +176,16 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOff
     }
 }
 
-template <typename T, typename T1>
-__aicore__ inline void DeformableOffset<T,  T1>::Process()
+template <typename T, typename T1, typename T2>
+__aicore__ inline void DeformableOffset<T, T1, T2>::Process()
 {
     T1 outImgSize = tiling_->imgOutWidth * tiling_->imgOutHeight * tiling_->imgChannel;
-    T1 shiftB_, mB_, shiftH_, mH_, shiftW_, mW_, shiftC_, mC_;
-    GetUintDivMagicAndShift(mB_, shiftB_, outImgSize);
-    GetUintDivMagicAndShift(mH_, shiftH_, tiling_->imgOutWidth * tiling_->imgChannel);
-    GetUintDivMagicAndShift(mW_, shiftW_, tiling_->imgChannel);
-    GetUintDivMagicAndShift(mC_, shiftC_, tiling_->imgChannel / tiling_->deformableGroups);
-    Simt::VF_CALL<ComputeDeformableOffset<T,  T1>>(
+    T2 shiftB_, mB_, shiftH_, mH_, shiftW_, mW_, shiftC_, mC_;
+    GetUintDivMagicAndShift(mB_, shiftB_, static_cast<T2>(outImgSize));
+    GetUintDivMagicAndShift(mH_, shiftH_, static_cast<T2>(tiling_->imgOutWidth * tiling_->imgChannel));
+    GetUintDivMagicAndShift(mW_, shiftW_, static_cast<T2>(tiling_->imgChannel));
+    GetUintDivMagicAndShift(mC_, shiftC_, static_cast<T2>(tiling_->imgChannel / tiling_->deformableGroups));
+    Simt::VF_CALL<ComputeDeformableOffset<T, T1, T2>>(
         Simt::Dim3{VF_MAX_THREAD_NUM, 1, 1}, (__gm__ T*)(inputImgGm_.GetPhyAddr()),
         (__gm__ T*)(offsetsGm_.GetPhyAddr()), (__gm__ T*)(yGm_.GetPhyAddr()), tiling_->blockNum, tiling_->numKernels,
         tiling_->imgOutWidth, tiling_->imgChannel, tiling_->imgHeight, tiling_->imgWidth, tiling_->strideHeight,

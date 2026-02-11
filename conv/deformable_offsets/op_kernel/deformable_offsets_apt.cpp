@@ -27,12 +27,12 @@ extern "C" __global__ __aicore__ void deformable_offsets(
     GET_TILING_DATA(tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(TILING_SIMT_INT32)) {
-        DeformableOffset<DTYPE_X, int32_t> deformableOffsetObject;
+        DeformableOffset<DTYPE_X, int32_t, uint32_t> deformableOffsetObject;
         deformableOffsetObject.Init(x, offsets, y, workspace, &tilingData);
         deformableOffsetObject.Process();
     }
     if (TILING_KEY_IS(TILING_SIMT_INT64)) {
-        DeformableOffset<DTYPE_X, int64_t> deformableOffsetObject;
+        DeformableOffset<DTYPE_X, int64_t, uint64_t> deformableOffsetObject;
         deformableOffsetObject.Init(x, offsets, y, workspace, &tilingData);
         deformableOffsetObject.Process();
     }
