@@ -16,7 +16,7 @@
 - 算子功能：在-1轴和-2轴上同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的-1轴和-2轴上，每32个数，计算出这两组数对应的量化尺度mxscale1、mxscale2，然后分别对两组数所有元素除以对应的mxscale1或mxscale2，根据round_mode转换到对应的dst_type，得到量化结果y1和y2。
 
 - 计算公式：
-  - 当前只支持scale_alg=0，即OCP实现：
+  - 当前只支持scale_alg=0，即OCP Microscaling Formats (Mx) Specification实现：
   - 将输入x在-1轴上按照32个数进行分组，一组32个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
     $$
@@ -63,7 +63,7 @@
   | x | 输入 | 表示输入x，对应公式中$V_i$。<br>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16 | ND |
   | round_mode  | 可选属性 | 表示数据转换的模式，对应公式中的round_mode。<br>当dst_type为40/41，对应输出y1和y2的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br>当dst_type为35/36，对应输出y1Out和y2数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；<br>传入空指针时，采用"rint"模式。 | STRING | - |
   | dst_type | 输入 | 表示指定数据转换后y1和y2的类型。<br>输入范围为{35, 36, 40, 41}，分别对应输出y1和y2的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - |
-  | scale_alg | 输入 | 表示mxscale1和mxscale2的计算方法。<br>当前仅支持取值0，代表OCP实现。 | INT64 | - |
+  | scale_alg | 输入 | 表示mxscale1和mxscale2的计算方法。<br>当前仅支持取值0，代表OCP Microscaling Formats (Mx) Specification实现。 | INT64 | - |
   | y1 | 输出 | 表示输入x量化-1轴后的对应结果，对应公式中的$P_i$。<br>shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND |
   | mxscale1 | 输出 | 表示-1轴每个分组对应的量化尺度，对应公式中的mxscale1。<br>shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。 | FLOAT8_E8M0 | ND |
   | y2 | 输出 | 表示输入x量化-2轴后的对应结果，对应公式中的$P_j$。<br>shape和输入x一致。 |  FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND |
