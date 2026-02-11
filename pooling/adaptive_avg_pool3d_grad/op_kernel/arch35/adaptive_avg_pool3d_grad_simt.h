@@ -60,9 +60,9 @@ private:
     TBuf<TPosition::VECCALC> simtTilingDataBuf_;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
-
+//todo:int64_t改为OFFSET_T
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T StartIndexIn2Out(int64_t inIdx, int64_t isize, int64_t osize,
+__aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize,
                                          OFFSET_T magicIsize, OFFSET_T shiftIsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
@@ -72,7 +72,7 @@ __aicore__ inline static OFFSET_T StartIndexIn2Out(int64_t inIdx, int64_t isize,
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T EndIndexIn2Out(int64_t inIdx, int64_t isize, int64_t osize, OFFSET_T magicIsize,
+__aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, OFFSET_T magicIsize,
                                        OFFSET_T shiftIsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
@@ -82,7 +82,7 @@ __aicore__ inline static OFFSET_T EndIndexIn2Out(int64_t inIdx, int64_t isize, i
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T StartIndexOut2In(int64_t outIdx, int64_t osize, int64_t isize,
+__aicore__ inline static OFFSET_T StartIndexOut2In(OFFSET_T outIdx, OFFSET_T osize, OFFSET_T isize,
                                          OFFSET_T magicOsize, OFFSET_T shiftOsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
@@ -92,7 +92,7 @@ __aicore__ inline static OFFSET_T StartIndexOut2In(int64_t outIdx, int64_t osize
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T EndIndexOut2In(int64_t outIdx, int64_t osize, int64_t isize,
+__aicore__ inline static OFFSET_T EndIndexOut2In(OFFSET_T outIdx, OFFSET_T osize, OFFSET_T isize,
                                          OFFSET_T magicOsize, OFFSET_T shiftOsize)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
