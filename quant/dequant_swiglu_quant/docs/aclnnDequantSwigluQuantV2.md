@@ -153,7 +153,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>biasOptional</td>
       <td>输入</td>
       <td>Matmul的bias，公式中的biasOptional。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>1或2</td>
@@ -253,7 +253,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>clamp_limit</td>
       <td>输入</td>
       <td>表示变体swiglu使用的门限值。</td>
-      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，避免过大数值影响swiglu计算稳定性，默认值为7.0。</li></ul></td>
+      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，其值需大于0且小于无穷，避免过大数值影响swiglu计算稳定性，默认值为7.0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
