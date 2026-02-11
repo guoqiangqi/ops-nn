@@ -413,6 +413,7 @@ __aicore__ inline void InitTque(Intf *self)
     uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer + bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
+
     if (IsL1bUseTQue<Intf>(self)) {
         if ASCEND_IS_AIC {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
