@@ -19,11 +19,10 @@ namespace optiling {
 
 static constexpr uint64_t SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t TEMPLATE_SIMT = 1000;
-static constexpr uint64_t TEMPLATE_SIMT_DETERMINSTIC = 1001;
 static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t ROWS_IN_WORKSPACE = 128;
 static constexpr uint32_t RESERVED_WS_SIZE = 16 * 1024 * 1024;
-static const std::set<ge::DataType> determinsiticType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+static const std::set<ge::DataType> deterministicType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
 bool SegmentSumSimtTiling::IsCapable()
 {
@@ -33,7 +32,7 @@ bool SegmentSumSimtTiling::IsCapable()
 ge::graphStatus SegmentSumSimtTiling::DoOpTiling()
 {
     ubSize_ -= SIMT_DCACHE_SIZE;
-    if (context_->GetDeterministic() && determinsiticType.find(dataType_) != determinsiticType.end()) {
+    if (context_->GetDeterministic() && deterministicType.find(dataType_) != deterministicType.end()) {
         isDeterministic_ = 1;
     }
     uint64_t outputSize = segmentNum_ * innerDim_;
