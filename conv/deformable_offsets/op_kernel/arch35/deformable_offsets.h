@@ -80,28 +80,28 @@ __aicore__ __attribute__((always_inline)) inline T DeformableOffsetBilinear(
     float heightFloorDelta = pointHeight - heightFloor;
     float widthFloorDelta = pointWidth - widthFloor;
     // pointLeftUp
-    float inputValue = static_cast<float>(GetInputPointValue<T, T1>(
+    float inputValue = static_cast<float>(GetInputPointValue<T, T1, T2>(
         (__gm__ T*)inputImgGmAddr, heightFloor, widthFloor, channelIndex, inputDataBatchOffset, imgHeight, imgWidth,
         imgWidthStride, imgChannel));
     float inputWeight = (1.0f - heightFloorDelta) * (1.0f - widthFloorDelta);
     float bilinearValue = (inputValue * inputWeight);
 
     // pointRightUp
-    inputValue = static_cast<float>(GetInputPointValue<T, T1>(
+    inputValue = static_cast<float>(GetInputPointValue<T, T1, T2>(
         (__gm__ T*)inputImgGmAddr, heightFloor, (widthFloor + 1), channelIndex, inputDataBatchOffset, imgHeight,
         imgWidth, imgWidthStride, imgChannel));
     inputWeight = (1.0f - heightFloorDelta) * widthFloorDelta;
     bilinearValue += (inputValue * inputWeight);
 
     // pointLeftBottom
-    inputValue = static_cast<float>(GetInputPointValue<T, T1>(
+    inputValue = static_cast<float>(GetInputPointValue<T, T1, T2>(
         (__gm__ T*)inputImgGmAddr, (heightFloor + 1), widthFloor, channelIndex, inputDataBatchOffset, imgHeight,
         imgWidth, imgWidthStride, imgChannel));
     inputWeight = heightFloorDelta * (1.0f - widthFloorDelta);
     bilinearValue += (inputValue * inputWeight);
 
     // pointRightBottom
-    inputValue = static_cast<float>(GetInputPointValue<T, T1>(
+    inputValue = static_cast<float>(GetInputPointValue<T, T1, T2>(
         (__gm__ T*)inputImgGmAddr, (heightFloor + 1), (widthFloor + 1), channelIndex, inputDataBatchOffset, imgHeight,
         imgWidth, imgWidthStride, imgChannel));
     inputWeight = heightFloorDelta * widthFloorDelta;
@@ -166,7 +166,7 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOff
                                    static_cast<float>(offsetsGmAddr[offsetValueIndex]);
                 // offset weight info
                 offsetValueIndex = offsetAdrr + weightOffset;
-                T bilinearValue = DeformableOffsetBilinear<T, T1>(
+                T bilinearValue = DeformableOffsetBilinear<T, T1, T2>(
                     (__gm__ T*)(inputImgGmAddr), pointHeight, pointWidth, channelIndex, offsetsGmAddr[offsetValueIndex],
                     newInputIndex, imgHeight, imgWidth, imgWidthStride, imgChannel);
                 // data layout (n, h, k_h, w, k_w, c)
