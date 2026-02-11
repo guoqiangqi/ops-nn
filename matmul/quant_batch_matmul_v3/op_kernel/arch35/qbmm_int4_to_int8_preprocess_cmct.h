@@ -23,9 +23,6 @@
 using namespace AscendC;
 using namespace DequantBmm;
 
-namespace AscendC {
-namespace QuantBatchMatmulV3 {
-
 // Helper function to compute min of two values
 __aicore__ inline uint32_t MinUint32(uint32_t a, uint32_t b) {
     return a < b ? a : b;
@@ -234,8 +231,5 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
     QbmmCubeBasicApiKernel<A_TYPE_CONVERTED, B_TYPE_CONVERTED, SCALE_TYPE, C_TYPE, BIAS_TYPE,
         aLayout, bLayout, cLayout, FULL_LOAD_MODE>(aConvertedGm, bConvertedGm, scale, bias, perTokenScale, cGM, tilingData);
 }
-
-} // namespace QuantBatchMatmulV3
-} // namespace AscendC
 
 #endif // QBMM_INT4_TO_INT8_PREPROCESS_CMCT_H
