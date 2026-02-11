@@ -135,7 +135,7 @@
     ```
     ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
     │   ├── lib64
-    │   │   ├── libcann_nn_static.a               # 静态库文件
+    │   │   ├── libcann_nn_static.a                # 静态库文件
     │   └── include
     |       ├── ...                                 # aclnn接口头文件
     ```

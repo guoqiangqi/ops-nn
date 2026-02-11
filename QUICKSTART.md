@@ -27,12 +27,14 @@
 
 完成以上步骤，您将对算子开发的全流程有一个基础的实践认知。
 
-## 一、环境安装
+## 一、环境安装（二选一）
+
 ### 1. 有环境场景：Docker安装
 
-Docker安装环境以Atlas A2产品（910B）为例。
-**前提条件**：
-*   **Docker环境**：宿主机已安装Docker引擎（版本1.11.2及以上）。
+#### 前提条件
+
+* **Docker环境**：以Atlas A2产品（910B）为例，环境里宿主机已安装Docker引擎（版本1.11.2及以上）。
+
 *   **驱动与固件**：宿主机已安装昇腾NPU的[驱动与固件](https://www.hiascend.com/hardware/firmware-drivers/community?product=1&model=30&cann=8.0.RC3.alpha002&driver=1.0.26.alpha)Ascend HDK 24.1.0版本以上。安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/softwareinst/instg/instg_0005.html?Mode=PmIns&OS=openEuler&Software=cannToolKit)》。
     
     > **注意**：使用`npu-smi info`查看对应的驱动与固件版本。
@@ -54,6 +56,7 @@ Docker安装环境以Atlas A2产品（910B）为例。
         > **注意**：正常网速下，镜像下载时间约为5-10分钟。
 
 #### Docker运行
+
 请根据以下命令运行docker：
 
 ```bash
@@ -77,7 +80,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     ```
 -   **检查CANN安装**
     
-    执行如下命令查看CANN Toolkit版本信息，是否为8.5.0版本。
+    执行如下命令查看CANN Toolkit版本信息，默认最新商发版本，目前是CANN 8.5.0。
     ```bash
     cat /usr/local/Ascend/ascend-toolkit/latest/opp/version.info
     ```
@@ -107,7 +110,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
         ```
     
     -   **检查CANN安装**：
-        执行如下命令查看CANN Toolkit版本信息，是否为8.5.0版本。
+        执行如下命令查看CANN Toolkit版本信息，默认最新商发版本，目前是CANN 8.5.0。
         
         ```bash
         cat /home/developer/Ascend/ascend-toolkit/latest/opp/version.info
@@ -119,13 +122,15 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 ### 1. 获取项目源码
 
-1. 获取项目源码，命令如下：
+1. 获取项目源码。
+
+    无论Docker或WebIDE环境，默认提供最新商发分支源码（目前是8.5.0）。如需获取其他分支源码，可通过如下命令下载，\$\{tag\_version\}需替换为目标分支标签名，算子仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
 
     ```bash
-    git clone https://gitcode.com/cann/ops-nn.git
+    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
     ```
     若出现“`fatal: destionation path 'ops-nn' already exists and is not an empty directory.`”说明项目源码已存在，如需刷新项目代码可使用`git pull`命令。
-
+    
 2. 进入项目根目录，命令如下，请区分Docker和WebIDE场景。
     - Docker场景：
       ```bash
