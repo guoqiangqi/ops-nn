@@ -64,9 +64,16 @@ private:
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
+    int64_t numel_per_core = 0;
     if (blockIdx_ < tilingData_->front_core_num) {
-        offset_ = blockIdx_ * (tilingData_->loops_per_front_core) * tilingData_->block_size;
+        numel_per_core = tilingData_->loops_per_front_core * tilingData_->block_size;
+        offset_ = blockIdx_ * numel_per_core;
     } else {
+        if (blockIdx_ == blockNum_ - 1) {
+            numel_per_core = (tilingData_->loops_per_tail_core - 1) * tilingData_->block_size + tilingData_->tail_block_size;
+        } else {
+            numel_per_core = tilingData_->loops_per_tail_core * tilingData_->block_size;
+        }
         offset_ = (tilingData_->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData_->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
     }
 
@@ -75,6 +82,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     fillValue = valueGm_.GetValue(0);
+    pipe_->InitBuffer(dataQueue_, DB_BUFFER, numel_per_core * sizeof(T));
 }
 
 template <typename T, typename INDEX_TYPE>
