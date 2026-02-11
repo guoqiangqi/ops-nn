@@ -21,7 +21,7 @@
 #include <memory>
 #include <functional>
 
-#include "tiling_base/static_register_symbol.h"
+#include "op_host/static_register_symbol.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
