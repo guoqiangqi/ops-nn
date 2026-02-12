@@ -47,7 +47,7 @@ private:
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
-    TBuf<QuePosition::VECIN> indicesBuf_;
+    TBuf<QuePosition::VECCALC> indicesBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
     uint64_t blockIdx_;
@@ -55,7 +55,7 @@ private:
     uint64_t curIndexSize_;
 };
 
-inline static int64_t Div(uint64_t value, uint64_t factor)
+__aicore__ inline static uint64_t Div(uint64_t value, uint64_t factor)
 {
     if (factor == 0) {
         return 0;
@@ -81,7 +81,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, 
     AscendC::Fill(maskGm_, tilingData_.n, static_cast<int8_t>(0));
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(xType));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(xType));
-    pipe_.InitBuffer(indicesBuf_, 1, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
+    pipe_.InitBuffer(indicesBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
     SyncAll();
 }
 
@@ -245,7 +245,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Process()
     }
     uint64_t n = tilingData_.n;
     AscendC::Simt::VF_CALL<IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill>(
-        AscendC::Simt::Dim3(THREAD_NUM), (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), uint64_t n);
+        AscendC::Simt::Dim3(THREAD_NUM), (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), n);
     SyncAll();
     ProcessCopy();
 }

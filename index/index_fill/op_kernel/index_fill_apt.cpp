@@ -38,13 +38,13 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimtImpl<xType, DTYPE_INDICES> op(&tilingData, &tpipe);
-        op.Init(x, y, indices, value);
+        op.Init(x, y, indices, value, );
         op.Process();
     } else if (TILING_KEY_IS(INDEX_FILL_SIMD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
-        IndexFillSimdImpl<xType, DTYPE_INDICES> op(&tilingData, &tpipe);
-        op.Init(x, y, indices, value);
+        IndexFillSimdImpl<xType, DTYPE_INDICES> op(tilingData, tpipe);
+        op.Init(x, indices, value, y, workspace);
         op.Process();
     }
 }
