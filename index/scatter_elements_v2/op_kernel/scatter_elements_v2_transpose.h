@@ -34,9 +34,9 @@ public:
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
         // 分配ub空间
-        this->srcUbLocal = this->allUbLocal.ReinterpretCast<T>(); // 类型为T，但给其分配U的空间，以在有需要时原地cast
-        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].ReinterpretCast<U>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(U) + CACHE_CAPACITY * sizeof(U)].ReinterpretCast<uint32_t>();
+        this->srcUbLocal = this->allUbLocal.template ReinterpretCast<T>(); // 类型为T，但给其分配U的空间，以在有需要时原地cast
+        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
+        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(U) + CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<uint32_t>();
     }
 
     __aicore__ inline void SetShape(uint32_t batchSize, uint32_t rows, uint32_t cols) {
@@ -105,7 +105,7 @@ private:
             PipeBarrier<PIPE_V>();
         }
     }
-    __aicore__ inline void GetFreeCore(uint64_t& coreId) {
+    __aicore__ inline void GetFreeCore(uint32_t& coreId) {
         coreId += 1;
         if (coreId == this->coreNums) {
             coreId = 0;
