@@ -36,8 +36,6 @@
 
 * **Docker环境**：以Atlas A2产品（910B）为例，环境里宿主机已安装Docker引擎（版本1.11.2及以上）。
 
-* **版本说明**：环境默认提供最新商发版CANN软件包，目前是8.5.0。
-
 * **驱动与固件**：宿主机已安装昇腾NPU的[驱动与固件](https://www.hiascend.com/hardware/firmware-drivers/community?product=1&model=30&cann=8.0.RC3.alpha002&driver=1.0.26.alpha)Ascend HDK 24.1.0版本以上。安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/softwareinst/instg/instg_0005.html?Mode=PmIns&OS=openEuler&Software=cannToolKit)》。
   
     > **注意**：使用`npu-smi info`查看对应的驱动与固件版本。
@@ -86,7 +84,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     ```
 -   **检查CANN安装**
     
-    执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本。
+    执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本，目前是CANN 8.5.0。
     
     ```bash
     cat /usr/local/Ascend/ascend-toolkit/latest/opp/version.info
@@ -100,8 +98,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 > **前提说明：**
 >
-> - 当前平台功能正在内测中，若您想体验，请先单击[LINK](https://gitcode.com/org/cann/discussions/47)申请云开发平台资源，并获取平台介绍文档。只有成功申请了平台资源，开源项目的首页才会有“**云开发**”按钮，您才可以参考下述步骤体验。
-> - 版本说明：环境默认提供最新商发版CANN软件包，目前是8.5.0。
+> 当前平台功能正在内测中，若您想体验，请先单击[LINK](https://gitcode.com/org/cann/discussions/47)申请云开发平台资源，并获取平台介绍文档。只有成功申请了平台资源，开源项目的首页才会有“**云开发**”按钮，您才可以参考下述步骤体验。
 
 1. 进入ops-nn开源项目，单击“`云开发 > WebIDE for Ascend`”进入算子一站式开发平台，根据页面提示启动云开发环境。
 
@@ -121,7 +118,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     
     -   **检查CANN安装**：
 
-        执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本。
+        执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本，目前是CANN 8.5.0。
         
         ```bash
         cat /home/developer/Ascend/ascend-toolkit/latest/opp/version.info
@@ -135,7 +132,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 1. 获取项目源码。
 
-    无论Docker或WebIDE环境，默认提供最新商发分支源码（目前是8.5.0）。如需获取其他分支源码，可通过如下命令下载，\$\{tag\_version\}需替换为目标分支标签名，算子仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
+    无论Docker或WebIDE环境，默认提供最新商发分支源码（目前是CANN 8.5.0）。如需获取其他分支源码，可通过如下命令下载，\$\{tag\_version\}需替换为目标分支标签名，算子仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
 
     ```bash
     git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
