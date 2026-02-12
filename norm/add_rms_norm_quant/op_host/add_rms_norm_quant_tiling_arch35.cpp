@@ -452,8 +452,8 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));  
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
     tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
-    tilingParams.powerSplit = std::pow(LOG_2, tmpPower);   //二分折叠点
-    int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(static_cast<int64_t>(tilingParams.powerSplit), static_cast<int64_t>(tilingParams.vecLength)), static_cast<int64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+    tmpPower = std::pow(LOG_2, tmpPower);   //二分折叠点
+    int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, static_cast<int64_t>(tilingParams.vecLength)), static_cast<int64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
     int64_t scalesNum      = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
     int64_t zeroPointsNum  = (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO)
                             + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
@@ -466,18 +466,12 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
         ALIGN_SPACE;                                                           // align space
 
     int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
+                         baseNDtypeAlign * sizeof(float) +                                     // xoutTmp
                          DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
                          sizeof(float) +                                                       // rstd
                          firstVcaddLength * sizeof(float);                                     // binaryAddTmp
 
     int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
-    // uint64_t usedUbSize =
-    //     CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, tmpPower, firstVcaddLength);
-    // while (usedUbSize > tilingParams.maxUbSize && fullLoadBaseM > 0) {
-    //     fullLoadBaseM--;
-    //     usedUbSize =
-    //         CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, tmpPower, firstVcaddLength);
-    // }
     return fullLoadBaseM;
 }
 
@@ -494,7 +488,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
         tilingParams.baseN = tilingParams.numN;
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
-        // tilingParams.powerSplit = tmpPower;
+        tilingParams.powerSplit = tmpPower;
         tilingParams.tilingType = TILING_TYPE_PERF;
         return ge::GRAPH_SUCCESS;
     }

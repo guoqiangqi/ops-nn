@@ -89,8 +89,8 @@ public:
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-        gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, baseN);
-        scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, baseN);
+        gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numN);
+        scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
 
         // gamma + scales1
         int64_t preloadDataSize = xGammaAlign * sizeof(T_X) + scalesAlign * sizeof(T_SCALES);
@@ -99,7 +99,7 @@ public:
             preloadDataSize = preloadDataSize + scalesAlign * sizeof(T_SCALES);
         }
         if constexpr (HAS_ZEROPOINTS1) {
-            zeroPoints2Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN);
+            zeroPoints1Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN);
             preloadDataSize = preloadDataSize + zeroPointsAlign * sizeof(T_ZEROPOINTS);
         }
         if constexpr (HAS_ZEROPOINTS2) {
@@ -119,7 +119,7 @@ public:
         if (HAS_Y2) {
             pipe_->InitBuffer(outQueueY2, DOUBLE_BUFFER_NUM, yQueueSize);
         }
-        pipe_->InitBuffer(xOutTmpBuf, baseM * baseNDtypeAlign * sizeof(float));
+        pipe_->InitBuffer(xOutTmpBuf, baseM * xGammaAlign * sizeof(float));
         int64_t XQueueSize = baseM * xGammaAlign * sizeof(T_X);
         pipe_->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, XQueueSize);
         pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
@@ -628,8 +628,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
         __local_mem__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
         __local_mem__ T_SCALES* scales2Addr;
+        __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
         __local_mem__ T_ZEROPOINTS* zeroPoints2Addr;
         __local_mem__ T_Y* y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
         __local_mem__ T_Y* y2Addr;
@@ -646,7 +646,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         if constexpr((HAS_Y2)) {
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
-        // y = cast((x * rstd * gamma) * scales + zeropints)
+        // y = cast((x * rstd * gamma) */ scales + zeropints)
         __VEC_SCOPE__
         {
             RegTensor<float> xReg, rstdReg, gammaReg;
@@ -680,7 +680,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
 
                     StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
 
-                    if constexpr((HAS_ZEROPOINTS2 || HAS_SCALE2)) {
+                    if constexpr(HAS_Y2) {
                         if constexpr(HAS_SCALE2) {
                             LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
                             if constexpr(DIV_MODE) {
@@ -688,6 +688,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                             } else {
                                 Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
                             }
+                        }else {
+                            Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);
                         }
                         if constexpr(HAS_ZEROPOINTS2) {
                             LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
@@ -735,7 +737,6 @@ private:
     int64_t baseM{0};
     int64_t baseN{0};
     int64_t baseNDtypeAlign{0};
-    int64_t baseNB32Align{0};
     int64_t powerSplit{0};
     int64_t mPerCore{0};
     int64_t mLastCore{0};
