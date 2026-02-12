@@ -23,8 +23,11 @@ constexpr size_t X_INDEX = 0;
 constexpr size_t Y_INDEX = 0;
 constexpr size_t OUTPUT_SIZE_INDEX = 0;
 
-constexpr size_t X_DIMS = 5;
-constexpr size_t OUTPUT_SIZE_DIMS = 3;
+constexpr size_t X_DIMS_4 = 4;
+constexpr size_t X_DIMS_5 = 5;
+constexpr size_t OUTPUT_SIZE_DIMS_3 = 3;
+constexpr size_t OUTPUT_SIZE_DIMS_1 = 1;
+constexpr size_t OUTPUT_SIZE_DIMS_0 = 0;
 } // namespace
 
 namespace ops {
@@ -48,10 +51,12 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     size_t output_size_len = output_size_ptr->GetSize();
 
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        OP_CHECK_IF(input_dim_num != 4 && input_dim_num != 5,
+        OP_CHECK_IF(input_dim_num != X_DIMS_4 && input_dim_num != X_DIMS_5,
                     OP_LOGE(context, "The dims of x must be 4 or 5, but got %zu.", input_dim_num),
                     return GRAPH_FAILED);
-        OP_CHECK_IF(output_size_len != 0 && output_size_len != 1 && output_size_len != 3,
+        OP_CHECK_IF(output_size_len != OUTPUT_SIZE_DIMS_0 
+                    && output_size_len != OUTPUT_SIZE_DIMS_1 
+                    && output_size_len != OUTPUT_SIZE_DIMS_3,
                     OP_LOGE(context, "The size of output_size must be 0, 1, or 3, but got %zu.", output_size_len),
                     return GRAPH_FAILED);
         y_shape->SetDimNum(input_dim_num);
@@ -100,13 +105,13 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     } else {
 
         OP_CHECK_IF(
-            input_dim_num != X_DIMS,
+            input_dim_num != X_DIMS_5,
             OP_LOGE(context, "The dims of x not equal 5."), return GRAPH_FAILED);
         y_shape->SetDimNum(input_dim_num);
 
 
         OP_CHECK_IF(
-            output_size_len != OUTPUT_SIZE_DIMS,
+            output_size_len != OUTPUT_SIZE_DIMS_3,
             OP_LOGE(context, "The size of output_size not equal 3."),
             return GRAPH_FAILED);
 
