@@ -176,9 +176,11 @@ static bool CheckTensorDimAndSize(
 
 static bool CheckIsAlphaBetaValid(const aclScalar* alpha, const aclScalar* beta)
 {
-    if (std::abs(alpha->ToFloat() - 0.0f) == std::numeric_limits<float>::epsilon() &&
-        std::abs(beta->ToFloat() - 0.0f) == std::numeric_limits<float>::epsilon()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha [%zu] and Beta [%zu] can not both be zero.", alpha, beta);
+    if (std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon() &&
+        std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Alpha [%f] and Beta [%f] can not both be zero.", alpha->ToFloat(),
+            beta->ToFloat());
         return false;
     }
     return true;
