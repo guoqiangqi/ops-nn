@@ -104,7 +104,7 @@ template <typename xType>
 __aicore__ inline void CommonCopyIn(LocalTensor<xType> dstLocal, GlobalTensor<xType> srcGm, uint64_t offset, uint64_t copyLen)
 {   
     DataCopyExtParams dataCoptExtParams = {1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
-    DataCopyPadExtParams<T> dataCopyPadExtParams = {false, 0, 0, 0};
+    DataCopyPadExtParams<xType> dataCopyPadExtParams = {false, 0, 0, 0};
     DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
 }
 
