@@ -68,6 +68,7 @@ public:
     uint64_t indicesDtypeSize_ = 0;
     uint64_t varTypeSize_ = 0;
     uint64_t updatesDtypeSize_ = 0;
+    int64_t isDeterminTemplate_ = 0;
 
     bool hasPos = true;
 
