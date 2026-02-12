@@ -16,9 +16,6 @@
 #include "unsorted_segment_sum_simd_spilt_col_tiling.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
-
-
-
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 

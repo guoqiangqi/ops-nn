@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef UNSPRTED_SEGMENT_SUM_PROTO_H_
-#define UNSPRTED_SEGMENT_SUM_PROTO_H_
+#ifndef UNSORTED_SEGMENT_SUM_PROTO_H_
+#define UNSORTED_SEGMENT_SUM_PROTO_H_
 #include "graph/operator_reg.h"
 
 namespace ge {

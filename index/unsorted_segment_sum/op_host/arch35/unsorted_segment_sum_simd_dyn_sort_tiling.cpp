@@ -30,7 +30,7 @@ static constexpr uint64_t SIMD_RESERVED_SIZE = 8192;
 static constexpr uint64_t BASE_A_SIZE = 512;
 static constexpr uint64_t BASE_BLOCK_SIZE = 8192;
 static constexpr uint64_t COL_LIMIT_SIZE = 1024;
-static constexpr uint64_t DOUBLE = 2;
+static constexpr uint64_t DIVISOR_TWO = 2;
 static constexpr uint32_t SORT_STAT_PADDING = 64;
 
 static const std::set<ge::DataType> setAtomicNotSupport = {ge::DT_UINT32, ge::DT_INT64, ge::DT_UINT64};
@@ -98,7 +98,7 @@ uint64_t UnsortedSegmentSumSimdDynSortTiling::CalBestBaseSize(uint64_t baseXoSta
     uint64_t tmpTotalSize = 0;
     baseXoEnd = baseXoEnd + 1UL;
     while (baseXoEnd - baseXoStart > 1UL) {
-        baseXoMid = (baseXoStart + baseXoEnd) / DOUBLE;
+        baseXoMid = (baseXoStart + baseXoEnd) / DIVISOR_TWO;
         uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(baseXoMid, false));
         tmpTotalSize = Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * valueTypeBytes_, ubBlockSize_) * BUFFER_NUM + // xQue
                        Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) * BUFFER_NUM +                 // idQue
