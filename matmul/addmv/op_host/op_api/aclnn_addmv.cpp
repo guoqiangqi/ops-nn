@@ -174,6 +174,16 @@ static bool CheckTensorDimAndSize(
     return true;
 }
 
+static bool CheckIsAlphaBetaValid(const aclScalar* alpha, const aclScalar* beta)
+{
+    if (std::abs(alpha->ToFloat() - 0.0f) == std::numeric_limits<float>::epsilon() &&
+        std::abs(beta->ToFloat() - 0.0f) == std::numeric_limits<float>::epsilon()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha [%zu] and Beta [%zu] can not both be zero.", alpha, beta);
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(
     const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, const aclScalar* beta,
     const aclTensor* out, int8_t cubeMathType)
@@ -185,13 +195,16 @@ static aclnnStatus CheckParams(
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, mat, vec, alpha, beta, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入能否做数据类型推导以及推导的数据类型能否转换为输出数据类型
+    // 3. 检查输入的alpha和beta是否同时为0
+    CHECK_RET(CheckIsAlphaBetaValid(alpha, beta), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查输入能否做数据类型推导以及推导的数据类型能否转换为输出数据类型
     CHECK_RET(CheckPromoteType(self, mat, vec, alpha, beta, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入是否满足矩阵乘法和加法要求
+    // 5. 检查输入是否满足矩阵乘法和加法要求
     CHECK_RET(CheckTensorDimAndSize(self, mat, vec, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 检查cubeMathType
+    // 6. 检查cubeMathType
     CHECK_RET(CheckMathType(mat, vec, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
