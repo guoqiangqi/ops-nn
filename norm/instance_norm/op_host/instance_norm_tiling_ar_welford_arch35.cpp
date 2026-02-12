@@ -77,15 +77,11 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     td_.a0Inner = a0Inner;
     td_.a0Tail = a0Tail;
 
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu !", r);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a1 is %lu !", a1);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0 is %lu !", a0);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: totalTiles is %lu !", totalTiles);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: tilesPerCore is %lu !", tilesPerCore);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: blockNum_ is %lu !", blockNum_);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Outer is %lu !", a0Outer);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Inner is %lu !", a0Inner);
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: a0Tail is %lu !", a0Tail);
+    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu,"
+            " a1 is %lu, a0 is %lu, totalTiles is %lu, tilesPerCore is %lu, blockNum_ is %lu,"
+            " a0Outer is %lu, a0Inner is %lu, a0Tail is %lu !",
+            r, a1, a0, totalTiles, tilesPerCore, blockNum_, a0Outer, a0Inner, a0Tail);
+
     return ge::GRAPH_SUCCESS;
 }
 

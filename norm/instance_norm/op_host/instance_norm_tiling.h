@@ -77,7 +77,11 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus CheckInputValid();
+    ge::graphStatus CheckDtypeValid();
+    ge::graphStatus CheckShapeValid();
+    ge::graphStatus CheckXYShapeValid();
+    ge::graphStatus CheckGammaBettaShapeValid();
+    ge::graphStatus CheckMeanVarianceShapeValid();
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
 protected:
     int64_t a1;
@@ -99,6 +103,7 @@ protected:
     ge::DataType gammaDataType;
     ge::DataType meanDataType;
     ge::Format format;
+    gert::Shape xStorageShape;
 };
 
 
