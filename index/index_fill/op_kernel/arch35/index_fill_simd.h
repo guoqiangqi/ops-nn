@@ -25,8 +25,7 @@ using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
 
-
-template<DTYPE_X, DTYPE_INDICES>
+template<xType, DTYPE_INDICES>
 class IndexFillSimdImpl {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
@@ -40,10 +39,10 @@ private:
     __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
 private:
-    AscendC::GlobalTensor<DTYPE_X> xGm_;
+    AscendC::GlobalTensor<xType> xGm_;
     AscendC::GlobalTensor<DTYPE_INDICES> indicesGm_;
-    AscendC::GlobalTensor<V> varGm_; 
-    AscendC::GlobalTensor<DTYPE_X> yGm_;
+    AscendC::GlobalTensor<xType> varGm_; 
+    AscendC::GlobalTensor<xType> yGm_;
     AscendC::GlobalTensor<int8_t> maskGm_;
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue_;
@@ -64,29 +63,29 @@ inline static int64_t Div(uint64_t value, uint64_t factor)
     return value / factor;
 }
 
-template<DTYPE_X, DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
+template<xType, DTYPE_INDICES>
+__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
     }
-    xGm_.SetGlobalBuffer((__gm__ DTYPE_X*)(x));
+    xGm_.SetGlobalBuffer((__gm__ xType*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ DTYPE_INDICES*)(indices));
-    varGm_.SetGlobalBuffer((__gm__ V*)(value));
-    yGm_.SetGlobalBuffer((__gm__ DTYPE_X*)(y));
+    varGm_.SetGlobalBuffer((__gm__ xType*)(value));
+    yGm_.SetGlobalBuffer((__gm__ xType*)(y));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
     blockIdx_ = GetBlockIdx();
     indicesOffsetBase_ = -1;
     curIndexSize_ = 0;
 
     AscendC::Fill(maskGm_, tilingData_.n, static_cast<int8_t>(0));
-    pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(DTYPE_X));
-    pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(V));
+    pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(xType));
+    pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(xType));
     pipe_.InitBuffer(indicesBuf_, 1, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
     SyncAll();
 }
 
-template<DTYPE_X, DTYPE_INDICES>
+template<xType, DTYPE_INDICES>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
 {   
     for (DTYPE_INDICES idx = Simt::GetThreadIdx() + GetBlockIdx() * Simt::GetThreadNum(); idx < n; 
@@ -101,22 +100,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFil
     }
 }
 
-template <typename DTYPE_X>
-__aicore__ inline void CommonCopyIn(LocalTensor<DTYPE_X> dstLocal, GlobalTensor<DTYPE_X> srcGm, uint64_t offset, uint64_t copyLen)
+template <typename xType>
+__aicore__ inline void CommonCopyIn(LocalTensor<xType> dstLocal, GlobalTensor<xType> srcGm, uint64_t offset, uint64_t copyLen)
 {
-    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(DTYPE_X)), 0, 0, 0};
+    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
     DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams);
 }
 
-template <typename DTYPE_X>
-__aicore__ inline void CommonCopyOut(GlobalTensor<DTYPE_X> dstGm, LocalTensor<DTYPE_X> srcLocal, uint64_t offset, uint64_t copyLen)
+template <typename xType>
+__aicore__ inline void CommonCopyOut(GlobalTensor<xType> dstGm, LocalTensor<xType> srcLocal, uint64_t offset, uint64_t copyLen)
 {
-    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(DTYPE_X)), 0, 0, 0};
+    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
     DataCopyPad(dstGm[offset], srcLocal, dataCoptExtParams);
 }
 
-template<DTYPE_X, DTYPE_INDICES>
-__aicore__ inline int8_t IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
+template<xType, DTYPE_INDICES>
+__aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
 {
     //UB中没有所需索引，需重新拷贝
     if (startIdx >= indicesOffsetBase_ + curIndexSize_ || startIdx < indicesOffsetBase_) {
@@ -160,15 +159,15 @@ __aicore__ inline int8_t IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::GetMask(uint
     return indicesLocal.GetValue(startIdx - indicesOffsetBase_);
 }
 
-template<DTYPE_X, DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
+template<xType, DTYPE_INDICES>
+__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
 {
-    LocalTensor<V> valLocal = valueQueue_.AllocTensor<V>();
-    V valScalar = static_cast<V>(((__gm__ V*)(varGm_.GetPhyAddr()))[0]);
+    LocalTensor<xType> valLocal = valueQueue_.AllocTensor<xType>();
+    xType valScalar = static_cast<xType>(((__gm__ xType*)(varGm_.GetPhyAddr()))[0]);
     Duplicate(valLocal, valScalar,  tilingData_.blockFactorUbFactorQ);
-    valueQueue_.EnQue<V>(valLocal);
+    valueQueue_.EnQue<xType>(valLocal);
 
-    valLocal = valueQueue_.DeQue<V>();
+    valLocal = valueQueue_.DeQue<xType>();
     if (tilingData_.splitQ) {
         uint64_t qCoreId = blockIdx_ % tilingData_.usedCoreNumQ;
         uint64_t pnIdx = Div(blockIdx_, tilingData_.usedCoreNumQ);
@@ -184,20 +183,20 @@ __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
         } else {
             for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                 dstOffset += tilingData_.blockFactorUbFactorQ;
-                LocalTensor<DTYPE_X> xLocal = xQueue_.AllocTensor<DTYPE_X>();
+                LocalTensor<xType> xLocal = xQueue_.AllocTensor<xType>();
                 CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
-                xQueue_.EnQue<DTYPE_X>(xLocal);
+                xQueue_.EnQue<xType>(xLocal);
 
-                xLocal = xQueue_.DeQue<DTYPE_X>();
+                xLocal = xQueue_.DeQue<xType>();
                 CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
                 xQueue_.FreeTensor(xLocal);
             }
             dstOffset += tilingData_.blockFactorUbFactorQ;
-            LocalTensor<DTYPE_X> xLocal = xQueue_.AllocTensor<DTYPE_X>();
+            LocalTensor<xType> xLocal = xQueue_.AllocTensor<xType>();
             CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbTailQ);
-            xQueue_.EnQue<DTYPE_X>(xLocal);
+            xQueue_.EnQue<xType>(xLocal);
 
-            xLocal = xQueue_.DeQue<DTYPE_X>();
+            xLocal = xQueue_.DeQue<xType>();
             CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbTailQ);
             xQueue_.FreeTensor(xLocal);
         }
@@ -225,11 +224,11 @@ __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
             } else {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
                     dstOffset += tilingData_.blockFactorUbFactorQ;
-                    LocalTensor<DTYPE_X> xLocal = xQueue_.AllocTensor<DTYPE_X>();
+                    LocalTensor<xType> xLocal = xQueue_.AllocTensor<xType>();
                     CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
-                    xQueue_.EnQue<DTYPE_X>(xLocal);
+                    xQueue_.EnQue<xType>(xLocal);
 
-                    xLocal = xQueue_.DeQue<DTYPE_X>();
+                    xLocal = xQueue_.DeQue<xType>();
                     CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
                     xQueue_.FreeTensor(xLocal);
                 }
@@ -238,14 +237,14 @@ __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
     }
 }
 
-template<DTYPE_X, DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::Process()
+template<xType, DTYPE_INDICES>
+__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Process()
 {
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
     }
     uint64_t n = tilingData_.n;
-    AscendC::Simt::VF_CALL<IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::IndexFillSimtMaskFill>(
+    AscendC::Simt::VF_CALL<IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill>(
         AscendC::Simt::Dim3(THREAD_NUM), (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), uint64_t n);
     SyncAll();
     ProcessCopy();

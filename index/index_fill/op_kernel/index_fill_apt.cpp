@@ -20,9 +20,16 @@
 #define INDEX_FILL_SIMD_TILING_KEY           10000
 
 using namespace IndexFillNS;
+static constexpr int64_t B8 = 1;
+
+template <typename T>
+struct ComputeTypeGet {
+    using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
+};
 
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
+    using xType = typename ComputeTypeGet<DTYPE_X>::type;
     AscendC::TPipe tpipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(IndexFillTilingData);
@@ -30,13 +37,13 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
         // simt为全功能模板，保底模板
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10011", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
-        IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES> op(&tilingData, &tpipe);
+        IndexFillSimtImpl<xType, DTYPE_INDICES> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
         op.Process();
     } else if (TILING_KEY_IS(INDEX_FILL_SIMD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
-        IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES> op(&tilingData, &tpipe);
+        IndexFillSimdImpl<xType, DTYPE_INDICES> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
         op.Process();
     }
