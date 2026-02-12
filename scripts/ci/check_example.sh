@@ -71,7 +71,7 @@ do
     #如果file_path为scripts/ci/mirror_update_time.txt，则将准备好的需验证算子列表加到ops_name中
     if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
 
-        operator_list=("conv3d_v2" "conv2d_v2") 
+        operator_list=("conv2d_v2" "conv3d_v2" "conv3d_backprop_filter_v2" "conv3d_backprop_input_v2" "conv3d_transpose_v2" "mat_mul_v3" "weight_quant_batch_matmul_v2")
         
         for op in "${operator_list[@]}"; do
             op_exists=0
