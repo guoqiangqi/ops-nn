@@ -7,7 +7,7 @@
 
 ## 编译执行
 
-基于社区版CANN包对算子源码修改时，可采用如下方式进行源码编译：
+联网场景下，可采用如下方式进行源码编译，未联网场景请参考[离线编译执行](#离线编译执行)。
 
 - [自定义算子包](#自定义算子包)：选择部分算子编译生成的包称为自定义算子包，以**挂载**形式作用于CANN包，不改变原始包内容。生成的自定义算子包优先级高于原始CANN包。该包支持aclnn和图模式调用AI Core、AI CPU算子。
 
@@ -15,7 +15,7 @@
 
 - [ops-nn静态库](#ops-nn静态库)：指整个项目编译为一个静态库文件，包含libcann_nn_static.a和aclnn接口头文件。该包仅支持aclnn调用AI Core算子。
 
-  >说明：若您需要**基于本项目进行二次发布**并且对**软件包大小有要求**时，建议采用静态库编译，该库可以链接您的应用开发程序，仅保留业务所需的算子，从而实现软件最小化部署。
+> 说明：若您需要**基于本项目进行二次发布**并且对**软件包大小有要求**时，建议采用静态库编译，该库可以链接您的应用开发程序，仅保留业务所需的算子，从而实现软件最小化部署。
 
 ### 自定义算子包
 
@@ -23,8 +23,6 @@
 
     进入项目根目录，执行如下编译命令：
 
-    > **说明**：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[离线编译](../context/build_offline.md)。
-    
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
     # 以TransposeBatchMatMul算子编译为例
@@ -36,19 +34,19 @@
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"transpose_batch_mat_mul,gemm,..."，多算子之间用英文逗号","分隔。
     - --experimental（可选）：表示编译experimental贡献目录下的算子，${experimental_op}为新贡献算子目录名，贡献说明参见[贡献指南](../../../CONTRIBUTING.md)。
-    
+
     若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是ops-nn包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。当提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
     编译成功后，run包存放于项目根目录的build_out目录下。
-    
+
 2. **安装自定义算子包**
-   
+
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-    
+
     自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann。
 
 3. **（可选）卸载自定义算子包**
@@ -63,8 +61,6 @@
 1. **编译ops-nn包**
 
     进入项目根目录，执行如下编译命令：
-
-    > **说明**：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[离线编译](../context/build_offline.md)。
 
     ```bash
     # 编译除experimental贡献目录外的所有算子
@@ -140,7 +136,81 @@
     |       ├── ...                                 # aclnn接口头文件
     ```
 
-## 本地验证 
+### 离线编译执行
+
+离线编译是指在没有连接互联网环境下，将软件源代码编译成可执行程序，并安装或配置到目标服务器上的过程。
+
+本项目编译过程中会依赖一些开源第三方软件，这些软件联网时会自动下载，离线状态无法直接下载，此时可参考下述步骤完成编译。
+
+1. **检查基础环境是否完备**
+
+    请确保已按[环境部署](../context/quick_install.md)完成基础环境搭建。若您的编译环境无法访问网络，请先在联网环境中下载源码然后上传至目标环境。
+
+    - 在联网环境中，进入[本项目主页](https://gitcode.com/cann/ops-nn)，通过`下载ZIP`或`clone`按钮，根据指导完成源码下载。
+    - 连接离线环境，上传源码至您指定的目录下。若下载的是源码压缩包，请先进行解压。
+
+2. **下载第三方软件依赖**
+
+    本项目编译过程依赖的第三方开源软件列表如下，可通过项目根目录下的[cann_3rd_lib_path_download.py](../../../cann_3rd_lib_path_download.py)脚本进行批量下载，命令如下。若从其他地址下载，请确保版本号一致。
+
+    ```bash
+    python cann_3rd_lib_path_download.py
+    ```
+
+    | 开源软件 | 版本 |
+    |---|---|
+    | googletest | 1.14.0 |
+    | json | 3.11.3 |
+    | makeself | 2.5.0 |
+    | pybind11 | 2.13.6 |
+    | eigen | 5.0.0 |
+    | protobuf | 25.1.0 |
+    | abseil-cpp | 20230802.1 |
+
+3. **存放第三方开源软件**
+
+    - 若通过[cann_3rd_lib_path_download.py](../../../cann_3rd_lib_path_download.py)脚本进行批量下载，默认在根目录下生成`cann_3rd_lib_path_download`文件夹，用于存放下载的开源软件包，此时`${cann_3rd_lib_path}`为`./cann_3rd_lib_path_download`。
+    - 若手动安装：请在离线编译环境任意位置新建一个`${cann_3rd_lib_path}`目录来存放下载的第三方开源软件，请确保该目录有权限访问。
+
+        ```bash
+        mkdir -p ${cann_3rd_lib_path}
+        ```
+
+4. **编译算子包**
+
+    创建好目录后，将下载好的第三方开源软件压缩包上传至`${cann_3rd_lib_path}`目录，然后进入源码根目录执行编译命令。
+
+    不同场景编译命令不同，请按需获取，假设第三方软件目录为`/path/cann_3rd_lib_path`，**产物与上述联网编译的产物一样**，默认存放于build_out目录下。
+
+    - **自定义算子包**
+
+    自定义算子包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+
+    ```bash
+    bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}] --cann_3rd_lib_path=${cann_3rd_lib_path}
+    # 以QuantBatchMatmulV3算子编译为例
+    # bash build.sh --pkg --soc=ascend910b --ops=quant_batch_matmul_v3 --cann_3rd_lib_path=/path/cann_3rd_lib_path
+    ```
+
+    - **ops-nn整包**
+
+    ops-nn整包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+
+    ```bash
+    bash build.sh --pkg [--jit] --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
+    # bash build.sh --pkg --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
+    ```
+
+    - **ops-nn静态库**
+
+    ops-nn静态库编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+
+    ```bash
+    bash build.sh --pkg --static --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
+    # bash build.sh --pkg --static --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
+    ```
+
+## 本地验证
 
 通过项目根目录build.sh执行算子和UT用例。目前算子支持API方式（aclnn接口）和图模式调用，**推荐aclnn调用**。
 
@@ -154,41 +224,41 @@
     # 以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例
     # bash build.sh --run_example transpose_batch_mat_mul eager cust --example_name=transpose_batch_mat_mul --vendor_name=transpose_batch_mat_mul
     ```
-    
+
     - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
     - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
     - \$\{pkg_mode\}：表示包模式，目前仅支持cust，即自定义算子包。
     - \$\{example_name\}（可选）：表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
     - \$\{vendor\_name\}（可选）：与构建的自定义算子包设置一致，默认名为custom。
     - \$\{soc_version\}（可选）：表示NPU型号。当设置为"ascend950"时会额外运行"arch35"目录下的示例文件。
-    
+
     说明：\$\{mode\}为graph时，不指定\$\{pkg_mode\}和\$\{vendor\_name\}
-    
+
 - 基于**ops-nn包**执行算子样例，安装后，执行命令如下：
     ```bash
     bash build.sh --run_example ${op} ${mode} [--soc=${soc_version}]
     # 以TransposeBatchMatMul算子example执行为例
     # bash build.sh --run_example transpose_batch_mat_mul eager
     ```
-    
+
     - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
     - \$\{mode\}：表示算子执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
     - \$\{soc_version\}（可选）：表示NPU型号。当设置为"ascend950"时会额外运行"arch35"目录下的示例文件。
-    
+
 - 基于**ops-nn静态库**执行算子样例：
 
     1. **前提条件**
-    
+
         ops-nn静态库依赖于ops-legacy静态库和ops-math静态库，将上述静态库准备好，解压并将所有lib64、include目录移动至统一目录\$\{static\_lib\_path\}下。
-    
+
         > 说明：ops-legacy静态库`cann-${soc_name}-ops-legacy-static_${cann_version}_linux-${arch}.tar.gz`需单击[下载链接](https://mirror-centralrepo.devcloud.cn-north-4.huaweicloud.com/artifactory/cann-run-release/software/9.0.0/)获取， ops-nn静态库、ops-math静态库暂未提供软件包，请通过本地编译生成。
-    
+
     2. **创建run.sh**
-    
+
         在待执行算子`examples\test_aclnn_${op_name}.cpp`同级目录下创建run.sh文件。
-    
+
         以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例，示例如下:
-        
+
         ```bash
         # 环境变量生效
         if [ -n "$ASCEND_INSTALL_PATH" ]; then
@@ -198,28 +268,28 @@
         else
             _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
         fi
-    
+
         source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
-    
+
         # 编译可执行文件
         g++ test_aclnn_transpose_batch_mat_mul.cpp -I ${static_lib_path}/include -L ${static_lib_path}/lib64 -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
             -Wl,--start-group -lcann_nn_static -lcann_math_static -lcann_legacy_static -Wl,--end-group -lgraph -lgraph_base \
             -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
             -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o test_aclnn_transpose_batch_mat_mul   # 替换为实际算子可执行文件名
-    
+
         # 执行程序
         ./test_aclnn_transpose_batch_mat_mul
         ```
-    
+
         \$\{static\_lib\_path}表示静态库统一放置路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；最终可执行文件名请替换为实际算子可执行文件名。
         其中lcann\_nn\_static、lcann\_math\_static、lcann\_legacy\_static表示算子依赖的静态库文件，从静态库统一放置路径\$\{static\_lib\_path\}中获取；lgraph、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
-        
+
     3. **执行run.sh**
-    
+
         ```bash
         bash run.sh
         ```
-    
+
 
 无论上述哪种方式，算子样例执行后会打印结果，以TransposeBatchMatMul算子执行为例：
 
