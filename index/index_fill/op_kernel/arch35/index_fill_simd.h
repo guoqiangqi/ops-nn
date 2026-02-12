@@ -25,7 +25,7 @@ using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 class IndexFillSimdImpl {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
@@ -63,7 +63,7 @@ inline static int64_t Div(uint64_t value, uint64_t factor)
     return value / factor;
 }
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
     if (GetBlockIdx() >= GetBlockNum()) {
@@ -85,7 +85,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, 
     SyncAll();
 }
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
 {   
     for (DTYPE_INDICES idx = Simt::GetThreadIdx() + GetBlockIdx() * Simt::GetThreadNum(); idx < n; 
@@ -114,7 +114,7 @@ __aicore__ inline void CommonCopyOut(GlobalTensor<xType> dstGm, LocalTensor<xTyp
     DataCopyPad(dstGm[offset], srcLocal, dataCoptExtParams);
 }
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 __aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
 {
     //UB中没有所需索引，需重新拷贝
@@ -159,7 +159,7 @@ __aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64
     return indicesLocal.GetValue(startIdx - indicesOffsetBase_);
 }
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
 {
     LocalTensor<xType> valLocal = valueQueue_.AllocTensor<xType>();
@@ -237,7 +237,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
     }
 }
 
-template<xType, DTYPE_INDICES>
+template<typename xType, typename DTYPE_INDICES>
 __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Process()
 {
     if (GetBlockIdx() >= GetBlockNum()) {
