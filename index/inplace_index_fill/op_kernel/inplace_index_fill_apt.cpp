@@ -25,12 +25,8 @@ using namespace InplaceIndexFill;
 #define SIMT_TILING_KEY_INT32 10001
 #define SIMT_TILING_KEY_INT64 10002
 
-<<<<<<< HEAD
-using namespace AscendC;
-using namespace InplaceIndexFill;
 
-=======
->>>>>>> dev/master
+
 extern "C" __global__ __aicore__ void inplace_index_fill(
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -43,26 +39,14 @@ extern "C" __global__ __aicore__ void inplace_index_fill(
         op.Init(x, indices, value, workspace);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {
-<<<<<<< HEAD
-        GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> inplaceIndexfillOp;
-        inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
-        inplaceIndexfillOp.Process();
-    } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT64)) {
-        GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingDataIn, tiling);
-        InplaceIndexFIllSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> inplaceIndexfillOp;
-        inplaceIndexfillOp.Init(x, indices, value, &tilingDataIn);
-        inplaceIndexfillOp.Process();
-=======
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingData, tiling);
         InplaceIndexFillSimt::InplaceIndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> op;
         op.Init(x, indices, value);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT64)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingData, tiling);
-        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op;
+        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op;        
         op.Init(x, indices, value);
         op.Process();
->>>>>>> dev/master
     }
 }
