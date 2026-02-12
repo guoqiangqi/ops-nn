@@ -26,7 +26,7 @@ using namespace InplaceIndexFill;
 #define SIMT_TILING_KEY_INT64 10002
 
 extern "C" __global__ __aicore__ void inplace_index_fill(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::TPipe pipe;
     REGISTER_TILING_DEFAULT(InplaceIndexFillSimtTilingData);

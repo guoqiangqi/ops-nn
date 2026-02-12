@@ -25,7 +25,7 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 512;
 
-template <typename T_X, typename INDEX_TYPE, typename V>
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
 class InplaceIndexFillSimtImpl {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value);
@@ -40,8 +40,8 @@ private:
 };
 
 // 初始化
-template <typename T_X, typename INDEX_TYPE, typename V>
-__aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, V>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value)
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value)
 {
     xGm_.SetGlobalBuffer((__gm__ T_X*)(x));
     valueGm_.SetGlobalBuffer((__gm__ T_X*)(value));
@@ -50,51 +50,51 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, V>::Init(GM_ADD
 }
 
 // 核心操作
-template <typename T_X, typename INDEX_TYPE, typename V>
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimtCompute(
-    V threadIdx, V perBlockData, V threadNum, V curOffset, V magic0, V shift0, V magic1, V shift1, V indicesNum, V q,
-    __gm__ INDEX_TYPE* indices, V n, T_X value, __gm__ T_X* x)
+    COM_T perBlockData, COM_T n, COM_T magic0, COM_T shift0, COM_T magic1, COM_T shift1, COM_T indicesNum, COM_T q,
+    __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
 {
-    for (V i = threadIdx; i < perBlockData; i += threadNum) {
-        V curIdx = i + curOffset;
-        V pIdx = Simt::UintDiv(curIdx, magic0, shift0);
-        V mIdx = Simt::UintDiv(static_cast<V>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
-        V qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
-        V nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
-        V offset = pIdx * n * q + nIdx * q + qIdx;
-        x[offset] = value;
+    uint32_t threadIdx = Simt::GetThreadIdx();
+    COM_T curOffset = Simt::GetBlockIdx() * perBlockData;
+    uint32_t threadNum = THREAD_NUM;
+
+    for (COM_T i = threadIdx; i < perBlockData; i += threadNum) {
+        COM_T curIdx = i + curOffset;
+        COM_T pIdx = Simt::UintDiv(curIdx, magic0, shift0);
+        COM_T mIdx = Simt::UintDiv(static_cast<COM_T>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
+        COM_T qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
+        COM_T nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
+        COM_T offset = pIdx * n * q + nIdx * q + qIdx;
+        x[offset] = fillValue;
     }
 }
 // 主函数
-template <typename T_X, typename INDEX_TYPE, typename V>
-__aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, V>::Process()
+template <typename T_X, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process()
 {
-    V threadIdx = static_cast<T_X>(Simt::GetThreadIdx());
-    V curOffset = static_cast<T_X>(Simt::GetBlockIdx() * tilingData_->perBlockData);
-    V perBlockData = static_cast<T_X>(tilingData_->perBlockData);
-    V threadNum = THREAD_NUM;
-    V indicesNum = static_cast<T_X>(tilingData_->indicesNum);
-    V q = static_cast<T_X>(tilingData_->q);
-    V n = static_cast<T_X>(tilingData_->n);
-    V totalSize = tilingData_->totalDataSize;
+    COM_T indicesNum = tilingData_->indicesNum;
+    COM_T q = tilingData_->q;
+    COM_T perBlockData = tilingData_->perBlockData;
+    COM_T n = tilingData_->n;
 
-    V magic0 = 0;
-    V shift0 = 0;
+    COM_T magic0 = 0;
+    COM_T shift0 = 0;
     GetUintDivMagicAndShift(magic0, shift0, indicesNum * q);
-    V magic1 = 0;
-    V shift1 = 0;
+    COM_T magic1 = 0;
+    COM_T shift1 = 0;
     GetUintDivMagicAndShift(magic1, shift1, q);
 
-    V usedCoreNum = static_cast<T_X>(tilingData_->usedCoreNum);
-    V blockIdx = Simt::GetBlockIdx();
+    COM_T usedCoreNum = tilingData_->usedCoreNum;
+    COM_T blockIdx = GetBlockIdx();
     // 执行inplace_index_fill核心逻辑
     if (blockIdx == usedCoreNum - 1) {
-        perBlockData = static_cast<V>(tilingData_->tailBlockData);
+        perBlockData = tilingData_->tailBlockData;
     }
 
-    AscendC::Simt::VF_CALL<InplaceIndexFillSimtCompute<T_X>>(
-        AscendC::Simt::Dim3{THREAD_NUM}, threadIdx, perBlockData, threadNum, curOffset, magic0, shift0, magic1, shift1,
-        indicesNum, q, (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), n, fillValue, (__gm__ T_X*)(xGm_.GetPhyAddr()));
+    AscendC::Simt::VF_CALL<InplaceIndexFillSimtCompute<T_X, INDEX_TYPE, COM_T>>(
+        AscendC::Simt::Dim3{THREAD_NUM}, perBlockData, n, magic0, shift0, magic1, shift1, indicesNum, q,
+        (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), fillValue, (__gm__ T_X*)(xGm_.GetPhyAddr()));
 }
 
 } // namespace InplaceIndexFillSimt
