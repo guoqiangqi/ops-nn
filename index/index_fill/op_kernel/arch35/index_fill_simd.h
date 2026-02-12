@@ -36,7 +36,7 @@ public:
 private:
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n);
     __aicore__ inline void ProcessCopy();
-    __aicore__ inline bool GetMask(uint64_t startIdx, uint64_t endIdx);
+    __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
 private:
     AscendC::GlobalTensor<xType> xGm_;
@@ -116,7 +116,7 @@ __aicore__ inline void CommonCopyOut(GlobalTensor<xType> dstGm, LocalTensor<xTyp
 }
 
 template<typename xType, typename DTYPE_INDICES>
-__aicore__ inline bool IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
+__aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
 {
     //UB中没有所需索引，需重新拷贝
     if (startIdx >= indicesOffsetBase_ + curIndexSize_ || startIdx < indicesOffsetBase_) {
@@ -216,7 +216,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
             uint64_t pnIdx = Div(idx, tilingData_.n);
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-            bool needReplace = GetMask(idx, endIdx);
+            int8_t needReplace = GetMask(idx, endIdx);
             if (needReplace) {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
                     dstOffset += tilingData_.blockFactorUbFactorQ;
