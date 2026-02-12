@@ -944,11 +944,18 @@ uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize
         std::cout << "if scaleFactorB " << scaleFactorB << std::endl;
     } else {
         // 在内轴128对齐的基础上，同时确保搬运量不小于32， 且不超L1 内存
-        uint64_t scaleFactor = std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) /
-                               (baseScaleBSize * scaleFactorbBase * basicTiling_.depthB1);
-        std::cout << "scaleFactor " << scaleFactor << std::endl;
-        scaleFactorB = std::min(scaleFactor * scaleFactorbBase, scaleFactorbMaxFromK);
-        std::cout << "else scaleFactorB " << scaleFactorB << std::endl;
+        // uint64_t scaleFactor = std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) /
+        //                        (baseScaleBSize * scaleFactorbBase * basicTiling_.depthB1);
+        // std::cout << "basicTiling_.depthB1 " << basicTiling_.depthB1 << std::endl;
+        // std::cout << "scaleFactor " << scaleFactor << std::endl;
+        // scaleFactorB = std::min(scaleFactor * scaleFactorbBase, scaleFactorbMaxFromK);
+        // std::cout << "else scaleFactorB " << scaleFactorB << std::endl;
+        uint64_t scaleFactorBMax =
+            std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
+        std::cout << "basicTiling_.depthB1 " << basicTiling_.depthB1 << std::endl;
+        std::cout << "scaleFactorBMax " << scaleFactorBMax << std::endl;
+        scaleFactorB = std::min(scaleFactorBMax, scaleFactorbMaxFromK);
+        std::cout << "if scaleFactorB " << scaleFactorB << std::endl;
     }
 
     return scaleFactorB;
