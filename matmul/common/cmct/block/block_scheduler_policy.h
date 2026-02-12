@@ -30,7 +30,10 @@ struct BuiltInMergeBatchScheduler {};
 struct BuiltInBatchMatmulToMulScheduler {};
 struct IterateKScheduler {};
 struct QuantIterateKScheduler {};
-struct QuantBatchMatmulV3Scheduler {};
+template <uint64_t FULL_LOAD_MODE_ = 0>
+struct QuantBatchMatmulV3Scheduler {
+    static constexpr uint64_t fullLoadMode = FULL_LOAD_MODE_;
+};
 } // namespace Gemm
 } // namespace Cmct
 #endif
