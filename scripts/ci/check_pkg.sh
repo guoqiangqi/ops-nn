@@ -92,7 +92,8 @@ do
     #如果file_path为scripts/ci/mirror_update_time.txt，则将准备好的需验证算子列表加到ops_name与ops_name_mirror中
     if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
 
-        operator_list=("conv2d_v2" "conv3d_v2")
+        operator_list=("conv2d_v2" "conv3d_v2" "conv3d_backprop_filter_v2" "conv3d_backprop_input_v2" "conv3d_transpose_v2" "mat_mul_v3" "quant_batch_matmul_v4" "weight_quant_batch_matmul_v2")
+        
         ops_name_mirror=("${operator_list[@]}")
         for op in "${operator_list[@]}"; do
             op_exists=0
@@ -135,6 +136,12 @@ do
     done
 done
 
+echo "==============================="
+cd ${WORKSPACE}
+ls
+tar -zcf single.tar.gz single/
+ls
+
 #自定义算子包验证(ascend950)
 
 for name in "${ops_name_mirror[@]}"
@@ -158,9 +165,3 @@ do
         fi
     done
 done
-
-echo "==============================="
-cd ${WORKSPACE}
-ls
-tar -zcf single.tar.gz single/
-ls
