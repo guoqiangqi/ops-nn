@@ -91,7 +91,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 
     LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
     //Duplicate
-    Duplicate(qValues_, value_, tilingData_.qUbFactor);
+    // Duplicate(qValues_, value_, tilingData_.qUbFactor);
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
