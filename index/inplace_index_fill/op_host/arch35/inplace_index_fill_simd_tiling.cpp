@@ -102,7 +102,7 @@ void InplaceIndexFillTilingSimd::DumpTilingInfo()
     info << "p: " << tilingData_->p << std::endl;
     info << "n: " << tilingData_->n << std::endl;
     info << "q: " << tilingData_->q << std::endl;
-    info << "indicesNum: " << tilingData_->indicesNum << std::endl;
+    info << "indicesNum: " << tilingData_->m << std::endl;
     info << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
     info << "perBlockData: " << tilingData_->perBlockData << std::endl;
     info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
