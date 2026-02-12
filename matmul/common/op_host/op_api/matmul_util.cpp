@@ -88,7 +88,13 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
+static const std::map<op::DataType, uint64_t> ALIGN_UNIT_MAP = {
+    {DataType::DT_FLOAT16, BASIC_BLOCK_SIZE_256},
+    {DataType::DT_BF16, BASIC_BLOCK_SIZE_256},
+    {DataType::DT_FLOAT, BASIC_BLOCK_SIZE_128}};
+
+static inline bool
+CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
@@ -109,18 +115,12 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
-    uint64_t alignUnit = BASIC_BLOCK_K_256_BYTE;
-    if ((mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 &&
-         mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16) ||
-        (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16)) {
-        alignUnit = BASIC_BLOCK_K_256_BYTE;
-    } else if (
-        mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT && mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT) {
-        alignUnit = BASIC_BLOCK_SIZE_128;
-    } else {
+    if (mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype ||
+        ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
-
+    auto it = ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype);
+    uint64_t alignUnit = it->second;
     return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
            (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
 }
