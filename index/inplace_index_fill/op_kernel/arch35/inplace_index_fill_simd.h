@@ -18,6 +18,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/math_util.h"
 
 namespace InplaceIndexFill {
 using namespace AscendC;
@@ -26,13 +27,13 @@ template <typename X_T, typename INDICES_T>
 class InplaceIndexFillSimd 
 {
 public:
-  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& tPipe):tilingData_(tilingData), pipe_(pipe) {};
+  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& pipe):tilingData_(tilingData), pipe_(pipe) {};
 
   __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
 
   __aicore__ inline void Process();
 
-  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<T> qValuesLocal);
+  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<X_T> qValuesLocal);
 
   __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
 
@@ -63,12 +64,12 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
-    varRefGm_.SetGlobalBuffer((__gm__ X_T*)(x));
+    xGm_.SetGlobalBuffer((__gm__ X_T*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
-    valueGm_.setGlobalBuffer((__gm__ X_T*)(value))
+    valueGm_.SetGlobalBuffer((__gm__ X_T*)(value));
 
-    pipe_.InitBuffer(qValueBuf_, tilingData_->qBufferSize);
-    pipe_.InitBuffer(indicesBuf_, tilingData_->indicesBufferSize);
+    pipe_.InitBuffer(qValueBuf_, tilingData_.qBufferSize);
+    pipe_.InitBuffer(indicesBuf_, tilingData_.indicesBufferSize);
     value_ = valueGm_(0); 
 }
 
@@ -76,70 +77,70 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process() 
 {
 
-    if (blockIdx_ >= tilingData_->usedCoreNum) {
-        continue;
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
+        return;
     }
-    if (blockIdx_ < tilingData->tailBlockData) {
+    if (blockIdx_ < tilingData_.tailBlockData) {
         // 前面的每个核多处理一个
-        blockOffsetBase_= (tilingData->perBlockData + 1) * blockIdx_;
-        currentBlockElements_ = tilingData->perBlockData + 1;
+        blockOffsetBase_= (tilingData_.perBlockData + 1) * blockIdx_;
+        currentBlockElements_ = tilingData_.perBlockData + 1;
     } else {
-        blockOffsetBase_= tilingData->perBlockData  * blockIdx_ + tilingData->tailBlockData;
-        currentBlockElements_ = tilingData->perBlockData;
+        blockOffsetBase_= tilingData_.perBlockData  * blockIdx_ + tilingData_.tailBlockData;
+        currentBlockElements_ = tilingData_.perBlockData;
     }
 
     LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
     //Duplicate
-    Duplicate(qValueBuf_, value_, tilingData_->qUbFactor);
+    Duplicate(qValues_, value_, tilingData_.qUbFactor);
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
 
     // splitQ
-    if (tilingData_->qUsedCoreNum > 1) {
-        int64_t qCoreId = blockIdx_ % tilingData_->qUsedCoreNum;
-        int64_t pmIdx = blockIdx_ / tillingData_->qUsedCoreNum;
-        int64_t mIdx = pmIdx % tillingData_->m;
-        int64_t pIdx = pmIdx / tillingData_->m;
+    if (tilingData_.qUsedCoreNum > 1) {
+        int64_t qCoreId = blockIdx_ % tilingData_.qUsedCoreNum;
+        int64_t pmIdx = blockIdx_ / tilingData_.qUsedCoreNum;
+        int64_t mIdx = pmIdx % tilingData_.m;
+        int64_t pIdx = pmIdx / tilingData_.m;
 
         int64_t indiceValue = static_cast<int64_t>(indicesGm_(mIdx));
         if (indiceValue < 0) {
-            indiceValue = indiceValue + tillingData_->m;
+            indiceValue = indiceValue + tilingData_.m;
         }
 
-        int64_t qLoopSize = tillingData_->qLoopSize;
-        int64_t qUbTailFactor = tillingData_->qUbTailFactor;
+        int64_t qLoopSize = tilingData_.qLoopSize;
+        int64_t qUbTailFactor = tilingData_.qUbTailFactor;
 
         // 重新计算按Q切分分核场景，每一行的行尾的Q对应的blockFactor, loopSize
-        if (qCoreId == tilingData_->qUsedCoreNum - 1) {
-            int64_t tailQBlockFactor = tillingData_->q - (tilingData_->qUsedCoreNum - 1) * tillingData_->qBlockFactor;
-            qLoopSize = Ops::Base::CeilAlign(tailQBlockFactor, tilingData_->qUbFactor);
-            qUbTailFactor = tailQBlockFactor - (qLoopSize-1) * tilingData_->qUbFactor;
+        if (qCoreId == tilingData_.qUsedCoreNum - 1) {
+            int64_t tailQBlockFactor = tilingData_.q - (tilingData_.qUsedCoreNum - 1) * tilingData_.qBlockFactor;
+            qLoopSize = Ops::Base::CeilAlign(tailQBlockFactor, tilingData_.qUbFactor);
+            qUbTailFactor = tailQBlockFactor - (qLoopSize-1) * tilingData_.qUbFactor;
         }
 
         for (int i=0; i < qLoopSize; i++) {
-            int64_t xGmOffset = pIdx * tillingData_->n * tillingData_->q + indiceValue * tillingData_->q + qCoreId * tillingData_->qBlockFactor + i * tillingData_->qUbFactor;
-            int64_t dataLen = i == qLoopSize - 1 ?  qUbTailFactor : tillingData_->qUbFactor;
+            int64_t xGmOffset = pIdx * tilingData_.n * tilingData_.q + indiceValue * tilingData_.q + qCoreId * tilingData_.qBlockFactor + i * tilingData_.qUbFactor;
+            int64_t dataLen = i == qLoopSize - 1 ?  qUbTailFactor : tilingData_.qUbFactor;
             CopyOutValues(xGmOffset, dataLen, qValues_);
         } 
     } else {
         start_ = blockOffsetBase_;
         end_ = blockOffsetBase_ + currentBlockElements_;
-        copyInIndicesCount_ = tillingData_->indiceUbFactor;
+        copyInIndicesCount_ = tilingData_.indicesUbFactor;
         
         // 设置初值
         indicesOffsetBase_ = -1;
         indicesLocal_ = indicesBuf_.Get<INDICES_T>();
         for (int64_t idx = start_; idx < end_; idx++) {
-            int64_t pIdx = idx / tillingData_->m;
-            int64_t mIdx = idx % tillingData_->m;
+            int64_t pIdx = idx / tilingData_.m;
+            int64_t mIdx = idx % tilingData_.m;
             int64_t indiceValue = static_cast<int64_t>(GetIndex(mIdx));
             if (indiceValue < 0) {
-                indiceValue = indiceValue + tillingData_->m;
+                indiceValue = indiceValue + tilingData_.m;
             }
-            for (int i=0; i < tillingData_->qLoopSize; i++) {
-                int64_t xGmOffset = pIdx * tillingData_->n * tillingData_->q + indiceValue * tillingData_->q + i * tillingData_->qUbFactor;
-                int64_t dataLen = i == tillingData_->qLoopSize - 1 ? tillingData_->qUbTailFactor : tillingData_->qUbFactor;
+            for (int i=0; i < tilingData_.qLoopSize; i++) {
+                int64_t xGmOffset = pIdx * tilingData_.n * tilingData_.q + indiceValue * tilingData_.q + i * tilingData_.qUbFactor;
+                int64_t dataLen = i == tilingData_.qLoopSize - 1 ? tilingData_.qUbTailFactor : tilingData_.qUbFactor;
                 CopyOutValues(xGmOffset, dataLen, qValues_);
             } 
         }
@@ -147,7 +148,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 } 
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<T> valuesLocal) 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<X_T> valuesLocal) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
     DataCopyPad(xGm_[offset], valuesLocal, copyParams);
@@ -165,9 +166,9 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64_t idx) 
 {
     //gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部 
-    if (idx > indicesOffsetBase_ + tillingData_->indicesUbFactor || idx < indicesOffsetBase_){
-        if (idx + copyInIndicesCount_ > tillingData_->m) {
-            copyInIndicesCount_ = tillingData_->m - idx; 
+    if (idx > indicesOffsetBase_ + tilingData_.indicesUbFactor || idx < indicesOffsetBase_){
+        if (idx + copyInIndicesCount_ > tilingData_.m) {
+            copyInIndicesCount_ = tilingData_.m - idx; 
         }
         CopyInIndices(idx, copyInIndicesCount_);
         indicesOffsetBase_ = idx;

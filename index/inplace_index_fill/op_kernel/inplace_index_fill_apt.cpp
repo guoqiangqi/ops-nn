@@ -25,6 +25,8 @@ using namespace InplaceIndexFill;
 #define SIMT_TILING_KEY_INT32 10001
 #define SIMT_TILING_KEY_INT64 10002
 
+
+
 extern "C" __global__ __aicore__ void inplace_index_fill(
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -43,7 +45,7 @@ extern "C" __global__ __aicore__ void inplace_index_fill(
         op.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT64)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimtTilingData, tilingData, tiling);
-        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op;
+        InplaceIndexFillSimt::InplaceIndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op;        
         op.Init(x, indices, value);
         op.Process();
     }
