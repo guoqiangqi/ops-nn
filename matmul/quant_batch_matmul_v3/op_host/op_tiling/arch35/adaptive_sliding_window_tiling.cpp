@@ -85,7 +85,7 @@ AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* co
 }
 
 AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(
-    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
+    gert::TilingContext* context, const DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(*out)
 {
     Reset();

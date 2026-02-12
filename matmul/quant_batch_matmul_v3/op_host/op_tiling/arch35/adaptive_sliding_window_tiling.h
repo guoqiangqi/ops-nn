@@ -48,7 +48,7 @@ struct AdaptiveSlidingWindow {
 class AdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit AdaptiveSlidingWindowTiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowTiling(gert::TilingContext *context, DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
+    AdaptiveSlidingWindowTiling(gert::TilingContext *context, const DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
     ~AdaptiveSlidingWindowTiling() override = default;
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
@@ -65,6 +65,9 @@ public:
     ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
+
+private:
+    void Reset();
 
 protected:
     ge::graphStatus CalcUbTiling() override;
@@ -108,7 +111,6 @@ protected:
     virtual void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size);
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
-    virtual void Reset();
 
     void LoadBalanceDataReset();
     bool OptimizeEdgeBasicBlock();
