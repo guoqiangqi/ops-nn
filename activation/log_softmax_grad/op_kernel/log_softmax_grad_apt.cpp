@@ -14,6 +14,7 @@
  */
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#include "adv_api/reduce/reduce.h"
 #else
 #include "kernel_operator.h"
 #endif
