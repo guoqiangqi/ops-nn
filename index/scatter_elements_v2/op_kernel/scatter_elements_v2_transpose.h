@@ -53,7 +53,7 @@ public:
         this->InitGatherIndices();
         uint64_t batchCores = this->coreNums / this->batchSize; // 每个batch可用的核数
         batchCores = batchCores > 0 ? batchCores : 1;
-        if (this->cols > this->rows) {
+        if (this->cols >= this->rows) {
             // 按列分核
             uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
             uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
@@ -178,12 +178,10 @@ private:
             static_cast<uint16_t>(colSize),
             static_cast<uint32_t>(rowSize * sizeof(U)),
             srcStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(U) - this->currentRows * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+            static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
-        DataCopyPadExtParams<U> dstPadParams{true, 0, 0, 0};
-        
-        DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams, dstPadParams);
+        DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
         this->PIPE_MTE3_S();
     }
 
