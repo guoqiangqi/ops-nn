@@ -81,7 +81,6 @@ public:
         binaryAddLast_ = tilingData_->binaryAddLast;
 
         epsilon_ = tilingData_->epsilon;
-        // to do
         if (powerOfTwoForR_ != 0) {
             nFactor_ = static_cast<float>(1) / static_cast<float>(powerOfTwoForR_);
             nCorrectionFactor_ = static_cast<float>(powerOfTwoForR_) / static_cast<float>(totalRLen_);
@@ -127,7 +126,6 @@ public:
             int64_t curA1Idx = curIdx / a0Outer_;
 
             uint32_t curTileA0Len = curA0Idx == (a0Outer_ - 1) ? tileA0Tail_ : tileA0Len_;
-            // printf("curTileA0Len:%d ", curTileA0Len);
 
             int64_t xOffset = curA1Idx * totalRLen_ * totalA0Len_ + // a1 offset
                               curA0Idx * tileA0Len_;                // a0 offset
@@ -544,7 +542,6 @@ public:
     __aicore__ inline void CalculateMeanRMoreThan8(
         __local_mem__ float* xInUb, __local_mem__ T_X* yOutUb, __local_mem__ float* meanOutUbAddr, int64_t curTileA0Len)
     {
-        // tiling TO DO
         uint16_t remainderLoopCount = (totalRLen_ - r1Quotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
         uint16_t quotientLoopCount = (r1Quotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
         uint32_t remainderOffset = r1Quotient_ * tileA0Len_;
@@ -1059,7 +1056,6 @@ public:
                 DataCopy(rsqrtVar, ((__local_mem__ float*)rstdUbAddr + k * VL_FP32));
                 for (uint16_t r = 0; r < rLoopCount; r++) {
                     DataCopy(x2, ((__local_mem__ float*)xInUb + r * rStride + k * VL_FP32));
-                    // Muls(y2, x2, static_cast<float>(1.0), pregLoop);
                     Sub(x2, x2, mean, pregLoop);
                     Mul(y2, x2, rsqrtVar, pregLoop);
                     Mul(y2, y2, gamma, pregLoop);
@@ -1171,25 +1167,9 @@ public:
         copyInParams.blockLen = curTileA0Len * sizeof(T_X);
         copyInParams.srcStride = (tileA0Len_ - curTileA0Len) * sizeof(T_X) / BLOCK_SIZE;
         copyInParams.dstStride = (totalA0Len_ - curTileA0Len) * sizeof(T_X);
-        // printf("CopyOutY length:%d", curTileRLen * curTileA0Len * sizeof(T_X));
         DataCopyPad<T_X, PaddingMode::Normal>(yGm_[yGmOffset], y, copyInParams);
         yQueue_.FreeTensor(y);
     }
-
-    // __aicore__ inline void CopyOutMeanVar(int64_t offset, int64_t curTileA0Len)
-    // {
-    //     LocalTensor<float> meanOutUb = meanQueue_.template DeQue<float>();
-    //     LocalTensor<float> VarOutUb = varianceQueue_.template DeQue<float>();
-    //     DataCopyExtParams copyInParams;
-    //     copyInParams.blockCount = 1;
-    //     copyInParams.blockLen = curTileA0Len * sizeof(float);
-    //     copyInParams.srcStride = 0;
-    //     copyInParams.dstStride = 0;
-    //     DataCopyPad(meanGm_[offset], meanOutUb, copyInParams);
-    //     DataCopyPad(varianceGm_[offset], VarOutUb, copyInParams);
-    //     meanQueue_.FreeTensor(meanOutUb);
-    //     varianceQueue_.FreeTensor(VarOutUb);
-    // }
 
     // global memory address
     GlobalTensor<T_X> xGm_;
