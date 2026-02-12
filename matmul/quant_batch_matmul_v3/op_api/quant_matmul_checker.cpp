@@ -473,7 +473,7 @@ x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 i
     return true;
 }
 
-bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, uint64_t &groupSize,
+bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, int64_t &groupSize,
                                          const char *dimensionName) const
 {
     if (scaleSize == 0ULL) {
