@@ -119,7 +119,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         a0 = xStorageShape.GetDim(DIM_4);
     } else if (format == FORMAT_ND) {
         OP_CHECK_IF(
-            xStorageShape.GetDimNum() >= ND_MIN_DIM_NUM && xStorageShape.GetDimNum() <= ND_MAX_DIM_NUM,
+            xStorageShape.GetDimNum() < ND_MIN_DIM_NUM || xStorageShape.GetDimNum() > ND_MAX_DIM_NUM,
             OP_LOGE(context_->GetNodeName(), "Dims should be 2~8 with ND format."), return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
