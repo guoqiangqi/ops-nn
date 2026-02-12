@@ -200,7 +200,7 @@ template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroA
 __aicore__ inline void ComputeOutWHIndex(
     AscendC::MicroAPI::RegTensor<int32_t>& wIndexReg, AscendC::MicroAPI::RegTensor<int32_t>& hIndexReg,
     const MicroAPI::RegTensor<T, Trait>& outWStart, const MicroAPI::RegTensor<T, Trait>& outHStart,
-    T curWIndex, T curHIndex, T wOutput, T cOutputAligned, T hKernel)
+    T curWIndex, T curHIndex, T wOutput, T cOutputAligned)
 {
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
     AscendC::MicroAPI::Adds(wIndexReg, (AscendC::MicroAPI::RegTensor<int32_t>&)outWStart, -curWIndex * cOutputAligned, preg);
@@ -705,7 +705,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
                     DoMulCNhwc<T1, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                         yAddr, gradAddr, parallelRegIndex, mask2, nOffset, wOutputActual, cOutputAligned, zeroConstReg,
-                        wMaxReg, hMaxReg, kH, kW, padDownH, padRightW, 0, wIndexReg, hIndexReg, tmplWRegIdx,
+                        wMaxReg, hMaxReg, kH, kW, padDownH, padRightW, 0, wIndexReg, hIndexReg,
                         (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
                 }
             }
