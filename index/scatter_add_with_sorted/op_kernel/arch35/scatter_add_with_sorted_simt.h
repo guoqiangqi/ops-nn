@@ -41,7 +41,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
         if (varRow < 0 || varRow >= varFirstDimSize) {
             continue;
         }
-        if (varRow != sortedIndices[startIndices]) {
+        if (indiceRow != startIndices) {
             if (varRow == sortedIndices[indiceRow - 1]) { // 当前线程对应索引与前一个索引相同，由前一个线程处理
                 continue;
             }
