@@ -64,6 +64,7 @@ private:
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
+    AscendC::printf("------------------------index_fill_init---------");
     if (blockIdx_ < tilingData_->front_core_num) {
         offset_ = blockIdx_ * tilingData_->loops_per_front_core * tilingData_->block_size;
     } else {
