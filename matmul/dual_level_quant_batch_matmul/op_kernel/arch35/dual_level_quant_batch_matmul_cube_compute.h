@@ -180,7 +180,8 @@ DLQBMM_CUBE_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::DataCopyScaleGmToL1(
     const DualLevelQbmmBasicBlockOffsetParams& blockParams, const L0CopyAndCalcParams& l0Params)
 {
-    uint64_t scaleKGmGroupNum = Ops::Base::CeilDiv(blockParams.kSize, MX_GROUPSIZE);
+    uint64_t kSizeAlign = Ops::Base::CeilAlign(blockParams.kSize, 64UL);
+    uint64_t scaleKGmGroupNum = Ops::Base::CeilDiv(kSizeAlign, MX_GROUPSIZE);
     uint64_t scaleKL1GroupNum = Ops::Base::CeilDiv(l0Params.scaleKL1Size, MX_GROUPSIZE);
 
     Dn2NzParams aScaleDn2NzParams;
