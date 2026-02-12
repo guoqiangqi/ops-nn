@@ -248,10 +248,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     //     return false; // kernelsplit only support fmap_format and output_format NCDHW
     // }
 
-    bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
-    if (!isPadAlign) {
-        return false;
-    }
+    // bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
+    // if (!isPadAlign) {
+    //     return false;
+    // }
 
     constexpr uint32_t bestBaseMN = 256; // kernel拆分M N最优基本块
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
