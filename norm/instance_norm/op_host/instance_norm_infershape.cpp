@@ -49,7 +49,7 @@ static ge::graphStatus InferShape4InstanceNorm(gert::InferShapeContext* context)
         if (i == 0) {
             mean_shape->SetDim(i, x_shape->GetDim(i));
             var_shape->SetDim(i, x_shape->GetDim(i));
-        } else if (i == 1 && (x_format == ge::FORMAT_NCHW || x_format == ge::FORMAT_NCDHW)) {
+        } else if (i == 1 && (x_format == ge::FORMAT_NCHW || x_format == ge::FORMAT_NCDHW || x_format == ge::FORMAT_ND)) {
             mean_shape->SetDim(i, x_shape->GetDim(i));
             var_shape->SetDim(i, x_shape->GetDim(i));
         } else if (i == (x_dim_num - 1) && (x_format == ge::FORMAT_NHWC || x_format == ge::FORMAT_NDHWC)) {
@@ -70,7 +70,7 @@ static graphStatus InferDataType4InstanceNorm(gert::InferDataTypeContext* contex
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4InstanceNorm");
     context->SetOutputDataType(0, context->GetInputDataType(0));
     context->SetOutputDataType(1, context->GetInputDataType(1));
-    context->SetOutputDataType(2, context->GetInputDataType(1));
+    context->SetOutputDataType(2, context->GetInputDataType(2));
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4InstanceNorm");
     return GRAPH_SUCCESS;
 }
