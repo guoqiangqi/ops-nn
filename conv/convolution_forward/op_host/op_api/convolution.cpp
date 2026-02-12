@@ -77,6 +77,8 @@ constexpr int64_t W_IN_TRANSPOSE_N2H_RULE_MAX = 64;
 constexpr int64_t W_K_TRANSPOSE_N2H_RULE_MAX = 10;
 constexpr int64_t N2H_W_IN_SIXTY = 60;
 constexpr int64_t N2H_W_IN_FORTY = 40;
+constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
+constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 32;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
 constexpr float MAX_WI_MULTIPLIER_FOR_LOW = 2.0f;
 constexpr float MIN_WI_MULTIPLIER_FOR_HIGH = 3.5f;
@@ -695,23 +697,13 @@ static aclnnStatus ResetStorageShape(const aclTensor *input, aclTensor *&output)
     return ACLNN_SUCCESS;
   }
 
-  auto storageShape = input->GetStorageShape();  // storageShape dim of output is same as input
   auto viewShape = output->GetViewShape();
-  if (viewShape.GetDimNum() < conv3dDimNum) {
-    OP_LOGE(ACLNN_ERR_INNER, "L0 func get ouput view shapeDim < 5.");
+  if (viewShape.GetDimNum() != conv3dDimNum) {
+    OP_LOGE(ACLNN_ERR_INNER, "L0 func get ouput view shapeDim != 5.");
     return ACLNN_ERR_INNER;
   }
-  if (storageShape.GetDimNum() < conv3dDimNum + 1) {
-    OP_LOGE(ACLNN_ERR_INNER, "L0 func get input storiage shapeDim < 6.");
-    return ACLNN_ERR_INNER;
-  }
-  storageShape[DIM_0] = viewShape[DIM_0];
-  storageShape[DIM_1] = viewShape[DIM_2];
-  storageShape[DIM_2] = (viewShape[DIM_1] + C0_BF16 - 1) / C0_BF16;
-  storageShape[H_DIM_NCDHW_INDEX] = viewShape[H_DIM_NCDHW_INDEX];
-  storageShape[W_DIM_NCDHW_INDEX] = viewShape[W_DIM_NCDHW_INDEX];
-  storageShape[C0_DIM_NDC1HWC0_INDEX] = C0_BF16;
-  output->SetStorageShape(storageShape);
+
+  output->SetStorageShape(viewShape);  // output为NCDHW格式
   return ACLNN_SUCCESS;
 }
 
@@ -857,26 +849,26 @@ const aclTensor *Conv3dv26HdFp16(const aclTensor *input, const aclTensor *weight
     return output;
 }
 
-const aclTensor *QuantConv3d6HdInt8To6HdBf16(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
+const aclTensor *QuantConv3d6HdInt8ToNCDHWBf16(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                              const aclTensor *scale, const aclTensor *offset, const aclIntArray *stride,
                                              const aclIntArray *padding, const aclIntArray *dilation, int groups,
                                              aclOpExecutor *executor)
 {
-    L0_DFX(QuantConv3d6HdInt8To6HdBf16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
+    L0_DFX(QuantConv3d6HdInt8ToNCDHWBf16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
     auto output =
-        executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
+        executor->AllocTensor(op::DataType::DT_BF16, input->GetOriginalFormat(), input->GetOriginalFormat());
     Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output, executor);
     return output;
 }
 
-const aclTensor *QuantConv3d6HdInt8To6HdFp16(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
+const aclTensor *QuantConv3d6HdInt8ToNCDHWFp16(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                              const aclTensor *scale, const aclTensor *offset, const aclIntArray *stride,
                                              const aclIntArray *padding, const aclIntArray *dilation, int groups,
                                              aclOpExecutor *executor)
 {
-    L0_DFX(QuantConv3d6HdInt8To6HdFp16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
+    L0_DFX(QuantConv3d6HdInt8ToNCDHWFp16, input, weight, bias, scale, offset, stride, padding, dilation, groups);
     auto output =
-        executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(), input->GetOriginalFormat());
+        executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetOriginalFormat(), input->GetOriginalFormat());
     Conv3dv2WithFlag(input, weight, bias, scale, offset, stride, padding, dilation, groups, false, output, executor);
     return output;
 }
@@ -1130,18 +1122,20 @@ static bool CheckPreTransposeEnable(const aclTensor *weight, int groups) {
             return false;
         }
     }
-    uint64_t weightC = weightShape[C_DIM_NCDHW_INDEX];
-    uint64_t weightD = weightShape[D_DIM_NCDHW_INDEX];
-    uint64_t weightH = weightShape[H_DIM_NCDHW_INDEX];
-    uint64_t weightW = weightShape[W_DIM_NCDHW_INDEX];
+    uint64_t cout = weightShape[N_DIM_NCDHW_INDEX];
+    uint64_t cin = weightShape[C_DIM_NCDHW_INDEX];
+    uint64_t dk = weightShape[D_DIM_NCDHW_INDEX];
+    uint64_t hk = weightShape[H_DIM_NCDHW_INDEX];
+    uint64_t wk = weightShape[W_DIM_NCDHW_INDEX];
 
-    if (weightD * weightH * weightW <= 1) {
+    if (dk * hk * wk <= 1) {
         return false;
     }
-    if ((weightC != 16 && weightC < 32) || weightC <= weightH * weightW) {
+    // 经验值，超出范围计算获得的收益小于引入transpose算子的损耗
+    if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
     }
-    return true;
+    return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
 
 static aclnnStatus N2HOptimize(const aclTensor *&input, aclTensor *&output,
@@ -1269,9 +1263,10 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     if (groups > 1 || params.input->GetDataType() == DataType::DT_FLOAT ||
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) ||
         IsConv3DTransposeUseV2(params)) {
+        OP_LOGD("conv3dtranspose: useHf32 is: %d, hf32 is %ld", useHf32, hf32);
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr),
                                           OP_OUTPUT(output), OP_ATTR(stride5, pad5, dilation5, groups,
-                                          dataFormat, outputPad5, 0, paddingP, hf32),
+                                          dataFormat, outputPad5, 0, useHf32, paddingP, hf32),
                                           OP_MODE(execMode));
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
