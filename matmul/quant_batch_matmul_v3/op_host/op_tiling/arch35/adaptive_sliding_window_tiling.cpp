@@ -749,6 +749,7 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
     uint64_t baseBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0;
 
+    
     // 计算scaleFactorA, scaleFactorB
     // 来自K轴的约束
     uint32_t scaleFactorAMax =
