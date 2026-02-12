@@ -12,7 +12,11 @@
  * \file log_softmax_grad.cpp
  * \brief
  */
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 #include "arch35/log_softmax_grad_ar_small_r.h"
 #include "arch35/log_softmax_grad_ar_full_load.h"
 #include "arch35/log_softmax_grad_ar_recompute.h"

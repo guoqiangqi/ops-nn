@@ -18,7 +18,11 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 #include "log_softmax_grad_base.h"
 
 namespace LogSoftmaxGradOps

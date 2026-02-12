@@ -17,7 +17,11 @@
 #define LOG_SOFTMAX_GRAD_AR_FULL_LOAD_H
 
 #include "kernel_tiling/kernel_tiling.h"
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 #include "../inc/platform.h"
 #include "log_softmax_grad_base.h"
 
