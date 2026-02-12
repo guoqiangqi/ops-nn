@@ -564,6 +564,9 @@ static aclnnStatus Conv2dWithFlag(const aclTensor *input, const aclTensor *weigh
     return ACLNN_SUCCESS;
 }
 
+
+
+
 const aclTensor *Conv2dV2NCHW(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                               op::DataType outputDtype, const aclIntArray *stride, const aclIntArray *padding,
                               const aclIntArray *dilation, int groups, bool useHf32, aclOpExecutor *executor)
