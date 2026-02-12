@@ -98,7 +98,24 @@ ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 
 void InplaceIndexFillTilingSimd::DumpTilingInfo()
 {
- 	// OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+ 	std::ostringstream info;
+    info << "p: " << tilingData_->p << std::endl;
+    info << "n: " << tilingData_->n << std::endl;
+    info << "q: " << tilingData_->q << std::endl;
+    info << "indicesNum: " << tilingData_->indicesNum << std::endl;
+    info << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
+    info << "perBlockData: " << tilingData_->perBlockData << std::endl;
+    info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
+    info << "tailBlockNum: " << tilingData_->tailBlockNum << std::endl;
+    info << "qBlockFactor_: " << tilingData_->qBlockFactor << std::endl;
+    info << "qUsedCoreNum_: " << tilingData_->qUsedCoreNum << std::endl;
+    info << "qBufferSize: " << tilingData_->qBufferSize << std::endl;
+    info << "indicesBufferSize: " << tilingData_->indicesBufferSize << std::endl;
+    info << "indicesUbFactor: " << tilingData_->indicesUbFactor << std::endl;
+    info << "qUbFactor: " << tilingData_->qUbFactor << std::endl;
+    info << "qLoopSize: " << tilingData_->qLoopSize << std::endl;
+    info << "qUbTailFactor: " << tilingData_->qUbTailFactor << std::endl;
+    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
 void InplaceIndexFillTilingSimd::SetTilingData()  {

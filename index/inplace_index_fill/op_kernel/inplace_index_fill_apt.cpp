@@ -25,17 +25,23 @@ using namespace InplaceIndexFill;
 #define SIMT_TILING_KEY_INT32 10001
 #define SIMT_TILING_KEY_INT64 10002
 
+static constexpr int64_t B64 = 8;
+template <typename T>
+struct ComputeTypeGet {
+    using type = typename std::conditional<sizeof(T) == B64, int64_t, T>::type;
+};
 
 
 extern "C" __global__ __aicore__ void inplace_index_fill(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::TPipe pipe;
+    using xType = typename ComputeTypeGet<DTYPE_X>::type;
     REGISTER_TILING_DEFAULT(InplaceIndexFillSimtTilingData);
     if (TILING_KEY_IS(SIMD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 1000", InplaceIndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexFillSimdTilingData, tilingData, tiling);
-        InplaceIndexFillSimd<DTYPE_X, DTYPE_INDICES> op(tilingData, pipe);
+        InplaceIndexFillSimd<xType, DTYPE_INDICES> op(tilingData, pipe);
         op.Init(x, indices, value, workspace);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_TILING_KEY_INT32)) {
