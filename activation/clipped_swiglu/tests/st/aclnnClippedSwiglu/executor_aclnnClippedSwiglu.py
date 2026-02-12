@@ -23,9 +23,14 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 class FunctionAclnnClippedSwiglu(AclnnBaseApi):
 
     def init_by_input_data(self, input_data):
+        import random
+        import ctypes
+        from atk.tasks.backends.lib_interface.acl_wrapper import AclTensor
+
         input_args, output_packages = super().init_by_input_data(input_data)
         input_x = self.backend.acl_tensor_to_torch(input_args[0])
-        group_index = self.backend.acl_tensor_to_torch(input_args[1])
+        if type(input_args[1]).__name__ != "c_void_p":
+            group_index = self.backend.acl_tensor_to_torch(input_args[1])
         dim = input_args[2].value
         
         self.dim = dim if dim >= 0 else dim + input_x.dim() 
@@ -42,11 +47,14 @@ class FunctionAclnnClippedSwiglu(AclnnBaseApi):
                 self.after_shape = [int(1), int(torch.prod(torch.tensor(shape[dim:])).item()) // 2]
         else:
             self.after_shape = [int(1), shape[0] // 2]
-        if group_index.shape == torch.Size([0]):
-            input_args[1] = ctypes.c_void_p(0)
-            self.groupsum = None # groupIndex未输入
+        if type(input_args[1]).__name__ == "c_void_p":
+            AclTensorPtr = ctypes.POINTER(AclTensor)
+            null_void_ptr = ctypes.c_void_p(None)
+            null_tensor_ptr = ctypes.cast(null_void_ptr, AclTensorPtr)
+            input_args[1] = null_tensor_ptr
+            self.groupsum = None
         else:
-            self.groupsum = int(min(torch.sum(group_index).item(), dim1)) # 总组数
+            self.groupsum = int(min(torch.sum(group_index).item(), dim1))
         self.res_shape = list(shape)
         self.res_shape[dim] = self.res_shape[dim] // 2
 
@@ -62,21 +70,13 @@ class FunctionAclnnClippedSwiglu(AclnnBaseApi):
             # 消除合轴
             torch_tensor = torch_tensor.reshape(res_shape) 
             
-             
         return output
-        
-
-    def get_cpp_func_signature_type(self):
-            return "aclnnStatus aclnnClippedSwigluGetWorkspaceSize(const aclTensor* x, const aclTensor* groupIndexOptional, int64_t dim, double alpha, double limit, double bias, bool interleaved, const aclTensor* out, uint64_t *workspaceSize, aclOpExecutor **executor)"
-
 
 @register("function_clipped_swiglu")
 class FunctionClippedSwiglu(BaseApi):
     
     def clipped_swiglu_golden(self, input_x, input_group_index, dim=-1, alpha=1.702, limit=7.0, 
                         bias=1.0, interleaved=True):
-        if input_group_index.shape == torch.Size([0]):
-            input_group_index = None
         dim = dim if dim >= 0 else dim + input_x.dim()
         dtype = input_x.dtype
         if input_x.dtype in [torch.bfloat16, torch.float16]:
@@ -106,13 +106,13 @@ class FunctionClippedSwiglu(BaseApi):
         x_glu = x_glu.clamp(min=None, max=limit)
         x_linear = x_linear.clamp(min=-limit, max=limit)
         sigmoid_part = torch.sigmoid(alpha * x_glu)
-        result = x_glu * sigmoid_part * (x_linear + bias) # [1, 192]
-        result = torch.cat((result, remain_tensor), dim=0) # [1, 192]
-        res_shape = list(input_x.shape) # [16, 24]
-        res_shape[dim] = res_shape[dim] // 2 # [8, 24]
+        result = x_glu * sigmoid_part * (x_linear + bias)
+        result = torch.cat((result, remain_tensor), dim=0)
+        res_shape = list(input_x.shape)
+        res_shape[dim] = res_shape[dim] // 2
 
         if result.numel() != 0:
-            result = result.reshape(res_shape)  # [1, 192] => [8, 24]
+            result = result.reshape(res_shape)
         if dtype == torch.bfloat16:
             result = result.to(torch.bfloat16)
         elif dtype == torch.float16:
@@ -127,6 +127,5 @@ class FunctionClippedSwiglu(BaseApi):
         limit = input_data.kwargs['limit']
         bias = input_data.kwargs['bias']
         interleaved = input_data.kwargs['interleaved']
-        print("BaseApi __call__")
         y = self.clipped_swiglu_golden(input_x, input_group_index, dim, alpha, limit, bias, interleaved)
         return y
