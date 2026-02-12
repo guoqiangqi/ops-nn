@@ -24,21 +24,28 @@ namespace ge {
 * through normalization of the layers' inputs by re-centering and re-scaling.
 
 * @par Inputs:
-* @li x: A 4D/5D tensor of type float16/bfloat16/float32, with format NCHW/NHWC/NCDHW/NDHWC. describing the feature_map.
-* @li gamma: A 1D tensor with the shape is same as dim C of input x, support dtypes are related to input x dtype,
-* the following combinations are supported: [x: float16, gamma: float16/float32], [x: bfloat16, gamma:
-bfloat16/float32], [x: float32, gamma: float32].
-* describing the gamma.
-* @li beta: A 1D tensor of the same dtype and shape as input gamma, describing the bias. \n
+* Three inputs, including:
+* @li x: Empty tensors are not supported. Must be one of the following types: bfloat16, float16, float32.
+         4D/5D with format NCHW/NHWC/NCDHW/NDHWC.
+         2D~8D with format ND, the second dim is fixed as the dim C.
+* @li gamma: Empty tensors are not supported. An ND Tensor. 
+             The data type is same as input x, if not, explicitly set to float32.
+             The shape is same as dim C of input x.
+* @li beta: Empty tensors are not supported. An ND tensor of the same dtype and shape as input gamma.
 
 * @par Attributes:
-* @li data_format: An optional String, the value used for the data type of x and y. Defaults to "NDHWC".
-* @li epsilon: An optional float32, small value added to variance to avoid dividing by zero. Defaults to "1e-6". \n
+* Two attributes, including:
+* @li data_format: A optional attribute, the type is string. Defaults to "NDHWC".
+* @li epsilon: A optional attribute, the type is float. Defaults to "1e-6".
 
 * @par Outputs:
-* @li y: A 4D/5D tensor of the same dtype, shape and format as input x, describing the result.
-* @li mean: A 1D tensor of the same dtype and shape as x, describing the mean.
-* @li variance: A 1D tensor of the same dtype and shape as x, describing the var.
+* Three outputs, including:
+* @li y: Empty tensors are not supported. The shape, data type and format are the same as the input x.
+* @li mean: Empty tensors are not supported. An ND tensor of the same dtype as input gamma, 
+            the number of dim is same as input x, 
+            the shape size of the non-reduction axis it the same as input x, 
+            the reduction axis is 1.
+* @li variance: Empty tensors are not supported. An ND tensor of the same dtype and shape as output mean.
 */
 
 REG_OP(InstanceNorm)
@@ -48,7 +55,7 @@ REG_OP(InstanceNorm)
     .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(mean, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(variance, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .ATTR(data_format, String, "NCHW")
+    .ATTR(data_format, String, "NDHWC")
     .ATTR(epsilon, Float, 1e-6f)
     .OP_END_FACTORY_REG(InstanceNorm)
 } // namespace ge
