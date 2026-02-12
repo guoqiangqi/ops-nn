@@ -33,10 +33,14 @@ constexpr uint64_t BUFFER_NUM = 2;
 constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
 constexpr uint64_t SPLITQ_SIZE = 2048;
 constexpr uint64_t MAX_MASK_SIZE = 2048;
+constexpr uint64_t SIMD_THRESHPLD = 128;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
 
 bool IndexFillSimdTiling::IsCapable()
 {
+    if (inputData.Q * dtypeSize_ <= SIMD_THRESHPLD) {
+        return false;
+    }
     return true;
 }
 
@@ -123,12 +127,12 @@ ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimdTiling::GetTilingKey() const
 {
-    return INDEX_FILL_SIMT_TILING_KEY;
+    return INDEX_FILL_SIMD_TILING_KEY;
 }
 
 void IndexFillSimdTiling::SetTilingData()
 {
-    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    IndexFillNS::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFillNS::IndexFillSimdTilingData>();
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
@@ -151,7 +155,7 @@ void IndexFillSimdTiling::SetTilingData()
 
 void IndexFillSimdTiling::DumpTilingInfo()
 {
-    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    IndexFillNS::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFillNS::IndexFillSimdTilingData>();
     std::ostringstream info;
     info << ", p: " << tilingData->p;
     info << ", n: " << tilingData->n;
@@ -174,5 +178,5 @@ void IndexFillSimdTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 2);
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 1);
 } // namespace optiling
