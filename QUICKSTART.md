@@ -84,7 +84,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     ```
 -   **检查CANN安装**
     
-    执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本，目前是CANN 8.5.0。
+    执行如下命令查看CANN Toolkit版本信息，默认最新商发版本（目前是8.5.0）。
     
     ```bash
     cat /usr/local/Ascend/ascend-toolkit/latest/opp/version.info
@@ -118,7 +118,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     
     -   **检查CANN安装**：
 
-        执行如下命令查看CANN Toolkit版本信息，是否为最新商发版本，目前是CANN 8.5.0。
+        执行如下命令查看CANN Toolkit版本信息，默认最新商发版本（目前是8.5.0）。
         
         ```bash
         cat /home/developer/Ascend/ascend-toolkit/latest/opp/version.info
@@ -132,7 +132,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 1. 获取项目源码。
 
-    无论Docker或WebIDE环境，默认提供最新商发分支源码（目前是CANN 8.5.0）。如需获取其他分支源码，可通过如下命令下载，\$\{tag\_version\}需替换为目标分支标签名，算子仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
+    无论Docker或WebIDE环境，默认提供最新商发分支源码（目前是8.5.0）。如需获取其他分支源码，可通过如下命令下载，\$\{tag\_version\}需替换为目标分支标签名，算子仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
 
     ```bash
     git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
