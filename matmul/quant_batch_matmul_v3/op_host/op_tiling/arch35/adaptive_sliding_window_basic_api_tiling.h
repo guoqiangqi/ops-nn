@@ -25,8 +25,8 @@ namespace optiling {
 class AdaptiveSlidingWindowBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context,
-                                        DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    AdaptiveSlidingWindowBasicAPITiling(const gert::TilingContext *context,
+                                        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
     ~AdaptiveSlidingWindowBasicAPITiling() override = default;
 
     // 2、获取INPUT/OUTPUT/ATTR信息
@@ -40,10 +40,12 @@ public:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+private:
+    void Reset();
+
 protected:
     bool IsCapable() override;
     uint64_t GetBatchCoreCnt() const override;
-    void Reset() override;
     bool AnalyseSlidingWinInfo() override;
     void IsAFullLoad() override;
     void SetTilingData() override;
