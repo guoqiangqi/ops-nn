@@ -24,17 +24,19 @@
 #include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
 #include "../block/block_scheduler_qbmm.h"
+#include "include/experimental/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 #define QBMM_MX_KERNEL_CLASS_TEM_PARAMS \
-    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
-#define QBMM_MX_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler
+    template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler, bool isAtomicAdd>
+#define QBMM_MX_KERNEL_FUN_TEM_PARAMS ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, isAtomicAdd
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
 using namespace AscendC;
+using namespace AscendC::Te;
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 class QuantMmBatchMX {
@@ -44,9 +46,12 @@ public:
     __aicore__ inline ~QuantMmBatchMX()
     {}
 
+    static constexpr bool transA = BlockMmad::transA;
+    static constexpr bool transB = BlockMmad::transB;
+
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, 
-        BlockMmad::transA, BlockMmad::transB>::SchedulerOp;
+        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA,
+        transB>::SchedulerOp;
 
     using BlockMmadParams = typename BlockMmad::Params;
     using L1Params = typename BlockMmad::L1Params;
@@ -244,17 +249,17 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     auto layoutA = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.k));
     auto layoutB = MakeLayout(MakeShape(params.problemShape.k, params.problemShape.n));
     auto layoutC = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.n));
-    gmA_ = MakeTensor(MakeGmemPtr<AType>(params.mmadParams.aGmAddr + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
-    gmB_ = MakeTensor(MakeGmemPtr<BType>(params.mmadParams.bGmAddr + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
-    gmC_ = MakeTensor(MakeGmemPtr<CType>(params.mmadParams.cGmAddr + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
+    gmA_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
+    gmB_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr) + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
+    gmC_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr) + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
     if (isBias_) {
         auto layoutBias = MakeLayout(MakeShape(1, params.problemShape.n));
-        gmBias_ = MakeTensor(MakeGmemPtr<BiasType>(params.mmadParams.biasGmAddr + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
+        gmBias_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
     }
     auto layoutX1Scale = MakeScaleANDLayout(MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
     auto layoutX2Scale = MakeScaleBNDLayout(MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
-    gmX1scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.pertokenScaleGmAddr + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
-    gmX2scale_ = MakeTensor(MakeGmemPtr<fp8_e8m0_t>(params.mmadParams.scaleGmAddr + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
+    gmX1scale_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
+    gmX2scale_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
