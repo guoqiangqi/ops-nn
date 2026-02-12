@@ -100,11 +100,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFil
     }
 }
 
-template <typename xType>
-__aicore__ inline void CommonCopyIn(LocalTensor<xType> dstLocal, GlobalTensor<xType> srcGm, uint64_t offset, uint64_t copyLen)
+template <typename T>
+__aicore__ inline void CommonCopyIn(LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint64_t copyLen)
 {   
-    DataCopyExtParams dataCoptExtParams = {1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
-    DataCopyPadExtParams<xType> dataCopyPadExtParams = {false, 0, 0, 0};
+    DataCopyExtParams dataCoptExtParams = {1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> dataCopyPadExtParams = {false, 0, 0, 0};
     DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
 }
 
@@ -149,8 +149,8 @@ __aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64
         }
 
         curIndexSize_ = copyLen;
-        LocalTensor<DTYPE_INDICES> tmpLocal = indicesBuf_.Get<DTYPE_INDICES>();
-        CommonCopyIn(tmpLocal, maskGm_, indicesOffsetBase_, copyLen);
+        LocalTensor<int8_t> tmpLocal = indicesBuf_.Get<int8_t>();
+        CommonCopyIn<int8_t>(tmpLocal, maskGm_, indicesOffsetBase_, copyLen);
 
         event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
