@@ -348,7 +348,6 @@ std::string ReverseSequenceBSATiling::TilingDataToString()
     str += " splitMode:" + std::to_string(tilingData->splitMode);
     str += " gatherUbSize:" + std::to_string(tilingData->gatherUbSize);
     str += " dtypeSize:" + std::to_string(tilingData->dtypeSize);
-    printf("bsa tiling info is : %s\n", str.c_str());
     return str;
 }
 

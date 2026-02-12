@@ -507,7 +507,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenGatherDimBIndex(
             MicroAPI::Duplicate(vOne, (U)1, p0);
             MicroAPI::Div(vd1, v0, v1, p0);
             MicroAPI::Sub(vd2, v2, vd1, p0);
-            MicroAPI::Sub(vd3, vd2, vOne, p0); 
+            MicroAPI::Sub(vd3, vd2, vOne, p0);
             MicroAPI::Mul(vd4, vd3, v1, p0); // (dimSNum - i/ dimA - 1) * stride
             MicroAPI::Mul(vd5, vd1, v1, p0);
             // i % dimA
