@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_geir_gelu_quant.cpp
+ * \file test_geir_instance_norm.cpp
  * \brief
  */
 
@@ -21,6 +21,7 @@
 #include <string>
 #include <map>
 #include "assert.h"
+
 #include "graph.h"
 #include "types.h"
 #include "tensor.h"
@@ -29,7 +30,8 @@
 #include "ge_api.h"
 #include "array_ops.h"
 #include "ge_ir_build.h"
-#include "../op_graph/adam_apply_one_proto.h"
+
+#include "../op_graph/instance_norm_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -38,84 +40,65 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
-#define ADD_INPUT_NCHW(intputIndex, intputName, intputDtype, inputShape)                                             \
-    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                              \
-    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                    \
-    TensorDesc placeholder##intputIndex##_desc =                                                                \
-        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_NCHW, intputDtype);                        \
-    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                           \
-    placeholder##intputIndex##_desc.SetFormat(FORMAT_NCHW);                                                       \
-    Tensor tensor_placeholder##intputIndex;                                                                     \
-    ret = GenOnesDataFloat32(                                                                                   \
-        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, 2); \
-    if (ret != SUCCESS) {                                                                                       \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
-        return FAILED;                                                                                          \
-    }                                                                                                           \
-    placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                              \
-    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                             \
-    input.push_back(tensor_placeholder##intputIndex);                                                           \
-    graph.AddOp(placeholder##intputIndex);                                                                      \
-    instanceNorm1.set_input_##intputName(placeholder##intputIndex);                                             \
+#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                          \
+    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                           \
+    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0); \
+    TensorDesc placeholder##intputIndex##_desc =                                             \
+        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);     \
+    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
+    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                    \
+    Tensor tensor_placeholder##intputIndex;                                                  \
+    ret = GenOnesDataFloat32(placeholder##intputIndex##_shape,                               \
+        tensor_placeholder##intputIndex,                                                     \
+        placeholder##intputIndex##_desc,                                                     \
+        2);                                                                                  \
+    if (ret != SUCCESS) {                                                                    \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());       \
+        return FAILED;                                                                       \
+    }                                                                                        \
+    placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);           \
+    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);          \
+    input.push_back(tensor_placeholder##intputIndex);                                        \
+    graph.AddOp(placeholder##intputIndex);                                                   \
+    add1.set_input_##intputName(placeholder##intputIndex);                                   \
     inputs.push_back(placeholder##intputIndex);
 
-#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                             \
-    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                              \
-    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                    \
-    TensorDesc placeholder##intputIndex##_desc =                                                                \
-        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);                        \
-    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                           \
-    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                       \
-    Tensor tensor_placeholder##intputIndex;                                                                     \
-    ret = GenOnesDataFloat32(                                                                                   \
-        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, 2); \
-    if (ret != SUCCESS) {                                                                                       \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
-        return FAILED;                                                                                          \
-    }                                                                                                           \
-    placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                              \
-    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                             \
-    input.push_back(tensor_placeholder##intputIndex);                                                           \
-    graph.AddOp(placeholder##intputIndex);                                                                      \
-    instanceNorm1.set_input_##intputName(placeholder##intputIndex);                                             \
+#define ADD_INPUT_ATTR(attrName, attrValue)                                                  \
+    add1.set_attr_##attrName(attrValue);
+
+#define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                    \
+    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                           \
+    auto placeholder##intputIndex = op::Const("placeholder" + intputIndex);                  \
+    TensorDesc placeholder##intputIndex##_desc =                                             \
+        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);     \
+    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
+    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                    \
+    Tensor tensor_placeholder##intputIndex;                                                  \
+    ret = GenOnesData(placeholder##intputIndex##_shape,                                      \
+        tensor_placeholder##intputIndex,                                                     \
+        placeholder##intputIndex##_desc,                                                     \
+        intputDtype,                                                                         \
+        2);                                                                                  \
+    if (ret != SUCCESS) {                                                                    \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());       \
+        return FAILED;                                                                       \
+    }                                                                                        \
+    placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);              \
+    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);          \
+    graph.AddOp(placeholder##intputIndex);                                                   \
+    add1.set_input_##intputName(placeholder##intputIndex);                                   \
+    add1.update_input_desc_##intputName(placeholder##intputIndex##_desc);                    \
     inputs.push_back(placeholder##intputIndex);
 
-#define ADD_INPUT_ATTR(attrName, attrValue) instanceNorm1.set_attr_##attrName(attrValue);
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                        \
+    TensorDesc outputName##outputIndex##_desc =                                             \
+        TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype);                          \
+    add1.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
-#define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                                   \
-    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                          \
-    auto placeholder##intputIndex = op::Const("placeholder" + intputIndex);                                 \
-    TensorDesc placeholder##intputIndex##_desc =                                                            \
-        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);                    \
-    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                       \
-    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                   \
-    Tensor tensor_placeholder##intputIndex;                                                                 \
-    ret = GenOnesData(                                                                                      \
-        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, \
-        intputDtype, 2);                                                                                    \
-    if (ret != SUCCESS) {                                                                                   \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                      \
-        return FAILED;                                                                                      \
-    }                                                                                                       \
-    placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);                             \
-    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                         \
-    graph.AddOp(placeholder##intputIndex);                                                                  \
-    instanceNorm1.set_input_##intputName(placeholder##intputIndex);                                         \
-    instanceNorm1.update_input_desc_##intputName(placeholder##intputIndex##_desc);                          \
-    inputs.push_back(placeholder##intputIndex);
-
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \
-    TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
-    instanceNorm1.update_output_desc_##outputName(outputName##outputIndex##_desc);
-
-#define ADD_OUTPUT_NCHW(outputIndex, outputName, outputDtype, outputShape)                                     \
-    TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_NCHW, outputDtype); \
-    instanceNorm1.update_output_desc_##outputName(outputName##outputIndex##_desc);
-
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
 
 string GetTime()
 {
@@ -208,18 +191,22 @@ int CreateOppInGraph(
 {
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
-    auto instanceNorm1 = op::InstanceNorm("instanceNorm1");
-    ADD_INPUT_NCHW(1, x, inDtype, {4, 3, 2, 2});
-    ADD_INPUT(2, gamma, inDtype, {3});
-    ADD_INPUT(3, beta, inDtype, {3});
-    ADD_OUTPUT_NCHW(1, y, inDtype, {4, 3, 2, 2});
-    ADD_OUTPUT(2, mean, inDtype, {4, 3, 1, 1});
-    ADD_OUTPUT(3, variance, inDtype, {4, 3, 1, 1});
+    auto add1 = op::InstanceNorm("add1");
+    std::vector<int64_t> xShape = {4, 3, 2, 2};
+    std::vector<int64_t> gammaShape = {3};
+    std::vector<int64_t> meanShape = {4, 3, 1, 1};
 
-    ADD_INPUT_ATTR(data_format, "NCHW");
+    ADD_INPUT(0, x, inDtype, xShape);
+    ADD_INPUT(1, gamma, inDtype, gammaShape);
+    ADD_INPUT(2, beta, inDtype, gammaShape);
+    ADD_OUTPUT(0, y, inDtype, xShape);
+    ADD_OUTPUT(1, mean, inDtype, meanShape);
+    ADD_OUTPUT(2, variance, inDtype, meanShape);
+
+    ADD_INPUT_ATTR(data_format, "ND");
     ADD_INPUT_ATTR(epsilon, 1e-5);
 
-    outputs.push_back(instanceNorm1);
+    outputs.push_back(add1);
     // 添加完毕
     return SUCCESS;
 }

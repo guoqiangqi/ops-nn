@@ -23,6 +23,8 @@ constexpr int64_t NCHW_DIM_NUM = 4;
 constexpr int64_t NCDHW_DIM_NUM = 5;
 constexpr int64_t NHWC_DIM_NUM = 4;
 constexpr int64_t NDHWC_DIM_NUM = 5;
+constexpr int64_t ND_MIN_DIM_NUM = 2;
+constexpr int64_t ND_MAX_DIM_NUM = 8;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
@@ -115,6 +117,13 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
             a1 = xStorageShape.GetDim(DIM_0);
             r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
             a0 = xStorageShape.GetDim(DIM_4);
+    } else if (format == FORMAT_ND) {
+        OP_CHECK_IF(
+            xStorageShape.GetDimNum() >= ND_MIN_DIM_NUM && xStorageShape.GetDimNum() <= ND_MAX_DIM_NUM,
+            OP_LOGE(context_->GetNodeName(), "Dims should be 2~8 with ND format."), return ge::GRAPH_FAILED);
+            a1 = xStorageShape.GetDim(DIM_0);
+            a0 = xStorageShape.GetDim(DIM_1);
+            r = xStorageShape.GetShapeSize() / a1 / a0;
     } else {
         OP_LOGE(context_->GetNodeName(), "Not supported format.");
         return ge::GRAPH_FAILED;

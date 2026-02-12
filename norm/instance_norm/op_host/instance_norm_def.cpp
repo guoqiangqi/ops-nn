@@ -141,7 +141,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
+        this->Attr("data_format").AttrType(OPTIONAL).String("NDHWC");
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
 
         OpAICoreConfig aicore_config;

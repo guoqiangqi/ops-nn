@@ -37,7 +37,7 @@ void InstanceNormARWelfordTiling::Reset(gert::TilingContext* context)
 
 bool InstanceNormARWelfordTiling::IsCapable()
 {
-    if (format != FORMAT_NCHW && format != FORMAT_NCDHW) {
+    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
         // NHWC和NHDWC场景中，如果a0是1，也放在AR模版处理
         if (a0 != 1) {
             return false;

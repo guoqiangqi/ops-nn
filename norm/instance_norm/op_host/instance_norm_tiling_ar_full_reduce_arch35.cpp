@@ -39,7 +39,7 @@ constexpr int64_t R_MAX_VALUE = 16384;
 bool InstanceNormARFullReduceTiling::IsCapable()
 {
     // ARA当a0=1的特例纳入此场景
-    if (format != FORMAT_NCHW && format != FORMAT_NCDHW) {
+    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
         if (a0 != 1) {
             return false;
         }
