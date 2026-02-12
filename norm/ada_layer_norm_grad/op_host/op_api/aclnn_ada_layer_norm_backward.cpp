@@ -81,9 +81,9 @@ inline static bool CheckOptionalDtype(const aclTensor* tensorOptional)
 }
 
 static bool CheckDtype(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd, 
-    const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift, const aclTensor* gradInputOut, 
-    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut)
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd, const aclTensor* mean,  
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* gradInputOut, 
+    const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, const aclTensor* gradWeightOut, const aclTensor* gradBiasOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
@@ -141,9 +141,9 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
 //TODO:是否需要增加ada的偏移shiftMSA
 static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
-    const aclTensor* mean, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift,
-    const aclBoolArray* outputMask, const aclTensor* gradInputOut, const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, 
-    const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, int64_t M, int64_t N, int64_t BH)
+    const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,
+    const aclBoolArray* outputMask, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
+    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N, int64_t BH)
 {
     // 1.检查输入维度是否小于8维
     OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
@@ -246,18 +246,18 @@ static bool CheckShape(
             ToString(gradBiasOut->GetViewShape()).GetString(), N);
         return false;
     }
-    if ((*outputMask)[GRAD_SCALE_INDEX] && gradScaleOut->GetViewShape().GetShapeSize() != N) {
+    if ((*outputMask)[GRAD_SCALE_INDEX] && gradScaleOut->GetViewShape().GetShapeSize() != BH) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradScaleOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradScaleOut->GetViewShape()).GetString(), N);
+            ToString(gradScaleOut->GetViewShape()).GetString(), BH);
         return false;
     }
-    if ((*outputMask)[GRAD_SHIFT_INDEX] && gradShiftOut->GetViewShape().GetShapeSize() != N) {
+    if ((*outputMask)[GRAD_SHIFT_INDEX] && gradShiftOut->GetViewShape().GetShapeSize() != BH) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradShiftOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradShiftOut->GetViewShape()).GetString(), N);
+            ToString(gradShiftOut->GetViewShape()).GetString(), BH);
         return false;
     }
 
@@ -265,20 +265,20 @@ static bool CheckShape(
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean,const aclTensor* rstd, 
-    const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* scale, const aclTensor* shift, const aclBoolArray* outputMask, 
+    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclBoolArray* outputMask, 
     aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
     int64_t M, int64_t N, int64_t BH)
 {
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(
-        CheckDtype(gradOut, input, mean, rstd, weightOptional, biasOptional, scale, shift, gradInputOut, gradWeightOut, 
-        gradBiasOut, gradScaleOut, gradShiftOut), ACLNN_ERR_PARAM_INVALID);
+        CheckDtype(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut, gradScaleOut, gradShiftOut,
+        gradWeightOut, gradBiasOut), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查入参间的shape关系
     CHECK_RET(
         CheckShape(
-            gradOut, input, normalizedShape, mean, rstd, weightOptional, biasOptional, scale, shift, outputMask, gradInputOut,
-            gradWeightOut, gradBiasOut,gradScaleOut, gradShiftOut, M, N, BH),
+            gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, outputMask, gradInputOut,
+            gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH),
         ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -355,8 +355,8 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     int64_t BH = inputShape.GetDim(0) * N;
     // 固定写法，参数检查
     auto ret = CheckParams(
-        gradOut, input, normalizedShape, mean, rstd, weightOptional, biasOptional, scale, shift, outputMask, gradInputOut,
-        gradWeightOut, gradBiasOut, gradScaleOut, gradShiftOut, M, N, BH);
+        gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, outputMask, gradInputOut,
+        gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // outputMask全为False时直接结束
