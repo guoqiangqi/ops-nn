@@ -88,7 +88,8 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, 
 }
 
 template<typename xType, typename DTYPE_INDICES>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, 
+__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
 {   
     for (DTYPE_INDICES idx = Simt::GetThreadIdx() + blockIdx * Simt::GetThreadNum(); idx < n; 
         idx += blockNum * Simt::GetThreadNum()) {
