@@ -34,7 +34,7 @@ public:
     __aicore__ inline void Process();
 
 private:
-    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n);
+    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n);
     __aicore__ inline void ProcessCopy();
     __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
@@ -88,10 +88,10 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, 
 }
 
 template<typename xType, typename DTYPE_INDICES>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
 {   
-    for (DTYPE_INDICES idx = Simt::GetThreadIdx() + blockIdx_ * Simt::GetThreadNum(); idx < n; 
-        idx += blockNum_ * Simt::GetThreadNum()) {
+    for (DTYPE_INDICES idx = Simt::GetThreadIdx() + blockIdx * Simt::GetThreadNum(); idx < n; 
+        idx += blockNum * Simt::GetThreadNum()) {
         DTYPE_INDICES indices_value = indices[idx];
         if (indices_value < 0) {
             indices_value = indices_value + n;
@@ -248,7 +248,7 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Process()
     }
     uint64_t n = tilingData_.n;
     AscendC::Simt::VF_CALL<IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill>(
-        AscendC::Simt::Dim3(THREAD_NUM), (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), n);
+        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), n);
     SyncAll();
     ProcessCopy();
 }
