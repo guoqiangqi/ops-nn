@@ -2466,16 +2466,6 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/kv_rms_norm_rope_cache/README.md">kv_rms_norm_rope_cache</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
     <td><a href="../../norm/layer_norm_grad/README.md">layer_norm_grad</a></td>
     <td>✓</td>
     <td>✓</td>
