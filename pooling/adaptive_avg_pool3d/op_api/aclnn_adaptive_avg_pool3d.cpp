@@ -145,7 +145,7 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
             size_t selfDimIdx = i + offset;
             size_t outDimIdx = i + offset;
             if (selfShape.GetDim(selfDimIdx) != outputShape.GetDim(outDimIdx)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                         "When outputSize is None, outShape's [%lu] dim (D/H/W) should match selfShape's [%lu] dim, but got %lu vs %lu.",
                         outDimIdx, selfDimIdx, outputShape.GetDim(outDimIdx), selfShape.GetDim(selfDimIdx));
                 return false;
@@ -160,7 +160,7 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
         for (size_t i = 0; i < poolDimCount; ++i) {
             size_t outDimIdx = i + offset;
             if (outputShape.GetDim(outDimIdx) != static_cast<size_t>((*outputSize)[0])) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                         "When outputSize length is 1, outShape's [%lu] dim (D/H/W) should be %d, but got %lu.",
                         outDimIdx, (*outputSize)[0], outputShape.GetDim(outDimIdx));
                 return false;
@@ -171,7 +171,7 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
         for (size_t i = 0; i < poolDimCount; ++i) {
             size_t outDimIdx = i + offset;
             if ((*outputSize)[i] <= 0 || outputShape.GetDim(outDimIdx) != static_cast<size_t>((*outputSize)[i])) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                         "outShape's [%lu] dim should match outputSize[%lu] (%d) and greater than 0, but got %lu.",
                         outDimIdx, i, (*outputSize)[i], outputShape.GetDim(outDimIdx));
                 return false;
@@ -263,14 +263,14 @@ static aclnnStatus DoAdaptiveAvgPool3D(
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
-    
+
 }
 
 static aclnnStatus SelectAdaptiveAvgPool3D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     auto selfShape = self->GetViewShape();
-    size_t outputDimNum = outputShape.GetDimNum();
+    size_t outputDimNum = out->GetViewShape().GetDimNum();
     size_t offset = outputDimNum == static_cast<size_t>(cdhwShapeSize) ? 1UL : 2UL;
     int64_t dValue = (*outputSize)[0];
     int64_t hValue = (*outputSize)[1];
@@ -278,7 +278,7 @@ static aclnnStatus SelectAdaptiveAvgPool3D(
 
     // if inputShape == inputShape, self -> out,maxpool 窗口大小不变
     if(dValue == selfShape.GetDim(offset + 0) && hValue == selfShape.GetDim(offset + 1) && wValue == selfShape.GetDim(offset + 2)){
-        auto viewCopyResult = l0op::ViewCopy(selfShape, out, executor);
+        auto viewCopyResult = l0op::ViewCopy(self, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
@@ -314,6 +314,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
 
     // outputSize -> outputSize3
     uint64_t size = outputSize->Size();
+    size_t outputDimNum = out->GetViewShape().GetDimNum();
     size_t offset = outputDimNum == static_cast<size_t>(cdhwShapeSize) ? 1UL : 2UL;
     if (Ops::NN::AclnnUtil::IsRegbase() && size != OUTPUT_SIZE_THREE) {
         auto selfShape = self->GetViewShape();
@@ -324,12 +325,12 @@ aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
             outputD = selfShape.GetDim(offset + 0);
             outputH = selfShape.GetDim(offset + 1);
             outputW = selfShape.GetDim(offset + 2);
-        }else (size == static_cast<uint64_t>(OUTPUT_SIZE_ONE)) {
+        } else if (size == static_cast<uint64_t>(OUTPUT_SIZE_ONE)) {
             // 1维情况：d/h/w统一为outputSize[0]
             outputD = outputH = outputW = (*outputSize)[0];
         }
         FVector<int64_t> outputSizeData{outputD, outputH, outputW};
-        aclIntArray* outputSize3 = executor->AllocIntArray(outputSizeData.data(), DHW_DIMS);
+        aclIntArray* outputSize3 = uniqueExecutor->AllocIntArray(outputSizeData.data(), DHW_DIMS);
         ret = SelectAdaptiveAvgPool3D(selfContiguous, outputSize3, out, uniqueExecutor.get());
     } else {
         ret = SelectAdaptiveAvgPool3D(selfContiguous, outputSize, out, uniqueExecutor.get());

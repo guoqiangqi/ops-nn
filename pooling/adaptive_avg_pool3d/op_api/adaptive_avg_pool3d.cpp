@@ -44,7 +44,7 @@ const aclTensor* AdaptiveAvgPool3d(const aclTensor* self, const aclIntArray* out
     L0_DFX(AdaptiveAvgPool3d, self, outputSize);
     op::Shape outShape = self->GetViewShape();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        uint64_t size = outShape->Size();
+        uint64_t size = outShape.GetDimNum();
         outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
         outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
         outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
