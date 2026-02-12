@@ -246,18 +246,18 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
         Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) = batchCOffset_ * params.problemShape.n;
     }
 
-    auto layoutA = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.k));
-    auto layoutB = MakeLayout(MakeShape(params.problemShape.k, params.problemShape.n));
-    auto layoutC = MakeLayout(MakeShape(params.problemShape.m, params.problemShape.n));
+    auto layoutA = MakeLayout(AscendC::Te::MakeShape(params.problemShape.m, params.problemShape.k));
+    auto layoutB = MakeLayout(AscendC::Te::MakeShape(params.problemShape.k, params.problemShape.n));
+    auto layoutC = MakeLayout(AscendC::Te::MakeShape(params.problemShape.m, params.problemShape.n));
     gmA_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
     gmB_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr) + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
     gmC_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr) + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
     if (isBias_) {
-        auto layoutBias = MakeLayout(MakeShape(1, params.problemShape.n));
+        auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1, params.problemShape.n));
         gmBias_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
     }
-    auto layoutX1Scale = MakeScaleANDLayout(MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
-    auto layoutX2Scale = MakeScaleBNDLayout(MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
+    auto layoutX1Scale = MakeScaleANDLayout(AscendC::Te::MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
+    auto layoutX2Scale = MakeScaleBNDLayout(AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
     gmX1scale_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
     gmX2scale_ = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
 }
@@ -273,12 +273,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             return;
         }
         // TODO:换成Slice写法
-        auto gmBlockA = MakeTensor(gmA_, MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)));
-        auto gmBlockB = MakeTensor(gmB_, MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)));
-        auto gmBlockX1Scale = MakeTensor(gmX1scale_, MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)));
-        auto gmBlockX2Scale = MakeTensor(gmX2scale_, MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)));
-        auto gmBlockBias = MakeTensor(gmBias_, MakeCoord(1, Get<1>(blockIdx)));
-        auto gmBlockC = MakeTensor(gmC_, MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)));
+        auto gmBlockA = MakeTensor(gmA_, AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)));
+        auto gmBlockB = MakeTensor(gmB_, AscendC::Te::MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)));
+        auto gmBlockX1Scale = MakeTensor(gmX1scale_, AscendC::Te::MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)));
+        auto gmBlockX2Scale = MakeTensor(gmX2scale_, AscendC::Te::MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)));
+        auto gmBlockBias = MakeTensor(gmBias_, AscendC::Te::MakeCoord(1, Get<1>(blockIdx)));
+        auto gmBlockC = MakeTensor(gmC_, AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockX1Scale, gmBlockX2Scale, gmBlockBias, gmBlockC, singleShape);
     }
     bs.UpdateNextBatchBlockRoundParams();

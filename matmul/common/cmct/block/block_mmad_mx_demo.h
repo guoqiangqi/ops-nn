@@ -356,7 +356,7 @@ public:
             abL1LoopCnt_++;
         }
         // C L0C->GM
-        Copy(CopyAtom<CopyTraits<CopyL02GM, FixpipeTraitDefault>>{}, cGlobal, tensorL0C, AscendC::Te::MakeCoord(0, 0));
+        Copy(CopyAtom<CopyTraits<CopyL0C2GM, FixpipeTraitDefault>>{}, cGlobal, tensorL0C, AscendC::Te::MakeCoord(0, 0));
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
