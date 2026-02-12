@@ -20,11 +20,11 @@
 #define INDEX_FILL_SIMD_TILING_KEY           10000
 
 using namespace IndexFillNS;
-static constexpr int64_t B8 = 1;
+static constexpr int64_t B64 = 8;
 
 template <typename T>
 struct ComputeTypeGet {
-    using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
+    using type = typename std::conditional<sizeof(T) == B64, int8_t, T>::type;
 };
 
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,

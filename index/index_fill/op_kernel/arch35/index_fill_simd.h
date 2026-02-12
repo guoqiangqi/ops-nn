@@ -34,7 +34,7 @@ public:
     __aicore__ inline void Process();
 
 private:
-    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask);
+    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n);
     __aicore__ inline void ProcessCopy();
     __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
@@ -102,15 +102,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtMaskFil
 
 template <typename xType>
 __aicore__ inline void CommonCopyIn(LocalTensor<xType> dstLocal, GlobalTensor<xType> srcGm, uint64_t offset, uint64_t copyLen)
-{
-    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
-    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams);
+{   
+    DataCopyExtParams dataCoptExtParams = {1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
+    DataCopyPadExtParams<T> dataCopyPadExtParams = {false, 0, 0, 0};
+    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
 }
 
 template <typename xType>
 __aicore__ inline void CommonCopyOut(GlobalTensor<xType> dstGm, LocalTensor<xType> srcLocal, uint64_t offset, uint64_t copyLen)
 {
-    DataCopyExtParams dataCoptExtParams{1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
+    DataCopyExtParams dataCoptExtParams = {1, static_cast<uint32_t>(copyLen * sizeof(xType)), 0, 0, 0};
     DataCopyPad(dstGm[offset], srcLocal, dataCoptExtParams);
 }
 
