@@ -66,7 +66,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_
     blockIdx_ = GetBlockIdx();
     xGm_.SetGlobalBuffer((__gm__ X_T*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
-    valueGm_.setGlobalBuffer((__gm__ X_T*)(value));
+    valueGm_.SetGlobalBuffer((__gm__ X_T*)(value));
 
     pipe_.InitBuffer(qValueBuf_, tilingData_.qBufferSize);
     pipe_.InitBuffer(indicesBuf_, tilingData_.indicesBufferSize);
@@ -91,7 +91,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 
     LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
     //Duplicate
-    Duplicate(qValueBuf_, value_, tilingData_.qUbFactor);
+    Duplicate(qValueBuf_, value_, static_cast<int32_t>(tilingData_.qUbFactor));
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
