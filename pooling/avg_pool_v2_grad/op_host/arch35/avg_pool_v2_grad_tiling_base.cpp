@@ -504,6 +504,20 @@ ge::graphStatus GetAvgPoolV2GradShapeAttrsInfo(gert::TilingContext *context, Avg
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "CheckGradShape fail."), 
                     return ge::GRAPH_FAILED);
     
+    if (inputData.globalPooling) {
+        OP_TILING_CHECK((inputData.inputShape[0] != 0 && inputData.gradShape[0] != 1) ||
+                        (inputData.inputShape[1] != 0 && inputData.gradShape[1] != 1),
+                        VECTOR_INNER_ERR_REPORT_TILIING(context,
+        "AvgPoolV2Grad: when global_pooling is true, the gradshape in h-dim and w-dim must be 1 if the size of corresponding inputshape is not zero"), return ge::GRAPH_FAILED);
+        inputData.pad = {0, 0, 0, 0};
+        inputData.stride = inputData.inputShape;
+        inputData.kernelSize = inputData.inputShape;
+        if (inputData.divisorOverride == 0) {
+            inputData.divisorOverride = inputData.kernelSize[0] * inputData.kernelSize[1];
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (IsGreaterThanInt32Max(inputData, commInfo)) {
         inputData.isInt32Meet = 0;
     } else {
