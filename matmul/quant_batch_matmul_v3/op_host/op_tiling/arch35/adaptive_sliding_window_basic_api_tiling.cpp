@@ -113,6 +113,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
     }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
     AdaptiveSlidingWindowTiling::CalL1Tiling();
+    std::cout << "AdaptiveSlidingWindowTiling::CalL1Tiling() " << std::endl;
     if (inputParams_.isPertoken) {
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }

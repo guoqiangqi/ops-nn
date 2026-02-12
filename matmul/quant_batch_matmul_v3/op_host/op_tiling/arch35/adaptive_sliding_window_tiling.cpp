@@ -627,11 +627,15 @@ void AdaptiveSlidingWindowTiling::CalL1Tiling()
     uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
     uint64_t leftL1Size = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
 
+    std::cout << "CalL1TilingDepth " << std::endl;
     if (IsCalL1TilingDepth4MmadS8S4()) {
+        std::cout << "IsCalL1TilingDepth4MmadS8S4() " << std::endl;
         CalL1TilingDepth4MmadS8S4(leftL1Size);
     } else if (isAFullLoad_) {
+        std::cout << "isAFullLoad_ " << std::endl;
         CalL1TilingDepthAfullload(leftL1Size);
     } else {
+        std::cout << "CalL1TilingDepthNotfullload " << std::endl;
         CalL1TilingDepthNotfullload(leftL1Size);
     }
 }
@@ -668,7 +672,9 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
 
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
 {
+
     if (inputParams_.isMxPerGroup) {
+        std::cout << "CalL1TilingDepthNotfullload(uint64_t leftL1Size) " << std::endl;
         uint64_t baseASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
@@ -694,6 +700,7 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Siz
             basicTiling_.depthB1 = depthASec < depthBSec ? depthBSec : depthInit;
         }
         CalStepKs();
+        std::cout << "before CalScaleFactors " << std::endl;
         CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
     } else {
         // depthA1/B1恒>=2, 证明如下：
