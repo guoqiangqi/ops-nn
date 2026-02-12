@@ -56,6 +56,14 @@ private:
     uint64_t curIndexSize_;
 };
 
+inline static int64_t Div(uint64_t value, uint64_t factor)
+{
+    if (factor == 0) {
+        return 0;
+    }
+    return value / factor;
+}
+
 template<DTYPE_X, DTYPE_INDICES>
 __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
@@ -112,9 +120,9 @@ __aicore__ inline int8_t IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::GetMask(uint
 {
     //UB中没有所需索引，需重新拷贝
     if (startIdx >= indicesOffsetBase_ + curIndexSize_ || startIdx < indicesOffsetBase_) {
-        uint64_t startPIdx = startIdx / tilingData_.n;
+        uint64_t startPIdx = Div(startIdx, tilingData_.n);
         uint64_t startNIdx = startIdx % tilingData_.n;
-        uint64_t endPIdx = endIdx / tilingData_.n;
+        uint64_t endPIdx = Div(endIdx, tilingData_.n);
         uint64_t endNIdx = endIdx % tilingData_.n;
         uint64_t copyLen = 0;
         if (tilingData_.blockFactorUbBufferMask >= tilingData_.n) {
@@ -163,8 +171,8 @@ __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
     valLocal = valueQueue_.DeQue<V>();
     if (tilingData_.splitQ) {
         uint64_t qCoreId = blockIdx_ % tilingData_.usedCoreNumQ;
-        uint64_t pnIdx = blockIdx_ / tilingData_.usedCoreNumQ;
-        uint64_t nIdx = pnIdx / tilingData_.n;
+        uint64_t pnIdx = Div(blockIdx_, tilingData_.usedCoreNumQ);
+        uint64_t nIdx = Div(pnIdx, tilingData_.n);
         uint64_t dstOffset = pnIdx * tilingData_.q + qCoreId * tilingData_.blockFactorQ;
         if (maskGm_.GetValue(nIdx) == 1) {
             for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
@@ -205,7 +213,7 @@ __aicore__ inline void IndexFillSimdImpl<DTYPE_X, DTYPE_INDICES>::ProcessCopy()
         }
          
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
-            uint64_t pnIdx = idx / tilingData_.n;
+            uint64_t pnIdx = Div(idx, tilingData_.n);
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
             int8_t needReplace = GetMask(idx, endIdx);
