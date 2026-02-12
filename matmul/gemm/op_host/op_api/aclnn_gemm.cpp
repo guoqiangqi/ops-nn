@@ -50,8 +50,18 @@ static inline bool CheckNotNull(const aclTensor* A, const aclTensor* B, const ac
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+}
+
+static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
+{
+    if (A->GetStorageFormat() != Format::FORMAT_ND || B->GetStorageFormat() != Format::FORMAT_ND ||
+        C->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+        return false;
+    }
+    return true;
 }
 
 static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
@@ -86,8 +96,8 @@ static inline bool CheckMatmul(const aclTensor* A, const aclTensor* B, int64_t t
     OP_CHECK_WRONG_DIMENSION(B, 2, return false);
 
     // check whether matrices can be multiplied
-    auto kDimA = transA ? (A->GetViewShape())[0] : (A->GetViewShape())[1];
-    auto kDimB = transB ? (B->GetViewShape())[1] : (B->GetViewShape())[0];
+    auto kDimA = static_cast<bool>(transA) ? (A->GetViewShape())[0] : (A->GetViewShape())[1];
+    auto kDimB = static_cast<bool>(transB) ? (B->GetViewShape())[1] : (B->GetViewShape())[0];
     if (kDimA != kDimB) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
         return false;
@@ -99,8 +109,8 @@ static inline bool CheckMatmul(const aclTensor* A, const aclTensor* B, int64_t t
 static inline bool CheckBroadcast(
     const aclTensor* A, const aclTensor* B, const aclTensor* C, int64_t transA, int64_t transB)
 {
-    auto mDim = transA ? (A->GetViewShape())[1] : (A->GetViewShape())[0];
-    auto nDim = transB ? (B->GetViewShape())[0] : (B->GetViewShape())[1];
+    auto mDim = static_cast<bool>(transA) ? (A->GetViewShape())[1] : (A->GetViewShape())[0];
+    auto nDim = static_cast<bool>(transB) ? (B->GetViewShape())[0] : (B->GetViewShape())[1];
     op::Shape matmulShape = {mDim, nDim};
     OP_CHECK_BROADCAST_WITH_SHAPE(C, matmulShape, return false);
 
@@ -111,8 +121,8 @@ static inline bool CheckBroadcast(
 static inline bool CheckOutShape(
     const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB, const aclTensor* out)
 {
-    auto mDim = transA ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
-    auto nDim = transB ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
+    auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
+    auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
 
     int64_t out_m = out->GetViewShape().GetDim(0);
     int64_t out_n = out->GetViewShape().GetDim(1);
@@ -152,14 +162,18 @@ static aclnnStatus CheckParams(
 
     // 6. 检查cubeMathType
     CHECK_RET(CheckMathType(A, B, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    
+    // 7. 检查数据格式是否在API支持的范围之内
+    CHECK_RET(CheckFormat(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
+    
     return ACLNN_SUCCESS;
 }
 
 // A: m x k, B: k x n  ->   m x n 是否为空tensor，为空tensor返回true
 static inline bool CheckMulResIsEmpty(const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB)
 {
-    auto mDim = transA ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
-    auto nDim = transB ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
+    auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
+    auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
     return mDim == 0 || nDim == 0;
 }
 
@@ -173,7 +187,7 @@ static aclnnStatus GemmMulEmptyProcess(const aclTensor* C, float beta, aclTensor
 
     // broadcast成和out一个shape
     if (mulOut->GetViewShape() != out->GetViewShape()) {
-        int64_t tensorSize = (int64_t)(out->GetViewShape().GetDimNum());
+        int64_t tensorSize = static_cast<int64_t>(out->GetViewShape().GetDimNum());
         std::vector<int64_t> tensorShape(tensorSize);
         for (int64_t i = 0; i < tensorSize; i++) {
             tensorShape[i] = (out->GetViewShape())[i];
