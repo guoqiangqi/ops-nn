@@ -232,7 +232,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckXYShapeValid()
     auto yStorageShape = yShape->GetStorageShape();
     int64_t yShapeSize = yStorageShape.GetDimNum();
 
-    auto yDesc = context_->GetInputDesc(OUTPUT_Y_INDEX);
+    auto yDesc = context_->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     ge::Format yFormat = yDesc->GetFormat().GetStorageFormat();
 
@@ -299,12 +299,12 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
     int64_t xShapeSize = xStorageShape.GetDimNum();
     // 依次对mean、variance的format和shape进行校验
     for (int64_t i = OUTPUT_MEAN_INDEX; i <= OUTPUT_VARIANCE_INDEX; i++) {
-        auto meanVarianceShape = context_->GetInputShape(i);
+        auto meanVarianceShape = context_->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, meanVarianceShape);
         auto meanVarianceStorageShape = meanVarianceShape->GetStorageShape();
         int64_t meanVarianceShapeSize = meanVarianceStorageShape.GetDimNum();
 
-        auto meanVarianceDesc = context_->GetInputDesc(i);
+        auto meanVarianceDesc = context_->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, meanVarianceDesc);
         ge::Format meanVarianceFormat = meanVarianceDesc->GetFormat().GetStorageFormat();
 
