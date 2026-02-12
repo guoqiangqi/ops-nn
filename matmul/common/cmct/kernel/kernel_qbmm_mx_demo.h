@@ -270,8 +270,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         // TODO:换成Slice写法
         auto gmBlockA = MakeTensor(gmA_, MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)));
         auto gmBlockB = MakeTensor(gmB_, MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)));
-        auto gmBlockX1Scale = MakeTensor(gmX1scale_, MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 64), 2));
-        auto gmBlockX2Scale = MakeTensor(gmX2scale_, MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 64), Get<1>(blockIdx), 2));
+        auto gmBlockX1Scale = MakeTensor(gmX1scale_, MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)));
+        auto gmBlockX2Scale = MakeTensor(gmX2scale_, MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)));
         auto gmBlockBias = MakeTensor(gmBias_, MakeCoord(1, Get<1>(blockIdx)));
         auto gmBlockC = MakeTensor(gmC_, MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockX1Scale, gmBlockX2Scale, gmBlockBias, gmBlockC, singleShape);

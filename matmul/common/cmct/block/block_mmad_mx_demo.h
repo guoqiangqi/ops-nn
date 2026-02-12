@@ -239,7 +239,7 @@ public:
         AscendC::InitConstValue(bl1LocalHalf[offset], initConstValueParams);
     }
 
-    __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter, uint64_t l1BufId,
+    __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, uint64_t l1Iter, uint64_t l1BufId,
                                    uint64_t scaleL1BufId, AscendC::LocalTensor<float> &tensorL0C)
     {
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_);
@@ -336,7 +336,9 @@ public:
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-            Iterate(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, tensorL0C);
+
+            Iterate(tileL1L0Param, iter0, l1BufId, scaleL1BufId, tensorL0C);
+
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             if ((iter0 + 1) % (scaleKL1_ / kL1_) == 0 || iter0 == kL1Iter_ - 1) {
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
