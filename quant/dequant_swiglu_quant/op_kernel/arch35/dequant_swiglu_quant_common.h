@@ -396,7 +396,77 @@ __aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr,
 } // SwigluV2SingleYWithQuantScale end
 
 __aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, __ubuf__ float* quantOffsetPtr,
-                                          __ubuf__ float* dstPtr,
+                                   __ubuf__ float* dstPtr, uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
+                                   uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,  uint16_t quantIsOne,
+                                  bool hasQuantOffset
+                                  ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
+
+    AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
+
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
+
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
+    }
+  }
+
+} // StaticQuant end
+
+__aicore__ inline void StaticQuantWithQuantOffset(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+                                                  __ubuf__ float* quantOffsetPtr,
+                                                  __ubuf__ float* dstPtr, uint32_t count, uint32_t xDimPerLoop,
+                                                  uint16_t repeatTimes, uint16_t sizePerRepeat,
+                                                  uint32_t xTypeUbAlignB32, uint16_t quantIsOne, bool hasQuantOffset
+                                                 ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr + i * sizePerRepeat;
+    auto quantOffsetAddr = qquantOffsetPtr + i * sizePerRepeat;
+
+    AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
+    AscendC::MicroAPI::DataCopy(vregQuantOffset, quantOffsetAddr);
+    
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
+      AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
+
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
+    }
+  }
+
+} // StaticQuantWithQuantOffset end
+
+__aicore__ inline void StaticQuantWithOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr, 
+                                          __ubuf__ float* quantOffsetPtr, __ubuf__ float* dstPtr,
                                           uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
                                           uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
                                           uint16_t quantIsOne, bool hasQuantOffset
@@ -411,26 +481,8 @@ __aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantSc
   for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
     mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
     auto quantScaleAddr = quantScalePtr;
-    auto quantOffsetAddr = quantOffsetPtr;
-
-    for (uint16_t k = quantIsOne; k < static_cast<uint16_t>(1); k++) {
-      quantScaleAddr = quantScalePtr + i * sizePerRepeat;
-      quantOffsetAddr = quantOffsetPtr + i * sizePerRepeat;
-    }
 
     AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
-
-    for (uint16_t k = quantIsOne; k < static_cast<uint16_t>(1); k++) {
-      AscendC::MicroAPI::DataCopy(vregQuantScale, quantScaleAddr);
-    }
-
-    if (hasQuantOffset) {
-      AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantOffset, quantOffsetAddr);
-
-      for (uint16_t k = quantIsOne; k < static_cast<uint16_t>(1); k++) {
-        AscendC::MicroAPI::DataCopy(vregQuantOffset, quantOffsetAddr);
-      }
-    }
     
     for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
       auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
@@ -438,22 +490,51 @@ __aicore__ inline void StaticQuant(__ubuf__ float* xPtr, __ubuf__ float* quantSc
 
       // ub -> reg
       AscendC::MicroAPI::DataCopy(vreg0, xAddr);
-      if (quantIsOne == 1) {
-        AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
-      } else {
-        AscendC::MicroAPI::Div(vreg0, vreg0, vregQuantScale, mask);
-      }
-
-      if (hasQuantOffset) {
-        AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
-      }
+      AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
 
       // reg -> ub
       AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
     }
   }
 
-} // StaticQuant end
+} // StaticQuantWithOne end
+
+__aicore__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubuf__ float* quantScalePtr,
+                                                     __ubuf__ float* quantOffsetPtr,  __ubuf__ float* dstPtr,
+                                                     uint32_t count, uint32_t xDimPerLoop, uint16_t repeatTimes,
+                                                     uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32,
+                                                     uint16_t quantIsOne, bool hasQuantOffset
+                                                    ) {
+  // swiglu(x) * quant_scale
+  AscendC::MicroAPI::RegTensor<float> vreg0;
+  // quant_scale,quant_offset
+  AscendC::MicroAPI::RegTensor<float> vregQuantScale, vregQuantOffset;
+  // mask
+  AscendC::MicroAPI::MaskReg mask;
+  
+  for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
+    mask = AscendC::MicroAPI::UpdateMask<uint32_t>(count);
+    auto quantScaleAddr = quantScalePtr;
+    auto quantOffsetAddr = quantOffsetPtr;
+
+    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
+    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregQuantOffset, quantOffsetAddr);
+
+    for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
+      auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+      auto dstAddr = dstPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
+
+      // ub -> reg
+      AscendC::MicroAPI::DataCopy(vreg0, xAddr);
+      AscendC::MicroAPI::Mul(vreg0, vreg0, vregQuantScale, mask);
+      AscendC::MicroAPI::Add(vreg0, vreg0, vregQuantOffset, mask);
+
+      // reg -> ub
+      AscendC::MicroAPI::DataCopy(dstAddr, vreg0, mask);
+    }
+  }
+
+} // StaticQuantWithQuantoffsetOne end
 
 template <bool hasQuantOffset>
 __aicore__ inline void StaticQuantSingleY(__local_mem__ float* xPtr, __local_mem__ float* qOffsetPtr, __local_mem__ float* dstPtr,
