@@ -190,9 +190,6 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     if (blockTiling_.coreBindDirection != SPLIT_M_N) {
         return;
     }
-    if (blockTiling_.totalCnt <= blockTiling_.usedCoreNum) {
-        return;
-    }
 
     uint64_t tailCnt = blockTiling_.totalCnt % blockTiling_.usedCoreNum;
     if (tailCnt == 0 || tailCnt > (blockTiling_.usedCoreNum >> 1)) {
@@ -395,7 +392,8 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
     UpdateSingleCoreInfo();
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
         if (context_->GetDeterministic()) {
-            blockTiling_.usedCoreNum = static_cast<uint32_t>(blockTiling_.totalCnt);
+            blockTiling_.usedCoreNum = blockTiling_.totalCnt > blockTiling_.usedCoreNum / 2 ?
+                                        blockTiling_.totalCnt : blockTiling_.usedCoreNum;
         } else {
             MultiCoreSplitK();
             return;
