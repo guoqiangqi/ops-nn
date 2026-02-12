@@ -33,9 +33,10 @@ using Ops::NN::IsTransposeLastTwoDims;
 namespace {
 static const size_t MAX_SCALE_DIM = 2;
 static const size_t MIN_SCALE_DIM = 1;
+static const size_t MAX_MX_SCALE_DIM = 3;
+static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t YOFFSET_DIM = 1;
 static const size_t SUPPORTED_K_ALIGN_NUM_INT4 = 2;
-static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE__A8W4_INT = 18432;
@@ -270,7 +271,7 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
             return false;
         }
     } else {
-        size_t expectDimNum = IsMicroScaling(x1Scale, x2Scale) ? MX_SCALE_MAX_DIM : MAX_SCALE_DIM;
+        size_t expectDimNum = IsMicroScaling(x1Scale, x2Scale) ? MAX_MX_SCALE_DIM : MAX_SCALE_DIM;
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
@@ -317,7 +318,6 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1Scale x2Scale dimension is not support");
         return false;
     }
-
     if (yScale != nullptr && yScale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "The dimension of yScale should be 2. Actual yScale dimension: %zu.",
@@ -472,26 +472,13 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // 2: x1Scale (m, k / GroupSize / 2, 2)
-        if (x1Scale != nullptr) {
-            if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-                x1Scale->GetViewShape().GetDim(2) != 2UL) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "The x1Scale shape must be [%ld, %ld, 2] for MxA8W4,which are [%ld, %ld, %ld]", x1MDim,
-                    (groupDim / 2), x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
-                    x1Scale->GetViewShape().GetDim(2));
-                return false;
-            }
-        }
-    } else {
-        if (x1Scale != nullptr) {
-            if (x1Scale->GetViewShape().GetDim(0) != x1MDim ||
-                x1Scale->GetViewShape().GetDim(1) != groupDim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                        x1MDim, groupDim,
-                        x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1));
-                return false;
-            }
+        if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
+            x1Scale->GetViewShape().GetDim(2) != 2UL) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x1Scale shape must be [%ld, %ld, 2] for MxA8W4,which are [%ld, %ld, %ld]",
+                x1MDim, (groupDim / 2), x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
+                x1Scale->GetViewShape().GetDim(2));
+            return false;
         }
     }
     return true;
