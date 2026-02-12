@@ -31,7 +31,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "op_api/aclnn_util.h"
 
-using namespace op;
+using namespace op; 
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -48,6 +48,7 @@ static const int64_t NCDHW_SHAPE_SIZES = 5;
 
 static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+    std::cout<<"进入到 CheckNotNull 函数"<<std::endl;
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(out, return false);
@@ -57,6 +58,7 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
 
 static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+    std::cout<<"进入到 CheckInputOutDims 函数"<<std::endl;
     auto selfDimNum = self->GetViewShape().GetDimNum();
     auto gradOutputDimNum = gradOutput->GetViewShape().GetDimNum();
     auto outDimNum = out->GetViewShape().GetDimNum();
@@ -114,6 +116,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_NOTALLONE_DTYPE_DTYP
 
 static const std::initializer_list<DataType>& GetDtypeSupportList(const aclTensor* gradOutput)
 {
+    std::cout<<"进入到 GetDtypeSupportList 函数"<<std::endl;
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
@@ -134,6 +137,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList(const aclTenso
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+    std::cout<<"进入到 CheckDtypeValid 函数"<<std::endl;
     const auto& supportList = GetDtypeSupportList(gradOutput);
     // 检查gradOutput、self的数据类型是否在AdaptiveAvgPool3dBackward算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
@@ -149,6 +153,7 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
 
 static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+     std::cout<<"进入到 CheckFormat 函数"<<std::endl;
     if (gradOutput->GetStorageFormat() != self->GetStorageFormat()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Format of inputs should be equal, gradOutput [%s], self [%s]",
@@ -174,6 +179,7 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
 // 检查参数是否满足910A芯片算子的运算逻辑
 static aclnnStatus CheckParamsLogic(const aclTensor* gradOutput)
 {
+    std::cout<<"进入到 CheckParamsLogic 函数"<<std::endl;
     auto gradOutputShapes = gradOutput->GetViewShape();
     auto gradOutputDim = gradOutputShapes.GetDimNum();
     // 输入参数gradOutput的shape最后三个的大小必须为[1, 1, 1]
@@ -189,6 +195,7 @@ static aclnnStatus CheckParamsLogic(const aclTensor* gradOutput)
 
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+    std::cout<<"进入到 CheckParams 函数"<<std::endl;
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, out), ACLNN_ERR_PARAM_NULLPTR);
 
@@ -207,6 +214,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
 static int64_t adaptive_avg_pool3d_backward_safe_size(const aclTensor* self)
 {
+    std::cout<<"进入到 adaptive_avg_pool3d_backward_safe_size 函数"<<std::endl;
     FVector<int64_t, DHW_SHAPE_SIZES> dims = {N_DIM_INDEX, H_DIM_INDEX, W_DIM_INDEX};
 
     int64_t size = 1;
@@ -229,6 +237,7 @@ static int64_t adaptive_avg_pool3d_backward_safe_size(const aclTensor* self)
 static aclnnStatus DoAllOneAdapativeAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 DoAllOneAdapativeAvgPool3dBackward 函数"<<std::endl;
     // fill value tensor
     float fillVaule = 1.0 / (adaptive_avg_pool3d_backward_safe_size(self));
     aclScalar* value = executor->AllocScalar(fillVaule);
@@ -263,6 +272,7 @@ static aclnnStatus DoAllOneAdapativeAvgPool3dBackward(
 static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 DoCommonAdaptiveAvgPool3dBackward 函数"<<std::endl;
     // 进行NC维度的对齐，reshape(展平NC为1维dhwl)
     auto gradOutputReshape = gradOutput;
     int64_t preDims = self->GetViewShape().GetDimNum();
@@ -316,6 +326,7 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
 static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 Do950CommonAdaptiveAvgPool3dBackward 函数"<<std::endl;
     auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
     CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
@@ -326,6 +337,7 @@ static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 SelectAdaptiveAvgPool3dBackward 函数"<<std::endl;
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
@@ -344,6 +356,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
+    std::cout<<"进入到 aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize 函数"<<std::endl;
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnAdaptiveAvgPool3dBackward, DFX_IN(gradOutput, self), DFX_OUT(out));
 
@@ -381,6 +394,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
 aclnnStatus aclnnAdaptiveAvgPool3dBackward(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
+    std::cout<<"进入到 aclnnAdaptiveAvgPool3dBackward 函数"<<std::endl;
     L2_DFX_PHASE_2(aclnnAdaptiveAvgPool3dBackward);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

@@ -30,6 +30,7 @@ static constexpr size_t DIM_2 = 2;
 static const aclTensor* AdaptiveAvgPool3dGradAiCore(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 AdaptiveAvgPool3dGradAiCore 函数"<<std::endl;
     L0_DFX(AdaptiveAvgPool3dGradAiCore, gradOutput, self, out);
     std::string dataFormat = (Ops::NN::AclnnUtil::IsRegbase()) ? "NCDHW" : "NDHWC";
     std::cout<<"dataFormat="<<dataFormat<<std::endl;
@@ -43,6 +44,7 @@ static const aclTensor* AdaptiveAvgPool3dGradAiCore(
 
 const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTensor* self, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 AdaptiveAvgPool3dGrad 函数"<<std::endl;
     L0_DFX(AdaptiveAvgPool3dGrad, gradOutput, self);
     op::Shape outShape = gradOutput->GetViewShape();
     op::Shape selfShape = self->GetViewShape();
