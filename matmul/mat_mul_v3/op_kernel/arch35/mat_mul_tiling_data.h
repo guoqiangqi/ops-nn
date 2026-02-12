@@ -169,7 +169,8 @@ struct BatchMatMulV3MergeBatchBasicTilingData {
     uint32_t batchL0 = 1; 
     uint32_t kL1 = 1; 
     uint32_t baseK = 16; 
-    uint32_t isHf32 = 0; 
+    uint32_t isHf32 = 0;
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
 }; 
 #pragma pack(pop)
 
