@@ -33,7 +33,7 @@ struct ComputeTypeGet {
 
 
 extern "C" __global__ __aicore__ void inplace_index_fill(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::TPipe pipe;
     using xType = typename ComputeTypeGet<DTYPE_X>::type;
