@@ -48,7 +48,7 @@ struct AdaptiveSlidingWindow {
 class AdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit AdaptiveSlidingWindowTiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowTiling(gert::TilingContext *context, const DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
+    AdaptiveSlidingWindowTiling(gert::TilingContext *context, DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
     ~AdaptiveSlidingWindowTiling() override = default;
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小

@@ -26,7 +26,7 @@ class AdaptiveSlidingWindowBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context);
     AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context,
-                                        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+                                        DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
     ~AdaptiveSlidingWindowBasicAPITiling() override = default;
 
     // 2、获取INPUT/OUTPUT/ATTR信息
