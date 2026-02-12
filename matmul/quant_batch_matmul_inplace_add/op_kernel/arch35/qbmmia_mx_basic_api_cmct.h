@@ -21,6 +21,7 @@
 #include "cmct/kernel/kernel_qbmm_mx.h"
 using namespace Cmct;
 using namespace Cmct::Gemm;
+
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmiaMxBasicApiKernel(
