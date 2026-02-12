@@ -28,7 +28,7 @@
 namespace IndexFillNS {
 using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
-constexpr int64_t DB_BUFFER = 2;
+constexpr uint8_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q);
@@ -64,16 +64,9 @@ private:
 template <typename T, typename INDEX_TYPE>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
-    uint32_t numel_per_core = 0;
     if (blockIdx_ < tilingData_->front_core_num) {
-        numel_per_core = tilingData_->loops_per_front_core * tilingData_->block_size;
-        offset_ = blockIdx_ * numel_per_core;
+        offset_ = blockIdx_ * tilingData_->loops_per_front_core * tilingData_->block_size;
     } else {
-        if (blockIdx_ == blockNum_ - 1) {
-            numel_per_core = (tilingData_->loops_per_tail_core - 1) * tilingData_->block_size + tilingData_->tail_block_size;
-        } else {
-            numel_per_core = tilingData_->loops_per_tail_core * tilingData_->block_size;
-        }
         offset_ = (tilingData_->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData_->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
     }
 
@@ -82,7 +75,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     fillValue = valueGm_.GetValue(0);
-    pipe_->InitBuffer(dataQueue_, DB_BUFFER, numel_per_core * sizeof(T));
+    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->block_size * sizeof(T));
 }
 
 template <typename T, typename INDEX_TYPE>
