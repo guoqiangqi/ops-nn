@@ -446,7 +446,7 @@ void AvgPoolV2GradNHWCTiling::PrintSplitData() const
 
 void AvgPoolV2GradNHWCTiling::SetTilingData()
 {
-    AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2Grad::AvgPoolV2GradNHWCTilingData>();
+    AvgPoolV2GradNHWCTilingData* tilingData = context_->GetTilingData<AvgPoolV2GradNHWCTilingData>();
     tilingData->hGrad = inputData.gradShape[H_DIM];
     tilingData->wGrad = inputData.gradShape[W_DIM];
     tilingData->cOutput = inputData.channels;
@@ -460,6 +460,9 @@ void AvgPoolV2GradNHWCTiling::SetTilingData()
     tilingData->padLeft = inputData.pad[LEFT_PAD_INDEX];
     tilingData->padBottom = inputData.pad[BOTTOM_PAD_INDEX];
     tilingData->padRight = inputData.pad[RIGHT_PAD_INDEX];
+    tilingData->countIncludePad = inputData.countIncludePad;
+    tilingData->divisorOverride = inputData.divisorOverride;
+
     tilingData->nOutputInner = splitData.nOutputInner;
     tilingData->nOutputTail = splitData.nOutputTail;
     tilingData->nOutputOuter = splitData.nOutputOuter;
@@ -477,9 +480,9 @@ void AvgPoolV2GradNHWCTiling::SetTilingData()
     tilingData->usedCoreNum = splitData.usedCoreNum;
     tilingData->outputBufferSize = splitData.outputBufferSize;
     tilingData->inputGradBufferSize = splitData.inputGradBufferSize;
-    tilingData->shapeBufferSize = splitData.shapeBufferSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    tilingData->tilingKey = GetTilingKey();
 }
 
 ge::graphStatus AvgPoolV2GradNHWCTiling::DoOpTiling()
