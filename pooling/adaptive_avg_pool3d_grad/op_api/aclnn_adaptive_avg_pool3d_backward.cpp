@@ -347,6 +347,7 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        std::cout<<"进入950芯片"<<std::endl;
         return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
     }
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
