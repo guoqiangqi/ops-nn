@@ -51,12 +51,14 @@ public:
 
     __aicore__ inline void Process() {
         this->InitGatherIndices();
+        this->PIPE_V_S();
         uint64_t batchCores = this->coreNums / this->batchSize; // 每个batch可用的核数
         batchCores = batchCores > 0 ? batchCores : 1;
         if (this->cols >= this->rows) {
             // 按列分核
             uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
             uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
+            // 先对齐，再分块
             uint32_t coreId = -1;
             // 处理每个batch
             for (uint32_t i = 0; i < this->batchSize; i++) {
@@ -105,6 +107,7 @@ private:
             PipeBarrier<PIPE_V>();
         }
     }
+
     __aicore__ inline void GetFreeCore(uint32_t& coreId) {
         coreId += 1;
         if (coreId == this->coreNums) {
@@ -124,18 +127,18 @@ private:
         
         // 双重for循环处理每一块
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-            if (rowBlockIdx == rowBlocks && rowLeft > 0) {
+            if (rowBlockIdx == rowBlocks && rowLeft == 0) {
                 break;
             }
             uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-                if (colBlockIdx == colBlocks && colLeft > 0) {
+                if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }
                 uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE); 
                 // 计算当前块的起始地址
                 uint32_t srcOffset = (batchSrcGm + rowBlockIdx * BASE_TILE_SIZE * this->cols + startCol + colBlockIdx * BASE_TILE_SIZE);
-                uint32_t dstOffset = (batchDstGm + colBlockIdx * BASE_TILE_SIZE * this->rows + rowBlockIdx * BASE_TILE_SIZE);
+                uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + rowBlockIdx * BASE_TILE_SIZE);
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 this->PIPE_MTE2_S();
@@ -150,7 +153,7 @@ private:
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
-        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / colSizeAligned;
+        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(rowSize),
             static_cast<uint32_t>(colSize * sizeof(T)),
@@ -160,20 +163,20 @@ private:
         };
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
-        this->PIPE_MTE2_S();
     }
 
     __aicore__ inline void DoTranspose(uint32_t cacheCapacity) {
-        constexpr uint32_t BYTE_ALIGNMENT = 32;
-        uint32_t rowAlignmentUnit = BYTE_ALIGNMENT / sizeof(U);
-        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, cacheCapacity);
+        uint32_t halfNums = cacheCapacity / 2;
+        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, halfNums);
+        PipeBarrier<PIPE_V>();
+        Gather(this->dstUbLocal[halfNums], this->srcUbLocal[halfNums], this->gatherIndices[halfNums], halfNums);
         this->PIPE_V_S();
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
         uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
-        uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / rowSizeAligned;
+        uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
         DataCopyExtParams dstCopyParams{
             static_cast<uint16_t>(colSize),
             static_cast<uint32_t>(rowSize * sizeof(U)),
