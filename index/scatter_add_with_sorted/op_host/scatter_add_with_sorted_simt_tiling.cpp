@@ -19,14 +19,9 @@
 namespace optiling {
 
 static constexpr int64_t SIMT_INNER_THRES = 128;
-static constexpr int64_t BASE_BLOCK_ALIGN = 512;
-static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;
-static constexpr int64_t NUM_FOUR = 4;
 static constexpr int64_t COL_TILING_THRES = 8 * 1024;
-static constexpr int64_t SIMT_MIN_BLOCK_NUM = 128;
 static constexpr int64_t TEN = 10;
 static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
-
 
 bool ScatterAddWithSortedSimtTiling::IsCapable() 
 {
@@ -50,7 +45,6 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     return;
 }
 
-
 ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 
 {
@@ -62,15 +56,12 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
     // }
 
     normBlockIndices_ = Ops::Base::CeilDiv(indicesNum_, totalCoreNum_);
-    normBlockIndices_ = std::max(SIMT_MIN_BLOCK_NUM, normBlockIndices_);
     usedCoreNum_ = Ops::Base::CeilDiv(static_cast<int64_t>(indicesNum_), normBlockIndices_);
     tailBlockIndices_ = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
-
     SetTilingData();
 
     return ge::GRAPH_SUCCESS;
 }
-
 
 uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 {

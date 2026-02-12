@@ -41,7 +41,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
         if (varRow < 0 || varRow >= varFirstDimSize) {
             continue;
         }
-        if (varRow != startIndices) {
+        if (varRow != sortedIndices[startIndices]) {
             if (varRow == sortedIndices[indiceRow - 1]) { // 当前线程对应索引与前一个索引相同，由前一个线程处理
                 continue;
             }
@@ -85,7 +85,6 @@ private:
     ADDR_T indicesBlockNum_ = 0;
 };
 
-
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
 __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Init(
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos)
@@ -101,12 +100,10 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::I
     posGm_.SetGlobalBuffer((__gm__ U*)pos);
 
     indicesBlockNum_ = tilingData_.normBlockIndices;
-    if (blockIdx_ == tilingData_.usedCoreNum) {
+    if (blockIdx_ == tilingData_.usedCoreNum - 1) {
         indicesBlockNum_ = tilingData_.tailBlockIndices;
     }
 }
-
-
 
 template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
 __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Process()
