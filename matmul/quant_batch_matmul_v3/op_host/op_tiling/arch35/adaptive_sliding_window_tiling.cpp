@@ -749,42 +749,73 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
     uint64_t baseBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0;
 
+    std::cout << "baseASize: " << baseASize <<std::endl;
+    std::cout << "baseBSize: " << baseBSize <<std::endl;
+    std::cout << "baseScaleASize: " << baseScaleASize <<std::endl;
+    std::cout << "baseScaleBSize: " << baseScaleBSize <<std::endl;
+    std::cout << "baseBiasSize: " << baseBiasSize <<std::endl;
     // 计算scaleFactorA, scaleFactorB
     // 来自K轴的约束
     uint32_t scaleFactorAMax =
         std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleASize), SCALER_FACTOR_MAX);
     uint32_t scaleFactorBMax =
         std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleBSize), SCALER_FACTOR_MAX);
+    std::cout << "scaleFactorAMax: " << scaleFactorAMax <<std::endl;
+    std::cout << "scaleFactorBMax: " << scaleFactorBMax <<std::endl;
     uint32_t scaleFactorA = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKa * basicTiling_.baseK);
     uint32_t scaleFactorB = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKb * basicTiling_.baseK);
+    std::cout << "scaleFactorA: " << scaleFactorA <<std::endl;
+    std::cout << "scaleFactorA: " << scaleFactorA <<std::endl;
     basicTiling_.scaleFactorA = std::max(SCALER_FACTOR_MIN, scaleFactorA);
     basicTiling_.scaleFactorB = std::max(SCALER_FACTOR_MIN, scaleFactorB);
+    std::cout << "111111111basicTiling_.scaleFactorA: " << basicTiling_.scaleFactorA <<std::endl;
+    std::cout << "111111111basicTiling_.scaleFactorB: " << basicTiling_.scaleFactorB <<std::endl;
     basicTiling_.scaleFactorA = std::min(scaleFactorAMax, basicTiling_.scaleFactorA);
     basicTiling_.scaleFactorB = std::min(scaleFactorBMax, basicTiling_.scaleFactorB);
+    std::cout << "222222222222basicTiling_.scaleFactorA: " << basicTiling_.scaleFactorA <<std::endl;
+    std::cout << "222222222222basicTiling_.scaleFactorB: " << basicTiling_.scaleFactorB <<std::endl;
 
     // 来自L1 size 的约束
     uint64_t leftL1sie =
         aicoreParams_.l1Size - (basicTiling_.depthA1 * baseASize + basicTiling_.depthB1 * baseBSize + baseBiasSize);
     uint32_t scaleInit = static_cast<uint32_t>(
         leftL1sie / (basicTiling_.depthA1 * baseScaleASize + basicTiling_.depthB1 * baseScaleBSize));
+
+    std::cout << "leftL1sie: " << leftL1sie <<std::endl;
+    std::cout << "scaleInit: " << scaleInit <<std::endl;
+    std::cout << "basicTiling_.depthA1: " << basicTiling_.depthA1 <<std::endl;
+    std::cout << "basicTiling_.depthB1: " << basicTiling_.depthB1 <<std::endl;
+
     if (basicTiling_.scaleFactorA <= scaleInit && basicTiling_.scaleFactorB > scaleInit) {
+        std::cout << "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx: " <<std::endl;
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.depthA1 * baseScaleASize);
+        std::cout << "xxxxxxxxxxxxxxxxxxxxxleftL1sie: " << leftL1sie <<std::endl;
         basicTiling_.scaleFactorB = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)), basicTiling_.scaleFactorB);
+
     } else if (basicTiling_.scaleFactorB <= scaleInit && basicTiling_.scaleFactorA > scaleInit) {
+        std::cout << "yyyyyyyyyyyyyyyyyyyyyyyyyyyyy: " <<std::endl;
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.depthB1 * baseScaleBSize);
+        std::cout << "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyleftL1sie: " << leftL1sie <<std::endl;
         basicTiling_.scaleFactorA = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)), basicTiling_.scaleFactorA);
+
     } else if (basicTiling_.scaleFactorA > scaleInit && basicTiling_.scaleFactorB > scaleInit) {
+        std::cout << "zzzzzzzzzzzzzzzzzzzzzzzzzzzzz: " <<std::endl;
         leftL1sie -=
             (static_cast<uint64_t>(scaleInit) * basicTiling_.depthB1 * baseScaleBSize +
              static_cast<uint64_t>(scaleInit) * basicTiling_.depthA1 * baseScaleASize);
+        std::cout << "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzleftL1sie: " << leftL1sie <<std::endl;
         uint32_t scaleASec = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)),
             basicTiling_.scaleFactorA - scaleInit);
         uint32_t scaleBSec = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)),
             basicTiling_.scaleFactorB - scaleInit);
+
+        std::cout << "scaleASec: " << scaleASec <<std::endl;
+        std::cout << "scaleBSec: " << scaleBSec <<std::endl;
+
         basicTiling_.scaleFactorA = scaleASec >= scaleBSec ? (scaleASec + scaleInit) : scaleInit;
         basicTiling_.scaleFactorB = scaleASec < scaleBSec ? (scaleBSec + scaleInit) : scaleInit;
     }
