@@ -284,7 +284,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       |     mx     | FLOAT16  | FLOAT/FLOAT4_E2M1 | FLOAT8_E8M0 | null          | null/FLOAT16          | FLOAT16  | (k/32, n)                       | null                                 |
       - x的shape均为(m, k)，y的shape均为(m, n)，biasOptional的shape为null/(1, n)/(n,)。
       - weight的数据类型为INT32或FLOAT时，shape为(ceil(n/16), ceil(k/16), 16, 2)；weight的数据类型为INT4或FLOAT4_E2M1时，shape为(ceil(n/16), ceil(k/16), 16, 16)。
-      - m大小在[1, 2^31-1]范围内；k、n大小在[1, 65535]范围内，要求32B对齐。
+      - m大小在[1, 2^31-1]范围内。
 
 ## 调用示例
 
