@@ -109,7 +109,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         }
 
         // 索引越界
-        if (indiceValue < 0 || indiceValue >= tillingData_.m) {
+        if (indiceValue < 0 || indiceValue >= tilingData_.m) {
             return;
         }
 
