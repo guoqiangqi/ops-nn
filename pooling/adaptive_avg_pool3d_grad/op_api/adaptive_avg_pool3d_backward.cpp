@@ -13,6 +13,8 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "op_api/aclnn_util.h"
+#include <iostream>
 using namespace op;
 
 namespace l0op {
@@ -28,8 +30,11 @@ static constexpr size_t DIM_2 = 2;
 static const aclTensor* AdaptiveAvgPool3dGradAiCore(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 AdaptiveAvgPool3dGradAiCore 函数"<<std::endl;
     L0_DFX(AdaptiveAvgPool3dGradAiCore, gradOutput, self, out);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out));
+    std::string dataFormat = (Ops::NN::AclnnUtil::IsRegbase()) ? "NCDHW" : "NDHWC";
+    std::cout<<"dataFormat="<<dataFormat<<std::endl;
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out), OP_ATTR(dataFormat));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
@@ -39,6 +44,7 @@ static const aclTensor* AdaptiveAvgPool3dGradAiCore(
 
 const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTensor* self, aclOpExecutor* executor)
 {
+    std::cout<<"进入到 AdaptiveAvgPool3dGrad 函数"<<std::endl;
     L0_DFX(AdaptiveAvgPool3dGrad, gradOutput, self);
     op::Shape outShape = gradOutput->GetViewShape();
     op::Shape selfShape = self->GetViewShape();
