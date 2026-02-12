@@ -43,7 +43,7 @@ namespace ge {
 * @li y: Empty tensors are not supported. The shape, data type and format are the same as the input x.
 * @li mean: Empty tensors are not supported. An ND tensor of the same dtype as input gamma, 
             the number of dim is same as input x, 
-            the shape size of the non-reduction axis it the same as input x, 
+            the shape size of the non-reduction axis is same as input x, 
             the reduction axis is 1.
 * @li variance: Empty tensors are not supported. An ND tensor of the same dtype and shape as output mean.
 */
