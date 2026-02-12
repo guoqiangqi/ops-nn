@@ -418,7 +418,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)
     ),
     #endif
-    #if !defined(__CCE_AICORE__) || (defined(WQBMMV2_S8) && !defined(WEIGHT_ND))
+    #if !defined(__CCE_AICORE__) || ((defined(WQBMMV2_S8)|| defined(WQBMMV2_S4)) && !defined(WEIGHT_ND))
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16),

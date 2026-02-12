@@ -520,14 +520,6 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
                 "In the int4 scenario, if weight is not transposed, n[%ld] should be an even number ", nWeight);
             return false;
         }
-
-        if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
-            weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && transposeWeight) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "DAV3510 does not support w4 tranB when weight's dtype is FORMAT_FRACTAL_NZ!");
-            return false;
-        }
     }
 
     return true;
