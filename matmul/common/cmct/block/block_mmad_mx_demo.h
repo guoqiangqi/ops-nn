@@ -250,8 +250,8 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
 
             // A, B L1->L0
-            auto layoutAL0 = MakeNzLayout(tileL1L0Param.curM, tileL1L0Param.curKL0);
-            auto layoutBL0 = MakeZnLayout(tileL1L0Param.curKL0, tileL1L0Param.curN);
+            auto layoutAL0 = MakeNZLayout(tileL1L0Param.curM, tileL1L0Param.curKL0);
+            auto layoutBL0 = MakeZNLayout(tileL1L0Param.curKL0, tileL1L0Param.curN);
             auto tensorAL0 = MakeTensor(MakeL0AmemPtr<AType>(l0Offset), layoutAL0);
             auto tensorBL0 = MakeTensor(MakeL0BmemPtr<BType>(l0Offset), layoutBL0);
             Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1, MakeCoord(0, iter1 * baseK_));
@@ -269,7 +269,7 @@ public:
 
             // bias L1->L0
             if (NeedBias(l1Iter, iter1)) {
-                auto layoutBiasL0 = MakeNzLayout(1, tileL1L0Param.curN);
+                auto layoutBiasL0 = MakeNZLayout(1, tileL1L0Param.curN);
                 auto tensorBiasL0 = MakeTensor(MakeBTmemPtr<BiasType>(baseN_ * biasBufId_ ), layoutBiasL0);
                 Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBiasL0, tensorBiasL1, MakeCoord(0, 0));
             }
@@ -306,8 +306,8 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
 
             // A, B GM->L1
-            auto layoutAL1 = MakeNzLayout(tileL1L0Param.curM, tileL1L0Param.curPadAKL1);
-            auto layoutBL1 = MakeZnLayout(tileL1L0Param.curPadBKL1, tileL1L0Param.curN);
+            auto layoutAL1 = MakeNZLayout(tileL1L0Param.curM, tileL1L0Param.curPadAKL1);
+            auto layoutBL1 = MakeZNLayout(tileL1L0Param.curPadBKL1, tileL1L0Param.curN);
             tensorAL1 = MakeTensor(MakeL1memPtr<AType>(l1BufferAOffset_[l1BufId]), layoutAL1);
             tensorBL1 = MakeTensor(MakeL1memPtr<BType>(l1BufferBOffset_[l1BufId]), layoutBL1);
             InitA1(tensorAL1, tileL1L0Param);
