@@ -249,10 +249,10 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckXYShapeValid()
         return ge::GRAPH_FAILED);
 
     for (int64_t i = 0; i < xShapeSize; i++) {
-        OP_CHECK_IF((xStorageShape.GetDim(i) != yStorageShape.GetDim(i) || xStorageShape.GetDim(i) <= 0),
+        OP_CHECK_IF((xStorageShape.GetDim(i) != yStorageShape.GetDim(i)),
             OP_LOGE(
                 context_->GetNodeName(),
-                "Input X dim [%ld] is [%ld] and Output Y dim [%ld] is [%ld] should be same and '> 0'", i,
+                "Input X dim [%ld] is [%ld] and Output Y dim [%ld] is [%ld] should be same", i,
                 xStorageShape.GetDim(i), i, yStorageShape.GetDim(i)),
             return ge::GRAPH_FAILED);
     }
