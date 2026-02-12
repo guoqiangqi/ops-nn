@@ -200,7 +200,7 @@ uint64_t InplaceIndexFillTilingBase::GetTilingKey() const
     return 0;
 }
 
-static ge::graphStatus InplaceIndexFillTilingArch35Func(gert::TilingContext* context_)
+static ge::graphStatus InplaceIndexFillTilingArch35(gert::TilingContext* context_)
 {
     OP_LOGD(context_->GetNodeName(), "Tiling for InplaceIndexFill start.");
     ge::graphStatus result = optiling::Tiling4InplaceIndexFillArch35(context_);
@@ -214,6 +214,6 @@ ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context_)
 }
 
 IMPL_OP_OPTILING(InplaceIndexFill)
-    .Tiling(InplaceIndexFillTilingArch35Func)
+    .Tiling(InplaceIndexFillTilingArch35)
     .TilingParse<InplaceIndexFillCompileInfo>(TilingPrepareForInplaceIndexFill);
 } // namespace optiling
