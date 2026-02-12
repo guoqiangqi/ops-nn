@@ -113,6 +113,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
     }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
     AdaptiveSlidingWindowTiling::CalL1Tiling();
+    std::cout << "AdaptiveSlidingWindowTiling::CalL1Tiling() " << std::endl;
     if (inputParams_.isPertoken) {
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }
@@ -132,10 +133,17 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
+    std::cout << "inputParams_.isMxPerGroup: " << inputParams_.isMxPerGroup <<std::endl;
     if (inputParams_.isMxPerGroup) {
         tilingData_.matmulTiling.scaleKL1 =
             std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
                      basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
+
+        std::cout << "basicTiling_.stepKa: " << basicTiling_.stepKa <<std::endl;
+        std::cout << "basicTiling_.stepKb: " << basicTiling_.stepKb <<std::endl;
+        std::cout << "basicTiling_.scaleFactorA: " << basicTiling_.scaleFactorA <<std::endl;
+        std::cout << "basicTiling_.scaleFactorB: " << basicTiling_.scaleFactorB <<std::endl;
+
         CalculateNBufferNum4MX();
         if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
             basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
@@ -144,6 +152,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
         } else {
             tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
             tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
+            std::cout << "111111111111111111111111 " <<std::endl;
         }
     } else if (inputParams_.isPerBlock) {
         CalculateNBufferNum4Perblock();

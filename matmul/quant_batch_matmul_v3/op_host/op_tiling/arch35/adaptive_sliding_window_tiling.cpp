@@ -627,11 +627,15 @@ void AdaptiveSlidingWindowTiling::CalL1Tiling()
     uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
     uint64_t leftL1Size = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
 
+    std::cout << "CalL1TilingDepth " << std::endl;
     if (IsCalL1TilingDepth4MmadS8S4()) {
+        std::cout << "IsCalL1TilingDepth4MmadS8S4() " << std::endl;
         CalL1TilingDepth4MmadS8S4(leftL1Size);
     } else if (isAFullLoad_) {
+        std::cout << "isAFullLoad_ " << std::endl;
         CalL1TilingDepthAfullload(leftL1Size);
     } else {
+        std::cout << "CalL1TilingDepthNotfullload " << std::endl;
         CalL1TilingDepthNotfullload(leftL1Size);
     }
 }
@@ -647,6 +651,9 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
 
     uint64_t basebSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
+    std::cout << "leftL1SizeAfterFullA " << leftL1SizeAfterFullA << std::endl;
+    std::cout << "basicTiling_.singleCoreK " << basicTiling_.singleCoreK << std::endl;
+    std::cout << "basicTiling_.singleCoreM " << basicTiling_.singleCoreM << std::endl;
     if (inputParams_.isMxPerGroup) {
         uint64_t singleCoreScaleASize = GetSizeWithDataType(
             basicTiling_.singleCoreM *
@@ -654,7 +661,10 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
                     ops::CeilDiv(static_cast<uint64_t>(basicTiling_.singleCoreK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
             inputParams_.perTokenScaleDtype);
         basicTiling_.scaleFactorA = 1U;
+
+        std::cout << "singleCoreScaleASize " << singleCoreScaleASize << std::endl;
         leftL1SizeAfterFullA -= ops::CeilAlign(singleCoreScaleASize, L1_ALIGN_SIZE);
+        std::cout << "2222222leftL1SizeAfterFullA " << leftL1SizeAfterFullA << std::endl;
         basicTiling_.depthB1 = GetDepthB1AfullLoad(leftL1SizeAfterFullA);
         basicTiling_.stepKb = basicTiling_.depthB1 == 1U ? basicTiling_.depthB1 : basicTiling_.depthB1 / DB_SIZE;
         basicTiling_.scaleFactorB = GetScaleFactorBAfullLoad(
@@ -668,7 +678,9 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
 
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
 {
+
     if (inputParams_.isMxPerGroup) {
+        std::cout << "CalL1TilingDepthNotfullload(uint64_t leftL1Size) " << std::endl;
         uint64_t baseASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
@@ -694,6 +706,7 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Siz
             basicTiling_.depthB1 = depthASec < depthBSec ? depthBSec : depthInit;
         }
         CalStepKs();
+        std::cout << "before CalScaleFactors " << std::endl;
         CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
     } else {
         // depthA1/B1恒>=2, 证明如下：
@@ -749,42 +762,73 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
     uint64_t baseBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0;
 
+    std::cout << "baseASize: " << baseASize <<std::endl;
+    std::cout << "baseBSize: " << baseBSize <<std::endl;
+    std::cout << "baseScaleASize: " << baseScaleASize <<std::endl;
+    std::cout << "baseScaleBSize: " << baseScaleBSize <<std::endl;
+    std::cout << "baseBiasSize: " << baseBiasSize <<std::endl;
     // 计算scaleFactorA, scaleFactorB
     // 来自K轴的约束
     uint32_t scaleFactorAMax =
         std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleASize), SCALER_FACTOR_MAX);
     uint32_t scaleFactorBMax =
         std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleBSize), SCALER_FACTOR_MAX);
+    std::cout << "scaleFactorAMax: " << scaleFactorAMax <<std::endl;
+    std::cout << "scaleFactorBMax: " << scaleFactorBMax <<std::endl;
     uint32_t scaleFactorA = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKa * basicTiling_.baseK);
     uint32_t scaleFactorB = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKb * basicTiling_.baseK);
+    std::cout << "scaleFactorA: " << scaleFactorA <<std::endl;
+    std::cout << "scaleFactorA: " << scaleFactorA <<std::endl;
     basicTiling_.scaleFactorA = std::max(SCALER_FACTOR_MIN, scaleFactorA);
     basicTiling_.scaleFactorB = std::max(SCALER_FACTOR_MIN, scaleFactorB);
+    std::cout << "111111111basicTiling_.scaleFactorA: " << basicTiling_.scaleFactorA <<std::endl;
+    std::cout << "111111111basicTiling_.scaleFactorB: " << basicTiling_.scaleFactorB <<std::endl;
     basicTiling_.scaleFactorA = std::min(scaleFactorAMax, basicTiling_.scaleFactorA);
     basicTiling_.scaleFactorB = std::min(scaleFactorBMax, basicTiling_.scaleFactorB);
+    std::cout << "222222222222basicTiling_.scaleFactorA: " << basicTiling_.scaleFactorA <<std::endl;
+    std::cout << "222222222222basicTiling_.scaleFactorB: " << basicTiling_.scaleFactorB <<std::endl;
 
     // 来自L1 size 的约束
     uint64_t leftL1sie =
         aicoreParams_.l1Size - (basicTiling_.depthA1 * baseASize + basicTiling_.depthB1 * baseBSize + baseBiasSize);
     uint32_t scaleInit = static_cast<uint32_t>(
         leftL1sie / (basicTiling_.depthA1 * baseScaleASize + basicTiling_.depthB1 * baseScaleBSize));
+
+    std::cout << "leftL1sie: " << leftL1sie <<std::endl;
+    std::cout << "scaleInit: " << scaleInit <<std::endl;
+    std::cout << "basicTiling_.depthA1: " << basicTiling_.depthA1 <<std::endl;
+    std::cout << "basicTiling_.depthB1: " << basicTiling_.depthB1 <<std::endl;
+
     if (basicTiling_.scaleFactorA <= scaleInit && basicTiling_.scaleFactorB > scaleInit) {
+        std::cout << "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx: " <<std::endl;
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.depthA1 * baseScaleASize);
+        std::cout << "xxxxxxxxxxxxxxxxxxxxxleftL1sie: " << leftL1sie <<std::endl;
         basicTiling_.scaleFactorB = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)), basicTiling_.scaleFactorB);
+
     } else if (basicTiling_.scaleFactorB <= scaleInit && basicTiling_.scaleFactorA > scaleInit) {
+        std::cout << "yyyyyyyyyyyyyyyyyyyyyyyyyyyyy: " <<std::endl;
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.depthB1 * baseScaleBSize);
+        std::cout << "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyleftL1sie: " << leftL1sie <<std::endl;
         basicTiling_.scaleFactorA = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)), basicTiling_.scaleFactorA);
+
     } else if (basicTiling_.scaleFactorA > scaleInit && basicTiling_.scaleFactorB > scaleInit) {
+        std::cout << "zzzzzzzzzzzzzzzzzzzzzzzzzzzzz: " <<std::endl;
         leftL1sie -=
             (static_cast<uint64_t>(scaleInit) * basicTiling_.depthB1 * baseScaleBSize +
              static_cast<uint64_t>(scaleInit) * basicTiling_.depthA1 * baseScaleASize);
+        std::cout << "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzleftL1sie: " << leftL1sie <<std::endl;
         uint32_t scaleASec = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)),
             basicTiling_.scaleFactorA - scaleInit);
         uint32_t scaleBSec = std::min(
             static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)),
             basicTiling_.scaleFactorB - scaleInit);
+
+        std::cout << "scaleASec: " << scaleASec <<std::endl;
+        std::cout << "scaleBSec: " << scaleBSec <<std::endl;
+
         basicTiling_.scaleFactorA = scaleASec >= scaleBSec ? (scaleASec + scaleInit) : scaleInit;
         basicTiling_.scaleFactorB = scaleASec < scaleBSec ? (scaleBSec + scaleInit) : scaleInit;
     }
@@ -857,11 +901,14 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthB1AfullLoad(uint64_t leftSize)
 
 uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize)
 {
+    std::cout << "leftSize " << leftSize << std::endl;
     uint64_t baseScaleBSize = GetSizeWithDataType(
         basicTiling_.baseN *
             ops::CeilAlign(
                 ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
         inputParams_.scaleDtype);
+
+    std::cout << "baseScaleBSize " << baseScaleBSize << std::endl; 
 
     uint64_t scaleFactorbBase = 1UL;
     if (inputParams_.transB) {
@@ -870,27 +917,45 @@ uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize
             ops::CeilAlign(
                 ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
             inputParams_.scaleDtype);
+        std::cout << "singleScalebBasekSize " << singleScalebBasekSize << std::endl;
+
         if (singleScalebBasekSize < L2_ALIGN_SIZE) {
             scaleFactorbBase = ops::CeilDiv(L2_ALIGN_SIZE, singleScalebBasekSize);
         }
+        std::cout << "scaleFactorbBase " << scaleFactorbBase << std::endl;
     }
 
     uint64_t scaleFactorbMaxFromK =
         inputParams_.kSize / static_cast<uint64_t>(basicTiling_.stepKb * basicTiling_.baseK);
+    std::cout << "1111111111111scaleFactorbMaxFromK " << scaleFactorbMaxFromK << std::endl;
     scaleFactorbMaxFromK = std::min(static_cast<uint64_t>(SCALER_FACTOR_MAX), scaleFactorbMaxFromK);
+    std::cout << "22222222222222scaleFactorbMaxFromK " << scaleFactorbMaxFromK << std::endl;
     scaleFactorbMaxFromK = std::max(static_cast<uint64_t>(SCALER_FACTOR_MIN), scaleFactorbMaxFromK);
+    std::cout << "333333333333333333scaleFactorbMaxFromK " << scaleFactorbMaxFromK << std::endl;
 
     uint64_t scaleFactorB = 1;
     if (scaleFactorbBase > scaleFactorbMaxFromK) {
         // 一次性搬运所有的K 方向上所有的scaleB 也无法满足内轴128对齐,按照搬运量来计算scaleFactorb
         uint64_t scaleFactorBMax =
             std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
+        std::cout << "basicTiling_.depthB1 " << basicTiling_.depthB1 << std::endl;
+        std::cout << "scaleFactorBMax " << scaleFactorBMax << std::endl;
         scaleFactorB = std::min(scaleFactorBMax, scaleFactorbMaxFromK);
+        std::cout << "if scaleFactorB " << scaleFactorB << std::endl;
     } else {
         // 在内轴128对齐的基础上，同时确保搬运量不小于32， 且不超L1 内存
-        uint64_t scaleFactor = std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) /
-                               (baseScaleBSize * scaleFactorbBase * basicTiling_.depthB1);
-        scaleFactorB = std::min(scaleFactor * scaleFactorbBase, scaleFactorbMaxFromK);
+        // uint64_t scaleFactor = std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) /
+        //                        (baseScaleBSize * scaleFactorbBase * basicTiling_.depthB1);
+        // std::cout << "basicTiling_.depthB1 " << basicTiling_.depthB1 << std::endl;
+        // std::cout << "scaleFactor " << scaleFactor << std::endl;
+        // scaleFactorB = std::min(scaleFactor * scaleFactorbBase, scaleFactorbMaxFromK);
+        // std::cout << "else scaleFactorB " << scaleFactorB << std::endl;
+        uint64_t scaleFactorBMax =
+            std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
+        std::cout << "basicTiling_.depthB1 " << basicTiling_.depthB1 << std::endl;
+        std::cout << "scaleFactorBMax " << scaleFactorBMax << std::endl;
+        scaleFactorB = std::min(scaleFactorBMax, scaleFactorbMaxFromK);
+        std::cout << "if scaleFactorB " << scaleFactorB << std::endl;
     }
 
     return scaleFactorB;
