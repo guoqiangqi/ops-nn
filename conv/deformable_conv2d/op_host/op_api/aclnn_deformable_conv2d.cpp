@@ -16,6 +16,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
+#include "../../../convolution_forward/op_host/op_api/convolution.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -130,8 +131,11 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
                                      ConvolutionOutput& outputTensor, aclOpExecutor* executor)
 {
     auto dtype = outputTensor.out->GetDataType();
-    auto res = BiasProcess(inputTensor, resultTensor, executor);
-    CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_3510) {
+        auto res = BiasProcess(inputTensor, resultTensor, executor);
+        CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    }
     if (dtype == op::DataType::DT_BF16 || dtype == op::DataType::DT_FLOAT16) {
         resultTensor.out = l0op::Cast(resultTensor.out, dtype, executor);
         CHECK_RET(resultTensor.out != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -153,14 +157,16 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
             resultTensor.deformOutOptional = l0op::Cast(resultTensor.deformOutOptional, dtype, executor);
             CHECK_RET(resultTensor.deformOutOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        int64_t deformOutPerm[4] = {0, 3, 1, 2};
-        auto perm = executor->AllocIntArray(deformOutPerm, 4);
-        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        resultTensor.deformOutOptional = l0op::Transpose(resultTensor.deformOutOptional, perm, executor);
-        OP_CHECK(resultTensor.deformOutOptional != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The output viewprocess failed, deformableOut with Transpose return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        if (curArch != NpuArch::DAV_3510) {
+            int64_t deformOutPerm[4] = {0, 3, 1, 2};
+            auto perm = executor->AllocIntArray(deformOutPerm, 4);
+            CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            resultTensor.deformOutOptional = l0op::Transpose(resultTensor.deformOutOptional, perm, executor);
+            OP_CHECK(resultTensor.deformOutOptional != nullptr,
+                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                            "The output viewprocess failed, deformableOut with Transpose return nullptr."),
+                    return ACLNN_ERR_INNER_NULLPTR);
+        }
         auto resultDeformableOut =
             l0op::ViewCopy(resultTensor.deformOutOptional, outputTensor.deformOutOptional, executor);
         OP_CHECK(resultDeformableOut != nullptr,
@@ -168,6 +174,20 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
                          "The output viewprocess failed, deformableOut with ViewCopy return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus DeformoutTranspose(DeformableConv2dInputTensor& inputTensor, const aclTensor*& deformOut,
+                                     aclOpExecutor* executor)
+{
+    int64_t deformOutPerm[4] = {0, 3, 1, 2};
+    auto perm = executor->AllocIntArray(deformOutPerm, 4);
+    CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    deformOut = l0op::Transpose(deformOut, perm, executor);
+    OP_CHECK(deformOut != nullptr,
+                OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                        "DeformableOut with Transpose return nullptr."),
+                return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -194,6 +214,25 @@ static aclnnStatus CalculateDeformableConv2d(DeformableConv2dInputTensor& inputT
             inputTensor.biasOptional = l0op::Cast(inputTensor.biasOptional, op::DataType::DT_FLOAT, executor);
             CHECK_RET(inputTensor.biasOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
+    }
+
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_3510) {
+        auto deformOut = l0op::DeformableOffsetsNHWC(inputTensor.input, inputTensor.offset, params.kernelSize,
+                                                     outputTensor.out->GetDataType(), params.stride,
+                                                     params.padding, params.dilation,
+                                                     params.deformableGroups, params.modulated, executor);
+        auto res = DeformoutTranspose(inputTensor, deformOut, executor);
+        CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER);
+        const aclTensor* tmpOut = l0op::Conv2dV2NCHW(deformOut, inputTensor.weight, inputTensor.biasOptional,
+                                                     outputTensor.out->GetDataType(), params.stride,
+                                                     params.padding, params.dilation, params.groups,
+                                                     false, executor);
+        ConvolutionResult resultTensor = {tmpOut, deformOut};
+        auto result = ResultViewProcess(inputTensor, resultTensor, outputTensor, executor);
+        CHECK_RET(result == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        OP_LOGD("After CalculateDeformableConv2d");
+        return ACLNN_SUCCESS;
     }
 
     auto deformableResult =
@@ -243,9 +282,15 @@ static bool CheckDtypeValid(DeformableConv2dInputTensor& inputTensor, Convolutio
 static bool CheckFormat(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor)
 {
     // 如果输入格式不满足格式要求，记录日志，直接报错
-    OP_CHECK(inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW ||
-                 inputTensor.input->GetStorageFormat() == Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_3510) {
+        OP_CHECK(inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW,
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
+    } else {
+        OP_CHECK(inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW ||
+                    inputTensor.input->GetStorageFormat() == Format::FORMAT_ND,
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
+    }
 
     OP_CHECK(inputTensor.offset->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset and x should be equal."), return false);

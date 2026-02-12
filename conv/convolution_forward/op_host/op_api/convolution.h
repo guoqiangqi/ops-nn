@@ -23,6 +23,11 @@ const aclTensor *Conv2d5HdFp16(const aclTensor *input, const aclTensor *weight, 
                                const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation,
                                int groups, aclOpExecutor *executor);
 
+const aclTensor *DeformableOffsetsNHWC(const aclTensor *x, const aclTensor *offset, const aclIntArray *kernelSize,
+                                       op::DataType outputDtype, const aclIntArray *stride,const aclIntArray *padding,
+                                       const aclIntArray *dilation, int64_t deformableGroups, bool modulated,
+                                       aclOpExecutor* executor);
+
 const aclTensor *Conv2dV2NCHW(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                               op::DataType outputDtype, const aclIntArray *stride, const aclIntArray *padding,
                               const aclIntArray *dilation, int groups, bool useHf32, aclOpExecutor *executor);
