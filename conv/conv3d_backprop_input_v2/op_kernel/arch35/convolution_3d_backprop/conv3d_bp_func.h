@@ -581,7 +581,6 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
-
     // 整个dk都在pad里面, 整轮计算跳过
     if (unlikely(self->ctx.tiling_->strideD > self->ctx.tiling_->dk)) {
         int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront;
