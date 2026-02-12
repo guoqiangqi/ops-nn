@@ -165,6 +165,9 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     CHECK_RET(
         archRule -> CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
         ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        archRule->CheckInputTensorFormatValid(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out),
+        ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查mat1和mat2是否满足matmul条件
     CHECK_RET(CheckMatmul(addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
@@ -422,7 +425,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     }
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
-    
+
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
@@ -494,7 +497,7 @@ public:
         // 为了提升addmm的精度，如果输入是fp16或者bf16时，输出需要是fp32类型
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
-        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) || 
+        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) ||
             (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
             (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportNpuArch) {
             cubeMathType = USE_HIGH_PREC_MODE;

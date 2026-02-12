@@ -169,6 +169,7 @@ inline static aclnnStatus CheckMmInputParams(
     auto archRule = NpuArchMatMulRule::getInstance();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInputTensorFormatValid(self, mat2, nullptr, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查Shape是否支持
     CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);

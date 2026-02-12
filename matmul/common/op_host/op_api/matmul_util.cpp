@@ -558,7 +558,7 @@ static bool CheckStreamKSKTiling(MmOpInfo& mmOpInfo)
 }
 
 static bool CheckStreamKDPSKTiling(MmOpInfo& mmOpInfo)
-{   
+{
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     uint64_t aiCoreCnt = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.aiCoreCnt));
     uint64_t dtypeASize = std::max(uint64_t{1}, static_cast<uint64_t>(mmOpInfo.shapeInfo.dtypeASize));
@@ -2163,6 +2163,26 @@ bool NpuArchMatMulRuleBase::CheckInputTensorDtypeValid(const aclTensor* self, co
             OP_CHECK_DTYPE_NOT_SUPPORT(bias, dtypeList, return false);
         }
         return true;
+}
+
+bool NpuArchMatMulRuleBase::CheckInputTensorFormatValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out) {
+        return true;
+}
+
+bool Dav2201MatMulRule::CheckInputTensorFormatValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out) {
+    if (self->GetStorageFormat() != Format::FORMAT_ND || mat2->GetStorageFormat() != Format::FORMAT_ND ||
+        out->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+        return false;
+    }
+
+    if (bias != nullptr) {
+        if (bias->GetStorageFormat() != Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+            return false;
+        }
+    }
+    return true;
 }
 
 aclnnStatus NpuArchMatMulRuleBase::GetUpperDtype(const aclTensor* matA, const aclTensor* matB, int8_t cubeMathType, op::DataType& upperDtype){
