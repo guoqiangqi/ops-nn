@@ -833,6 +833,7 @@ protected:
         }
 
         if (isParticipant) {
+            this->singleCoreHo_ = streamSingleShapeK / this->wo_;
             this->singleShapeK_ = streamSingleShapeK;
             this->kCoreIndx_ = static_cast<uint32_t>(kSplitIdx);
             this->hoStartIdx_ = (kSplitIdx * streamSingleShapeK) / this->wo_;
