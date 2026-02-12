@@ -113,6 +113,7 @@ public:
         Conv2dFunc::WeightLoadGM2UBTools<Intf> weightUbLoadGM2UBTools;
         Conv2dFunc::WeightND2NZTools<Intf> weightUbTransND2NZTools;
         Conv2dFunc::WeightUB2L1Tools<Intf> weightUbLoadUB2L1Tools;
+        Conv2dFunc::WeightUbProcessTools<Intf> weightUbProcessTools;
 
         // Used in dma mode
         Conv2dFunc::DmaLoadGM2UBTools<Intf> dmaLoadGM2UBTools;

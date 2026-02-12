@@ -21,7 +21,6 @@
 #include "conv_util.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_c04_impl.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_dma_impl.h"
-#include "../../conv2d_v2/arch35/conv2d_v2_weight_ub_trans_impl.h"
 
 namespace ConvFunc {
 using namespace AscendC;
@@ -272,7 +271,7 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
         } else if constexpr (Intf::c04NDFlag) {
             Conv2dFunc::C04SyncSet<Intf>(self);
         } else if constexpr (Intf::weightUbTrans) {
-            Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self);
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -308,7 +307,7 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongF
         } else if constexpr (Intf::c04NDFlag) {
             Conv2dFunc::C04SyncSet<Intf>(self);
         } else if constexpr (Intf::weightUbTrans) {
-            Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self);
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -334,7 +333,7 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
     } else if constexpr (Intf::c04NDFlag) {
         Conv2dFunc::C04SyncSet<Intf>(self);
     } else if constexpr (Intf::weightUbTrans) {
-        Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
+        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self);
     }
 
     if (!((self->ctx.convTiling->kAL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadAL0Flag))) {
@@ -380,7 +379,7 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPo
     } else if constexpr (Intf::c04NDFlag) {
         Conv2dFunc::C04SyncSet<Intf>(self);
     } else if constexpr (Intf::weightUbTrans) {
-        Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
+        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
     AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);

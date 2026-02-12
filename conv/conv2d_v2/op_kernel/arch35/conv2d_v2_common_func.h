@@ -139,7 +139,7 @@ struct Init {
             } else if constexpr (Intf::c04NDFlag) {
                 C04InitIterValue<Intf>(self);
             } else if constexpr (Intf::weightUbTrans) {
-                WeightUbTransCalcBL1LoadTimes<Intf>(self);
+                self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
             } else if constexpr (Intf::isDmaFlag) {
                 DmaCalcAL1LoadTimes<Intf>(self);
                 DmaCubeInit(self);
@@ -151,7 +151,7 @@ struct Init {
             } else if constexpr (Intf::c04NDFlag) {
                 C04VecInit<Intf>(self);
             } else if constexpr (Intf::weightUbTrans) {
-                WeightUbTransVecInit<Intf>(self);
+                self->ctx.weightUbProcessTools.WeightUbTransVecInit(self);
             } else if constexpr (Intf::isDmaFlag) {
                 DmaVecInit<Intf>(self);
             }
@@ -266,7 +266,7 @@ struct SetSingleOutputShape {
                 } else if constexpr (Intf::c04NDFlag) {
                     C04InitIterValue<Intf>(self);
                 } else if constexpr (Intf::weightUbTrans) {
-                    WeightUbTransCalcBL1LoadTimes<Intf>(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 } else if constexpr (Intf::isDmaFlag) {
                     DmaCalcAL1LoadTimes<Intf>(self);
                 }
@@ -282,9 +282,9 @@ struct SetSingleOutputShape {
                     C04InitNValue<Intf>(self);
                     C04InitIterValue<Intf>(self);
                 } else if constexpr (Intf::weightUbTrans) {
-                    WeightUbTransInitNValue<Intf>(self);
-                    WeightUbTransInitIterValue<Intf>(self);
-                    WeightUbTransCalcBL1LoadTimes<Intf>(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransInitNValue(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransInitIterValue(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 } else if constexpr (Intf::isDmaFlag) {
                     DmaInitHWValue<Intf>(self);
                     DmaInitIterValue<Intf>(self);
@@ -308,7 +308,7 @@ struct SetSingleOutputShape {
                 } else if constexpr (Intf::c04NDFlag) {
                     C04InitIterValue<Intf>(self);
                 } else if constexpr (Intf::weightUbTrans) {
-                    WeightUbTransCalcBL1LoadTimes<Intf>(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 }
             }
             if ASCEND_IS_AIV_CONV {
@@ -322,9 +322,9 @@ struct SetSingleOutputShape {
                     C04InitNValue<Intf>(self);
                     C04InitIterValue<Intf>(self);
                 } else if constexpr (Intf::weightUbTrans) {
-                    WeightUbTransInitNValue<Intf>(self);
-                    WeightUbTransInitIterValue<Intf>(self);
-                    WeightUbTransCalcBL1LoadTimes<Intf>(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransInitNValue(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransInitIterValue(self);
+                    self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 }
             }
         }

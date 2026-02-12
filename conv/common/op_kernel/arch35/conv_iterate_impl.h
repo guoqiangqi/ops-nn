@@ -50,7 +50,7 @@ struct Iterate {
             } else if constexpr (Intf::c04NDFlag) {
                 return Conv2dFunc::C04VecImpl<Intf>(self);
             } else if constexpr (Intf::weightUbTrans) {
-                return Conv2dFunc::WeightUbTransVecImpl<Intf>(self);
+                return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
             } else if constexpr (Intf::isDmaFlag) {
                 return Conv2dFunc::DmaVecImpl<Intf>(self);
             } else if constexpr (Intf::isDeQuantFlag) {
