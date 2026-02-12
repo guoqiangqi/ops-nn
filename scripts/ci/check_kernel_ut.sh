@@ -43,8 +43,7 @@ done
 #搜索变更文件清单，将存在于valid_dirs清单中的算子保存到ops_name中，路径中需要出现'op_kernel'
 
 ops_name=()
-ops_name_mirror=()
-
+found_mirror_update=false
 mapfile -t lines < ${pr_file}
 for file_path in "${lines[@]}"
 do
@@ -72,10 +71,8 @@ do
         fi
     done
 
-    #如果file_path为scripts/ci/mirror_update_time.txt，则将准备好的需验证算子列表加到ops_name_mirror中
-    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
-        operator_list=("conv2d_v2" "conv3d_v2")
-        ops_name_mirror=("${operator_list[@]}")
+    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then 
+        found_mirror_update=true;
     fi
 
 done
@@ -96,17 +93,16 @@ do
     done
 done
 
-#新增对需验证算子列表的ut校验，包括host,api,kernel
-for name in "${ops_name_mirror[@]}"
-do
+#更新镜像验证全量算子UT
+if [[ "$found_mirror_update" == "true" ]]; then
     for soc_version in "${supportedSocVersion[@]}"
     do
-        echo "[EXECUTE_COMMAND] bash build.sh -u --ops=$name --cov --soc=$soc_version"
-        bash build.sh -u --ops=$name --cov --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        echo "[EXECUTE_COMMAND] bash build.sh -u --soc=quant_batch_matmul_v3 --cov --soc=$soc_version"
+        bash build.sh -u --cov --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
         status=$?
         if [ $status -ne 0 ]; then
-            echo "${name} ut fail"
+            echo "${soc_version} ut fail"
             exit 1
         fi
     done
-done
+fi
