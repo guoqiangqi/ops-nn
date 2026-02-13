@@ -883,12 +883,14 @@ uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize
     uint64_t scaleFactorB = 1;
     uint64_t scaleFactorBMax =
         std::min(MTE2_MIN_LOAD_SIZE_V100 * DB_SIZE, leftSize) / (baseScaleBSize * basicTiling_.depthB1);
-    if (scaleFactorbBase <= scaleFactorbMaxFromK && scaleFactorBMax >= scaleFactorbBase) {
-        // 在内轴128对齐的基础上，同时确保搬运量不小于32， 且不超L1 内存
-        scaleFactorB = std::min(scaleFactorBMax / scaleFactorbBase * scaleFactorbBase, scaleFactorbMaxFromK);
-    } else {
-        // 一次性搬运所有的K 方向上所有的scaleB 也无法满足内轴128对齐,按照搬运量来计算scaleFactorb
-        scaleFactorB = std::min(scaleFactorBMax, scaleFactorbMaxFromK);
+    if (scaleFactorBMax != 0 && scaleFactorbBase != 0) {
+        if (scaleFactorbBase <= scaleFactorbMaxFromK && scaleFactorBMax >= scaleFactorbBase) {
+            // 在内轴128对齐的基础上，同时确保搬运量不小于32， 且不超L1 内存
+            scaleFactorB = std::min(scaleFactorBMax / scaleFactorbBase * scaleFactorbBase, scaleFactorbMaxFromK);
+        } else {
+            // 一次性搬运所有的K 方向上所有的scaleB 也无法满足内轴128对齐,按照搬运量来计算scaleFactorb
+            scaleFactorB = std::min(scaleFactorBMax, scaleFactorbMaxFromK);
+        }
     }
 
     return scaleFactorB;
