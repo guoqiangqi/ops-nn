@@ -92,9 +92,9 @@ function get_simplified_key_config_file() {
 
 main() {
   echo "[INFO]excute file: $0"
-  if [ $# -lt 7 ]; then
+  if [ $# -lt 8 ]; then
     echo "[ERROR]input error"
-    echo "[ERROR]bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce}"
+    echo "[ERROR]bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} tiling_key={tiling_key}"
     exit 1
   fi
   local workdir=$(
@@ -111,6 +111,7 @@ main() {
   local enable_debug=$5
   local enable_oom=$6
   local enable_dump_cce=$7
+  local tiling_key="${8#*=}"
   local is_need_gen_opc_info=TRUE
   local python_arg=${HI_PYTHON}
   if [ "${python_arg}" = "" ]; then
@@ -294,6 +295,12 @@ main() {
           cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
           IFS="$OLD_IFS"
         fi
+
+        if [[ -n "$tiling_key" ]]; then
+ 	        echo "tiling_key is: ${tiling_key}"
+ 	        cmd="${cmd} --tiling_key=${tiling_key}"
+ 	      fi
+        
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
         cmd="${python_arg} gen_output_json.py ${new_file} ${binary_bin_path} ${binary_compile_json_file}"

@@ -56,6 +56,7 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 
+
 set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
 
 if(ENABLE_TEST)
@@ -80,6 +81,7 @@ set(ASCEND_ALL_COMPUTE_UNIT
 set(VENDOR_NAME
     "custom"
     CACHE STRING "vendor name")
+set(TILING_KEY "" CACHE STRING " tiling key")
 
 if(NOT ${BUILD_MODE} STREQUAL "" AND NOT ${BUILD_MODE} STREQUAL "FALSE")
   set(COMPILE_OP_MODE ${BUILD_MODE})

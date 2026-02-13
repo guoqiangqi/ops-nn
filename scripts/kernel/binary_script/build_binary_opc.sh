@@ -24,6 +24,7 @@ main() {
   local enable_debug=$4
   local enable_oom=$5
   local dump_cce=$6
+  local tiling_key="${7#*=}"
   local workdir=$(
     cd $(dirname $0)
     pwd
@@ -40,11 +41,11 @@ main() {
     }
   fi
 
-  result=$(bash build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce)
+  result=$(bash build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $tiling_key)
   local gen_res=$?
   if [ $gen_res -ne 0 ]; then
     echo -e "[ERROR] [$op_type]build_binary_opc_gen_task failed with ErrorCode[$gen_res]."
-    echo -e "Command executed: build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce"
+    echo -e "Command executed: build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $tiling_key"
     echo -e "Error output: \n $result"
     return
   fi
