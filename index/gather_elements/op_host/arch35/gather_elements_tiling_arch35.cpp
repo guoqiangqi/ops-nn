@@ -35,6 +35,23 @@ static constexpr int64_t UINT16_MAX_NUM = 65535;
 static int64_t SIMT_CACHE_SIZE = static_cast<int64_t>(32 * 1024);
 static constexpr int64_t DOUBLE = 2;
 
+static const std::set<ge::DataType> supportedDtype = {
+    ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,
+    ge::DT_INT8,  ge::DT_UINT8,   ge::DT_INT16, ge::DT_UINT16,
+    ge::DT_INT32, ge::DT_UINT32,  ge::DT_INT64, ge::DT_UINT64 };
+
+inline std::string GatherElementsSimtTiling::GetSupportedDtypeString()
+{
+    std::string result;
+    for (auto it = supportedDtype.begin(); it != supportedDtype.end(); ++it) {
+        if (it != supportedDtype.begin()) {
+            result += ", ";
+        }
+        result += Ops::Base::ToString(*it);
+    }
+    return result;
+}
+
 void GatherElementsSimtTiling::Reset()
 {
     opName_ = nullptr;
@@ -92,8 +109,8 @@ ge::graphStatus GatherElementsSimtTiling::GetInAndOutInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     xDtype_ = xDesc->GetDataType();
     OP_CHECK_IF(ParamTypeIsInvalid(xDtype_), OP_LOGE(opName_,
-        "x dtype should be float,float16,bfloat16,bool,int8,uint8,int16,uint16,int32,uint32,int64,uint64, but got [%s], please check.",
-        Ops::Base::ToString(xDtype_).c_str()), return ge::GRAPH_FAILED);
+        "111x dtype should be in [%s], but got [%s], please check.",
+        GetSupportedDtypeString().c_str(), Ops::Base::ToString(xDtype_).c_str()), return ge::GRAPH_FAILED);
     auto indexDesc = context_->GetRequiredInputDesc(IN_INDEX_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indexDesc);
     indexDtype_ = indexDesc->GetDataType();

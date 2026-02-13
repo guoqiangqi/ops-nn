@@ -98,6 +98,7 @@ private:
     static constexpr int64_t INT32_MAX_BOUND = 2147483647;
 
     inline bool ParamTypeIsInvalid(ge::DataType &x);
+    inline std::string GetSupportedDtypeString();
     ge::graphStatus GetInAndOutInfo();
     inline ge::graphStatus GetAttrInfo();
     inline int HandleCount(int &count, int i, int j);
