@@ -1,0 +1,201 @@
+{
+  "op_name": "add_rms_norm_mxfp8_quant",
+  "class_name": "AddRmsNormMxfp8Quant",
+  "category": "norm",
+  "repo": "ops-nn",
+  "description": "AddRmsNorm 融合 MXFP8 量化算子。先执行逐元素加法 add_out = x + residual，然后对 add_out 做 RmsNorm 归一化：norm_out = gamma * (add_out / sqrt(mean(add_out^2) + epsilon))，最后对 norm_out 进行 MXFP8（Microscaling FP8）量化，输出量化后的 fp8 数据和 float8_e8m0 scale。同时输出 add_out 作为下一层的 residual 输入。数学公式：add_out = x1 + x2; rms = sqrt(mean(add_out^2) + epsilon); norm_out = gamma * add_out / rms; y_quant, y_scale = mxfp8_quantize(norm_out, block_size=32)",
+  "inputs": [
+    {
+      "name": "x1",
+      "param_type": "REQUIRED",
+      "description": "输入张量，shape 为 [batch, ..., hidden_size]，当前层的输入激活",
+      "dtype_role": "x_dtype"
+    },
+    {
+      "name": "x2",
+      "param_type": "REQUIRED",
+      "description": "残差输入张量，shape 与 x1 相同，来自上一层的 residual",
+      "dtype_role": "x_dtype"
+    },
+    {
+      "name": "gamma",
+      "param_type": "REQUIRED",
+      "description": "RmsNorm 的 scale 权重，shape 为 [hidden_size]，1D 张量",
+      "dtype_role": "x_dtype"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "description": "MXFP8 量化后的 norm 输出，shape 为 [batch, ..., hidden_size]，dtype 为 fp8_e4m3fn 或 fp8_e5m2（由 dst_type 属性决定）",
+      "dtype_role": "quant_dtype"
+    },
+    {
+      "name": "y_scale",
+      "param_type": "REQUIRED",
+      "description": "MXFP8 量化 scale 输出，shape 为 [batch, ..., ceil(hidden_size/32)]，dtype 为 float8_e8m0（每 32 个元素共享一个 scale）",
+      "dtype_role": "scale_dtype"
+    },
+    {
+      "name": "x",
+      "param_type": "REQUIRED",
+      "description": "残差输出 add_out = x1 + x2，shape 与 x1 相同，作为下一层的 residual 输入",
+      "dtype_role": "x_dtype"
+    }
+  ],
+  "attrs": [
+    {
+      "name": "epsilon",
+      "type": "Float",
+      "default": 1e-6,
+      "required": false,
+      "description": "RmsNorm 中防止除零的小常数"
+    },
+    {
+      "name": "dst_type",
+      "type": "Int",
+      "default": "ge::DT_FLOAT8_E4M3FN",
+      "required": false,
+      "description": "MXFP8 量化的目标 FP8 类型。支持 ge::DT_FLOAT8_E4M3FN（默认）和 ge::DT_FLOAT8_E5M2"
+    }
+  ],
+  "dtype_combinations": [
+    {
+      "id": "bf16_to_e4m3",
+      "x_dtype": "bf16",
+      "quant_dtype": "fp8_e4m3fn",
+      "scale_dtype": "float8_e8m0",
+      "description": "BF16 输入 -> E4M3 量化输出"
+    },
+    {
+      "id": "fp16_to_e4m3",
+      "x_dtype": "fp16",
+      "quant_dtype": "fp8_e4m3fn",
+      "scale_dtype": "float8_e8m0",
+      "description": "FP16 输入 -> E4M3 量化输出"
+    },
+    {
+      "id": "bf16_to_e5m2",
+      "x_dtype": "bf16",
+      "quant_dtype": "fp8_e5m2",
+      "scale_dtype": "float8_e8m0",
+      "description": "BF16 输入 -> E5M2 量化输出"
+    },
+    {
+      "id": "fp16_to_e5m2",
+      "x_dtype": "fp16",
+      "quant_dtype": "fp8_e5m2",
+      "scale_dtype": "float8_e8m0",
+      "description": "FP16 输入 -> E5M2 量化输出"
+    }
+  ],
+  "dtypes": ["bf16", "fp16", "fp8_e4m3fn", "fp8_e5m2", "float8_e8m0"],
+  "shape_constraint": "custom",
+  "shape_details": {
+    "x1_shape": "[batch, ..., hidden_size]（至少 2D，最后一维为 hidden_size）",
+    "x2_shape": "与 x1 相同",
+    "gamma_shape": "[hidden_size]（1D）",
+    "y_shape": "与 x1 相同（但 dtype 为 fp8）",
+    "y_scale_shape": "[batch, ..., ceil_align(ceil(hidden_size/32), 2)]（最后一维为 scale 数量，向上对齐到偶数）",
+    "x_shape": "与 x1 相同"
+  },
+  "reference_ops": [
+    "add_rms_norm",
+    "add_rms_norm_quant",
+    "rms_norm_quant_v2"
+  ],
+  "reference_op_paths": {
+    "add_rms_norm": {
+      "repo_path": "/mnt/workspace/code/ops-nn/norm/add_rms_norm/",
+      "relevance": "核心参考：AddRmsNorm 的计算流程（Add + RmsNorm），regbase 范式实现（arch35），tiling 策略（split_d 支持 non-full-load）",
+      "key_files": [
+        "op_kernel/arch35/add_rms_norm_regbase.h",
+        "op_kernel/arch35/add_rms_norm_regbase_common.h",
+        "op_kernel/arch35/add_rms_norm_regbase_split_d.h",
+        "op_kernel/add_rms_norm_apt.cpp",
+        "op_host/add_rms_norm_def.cpp",
+        "tests/ut/op_kernel/add_rms_norm_regbase_tiling.h"
+      ]
+    },
+    "add_rms_norm_quant": {
+      "repo_path": "/mnt/workspace/code/ops-nn/norm/add_rms_norm_quant/",
+      "relevance": "结构参考：AddRmsNorm + 量化的输入输出定义、def.cpp 中 regbase 配置（支持 fp8_e4m3fn/e5m2 输出）、tiling 策略",
+      "key_files": [
+        "op_kernel/arch35/add_rms_norm_quant_regbase.h",
+        "op_kernel/arch35/add_rms_norm_quant_regbase_common.h",
+        "op_kernel/add_rms_norm_quant_apt.cpp",
+        "op_host/add_rms_norm_quant_def.cpp"
+      ]
+    },
+    "rms_norm_quant_v2": {
+      "repo_path": "/mnt/workspace/code/ops-nn/norm/rms_norm_quant_v2/",
+      "relevance": "量化参考：RmsNorm + 量化 V2 版本，ascend950 专用，regbase 范式，支持 fp8_e4m3fn/e5m2/hifloat8 输出。full-load 和 recompute（non-full-load）策略",
+      "key_files": [
+        "op_kernel/arch35/rms_norm_quant_v2_regbase_common.h",
+        "op_kernel/arch35/rms_norm_quant_v2_regbase_full_load.h",
+        "op_kernel/arch35/rms_norm_quant_v2_regbase_recompute.h",
+        "op_kernel/rms_norm_quant_v2_apt.cpp",
+        "op_host/rms_norm_quant_v2_def.cpp"
+      ]
+    }
+  },
+  "mxfp8_quant_reference": {
+    "implementation_path": "/mnt/workspace/code/ops-transformer/moe/moe_init_routing_v3/op_kernel/arch35/moe_v3_gather_mxfp8_quant.h",
+    "relevance": "MXFP8 量化算法的完整 regbase 实现参考。包含三个核心步骤：(1) vfComputeMaxExp：每 32 个元素计算 maxExp（用于确定共享指数）；(2) vfComputeScale：从 maxExp 计算 mxScale（float8_e8m0）和 invScale（bfloat16，用于量化乘法）；(3) vfComputeData：x * invScale 然后 Cast 为目标 FP8 类型",
+    "key_constants": {
+      "MX_BLOCK_SIZE": 32,
+      "FP16_EMASK_AND_INF_VAL": "0x7c00",
+      "BF16_EMASK_AND_INF_VAL": "0x7f80",
+      "BF16_NAN_VAL": "0x7f81",
+      "LOWER_BOUND_OF_MAX_EXP_FOR_E4M3": "0x0400",
+      "LOWER_BOUND_OF_MAX_EXP_FOR_E5M2": "0x0780",
+      "FP8_E8M0_NAN_VAL": "0x00ff",
+      "FP8_E8M0_SPECIAL_MIN": "0x0040",
+      "BF16_EXP_SHR_BITS": 7,
+      "BF16_EXP_INVSUB": "0x7f00"
+    },
+    "algorithm_summary": "MXFP8 量化以 32 个元素为一组（MX block）。每组先提取所有元素的 BF16 指数位，取最大值 maxExp 作为共享指数。然后 sharedExp = maxExp - expLowerBound，mxScale = sharedExp >> 7（存为 float8_e8m0）。invScale = BF16_EXP_INVSUB - sharedExp（作为 1/realScale 的 BF16 表示）。量化：xQuant = Cast_to_fp8(x * invScale)。特殊处理：maxExp 为 inf 时 scale 为 nan，maxExp 为 0 时 scale 为 0。"
+  },
+  "target_soc": ["ascend950"],
+  "paradigm": "regbase",
+  "tiling_strategy": {
+    "primary": "non-full-load（split_d）",
+    "description": "hidden_size 可能超过 UB 容量，需要沿最后一维（hidden_size）分片。分片粒度需对齐到 MX_BLOCK_SIZE=32（MXFP8 量化的最小单位），确保每个分片包含完整的 MX block。对于 RmsNorm 需要两遍扫描：第一遍计算 sum(x^2)，第二遍计算归一化+量化。参考 add_rms_norm 的 split_d 策略和 rms_norm_quant_v2 的 recompute 策略。",
+    "fallback": "full-load（当 hidden_size 足够小时可一次性加载到 UB）",
+    "alignment_constraints": {
+      "mxfp8_block_alignment": "分片大小必须是 32 的倍数（MX_BLOCK_SIZE）",
+      "ub_alignment": "所有 UB 地址和大小必须 32B 对齐",
+      "scale_alignment": "scale 数量 = ceil(hidden_size/32)，向上对齐到偶数"
+    }
+  },
+  "computation_flow": [
+    "1. CopyIn: 搬入 x1, x2, gamma 到 UB",
+    "2. Add: add_out = x1 + x2",
+    "3. CopyOut: 将 add_out 写出到 GM（作为 residual 输出 x）",
+    "4. RmsNorm Pass1: 计算 sum_sq = sum(add_out^2)（若 non-full-load 需累加多个分片）",
+    "5. Reduce: 计算 rms = sqrt(sum_sq / hidden_size + epsilon)",
+    "6. RmsNorm Pass2 + MXFP8 Quant: norm_out = gamma * add_out / rms，然后对 norm_out 执行 MXFP8 量化",
+    "6a. MXFP8 MaxExp: 每 32 个 norm_out 元素提取指数位的最大值",
+    "6b. MXFP8 Scale: 从 maxExp 计算 mxScale（float8_e8m0 输出）和 invScale（用于量化乘法）",
+    "6c. MXFP8 Data: xQuant = Cast_to_fp8(norm_out * invScale)",
+    "7. CopyOut: 将 y（fp8 量化数据）和 y_scale（e8m0 scale）写出到 GM"
+  ],
+  "ub_memory_plan": {
+    "ascend950_ub_size_kb": 248,
+    "required_buffers": [
+      {"name": "x1_buf", "type": "x_dtype", "size": "per_loop_elements * sizeof(x_dtype)"},
+      {"name": "x2_buf", "type": "x_dtype", "size": "per_loop_elements * sizeof(x_dtype)"},
+      {"name": "gamma_buf", "type": "x_dtype", "size": "per_loop_elements * sizeof(x_dtype)（或一次性加载全部 gamma）"},
+      {"name": "add_out_buf", "type": "x_dtype", "size": "per_loop_elements * sizeof(x_dtype)（Add 结果，复用 x1 或 x2 的 buffer）"},
+      {"name": "norm_out_buf", "type": "x_dtype", "size": "per_loop_elements * sizeof(x_dtype)（归一化结果，用于 MXFP8 量化输入）"},
+      {"name": "y_quant_buf", "type": "fp8", "size": "per_loop_elements * 1B（MXFP8 量化输出）"},
+      {"name": "max_exp_buf", "type": "uint16", "size": "per_loop_scale_elements * 2B（每 32 元素一个 maxExp）"},
+      {"name": "inv_scale_buf", "type": "uint16", "size": "per_loop_scale_elements * 2B（invScale，用于量化乘法）"},
+      {"name": "mx_scale_buf", "type": "uint8", "size": "per_loop_scale_elements * 1B（float8_e8m0 scale 输出）"},
+      {"name": "sum_sq_buf", "type": "fp32", "size": "少量工作空间用于 sum(x^2) 累加"}
+    ],
+    "note": "non-full-load 模式下 add_out 需要在 Pass2 重新加载（recompute 或从 GM 重读），参考 rms_norm_quant_v2 的 recompute 策略"
+  },
+  "special_notes": "1. MXFP8 量化使用 block_size=32，每 32 个元素共享一个 float8_e8m0 scale。scale 的计算基于 BF16 指数位操作（即使输入是 FP16，也先转换为 BF16 提取指数）。2. operator_catalog.json 中不存在名为 add_rms_norm_mxfp8_quant 的算子，这是一个新算子。最相近的是 add_rms_norm_quant（per-tensor scale 量化到 int8/fp8）和 rms_norm_quant_v2（支持 fp8 输出但无 Add 融合）。本算子的关键区别在于使用 MXFP8 的 block-wise scale（32 元素一个 scale），而非 per-tensor scale。3. add_rms_norm_quant 的 def.cpp 已展示了 regbase 配置下支持 fp8_e4m3fn/e5m2 输出的模式，可作为 def.cpp 的模板。4. MXFP8 量化的 regbase 实现可参考 moe_v3_gather_mxfp8_quant.h 中的三个 VF_CALL 函数。5. y_scale 的 shape 最后一维为 ceil_align(ceil(hidden_size/32), 2)，即 scale 数量向上对齐到偶数，这是 MXFP8 存储格式要求。6. non-full-load 分片时，每个分片的大小必须是 32 的倍数（MX_BLOCK_SIZE），以确保 MXFP8 量化边界对齐。"
+}
