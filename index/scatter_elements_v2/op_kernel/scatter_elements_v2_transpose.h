@@ -104,10 +104,17 @@ private:
         PipeBarrier<PIPE_V>();
         Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(int32_t)), taskRows);
         PipeBarrier<PIPE_V>();
-        for (uint64_t i = 1; i < taskCols; i++) {
+        for (uint64_t i = 1; i < 8; i++) {
             Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
             PipeBarrier<PIPE_V>();
             Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(int32_t)), taskRows);
+            PipeBarrier<PIPE_V>();
+        }
+
+        for (uint64_t i = 1; i < 16; i++) {
+            Add(offsetLocal[i * taskRows * 8], offsetLocal[i * taskRows * 8], offsetLocal, taskRows * 8);
+            PipeBarrier<PIPE_V>();
+            Adds(offsetLocal[i * taskRows * 8], offsetLocal[i * taskRows * 8], (int32_t)(i * 16 * sizeof(int32_t)), taskRows * 8);
             PipeBarrier<PIPE_V>();
         }
     }
