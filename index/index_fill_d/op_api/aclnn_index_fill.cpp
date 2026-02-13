@@ -258,7 +258,7 @@ aclnnStatus aclnnInplaceIndexFillGetWorkspaceSize(
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnIndexFill, DFX_IN(selfRef, dim, index, value), DFX_OUT(selfRef));
+    L2_DFX_PHASE_1(aclnnInplaceIndexFill, DFX_IN(selfRef, dim, index, value), DFX_OUT(selfRef));
     return ExecIndexFillGetWorkspaceSize(selfRef, dim, index, value, selfRef, true, workspaceSize, executor);
 }
 
