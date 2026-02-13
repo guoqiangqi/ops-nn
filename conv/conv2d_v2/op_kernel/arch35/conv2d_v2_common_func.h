@@ -357,7 +357,7 @@ struct SetOptGroupParams {
     {
         self->ctx.singleGroups = singleGroups;
         self->ctx.singleGroupOpt = singleGroupOpt;
-        self->ctx.singleCoreCi = singleGroups * self->ctx.ciPerGroup;
+        self->ctx.singleCoreCi = singleGroups * self->ctx.ciPerGroup;   // todo：不是尾块就做这里，k方向是全载的
 
         if ASCEND_IS_AIC_CONV {
             InitKDirectionValue<Intf>(self);

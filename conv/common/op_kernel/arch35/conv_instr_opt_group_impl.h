@@ -480,6 +480,9 @@ private:
 
         srcOffset = (self_->ctx.coStartPos + self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1) * Intf::k0 +
                     self_->ctx.kBL1Iter * self_->ctx.convTiling->kBL1 * self_->ctx.coOptAlign;
+        if (Intf::groupOptPreloadFlag) {
+            srcOffset += self_->ctx.groupOptIter * self_->ctx.co1Opt * Intf::k0;
+        }
     }
 
     __aicore__ inline void SetCopyParams3D()
