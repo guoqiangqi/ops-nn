@@ -63,7 +63,6 @@ public:
             baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
             batchCores = this->cols / baseCols;
             extraCols = this->cols - batchCores * baseCols;
-            // 先对齐，再分块
             uint32_t coreId = -1;
             // 处理每个batch
             for (uint32_t i = 0; i < this->batchSize; i++) {
@@ -76,7 +75,7 @@ public:
                     }
                     uint64_t transposeCols = j == batchCores ? extraCols : baseCols; // 要处理的列数
                     uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
-                    this->GetFreeCore(coreId); // 获取空闲核
+                    this->GetFreeCore(coreId); // 获取空闲核，用于处理当前块
                     if (GetBlockIdx() != coreId) {
                         continue;
                     }
@@ -95,7 +94,6 @@ public:
 
 private:
     __aicore__ inline void InitGatherIndices() {
-        // rows = 128, cols = 128
         uint32_t taskRows = BASE_TILE_SIZE;
         uint32_t taskCols = BASE_TILE_SIZE;
         auto offsetLocal = this->gatherIndices.template ReinterpretCast<int32_t>();
@@ -105,11 +103,31 @@ private:
         PipeBarrier<PIPE_V>();
         Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(int32_t)), taskRows);
         PipeBarrier<PIPE_V>();
-        for (uint64_t i = 1; i < taskCols; i++) {
-            Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
-            PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(int32_t)), taskRows);
-            PipeBarrier<PIPE_V>();
+        
+        constexpr uint32_t BATCH_SIZE = 8;
+        uint32_t batches = taskCols / BATCH_SIZE;
+        uint32_t remainder = taskCols % BATCH_SIZE;
+        
+        for (uint32_t batchIdx = 0; batchIdx < batches; ++batchIdx) {
+            uint32_t startCol = batchIdx * BATCH_SIZE + 1;
+            for (uint32_t i = 0; i < BATCH_SIZE; ++i) {
+                uint32_t colIdx = startCol + i;
+                Add(offsetLocal[colIdx * taskRows], offsetLocal[colIdx * taskRows], offsetLocal, taskRows);
+                PipeBarrier<PIPE_V>();
+                Adds(offsetLocal[colIdx * taskRows], offsetLocal[colIdx * taskRows], (int32_t)(colIdx * sizeof(int32_t)), taskRows);
+                PipeBarrier<PIPE_V>();
+            }
+        }
+        
+        if (remainder > 0) {
+            uint32_t startCol = batches * BATCH_SIZE + 1;
+            for (uint32_t i = 0; i < remainder; ++i) {
+                uint32_t colIdx = startCol + i;
+                Add (offsetLocal[colIdx * taskRows], offsetLocal[colIdx * taskRows], offsetLocal, taskRows);
+                PipeBarrier<PIPE_V>();
+                Adds(offsetLocal[colIdx * taskRows], offsetLocal[colIdx * taskRows], (int32_t)(colIdx * sizeof(int32_t)), taskRows);
+                PipeBarrier<PIPE_V>();
+            }
         }
     }
 
