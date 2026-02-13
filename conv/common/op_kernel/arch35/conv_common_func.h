@@ -257,6 +257,7 @@ struct IterateAll {
         return IterateAll<Intf, ImplType>::call(self, output, output1, enPartialSum);
     }
 
+    // IterateAll会跳转到这里
     template <bool sync = true>
     static __aicore__ inline bool call(
         Intf *self, const GlobalTensor<typename Intf::OutputT> &output0,
@@ -297,7 +298,7 @@ struct IterateAll {
             }
         }
 
-        ConvPostProcess<Intf, ImplType>::call(self);
+        ConvPostProcess<Intf, ImplType>::call(self);    // free掉bias的tensor
 
         return false;
     }
@@ -402,7 +403,7 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf *self)
         self->ctx.pipe.InitBuffer(
             self->ctx.queueBL1, 1, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
     } else {
-        if constexpr (Intf::weightUbTrans) {
+        if constexpr (Intf::weightUbTrans || Intf::groupOptPreloadFlag) {
             self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
             self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
         } else {

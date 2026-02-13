@@ -45,7 +45,9 @@ struct Iterate {
             }
         }
         if ASCEND_IS_AIV_CONV {
-            if constexpr (Intf::groupOptNDFlag) {
+            if constexpr (Intf::groupOptPreloadFlag) {
+                return OptGroupPreloadVecImpl<Intf>(self);
+            }else if constexpr (Intf::groupOptNDFlag) {
                 return OptGroupVecImpl<Intf>(self);
             } else if constexpr (Intf::c04NDFlag) {
                 return Conv2dFunc::C04VecImpl<Intf>(self);
@@ -72,6 +74,8 @@ struct Iterate {
     static __aicore__ inline void ReduceKPreloadWeightIter(Intf *self, TempIters& tempIters, bool updateIterByFmapTag);
     static __aicore__ inline void ReduceKPreload(Intf *self);
     static __aicore__ inline void ReduceKFmapPreload(Intf *self);
+    static __aicore__ inline void ReduceGroupOptFmapPreload(Intf *self);
+    static __aicore__ inline void UpdateNextGroupOptIters(Intf *self, TempIters& tempIters);
     static __aicore__ inline bool UpdateItersByFmap(Intf *self, TempIters& tempIters, bool updateIterByFmapTag);
     static __aicore__ inline bool UpdateItersByWeight(Intf *self, TempIters& tempIters, bool updateIterByFmapTag);
     static __aicore__ inline bool UpdateCommonIters(Intf *self, TempIters& tempIters);
@@ -323,6 +327,67 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
 }
 
 template <class Intf, uint32_t ImplType>
+__aicore__ void Iterate<Intf, ImplType>::UpdateNextGroupOptIters(Intf *self, TempIters& tempIters)
+{
+    if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
+        tempIters.mAL1Iter = self->ctx.mAL1Iter + 1;
+        if (tempIters.mAL1Iter <= self->ctx.maxMAL1Iter) {
+            return;
+        }
+        tempIters.mAL1Iter = 0;
+    } else {
+        tempIters.woAL1Iter = self->ctx.woAL1Iter + 1;
+        if (tempIters.woAL1Iter <= self->ctx.maxWoL1Iter) {
+            return;
+        }
+        tempIters.woAL1Iter = 0;
+        tempIters.hoAL1Iter = self->ctx.hoAL1Iter + 1;
+        if (tempIters.hoAL1Iter <= self->ctx.maxHoL1Iter) {
+            return;
+        }
+        tempIters.hoAL1Iter = 0;
+    }
+
+    tempIters.batchIter = self->ctx.batchIter + 1;
+    if (tempIters.batchIter < self->ctx.ddr2l1LoopBatch) {
+        return;
+    }
+    tempIters.batchIter = 0;
+
+    tempIters.groupOptIter = self->ctx.groupOptIter + 1;
+    if (tempIters.groupOptIter < self->ctx.singleGroupOpt) {
+        return;
+    }
+    tempIters.groupOptIter = 0;
+}
+
+template <class Intf, uint32_t ImplType>
+__aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self)
+{
+    // updateIterByFmapTag is true means fm update; false means weight update
+    TempIters tempIters;
+    UpdateNextGroupOptIters(self, tempIters);
+    if (self->ctx.loadAL1Flag && self->ctx.groupOptIter < self->ctx.singleGroupOpt - 1) {
+        self->ctx.kAL1Iter = 0;
+        LoadAL1BaseMoudle<Intf>(self, tempIters);
+    }
+    self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+    self->ctx.loadAL0Flag = true;
+    // state
+    uint16_t al0PingPongFlag = 0;
+    uint16_t bl0PingPongFlag = 0;
+    bool isFirst = true;
+    if (self->ctx.loadBL1Flag) {
+        LoadBL1Moudle<Intf>(self);
+        self->ctx.loadBL0Flag = true;
+    }
+    while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
+        LoadL0Moudle<Intf>(self, al0PingPongFlag, bl0PingPongFlag, isFirst);
+        isFirst = false;
+    }
+}
+
+template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
 {
     SetMNBeforeIterateK<Intf>(self);
@@ -342,7 +407,9 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
     }
 
     // reduceK priority: 1.KL0FullLoad 2.L1DB Preload 3. ordinary reduceK
-    if constexpr (Intf::kl0FullLoadFlag) {
+    if constexpr (Intf::groupOptPreloadFlag) {
+        ReduceGroupOptFmapPreload(self);
+    } else if constexpr (Intf::kl0FullLoadFlag) {
         ReduceOneK(self);
     } else if constexpr (Intf::kPreLoadFlag) {
         if constexpr (Intf::weightUbTrans) {
