@@ -72,6 +72,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     if (opType == "add" && opType == "mul") {
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
