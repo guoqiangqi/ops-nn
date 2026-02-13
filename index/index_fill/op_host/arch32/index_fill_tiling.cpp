@@ -21,6 +21,7 @@
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "arch35/index_fill_tiling_arch35.h"
 
 namespace optiling {
 constexpr uint64_t SIZE_OF_HALF = 2;
@@ -225,6 +226,10 @@ void IndexFillTilingOp::Init() {
 
 static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 {
+  if (compile_info->is_ascendc) {
+    OP_LOGD(context->GetNodeName(), "IndexFillTiling is ascendc. runing ascendc tiling.");
+    return IndexFillTilingForAscendC(context); 
+  }
   OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
   IndexFillTilingOp tilingOp(context);
   tilingOp.Init();
@@ -234,6 +239,11 @@ static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForIndexFill(gert::TilingParseContext* context)
 {
+  compile_info->is_ascendc = IsRegbaseSocVersion(context);
+  if (compile_info->is_ascendc) {
+    OP_LOGD(context->GetNodeName(), "AscendC TilingPrepareForIndexFill GRAPH_SUCESS.");
+    return ge::GRAPH_SUCCESS;
+  }
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
