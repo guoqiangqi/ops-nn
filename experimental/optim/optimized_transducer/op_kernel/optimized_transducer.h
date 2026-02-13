@@ -627,6 +627,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t
     if (clamp >= 0)
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++)
             {
                 float c = alphaGm.GetValue(offset + t * len_U + u) + loss;
@@ -666,10 +667,12 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t
                     gradGm.SetValue(idx_logits + target_u, res);
                 }
             }
+        }
     }
     else
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++)
             {
                 float c = alphaGm.GetValue(offset + t * len_U + u) + loss;
@@ -694,6 +697,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGradForLogSoftmax(uint64_t
                     gradGm.SetValue(idx_logits + target_u, -exp(g_target + betaGm.GetValue(offset + t * len_U + u + 1)));
                 }
             }
+        }
     }
 }
 
