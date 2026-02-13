@@ -113,9 +113,10 @@ def get_compress_tool() -> str:
 
 def get_compress_format() -> str:
     tar_format = "gnu"
-    path = shutil.which("bsdtar")
-    if path:
-        tar_format = "ustar"
+    gtar = shutil.which("gtar")
+    bsdtar = shutil.which("bsdtar")
+    if not gtar and bsdtar:
+        tar_format = "pax"
     return tar_format
 
 

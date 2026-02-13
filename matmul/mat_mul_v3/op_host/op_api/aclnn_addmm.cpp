@@ -31,7 +31,7 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "util/math_util.h"
-
+ 
 using Ops::Base::CeilDiv;
 using namespace Ops::NN;
 using namespace op;
