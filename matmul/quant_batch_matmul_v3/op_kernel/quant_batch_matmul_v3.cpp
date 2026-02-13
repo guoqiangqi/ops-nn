@@ -102,26 +102,26 @@ public:
 
     __aicore__ __force_inline__ void Init(__gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
                                           __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
-                                          __gm__ uint8_t *__restrict__ C, ppmatmulData &tiling_data)
+                                          __gm__ uint8_t *__restrict__ C, PpMatmulTilingData &tiling_data)
     {
         gm_a.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(A));
         gm_b.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(B));
         gm_c.SetGlobalBuffer(reinterpret_cast<__gm__ OUT_TYPE *>(C));
         gm_bias.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_TYPE *>(bias));
         gm_scale.SetGlobalBuffer(reinterpret_cast<__gm__ DESCALE_TYPE *>(scale));
-        auto ub_tiling_data = reinterpret_cast<__ubuf__ PpMatmulTilingData *>(tiling_data);
-        b_ = ub_tiling_data->batch;
-        m_ = ub_tiling_data->m;
-        k_ = ub_tiling_data->k;
-        n_ = ub_tiling_data->n;
-        m0_ = ub_tiling_data->m0;
-        k0_ = ub_tiling_data->k0;
-        n0_ = ub_tiling_data->n0;
-        m_loop_ = ub_tiling_data->mLoop;
-        k_loop_ = ub_tiling_data->kLoop;
-        n_loop_ = ub_tiling_data->nLoop;
-        core_loop_ = ub_tiling_data->coreLoop;
-        swizzl_cnt_ = ub_tiling_data->swizzlCount;
+        auto ub_tiling_data = tiling_data;
+        b_ = ub_tiling_data.batch;
+        m_ = ub_tiling_data.m;
+        k_ = ub_tiling_data.k;
+        n_ = ub_tiling_data.n;
+        m0_ = ub_tiling_data.m0;
+        k0_ = ub_tiling_data.k0;
+        n0_ = ub_tiling_data.n0;
+        m_loop_ = ub_tiling_data.mLoop;
+        k_loop_ = ub_tiling_data.kLoop;
+        n_loop_ = ub_tiling_data.nLoop;
+        core_loop_ = ub_tiling_data.coreLoop;
+        swizzl_cnt_ = ub_tiling_data.swizzlCount;
 
         l1_a_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
         l1_a_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(L1_PINGPONG_BUFFER_LEN_INT8);
@@ -695,7 +695,7 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
     GET_TILING_DATA(tilingData, tiling);
     SetPadding<uint64_t>((uint64_t)0x0);
-    SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
+    // SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
     SetAtomicnone();
 
     PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
