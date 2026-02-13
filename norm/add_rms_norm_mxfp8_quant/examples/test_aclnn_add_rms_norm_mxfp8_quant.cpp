@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cmath>
+#include <limits>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_rms_norm_mxfp8_quant.h"
 
@@ -155,7 +156,7 @@ int main()
     std::vector<uint16_t> xOutHost(totalElements, 0);       // bf16, 2 bytes each
 
     float epsilon = 1e-6f;
-    int64_t dstType = 28;  // ge::DT_FLOAT8_E4M3FN = 28
+    int64_t dstType = 36;  // ge::DT_FLOAT8_E4M3FN = 36 (see c_types.h: C_DT_FLOAT8_E4M3FN)
 
     // 4. Create aclTensors
     void* x1Dev = nullptr;
@@ -184,16 +185,24 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorWithBytes(yHost.data(), totalElements * sizeof(uint8_t),
-        yShape, &yDev, aclDataType::ACL_FLOAT8E4M3FN, &yTensor);
+        yShape, &yDev, static_cast<aclDataType>(ACL_FLOAT8_E4M3FN), &yTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorWithBytes(yScaleHost.data(), totalScaleElements * sizeof(uint8_t),
-        yScaleShape, &yScaleDev, aclDataType::ACL_FLOAT8E8M0, &yScaleTensor);
+        yScaleShape, &yScaleDev, static_cast<aclDataType>(ACL_FLOAT8_E8M0), &yScaleTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorWithBytes(xOutHost.data(), totalElements * sizeof(uint16_t),
         xOutShape, &xOutDev, aclDataType::ACL_BF16, &xOutTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 5. Verify tensors before calling operator
+    LOG_PRINT("\n--- Tensor Creation Verification ---\n");
+    LOG_PRINT("x1Tensor=%p, x2Tensor=%p, gammaTensor=%p\n",
+        (void*)x1Tensor, (void*)x2Tensor, (void*)gammaTensor);
+    LOG_PRINT("yTensor=%p, yScaleTensor=%p, xOutTensor=%p\n",
+        (void*)yTensor, (void*)yScaleTensor, (void*)xOutTensor);
+    LOG_PRINT("epsilon=%f, dstType=%ld\n", epsilon, dstType);
 
     // 5. Call operator
     uint64_t workspaceSize = 0;
