@@ -1007,7 +1007,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetBlockDim(compileInfo_.aicNum);
-    
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (( (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3003) ) &&
