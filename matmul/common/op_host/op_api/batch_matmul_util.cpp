@@ -97,6 +97,7 @@ static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
     auto formatTensor = const_cast<aclTensor*>(input);
     if (input->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
         input->GetStorageFormat() != op::Format::FORMAT_ND) {
+        CHECK_RET(input != nullptr, ACLNN_ERR_PARAM_INVALID);
         formatTensor->SetViewFormat(op::Format::FORMAT_ND);
         formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
         formatTensor->SetStorageFormat(op::Format::FORMAT_ND);
