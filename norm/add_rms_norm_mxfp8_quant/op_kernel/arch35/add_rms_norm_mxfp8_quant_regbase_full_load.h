@@ -188,9 +188,46 @@ private:
     __aicore__ inline void CalculateSquareReduceSum(
         LocalTensor<float>& xFp32Local, LocalTensor<float>& rstdLocal, uint32_t curRows)
     {
-        // Use the same binary-add reduction pattern as add_rms_norm
         __local_mem__ float* fp32Addr = (__local_mem__ float*)xFp32Local.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+
+        // Simple path for small column counts where binary-add reduction fails
+        // (when numColAlign < 4 * V_LENGTH, all binary-add loop counts become 0)
+        if (numColAlign < static_cast<uint64_t>(4 * V_LENGTH)) {
+            uint32_t colCount = static_cast<uint32_t>(numCol);
+            uint16_t loopCols = static_cast<uint16_t>((colCount + VL_FP32 - 1) / VL_FP32);
+
+            for (uint32_t row = 0; row < curRows; row++) {
+                __local_mem__ float* rowAddr = fp32Addr + row * numColAlign;
+                __VEC_SCOPE__
+                {
+                    RegTensor<float> dataReg, vPartial, vAccum;
+                    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+                    uint32_t sreg = colCount;
+                    MaskReg pregLoop;
+
+                    // First VReg
+                    pregLoop = UpdateMask<float>(sreg);
+                    DataCopy(dataReg, rowAddr);
+                    Mul(dataReg, dataReg, dataReg, pregLoop);
+                    ReduceSum(vAccum, dataReg, pregLoop);
+
+                    // Remaining VRegs (if numCol > VL_FP32)
+                    for (uint16_t i = 1; i < loopCols; i++) {
+                        pregLoop = UpdateMask<float>(sreg);
+                        DataCopy(dataReg, rowAddr + i * VL_FP32);
+                        Mul(dataReg, dataReg, dataReg, pregLoop);
+                        ReduceSum(vPartial, dataReg, pregLoop);
+                        Add(vAccum, vAccum, vPartial, pregMerge);
+                    }
+
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + row, vAccum, pregMerge);
+                }
+            }
+            return;
+        }
+
+        // Binary-add reduction for large column counts (numColAlign >= 4 * V_LENGTH)
         __local_mem__ float* binAddAddr = (__local_mem__ float*)binAddBufObj.Get<float>().GetPhyAddr();
 
         uint32_t count = numColAlign;
