@@ -71,7 +71,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
 
     const string data_format = *sPtr;
 
-    // size_t s_idx = 0; 
+    size_t s_idx = 0; 
     // auto ori_format = context->GetInputFormat(X_INDEX);
     // dataformat没有这两个值
     // if (input_dim_num == 5) {
