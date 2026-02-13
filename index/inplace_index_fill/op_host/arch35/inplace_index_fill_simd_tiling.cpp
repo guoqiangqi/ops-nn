@@ -31,10 +31,11 @@ constexpr int64_t SIMD_THRESHOLD = 128;
 
 bool InplaceIndexFillTilingSimd::IsCapable()
 {
-    if (inputData.Q * inputData.xDtypeSize > SIMD_THRESHOLD) {
-	    return true;
-    }
-    return false;
+    // if (inputData.Q * inputData.xDtypeSize > SIMD_THRESHOLD) {
+	//     return true;
+    // }
+    // return false;
+    return true;
 }
 
 void InplaceIndexFillTilingSimd::BlockTiling() 
