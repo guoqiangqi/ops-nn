@@ -741,7 +741,7 @@ __global__ __aicore__ void mat_mul_v3(
     REGISTER_TILING_DEFAULT(MatmulTilingData);
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
     GET_TILING_DATA(tilingData, tilingGM);
-    PpMatmul<SwizzleDirect, TA, TB, half, half, float, EnablePreload> op;
+    PpMatmul<0, false, false, half, half, float, true> op;
     op.SetArgs(x1, x2, y, tilingData.ppmatmulData);
     op.Run();
 
