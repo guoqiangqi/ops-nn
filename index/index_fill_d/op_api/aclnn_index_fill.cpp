@@ -212,11 +212,11 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
 
     const aclTensor* indexFillOut = nullptr;
     if (isInplace) {
-        auto indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+        indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         // 进行IndexFill计算
-        auto indexFillOut = l0op::IndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+        indexFillOut = l0op::IndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -258,7 +258,7 @@ aclnnStatus aclnnInplaceIndexFillGetWorkspaceSize(
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnIndexFill, DFX_IN(selfRef, dim, index, value), DFX_OUT(selfRef));
+    L2_DFX_PHASE_1(aclnnInplaceIndexFill, DFX_IN(selfRef, dim, index, value), DFX_OUT(selfRef));
     return ExecIndexFillGetWorkspaceSize(selfRef, dim, index, value, selfRef, true, workspaceSize, executor);
 }
 
