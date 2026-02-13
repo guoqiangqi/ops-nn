@@ -378,11 +378,25 @@ class AdpBuilder(opdesc_parser.OpDesc):
 
 
     def _gen_op_compile_option(self: any, op_compile_option_all: list = None):
+        bisheng_flags = os.environ.get('BISHENG_FLAGS')
+        if bisheng_flags:
+            bisheng_flags = bisheng_flags.split(',')
+        else:
+            bisheng_flags = []
         if op_compile_option_all is not None:
             if self.op_type in op_compile_option_all:
-                self.op_compile_option = json.dumps(op_compile_option_all[self.op_type])
+                op_compile_option = op_compile_option_all[self.op_type]
+                if "compile_options" not in op_compile_option:
+                    op_compile_option["compile_options"] = {}
+                if "__ALL__" in op_compile_option["compile_options"]:
+                    op_compile_option["compile_options"]["__ALL__"].extend(bisheng_flags)
+                else:
+                    op_compile_option["compile_options"]["__ALL__"] = bisheng_flags
+                self.op_compile_option = json.dumps(op_compile_option)
             elif "__all__" in op_compile_option_all:
                 self.op_compile_option = json.dumps(op_compile_option_all["__all__"])
+        else:
+            self.op_compile_option = json.dumps({"compile_options": {"__ALL__": bisheng_flags}})
 
 
     def _ip_argpack(self: any, default: bool = True) -> list:
