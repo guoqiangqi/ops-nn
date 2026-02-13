@@ -34,6 +34,7 @@ bool InplaceIndexFillTilingSimd::IsCapable()
     if (inputData.Q * inputData.xDtypeSize > SIMD_THRESHOLD) {
 	    return true;
     }
+    return false;
 }
 
 void InplaceIndexFillTilingSimd::BlockTiling() 
@@ -51,7 +52,7 @@ void InplaceIndexFillTilingSimd::BlockTiling()
     }
     qUsedCoreNum_ = 1;
     
-    while (usedCoreNum_ * qUsedCoreNum_ < coreNum / 2 && Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_) >= BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize) {
+    while (usedCoreNum_ * qUsedCoreNum_ < coreNum / 2 && Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_) >= (BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize)) {
         qUsedCoreNum_ += 1;
     }
     qBlockFactor_ = Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_);
@@ -64,7 +65,7 @@ void InplaceIndexFillTilingSimd::UBTiling()
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, blockSize);
     int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, blockSize);
-    if (qAlignSize + indicesAlignSize < static_cast<int64_t> (ubSize)) {
+    if (qAlignSize + indicesAlignSize < (static_cast<int64_t>(ubSize))) {
         qBufferSize_ = qAlignSize;
         indicesBufferSize_ = indicesAlignSize;
         indicesUbFactor_ = inputData.indicesNum;
@@ -99,6 +100,8 @@ ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 void InplaceIndexFillTilingSimd::DumpTilingInfo()
 {
  	std::ostringstream info;
+    info << "ubSize: " << ubSize << std::endl;
+    info << "coreNum: " << coreNum << std::endl;
     info << "p: " << tilingData_->p << std::endl;
     info << "n: " << tilingData_->n << std::endl;
     info << "q: " << tilingData_->q << std::endl;
@@ -115,6 +118,8 @@ void InplaceIndexFillTilingSimd::DumpTilingInfo()
     info << "qUbFactor: " << tilingData_->qUbFactor << std::endl;
     info << "qLoopSize: " << tilingData_->qLoopSize << std::endl;
     info << "qUbTailFactor: " << tilingData_->qUbTailFactor << std::endl;
+    info << "inputData.xDtypeSize: " << inputData.xDtypeSize << std::endl;
+    info << "inputData.indicesDtypeSize: " << inputData.indicesDtypeSize << std::endl;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
