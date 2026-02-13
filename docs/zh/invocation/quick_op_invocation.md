@@ -190,6 +190,9 @@
         以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例，示例如下:
         
         ```bash
+        # 静态库文件路径
+        static_lib_path=""
+
         # 环境变量生效
         if [ -n "$ASCEND_INSTALL_PATH" ]; then
             _ASCEND_INSTALL_PATH=$ASCEND_INSTALL_PATH
@@ -202,17 +205,28 @@
         source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
     
         # 编译可执行文件
-        g++ test_aclnn_transpose_batch_mat_mul.cpp -I ${static_lib_path}/include -L ${static_lib_path}/lib64 -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
+        g++ test_aclnn_transpose_batch_mat_mul.cpp \
+            -I ${static_lib_path}/include \
+            -L ${static_lib_path}/lib64 \
+            -I ${_ASCEND_INSTALL_PATH}/include \
+            -I ${_ASCEND_INSTALL_PATH}/include/aclnnop \ 
+            -L ${_ASCEND_INSTALL_PATH}/lib64 \
+            -Wl,--allow-multiple-definition \
             -Wl,--start-group -lcann_nn_static -lcann_math_static -lcann_legacy_static -Wl,--end-group -lgraph -lgraph_base \
             -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
-            -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o test_aclnn_transpose_batch_mat_mul   # 替换为实际算子可执行文件名
+            -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog \
+            -o test_aclnn_transpose_batch_mat_mul   # 替换为实际算子可执行文件名
     
         # 执行程序
         ./test_aclnn_transpose_batch_mat_mul
         ```
     
-        \$\{static\_lib\_path}表示静态库统一放置路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；最终可执行文件名请替换为实际算子可执行文件名。
-        其中lcann\_nn\_static、lcann\_math\_static、lcann\_legacy\_static表示算子依赖的静态库文件，从静态库统一放置路径\$\{static\_lib\_path\}中获取；lgraph、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
+        \$\{static\_lib\_path}表示静态库统一放置路径；
+        \$\{_ASCEND\_INSTALL\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；
+        最终可执行文件名请替换为实际算子可执行文件名。
+
+        其中lcann\_nn\_static、lcann\_math\_static、lcann\_legacy\_static表示算子依赖的静态库文件，从静态库统一放置路径\$\{static\_lib\_path\}中获取；
+        lgraph、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
         
     3. **执行run.sh**
     
