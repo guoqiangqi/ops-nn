@@ -106,7 +106,7 @@ aclnnStatus aclnnQuantMatmulV2(
       <td>deqScale</td>
       <td>输入</td>
       <td>表示量化参数，公式中的输入deqScale。</td>
-      <td>shape是1维（t，），t = align（n， 16）， 其中n与x2的n一致</td>
+      <td>shape是1维（t，），t = align（n， 16）， 其中n与x2的n一致。</td>
       <td>UINT64</td>
       <td>ND</td>
       <td>1</td>

@@ -81,7 +81,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x1</td>
       <td>输入</td>
       <td>公式中的输入self。</td>
-      <td>维度仅支持2维不支持batch轴，与x2需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系。</a></td>
+      <td>维度仅支持2维不支持batch轴，与x2需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x2</td>
       <td>输入</td>
       <td>经处理能得到公式中的输入mat2。</td>
-      <td>维度仅支持2维不支持batch轴，但与x1需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系。</a></td>
+      <td>维度仅支持2维不支持batch轴，但与x1需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
