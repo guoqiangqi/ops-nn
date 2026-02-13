@@ -459,7 +459,17 @@ check_param() {
  	    echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
       exit 1
  	  fi
- 	fi
+    # 校验tiling key
+    echo "正在校验tiling key..."
+    tiling_validator_script="${BASE_PATH}/scripts/tiling_key_validator/validate_tiling_keys.sh"
+    if [ -f "$tiling_validator_script" ]; then
+      bash "$tiling_validator_script" --ops="$COMPILED_OPS" --tiling_key="$TILING_KEY" --ops_dir="${BASE_PATH}"
+      if [ $? -ne 0 ]; then
+        print_error "tiling key校验失败"
+        exit 1
+      fi
+    fi
+  fi
 }
 
 COLOR_RESET="\033[0m"

@@ -1,0 +1,25 @@
+{
+  "MatMulV3": {
+    "tiling_header": "arch35/mat_mul_tiling_key.h",
+    "kernel_file": "mat_mul_v3_apt.cpp",
+    "template_params": [
+      "API_LEVEL", 
+      "A_TRANS", 
+      "B_TRANS", 
+      "BATCH_MODEL", 
+      "MODEL", 
+      "FULL_LOAD", 
+      "L0C2OUT_MODEL"
+    ]
+  },
+  "QuantBatchMatmulV3": {
+    "tiling_header": "arch35/quant_batch_matmul_v3_apt_tiling_key.h",
+    "kernel_file": "quant_batch_matmul_v3_apt.cpp",
+    "template_params": [
+      "TPL_ATRANS",
+      "TPL_BTRANS",
+      "TPL_BIASMODE",
+      "TPL_KERNELTYPE"
+    ]
+  }
+}
