@@ -41,7 +41,7 @@ static const std::set<ge::DataType> supportedDtype = {
     ge::DT_INT32, ge::DT_UINT32,  ge::DT_INT64, ge::DT_UINT64,
     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,  ge::DT_FLOAT8_E8M0};
 
-inline std::string GatherElementsSimitTiling::GetSupportDtypeString()
+inline std::string GatherElementsSimtTiling::GetSupportDtypeString()
 {
     std::string result;
     for (auto it = supportedDtype.begin(); it != supportedDtype.end(); ++it) {
