@@ -671,6 +671,10 @@ bool AdaptiveSlidingWindowTiling::isA8W8GB() const
     if (context_ == nullptr) {
         OP_LOGE(inputParams_.opName, "context_ is nullptr.");
     }
+    auto* platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
     auto x1Shape = context_->GetInputShape(GetX1Idx());
     auto x2Shape = context_->GetInputShape(GetX2Idx());
     auto x1ScaleShape = context_->GetOptionalInputShape(GetPertokenIdx());
@@ -687,7 +691,8 @@ bool AdaptiveSlidingWindowTiling::isA8W8GB() const
            inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
            inputParams_.cDtype == ge::DT_BF16 &&
            ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias) &&
-           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen;
+           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen &&
+           ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
 }
 
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
