@@ -28,13 +28,34 @@
 using namespace AscendC;
 
 namespace SimtProc {
-constexpr static uint32_t THREAD_DIM = 256;
+constexpr static uint32_t THREAD_DIM = 256; 
+
+template <typename T>
+__aicore__ inline static bool IsNan(const T& v)
+{
+    return !(v == v);
+}
 
 template <typename VALUE_T, typename TYPE_T, const uint32_t NANPROP_T>
 __aicore__ inline static void CycleUpdate(VALUE_T val, TYPE_T idxOffset, VALUE_T* maxVal, TYPE_T* maxIdx)
 {
     if (NANPROP_T == 1) {
-        if (!(static_cast<VALUE_T>(val) <= *maxVal)) {
+        const bool valNan = IsNan<VALUE_T>(val);
+        const bool maxNan = IsNan<VALUE_T>(*maxVal);
+
+        if (valNan) {
+            if(!maxNan) {
+                *maxIdx = idxOffset;
+                *maxVal = val;
+            }
+            return;
+        }
+
+        if (maxNan) {
+            return;
+        }
+
+        if (static_cast<VALUE_T>(val) > *maxVal) {
             *maxIdx = idxOffset;
             *maxVal = val;
         }
@@ -114,10 +135,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SimtProc::THREAD_DIM) inline void MaxPoolFor
         TYPE_T wend = wstart + kernelW < width ? (wstart + kernelW) : width;
         hstart = hstart > static_cast<TYPE_T>(0) ? hstart : static_cast<TYPE_T>(0);
         wstart = wstart > static_cast<TYPE_T>(0) ? wstart : static_cast<TYPE_T>(0);
+
         VALUE_T maxVal = AscendC::NumericLimits<VALUE_T>::Lowest();
         TYPE_T maxIdx = -1;
+
         TYPE_T offset = n * channels * height * width;
         auto btmData = bottomData + offset;
+
         for (TYPE_T h = hstart; h < hend; ++h) {
             for (TYPE_T w = wstart; w < wend; ++w) {
                 TYPE_T idx = (c * height + h) * width + w;
@@ -217,4 +241,4 @@ __aicore__ inline void MaxPoolWithArgmaxSimt<VALUE_T, INDICES_T, FORMAT_T, ISINT
 }
 
 } // namespace MaxPoolWithArgmaxSimtNamespace
-#endif // CANN_MAX_POOL_WITH_ARGMAX_SIMT_H
+#endif // CANN_MAX_POOL_WITH_ARGMAX_SIMT_H  
