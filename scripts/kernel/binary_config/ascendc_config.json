@@ -35,6 +35,7 @@
     {"name":"EluGrad", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-simd-vf-fusion=true", "-mllvm -cce-aicore-dcci-before-kernel-end=false"]}, "impl_mode": ""},
     {"name":"EluGradV2", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-simd-vf-fusion=true", "-mllvm -cce-aicore-dcci-before-kernel-end=false"]}, "impl_mode": ""},
     {"name":"LeakyRelu", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
+    {"name":"MishGrad", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}, "impl_mode" : ""},
     {"name":"Softplus", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
     {"name":"Mish", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"Elu", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
@@ -81,7 +82,7 @@
     {"name":"ReflectionPad3dGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"GridSample", "compute_units": ["ascend310p", "ascend310b", "ascend910b", "ascend910_93"], "auto_sync" : true, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"]}},
     {"name":"L1LossGrad", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]},"impl_mode" : ""},
-    {"name":"BinaryCrossEntropy", "compute_units": ["ascend950"], "auto_sync" : false,"impl_mode" : ""},
+    {"name":"BinaryCrossEntropy", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"AngleV2", "compute_units": ["ascend910", "ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"LpLoss", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"FakeQuantAffineCachemask", "compute_units": ["ascend910", "ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : true},
@@ -270,7 +271,7 @@
     {"name":"RotaryPositionEmbedding", "compute_units": ["ascend910_93", "ascend910b", "ascend950"], "auto_sync" : true},
     {"name":"ResizeNearestNeighborV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeNearestNeighborV2Grad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"DeformableOffsets", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"DeformableOffsets", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"DeformableOffsetsGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeLinear", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeLinearGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
@@ -527,7 +528,7 @@
     {"name":"AscendQuantV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"QuantUpdateScatter", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"MSELossV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
-    {"name":"BinaryCrossEntropyGrad", "compute_units": ["ascend950"], "auto_sync" : false,"impl_mode" : ""},
+    {"name":"BinaryCrossEntropyGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ApplyAdamW", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ApplyAdagradD", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-simd-vf-fusion=true", "-mllvm -cce-aicore-dcci-before-kernel-end=false"]}, "impl_mode": ""},
     {"name":"IouV2", "compute_units": ["ascend310p", "ascend910b", "ascend910_93"], "auto_sync" : true},
@@ -630,5 +631,6 @@
     {"name":"Bincount", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Addr", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SparseTensorDenseMatMul", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
-    {"name":"TopKTopPSampleV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true}
+    {"name":"TopKTopPSampleV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
+    {"name":"LogSigmoid", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}}
 ]

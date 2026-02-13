@@ -31,10 +31,11 @@ constexpr int64_t SIMD_THRESHOLD = 128;
 
 bool InplaceIndexFillTilingSimd::IsCapable()
 {
-    if (inputData.Q * inputData.xDtypeSize > SIMD_THRESHOLD) {
-	    return true;
-    }
-    return false;
+    // if (inputData.Q * inputData.xDtypeSize > SIMD_THRESHOLD) {
+	//     return true;
+    // }
+    // return false;
+    return true;
 }
 
 void InplaceIndexFillTilingSimd::BlockTiling() 
@@ -52,7 +53,7 @@ void InplaceIndexFillTilingSimd::BlockTiling()
     }
     qUsedCoreNum_ = 1;
     
-    while (usedCoreNum_ * qUsedCoreNum_ < coreNum / 2 && Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_) >= BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize) {
+    while (usedCoreNum_ * qUsedCoreNum_ < coreNum / 2 && Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_) >= (BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize)) {
         qUsedCoreNum_ += 1;
     }
     qBlockFactor_ = Ops::Base::CeilDiv(inputData.Q, qUsedCoreNum_);
@@ -65,7 +66,7 @@ void InplaceIndexFillTilingSimd::UBTiling()
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, blockSize);
     int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, blockSize);
-    if (qAlignSize + indicesAlignSize < static_cast<int64_t> (ubSize)) {
+    if (qAlignSize + indicesAlignSize < (static_cast<int64_t>(ubSize))) {
         qBufferSize_ = qAlignSize;
         indicesBufferSize_ = indicesAlignSize;
         indicesUbFactor_ = inputData.indicesNum;
@@ -99,7 +100,28 @@ ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 
 void InplaceIndexFillTilingSimd::DumpTilingInfo()
 {
- 	// OP_LOGI("IndexFill tilingInfo is: %s", tilingData_->ToString().c_str());
+ 	std::ostringstream info;
+    info << "ubSize: " << ubSize << std::endl;
+    info << "coreNum: " << coreNum << std::endl;
+    info << "p: " << tilingData_->p << std::endl;
+    info << "n: " << tilingData_->n << std::endl;
+    info << "q: " << tilingData_->q << std::endl;
+    info << "indicesNum: " << tilingData_->m << std::endl;
+    info << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
+    info << "perBlockData: " << tilingData_->perBlockData << std::endl;
+    info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
+    info << "tailBlockNum: " << tilingData_->tailBlockNum << std::endl;
+    info << "qBlockFactor_: " << tilingData_->qBlockFactor << std::endl;
+    info << "qUsedCoreNum_: " << tilingData_->qUsedCoreNum << std::endl;
+    info << "qBufferSize: " << tilingData_->qBufferSize << std::endl;
+    info << "indicesBufferSize: " << tilingData_->indicesBufferSize << std::endl;
+    info << "indicesUbFactor: " << tilingData_->indicesUbFactor << std::endl;
+    info << "qUbFactor: " << tilingData_->qUbFactor << std::endl;
+    info << "qLoopSize: " << tilingData_->qLoopSize << std::endl;
+    info << "qUbTailFactor: " << tilingData_->qUbTailFactor << std::endl;
+    info << "inputData.xDtypeSize: " << inputData.xDtypeSize << std::endl;
+    info << "inputData.indicesDtypeSize: " << inputData.indicesDtypeSize << std::endl;
+    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
 void InplaceIndexFillTilingSimd::SetTilingData()  {
@@ -121,6 +143,7 @@ void InplaceIndexFillTilingSimd::SetTilingData()  {
     tilingData_->qUbFactor = qUbFactor_;
     tilingData_->qLoopSize = qLoopSize_;
     tilingData_->qUbTailFactor = qUbTailFactor_;
+    usedCoreNum = tilingData_->usedCoreNum;
 }
 
 uint64_t InplaceIndexFillTilingSimd::GetTilingKey() const{
