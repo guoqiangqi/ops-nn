@@ -106,30 +106,30 @@ __aicore__ inline void GenGatterIndex3D(
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
-__aicore__ inline void ComputeDivisor(
-    MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
-    MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-    MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW,
-    MicroAPI::MaskReg& pregI32)
-{
-    AscendC::MicroAPI::RegTensor<int32_t> actualIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> wIndexEndReg;
-    AscendC::MicroAPI::RegTensor<int32_t> hIndexEndReg;
-    AscendC::MicroAPI::RegTensor<int32_t> divisorWPad;
-    AscendC::MicroAPI::RegTensor<int32_t> divisorHPad;
+// __aicore__ inline void ComputeDivisor(
+//     MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
+//     MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
+//     MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW,
+//     MicroAPI::MaskReg& pregI32)
+// {
+//     AscendC::MicroAPI::RegTensor<int32_t> actualIndexReg;
+//     AscendC::MicroAPI::RegTensor<int32_t> wIndexEndReg;
+//     AscendC::MicroAPI::RegTensor<int32_t> hIndexEndReg;
+//     AscendC::MicroAPI::RegTensor<int32_t> divisorWPad;
+//     AscendC::MicroAPI::RegTensor<int32_t> divisorHPad;
 
-    AscendC::MicroAPI::Adds(wIndexEndReg, wIndexReg, int32_t(kW), pregI32);
-    AscendC::MicroAPI::Max(actualIndexReg, wIndexReg, zeroConstReg, pregI32);
-    AscendC::MicroAPI::Min(wIndexEndReg, wIndexEndReg, wMaxReg, pregI32);
-    AscendC::MicroAPI::Sub(divisorWPad, wIndexEndReg, actualIndexReg, pregI32);
+//     AscendC::MicroAPI::Adds(wIndexEndReg, wIndexReg, int32_t(kW), pregI32);
+//     AscendC::MicroAPI::Max(actualIndexReg, wIndexReg, zeroConstReg, pregI32);
+//     AscendC::MicroAPI::Min(wIndexEndReg, wIndexEndReg, wMaxReg, pregI32);
+//     AscendC::MicroAPI::Sub(divisorWPad, wIndexEndReg, actualIndexReg, pregI32);
 
-    AscendC::MicroAPI::Adds(hIndexEndReg, hIndexReg, int32_t(kH), pregI32);
-    AscendC::MicroAPI::Max(actualIndexReg, hIndexReg, zeroConstReg, pregI32);
-    AscendC::MicroAPI::Min(hIndexEndReg, hIndexEndReg, hMaxReg, pregI32);
-    AscendC::MicroAPI::Sub(divisorHPad, hIndexEndReg, actualIndexReg, pregI32);
+//     AscendC::MicroAPI::Adds(hIndexEndReg, hIndexReg, int32_t(kH), pregI32);
+//     AscendC::MicroAPI::Max(actualIndexReg, hIndexReg, zeroConstReg, pregI32);
+//     AscendC::MicroAPI::Min(hIndexEndReg, hIndexEndReg, hMaxReg, pregI32);
+//     AscendC::MicroAPI::Sub(divisorHPad, hIndexEndReg, actualIndexReg, pregI32);
 
-    AscendC::MicroAPI::Mul(divisorReg, divisorWPad, divisorHPad, pregI32);
-}
+//     AscendC::MicroAPI::Mul(divisorReg, divisorWPad, divisorHPad, pregI32);
+// }
 
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t stride)
 {

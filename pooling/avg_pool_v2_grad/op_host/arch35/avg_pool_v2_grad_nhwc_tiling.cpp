@@ -339,6 +339,16 @@ void AvgPoolV2GradCommonNHWCTiling::DynamicAdjustmentWH()
 void AvgPoolV2GradCommonNHWCTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    if (baseData.isPad == 1 || baseData.isOverlap == 1) {
+        splitData.isCheckRange = 1;
+    } else if (inputData.ceilMode) {
+        int64_t tmpH = (inputData.outShape[H_DIM] - inputData.kernelSize[H_DIM] % inputData.stride[H_DIM]);
+        int64_t tmpW = (inputData.outShape[W_DIM] - inputData.kernelSize[W_DIM] % inputData.stride[W_DIM]);
+        if (tmpH != 0 || tmpW != 0) {
+            splitData.isCheckRange = 1;
+        }
+    }
+
     if (TrySplitN()) {
         return;
     }
