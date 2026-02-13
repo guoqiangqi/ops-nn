@@ -219,7 +219,7 @@ TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_bf16_bf16_bf16)
     TensorDesc b_desc = TensorDesc({640, 1152}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
     TensorDesc out_desc = TensorDesc({1152, 1152}, ACL_BF16, ACL_FORMAT_ND).Precision(0.005, 0.005);
     cout << "-----------Testing MMV3_B2 bf16 NDNZ ----------" << endl;
-    MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+    MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_fp16_fp16_fp16)
@@ -229,7 +229,7 @@ TEST_F(l2_mm_test, ascend910B2_mmv3_ndnz_fp16_fp16_fp16)
     TensorDesc b_desc = TensorDesc({640, 1152}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
     TensorDesc out_desc = TensorDesc({1152, 1152}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
     cout << "-----------Testing MMV3_B2 fp16 NDNZ ----------" << endl;
-    MmCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+    MmCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_mm_test, ascend910B4_mmv3_test_fp16_false_false)

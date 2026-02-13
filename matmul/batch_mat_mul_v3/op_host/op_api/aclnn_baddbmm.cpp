@@ -181,6 +181,7 @@ static aclnnStatus CheckInputParams(
     auto archRule = NpuArchMatMulRule::getInstance();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(archRule->CheckInput(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInputTensorFormatValid(batch1, batch2, self, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查batch1和batch2是否满足Shape、广播、Empty条件
     CHECK_RET(CheckShape(self, batch1, batch2), ACLNN_ERR_PARAM_INVALID);
