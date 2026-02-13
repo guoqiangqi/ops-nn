@@ -12,7 +12,6 @@
 set -e
 
 main() {
-  echo "[INFO]excute file: $0"
   if [ $# -lt 2 ]; then
     echo "[ERROR]input error"
     echo "[ERROR]bash $0 {out_path} {task_id}"
@@ -40,7 +39,7 @@ main() {
     set +e
     cmd_task=$(sed -n ''${idx}'p;' ${opc_cmd_file})
     key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
-    echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}."
+    echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}"
     start_time=$(date +%s)
 
     log_file="${output_path}/build_logs/${key}.log"
@@ -69,4 +68,4 @@ main() {
   fi
 }
 set -o pipefail
-main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
+main "$@"
