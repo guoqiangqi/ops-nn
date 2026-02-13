@@ -269,6 +269,7 @@ public:
     // 校验规则接口：检查当前输入是否符合NpuArch的约束
     // 返回：校验通过返回true，否则返回false
     virtual bool CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType) = 0;
+    virtual bool CheckInputTensorFormatValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out);
 
     // 返回计算时的数据类型MmOpInfo
     virtual aclnnStatus PromoteDtype(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType, struct MmOpInfo& mmOpInfo) = 0  ;
@@ -329,6 +330,7 @@ public:
     ~Dav2201MatMulRule() override = default;
 
     bool CheckInput(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType) override;
+    bool CheckInputTensorFormatValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out) override;
 
     aclnnStatus PromoteDtype(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType, struct MmOpInfo& mmOpInfo) override;
 
