@@ -52,6 +52,7 @@ protected:
     uint64_t CalcFBSize(uint64_t nL0) const;
     uint64_t InferHiL1(uint64_t hoL1, int64_t hi) const;
     void SetPBufferRes();
+    void ResetOptGroupDoubleBuffer();
     void PrintRanges(std::vector<uint64_t> inputRanges, std::string rangeName) const;
     bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0);
     ConvTilingBase* tilingIns_ = nullptr;

@@ -287,7 +287,7 @@ __aicore__ inline void OptGroupInitBuf(Intf *self)
             aL1SpaceSize + self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
     }
     self->ctx.bl1 = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>()[
-        aL1SpaceSize / Intf::sizeOfFmap];
+        aL1SpaceSize / Intf::sizeOfFmap];   // L1内存排布参考这里，即 Fmap->Weight
 }
 
 template <class Intf>
