@@ -12,13 +12,11 @@
  * \file add_rms_norm_mxfp8_quant_tiling_arch35.cpp
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_MXFP8_QUANT_ARCH35_H_
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_MXFP8_QUANT_ARCH35_H_
-
 #include <iostream>
 #include <algorithm>
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_mxfp8_quant_tiling.h"
+#include "tiling_base/tiling_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
@@ -279,9 +277,28 @@ static ge::graphStatus TilingAddRmsNormMxfp8Quant(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_TILING(AddRmsNormMxfp8Quant)
-    .Tiling(TilingAddRmsNormMxfp8Quant);
+static ge::graphStatus TilingPrepareAddRmsNormMxfp8Quant(gert::TilingParseContext* context)
+{
+    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormMxfp8Quant", "Context is null"), return ge::GRAPH_FAILED);
+    OP_LOGD(context, "Enter TilingPrepareAddRmsNormMxfp8Quant.");
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_IF(
+        platformInfoPtr == nullptr, OP_LOGE("AddRmsNormMxfp8Quant", "PlatformInfoPtr is null"),
+        return ge::GRAPH_FAILED);
+
+    auto compileInfoPtr = context->GetCompiledInfo<AddRmsNormMxfp8QuantCompileInfo>();
+    OP_CHECK_IF(
+        compileInfoPtr == nullptr, OP_LOGE("AddRmsNormMxfp8Quant", "CompileInfoPtr is null"),
+        return ge::GRAPH_FAILED);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->totalUbSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(AddRmsNormMxfp8Quant)
+    .Tiling(TilingAddRmsNormMxfp8Quant)
+    .TilingParse<AddRmsNormMxfp8QuantCompileInfo>(TilingPrepareAddRmsNormMxfp8Quant);
 
 } // namespace optiling
-
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_MXFP8_QUANT_ARCH35_H_

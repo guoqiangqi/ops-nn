@@ -1,0 +1,152 @@
+{
+    "suite_name": "all_aclnnAddRmsNormMxfp8Quant",
+    "framework": "pytorch",
+    "api_config": {
+        "api_type": "aclnn",
+        "api_name": "aclnnAddRmsNormMxfp8Quant"
+    },
+    "default": {
+        "api_register": "aclnn_add_rms_norm_mxfp8_quant",
+        "run_api_register": "sample_aclnn_api",
+        "epsilon": 0.000001,
+        "dst_type": 0
+    },
+    "tasks": [
+        {
+            "task_name": "bf16_e4m3_2d_small",
+            "description": "BF16 input, E4M3 output, 2D shape [2, 2560]",
+            "x1": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "bfloat16", "shape": [2560], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [2, 2560], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [2, 80], "format": "ND"},
+            "x": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND"},
+            "kernelType": 2,
+            "dst_type": 0,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "bf16_e4m3_3d",
+            "description": "BF16 input, E4M3 output, 3D shape [4, 128, 4096]",
+            "x1": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "bfloat16", "shape": [4096], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [4, 128, 4096], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [4, 128, 128], "format": "ND"},
+            "x": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND"},
+            "kernelType": 2,
+            "dst_type": 0,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "bf16_e4m3_3d_large",
+            "description": "BF16 input, E4M3 output, 3D shape [2, 64, 10240]",
+            "x1": {"dtype": "bfloat16", "shape": [2, 64, 10240], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "bfloat16", "shape": [2, 64, 10240], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "bfloat16", "shape": [10240], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [2, 64, 10240], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [2, 64, 320], "format": "ND"},
+            "x": {"dtype": "bfloat16", "shape": [2, 64, 10240], "format": "ND"},
+            "kernelType": 2,
+            "dst_type": 0,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "fp16_e4m3_2d_small",
+            "description": "FP16 input, E4M3 output, 2D shape [2, 2560]",
+            "x1": {"dtype": "float16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "float16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "float16", "shape": [2560], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [2, 2560], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [2, 80], "format": "ND"},
+            "x": {"dtype": "float16", "shape": [2, 2560], "format": "ND"},
+            "kernelType": 1,
+            "dst_type": 0,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "fp16_e4m3_3d",
+            "description": "FP16 input, E4M3 output, 3D shape [4, 128, 4096]",
+            "x1": {"dtype": "float16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "float16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "float16", "shape": [4096], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [4, 128, 4096], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [4, 128, 128], "format": "ND"},
+            "x": {"dtype": "float16", "shape": [4, 128, 4096], "format": "ND"},
+            "kernelType": 1,
+            "dst_type": 0,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "bf16_e5m2_2d_small",
+            "description": "BF16 input, E5M2 output, 2D shape [2, 2560]",
+            "x1": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "bfloat16", "shape": [2560], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [2, 2560], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [2, 80], "format": "ND"},
+            "x": {"dtype": "bfloat16", "shape": [2, 2560], "format": "ND"},
+            "kernelType": 2,
+            "dst_type": 1,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "bf16_e5m2_3d",
+            "description": "BF16 input, E5M2 output, 3D shape [4, 128, 4096]",
+            "x1": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "bfloat16", "shape": [4096], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [4, 128, 4096], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [4, 128, 128], "format": "ND"},
+            "x": {"dtype": "bfloat16", "shape": [4, 128, 4096], "format": "ND"},
+            "kernelType": 2,
+            "dst_type": 1,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        },
+        {
+            "task_name": "fp16_e5m2_3d_large",
+            "description": "FP16 input, E5M2 output, 3D shape [2, 64, 10240]",
+            "x1": {"dtype": "float16", "shape": [2, 64, 10240], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "x2": {"dtype": "float16", "shape": [2, 64, 10240], "format": "ND", "random": {"type": "uniform", "low": -2.0, "high": 2.0}},
+            "gamma": {"dtype": "float16", "shape": [10240], "format": "ND", "random": {"type": "uniform", "low": 0.5, "high": 1.5}},
+            "y": {"dtype": "uint8", "shape": [2, 64, 10240], "format": "ND"},
+            "y_scale": {"dtype": "uint8", "shape": [2, 64, 320], "format": "ND"},
+            "x": {"dtype": "float16", "shape": [2, 64, 10240], "format": "ND"},
+            "kernelType": 1,
+            "dst_type": 1,
+            "result_check": {
+                "method": "custom",
+                "atol": 1,
+                "rtol": 0.02
+            }
+        }
+    ]
+}

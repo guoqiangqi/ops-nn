@@ -25,6 +25,11 @@
 
 namespace optiling {
 
+// Base TilingData (required by build system for tiling struct registration)
+BEGIN_TILING_DATA_DEF(AddRmsNormMxfp8QuantTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, reserve);
+END_TILING_DATA_DEF;
+
 // Full-load TilingData: hidden_size fits entirely in UB
 BEGIN_TILING_DATA_DEF(AddRmsNormMxfp8QuantFullLoadTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);         // total row count
@@ -63,6 +68,9 @@ constexpr uint32_t TILING_KEY_FULL_LOAD_E4M3 = 1000;
 constexpr uint32_t TILING_KEY_FULL_LOAD_E5M2 = 1001;
 constexpr uint32_t TILING_KEY_RECOMPUTE_E4M3 = 2000;
 constexpr uint32_t TILING_KEY_RECOMPUTE_E5M2 = 2001;
+
+// Register base tiling data class (required by build system)
+REGISTER_TILING_DATA_CLASS(AddRmsNormMxfp8Quant, AddRmsNormMxfp8QuantTilingData)
 
 // Register tiling data classes for each TilingKey
 REGISTER_TILING_DATA_CLASS(AddRmsNormMxfp8Quant_1000, AddRmsNormMxfp8QuantFullLoadTilingData)

@@ -239,7 +239,7 @@ private:
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             DataCopy(aReg, src);
-            for (uint32_t j = 0; j < cacheId; ++j) {
+            for (uint16_t j = 0; j < static_cast<uint16_t>(cacheId); ++j) {
                 DataCopy(bReg, dst + j * stride);
                 Add(aReg, aReg, bReg, pregOne);
             }
@@ -586,8 +586,9 @@ private:
         LocalTensor<T> x2Local = inQueueX2.AllocTensor<T>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tileCols * sizeof(T)),
             0, static_cast<uint32_t>((baseNAlign - tileCols) * sizeof(T)), 0};
-        DataCopyPad(x1Local, xGm1[gmOffset], copyParams);
-        DataCopyPad(x2Local, xGm2[gmOffset], copyParams);
+        DataCopyPadExtParams<T> padParams;
+        DataCopyPad(x1Local, xGm1[gmOffset], copyParams, padParams);
+        DataCopyPad(x2Local, xGm2[gmOffset], copyParams, padParams);
         inQueueX1.EnQue<T>(x1Local);
         inQueueX2.EnQue<T>(x2Local);
     }
@@ -598,8 +599,9 @@ private:
         LocalTensor<T> x2FoldLocal = inQueueX2Fold.AllocTensor<T>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tileCols * sizeof(T)),
             0, static_cast<uint32_t>((baseNAlign - tileCols) * sizeof(T)), 0};
-        DataCopyPad(x1FoldLocal, xGm1[gmOffset], copyParams);
-        DataCopyPad(x2FoldLocal, xGm2[gmOffset], copyParams);
+        DataCopyPadExtParams<T> padParams;
+        DataCopyPad(x1FoldLocal, xGm1[gmOffset], copyParams, padParams);
+        DataCopyPad(x2FoldLocal, xGm2[gmOffset], copyParams, padParams);
         inQueueX1Fold.EnQue<T>(x1FoldLocal);
         inQueueX2Fold.EnQue<T>(x2FoldLocal);
     }
@@ -609,7 +611,8 @@ private:
         LocalTensor<T> gammaLocal = inQueueGamma.AllocTensor<T>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tileCols * sizeof(T)),
             0, static_cast<uint32_t>((baseNAlign - tileCols) * sizeof(T)), 0};
-        DataCopyPad(gammaLocal, gammaGm[colOffset], copyParams);
+        DataCopyPadExtParams<T> padParams;
+        DataCopyPad(gammaLocal, gammaGm[colOffset], copyParams, padParams);
         inQueueGamma.EnQue<T>(gammaLocal);
     }
 

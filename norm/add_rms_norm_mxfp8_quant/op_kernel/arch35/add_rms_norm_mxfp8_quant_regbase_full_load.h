@@ -90,7 +90,8 @@ private:
     {
         LocalTensor<T> gammaLocal = inQueueGamma.AllocTensor<T>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(numCol * sizeof(T)), 0, 0, 0};
-        DataCopyPad(gammaLocal, gammaGm, copyParams);
+        DataCopyPadExtParams<T> padParams;
+        DataCopyPad(gammaLocal, gammaGm, copyParams, padParams);
         inQueueGamma.EnQue<T>(gammaLocal);
     }
 
@@ -146,8 +147,9 @@ private:
             0,
             static_cast<uint32_t>((numColAlign - numCol) * sizeof(T)),
             0};
-        DataCopyPad(x1Local, xGm1[offset], copyParams);
-        DataCopyPad(x2Local, xGm2[offset], copyParams);
+        DataCopyPadExtParams<T> padParams;
+        DataCopyPad(x1Local, xGm1[offset], copyParams, padParams);
+        DataCopyPad(x2Local, xGm2[offset], copyParams, padParams);
         inQueueX1.EnQue<T>(x1Local);
         inQueueX2.EnQue<T>(x2Local);
     }
