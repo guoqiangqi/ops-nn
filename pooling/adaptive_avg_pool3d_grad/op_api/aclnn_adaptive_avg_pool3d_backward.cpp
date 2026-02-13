@@ -371,7 +371,14 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    op::Shape outShape = gradOutput->GetViewShape();
 
+    op::Shape selfShape = self->GetViewShape();
+    size_t dimNum = selfShape.GetDimNum();
+    std::cout << "wyh-debug shape\n";
+    OP_LOGI("aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)", 
+        outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3), outShape.GetDim(DIM_4),
+        selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3), selfShape.GetDim(DIM_4));
     auto rets = SelectAdaptiveAvgPool3dBackward(gradOutputContiguous, selfContiguous, out, uniqueExecutor.get());
     CHECK_RET(rets == ACLNN_SUCCESS, rets);
 
