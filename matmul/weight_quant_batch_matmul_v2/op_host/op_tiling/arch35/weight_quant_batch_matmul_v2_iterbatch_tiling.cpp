@@ -223,7 +223,7 @@ uint64_t WeightQuantBatchMatmulV2IterbatchTiling::GetTilingKey() const
     constexpr uint64_t algorithm = WQBMMV2_ALGO_FIXPIPE_ANTIQUANT;
     bool enableBatchOut = basicTiling_.baseM >= basicTiling_.singleCoreM &&
                           basicTiling_.baseN >= basicTiling_.singleCoreN &&
-                          static_cast<uint64_t>(ops::CeilDiv(matmulInfoPtr_->nSize, CUBE_BLOCK)) & 1 == 0;
+                          static_cast<uint64_t>(ops::CeilDiv(matmulInfoPtr_->nSize, CUBE_BLOCK)) % 2 == 0;
     uint64_t subAlgorithm = enableBatchOut ? 
         static_cast<uint64_t>(OptimizationAlgorithmSubCategory::ITERATE_BATCH) :
         static_cast<uint64_t>(OptimizationAlgorithmSubCategory::ITERATE_BATCH_NO_BATCH_OUT);
