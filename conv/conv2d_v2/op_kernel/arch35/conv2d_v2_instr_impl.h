@@ -166,12 +166,13 @@ public:
         intriParams.srcDValue = self_->ctx.orgCi * self_->ctx.orgBatch;
     }
 
-    __aicore__ inline void LoadAl1Data(uint64_t kAL1Iter, uint64_t batchIter)
+    __aicore__ inline void LoadAl1Data(uint64_t kAL1Iter, uint64_t batchIter, uint64_t groupOptIter)
     {
         // Calculate aL1GmOffset
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
-        int64_t aL1GmOffset = kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +
+        int64_t aL1GmOffset = groupOptIter * self_->ctx.enlarge * self_->ctx.orgWi * self_->ctx.orgHi +
+                              kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +
                               realHiTopGmIdx * self_->ctx.orgWi + realWiTopGmIdx +
                               batchIter * self_->ctx.fmapOneBatchSize;
 
@@ -185,12 +186,13 @@ public:
         }
     }
 
-    __aicore__ inline void LoadAl1DataHWC(uint64_t kAL1Iter, uint64_t batchIter)
+    __aicore__ inline void LoadAl1DataHWC(uint64_t kAL1Iter, uint64_t batchIter, uint64_t groupOptIter)
     {
         // Calculate aL1GmOffset
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
-        int64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
+        int64_t aL1GmOffset = groupOptIter * self_->ctx.enlarge +
+                              batchIter * self_->ctx.fmapOneBatchSize +
                               realHiTopGmIdx * self_->ctx.orgWi * self_->ctx.orgCi +
                               realWiTopGmIdx * self_->ctx.orgCi +
                               kAL1Iter * self_->ctx.convTiling->cinAInCore;
@@ -225,10 +227,10 @@ public:
 
     __aicore__ inline void LoadAL1()
     {
-        LoadAL1(self_->ctx.kAL1Iter, self_->ctx.woAL1Iter, self_->ctx.hoAL1Iter, self_->ctx.batchIter);
+        LoadAL1(self_->ctx.kAL1Iter, self_->ctx.woAL1Iter, self_->ctx.hoAL1Iter, self_->ctx.batchIter, self_->ctx.groupOptIter);
     }
 
-    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t woAL1Iter, uint64_t hoAL1Iter, uint64_t batchIter)
+    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t woAL1Iter, uint64_t hoAL1Iter, uint64_t batchIter, uint64_t groupOptIter)
     {
         UpdatePaddingHiWiAL1();
         UpdatePadIdxAL1(woAL1Iter, hoAL1Iter);
@@ -243,9 +245,9 @@ public:
         if constexpr (Intf::disContinuousFlag) {
             LoadAL1DataInputHWNC(kAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
-            LoadAl1Data(kAL1Iter, batchIter);
+            LoadAl1Data(kAL1Iter, batchIter, groupOptIter);
         } else {
-            LoadAl1DataHWC(kAL1Iter, batchIter);
+            LoadAl1DataHWC(kAL1Iter, batchIter, groupOptIter);
         }
     }
 
@@ -280,11 +282,12 @@ public:
 
     __aicore__ inline void LoadAL1()
     {
-        LoadAL1(self_->ctx.kAL1Iter, self_->ctx.mAL1Iter, self_->ctx.batchIter);
+        LoadAL1(self_->ctx.kAL1Iter, self_->ctx.mAL1Iter, self_->ctx.batchIter, self_->ctx.groupOptIter);
     }
 
-    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
+    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter, uint64_t groupOptIter)
     {
+        // todo：计算偏移
         if (unlikely(self_->ctx.mAL1UpdateFlag)) {
             CalcHiL1Pad(mAL1Iter);
             this->SetLoad3dFMatrix(self_->ctx.convTiling->padLeft, self_->ctx.convTiling->padRight, padTopL1,
@@ -300,8 +303,9 @@ public:
         if constexpr (Intf::disContinuousFlag) {
             LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
-                                   kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +
+            uint64_t aL1GmOffset = groupOptIter * self_->ctx.enlarge * self_->ctx.orgWi * self_->ctx.orgHi +
+                                   batchIter * self_->ctx.fmapOneBatchSize +
+                                   kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM +   
                                    hiIdx * self_->ctx.orgWi;
 
             Dn2NzParams intriParams;
@@ -313,8 +317,9 @@ public:
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             }
         } else {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.fmapOneBatchSize +
-                                   hiIdx * self_->ctx.orgWi * self_->ctx.orgCi + 
+            uint64_t aL1GmOffset = groupOptIter * self_->ctx.enlarge +
+                                   batchIter * self_->ctx.fmapOneBatchSize +
+                                   hiIdx * self_->ctx.orgWi * self_->ctx.orgCi +
                                    kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
             Nd2NzParams intriParams;
