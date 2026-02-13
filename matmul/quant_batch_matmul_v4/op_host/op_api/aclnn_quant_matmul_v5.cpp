@@ -506,22 +506,14 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
     return true;
 }
 
-static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_t x1MDim, int64_t x2NDim,
+static inline bool CheckOutAndBiasShape(const TupleQuant& quantTensors, int64_t x1MDim, int64_t x2NDim,
                                           const aclTensor* out)
 {
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
-    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     if (bias != nullptr) {
         if (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != x2NDim) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias shape must be [1, %ld], which are [%ld, %ld]", x2NDim,
                     bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1));
-            return false;
-        }
-    }
-    if (yOffset != nullptr) {
-        if (yOffset->GetViewShape().GetDim(0) != x2NDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yOffset shape must be [%ld], which is [%ld]", x2NDim,
-                    yOffset->GetViewShape().GetDim(0));
             return false;
         }
     }
@@ -609,7 +601,7 @@ static inline bool CheckShape(const TupleInput &inputTensors, const TupleQuant &
                                     (x2KDim + SUPPORTED_GROUP_SIZE - 1) / SUPPORTED_GROUP_SIZE;                  
     CHECK_RET(CheckScaleX1Shape(quantTensors, x1MDim, groupDim, isA8W4INT), false);
     CHECK_RET(CheckScaleX2Shape(quantTensors, x2NDim, groupDim, transposeX2, isA8W4INT), false);
-    CHECK_RET(CheckOutAndOffsetShape(quantTensors, x1MDim, x2NDim, out), false);
+    CHECK_RET(CheckOutAndBiasShape(quantTensors, x1MDim, x2NDim, out), false);
     return true;
 }
 
