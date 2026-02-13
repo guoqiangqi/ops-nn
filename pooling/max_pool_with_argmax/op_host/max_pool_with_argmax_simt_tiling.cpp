@@ -63,7 +63,7 @@ uint64_t MaxPoolWithArgmaxTilingSIMT::GetTilingKey() const
     } else if (inputData.inputFormat == ge::Format::FORMAT_NCHW && outputDataCount > MAX_INT32) {
         tilingKey = SIMT_NCHW_TILING_KEY_INT64; // 500011
     }
-
+    std::cout<<"tiling key is :" << tilingKey + NAN_BASE * static_cast<uint64_t>(inputData.nanProp) << std::endl;
     return tilingKey + NAN_BASE * static_cast<uint64_t>(inputData.nanProp);
 }
 

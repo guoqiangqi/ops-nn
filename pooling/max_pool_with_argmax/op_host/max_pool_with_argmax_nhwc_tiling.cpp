@@ -14,7 +14,7 @@
  */
 
 #include "max_pool_with_argmax_nhwc_tiling.h"
-
+#include <iostream>
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling
@@ -104,7 +104,7 @@ uint64_t MaxPoolWithArgmaxNhwcTiling::GetTilingKey() const
         default:
             break;
     }
-
+    std::cout<<"tiling key is :" << tilingKey + NAN_BASE * static_cast<uint64_t>(baseData_.nanProp) << std::endl;
     return tilingKey + NAN_BASE * static_cast<uint64_t>(baseData_.nanProp);
 }
 
