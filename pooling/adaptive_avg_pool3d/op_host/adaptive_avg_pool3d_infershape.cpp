@@ -65,29 +65,20 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    // 这个地方应该问题，这里的0应该是outputSize那个，1的话才sPtr
-    const string *sPtr = attrs->GetAttrPointer<std::string>(0);
+    
+    const string *sPtr = attrs->GetAttrPointer<std::string>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
 
     const string data_format = *sPtr;
 
     size_t s_idx = 0; 
-    auto ori_format = context->GetInputFormat(X_INDEX);
-    // dataformat没有这两个值
-    // if (input_dim_num == 5) {
-    //     // NCDHW -> 2,3,4; 其他(NDHWC) -> 1,2,3
-    //     s_idx = (data_format == "NCDHW") ? 2 : 1;
-    // } else { // input_dim_num == 4
-    //     // CDHW -> 1,2,3; 其他(DHWC) -> 0,1,2
-    //     s_idx = (data_format == "CDHW") ? 1 : 0;
-    // }
 
     if (data_format == "NCDHW") {
         // NCDHW --> 2,CDHW-->1
         s_idx = (input_dim_num == 5) ? 2 : 1;
     } else { 
         // NDHWC -> 1, DHWC-->0
-        s_idx = (data_format == 5) ? 1 : 0;
+        s_idx = (input_dim_num == 5) ? 1 : 0;
     }
 
     int64_t target_d, target_h, target_w;
