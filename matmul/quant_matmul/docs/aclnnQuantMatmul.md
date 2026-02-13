@@ -75,8 +75,8 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>维度与x2一致，不支持broadcast。</td>
-      <td>数据类型需要与x2满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>。</td>
+      <td>公式中的输入x1。</td>
+      <td>维度与x2一致，不支持broadcast。数据类型需要与x2满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -85,8 +85,8 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>维度与x1一致，不支持broadcast。</td>
-      <td>数据类型需要与x1满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>。</td>
+      <td>公式中的输入x2。</td>
+      <td>维度与x1一致，不支持broadcast。数据类型需要与x1满足<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -95,8 +95,8 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>shape支持一维(n, )，n与x2的n一致。公式输入bias。</td>
-      <td>量化特殊处理过程：biasINT32 = round(round(biasFLOAT16/deqScale) - offsetX * wINT8)。</td>
+      <td>公式中的输入bias。</td>
+      <td>shape支持一维(n, )，n与x2的n一致。量化特殊处理过程：biasINT32 = round(round(biasFLOAT16/deqScale) - offsetX * wINT8)。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnQuantMatmul(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>数据类型支持FLOAT16，Shape需要是x1与x2经过推导之后的Shape。</td>
+      <td>公式中的输出out。</td>
       <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
