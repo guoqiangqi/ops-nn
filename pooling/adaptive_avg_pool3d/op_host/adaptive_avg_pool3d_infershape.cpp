@@ -71,8 +71,8 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
 
     const string data_format = *sPtr;
 
-    size_t s_idx = 0; 
-    auto ori_format = context->GetInputFormat(X_INDEX);
+    // size_t s_idx = 0; 
+    // auto ori_format = context->GetInputFormat(X_INDEX);
     // dataformat没有这两个值
     // if (input_dim_num == 5) {
     //     // NCDHW -> 2,3,4; 其他(NDHWC) -> 1,2,3
@@ -87,7 +87,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         s_idx = (input_dim_num == 5) ? 2 : 1;
     } else { 
         // NDHWC -> 1, DHWC-->0
-        s_idx = (data_format == 5) ? 1 : 0;
+        s_idx = (input_dim_num == 5) ? 1 : 0;
     }
 
     int64_t target_d, target_h, target_w;
