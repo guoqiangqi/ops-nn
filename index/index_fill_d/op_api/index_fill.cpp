@@ -27,6 +27,7 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(IndexFillD);
 OP_TYPE_REGISTER(IndexFill);
+OP_TYPE_REGISTER(InplaceIndexFill);
 
 // AICORE
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
