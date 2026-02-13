@@ -29,7 +29,6 @@
 #include "op_common/op_host/util/platform_util.h"
 
 using namespace MaxPool3DGradWithArgmaxOp;
-
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
