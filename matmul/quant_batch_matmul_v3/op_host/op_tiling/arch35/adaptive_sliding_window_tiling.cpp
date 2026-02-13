@@ -670,9 +670,13 @@ bool AdaptiveSlidingWindowTiling::isA8W8GB() const
 {
     if (context_ == nullptr) {
         OP_LOGE(inputParams_.opName, "context_ is nullptr.");
+        return false;
     }
     auto* platformInfoPtr = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    if (platformInfoPtr == nullptr) {
+        OP_LOGE(inputParams_.opName, "platformInfoPtr is nullptr.");
+        return false;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     auto x1Shape = context_->GetInputShape(GetX1Idx());
@@ -681,6 +685,7 @@ bool AdaptiveSlidingWindowTiling::isA8W8GB() const
     auto x2ScaleShape = context_->GetOptionalInputShape(GetScaleIdx());
     if (x1ScaleShape == nullptr || x2ScaleShape == nullptr) {
         OP_LOGD(inputParams_.opName, "x1ScaleShape or x2ScaleShape is nullptr.");
+        return false;
     }
     auto x1OriginShapeLen = x1Shape->GetOriginShape().GetDimNum();
     auto x2OriginShapeLen = x2Shape->GetOriginShape().GetDimNum();
