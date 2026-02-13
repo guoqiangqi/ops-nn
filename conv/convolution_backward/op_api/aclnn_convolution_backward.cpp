@@ -366,21 +366,6 @@ static aclnnStatus BiasPreProcess(ConvolutionBackwardInputTensor &inputTensor, c
     OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
              tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
     inputTensor.gradOutput = castedTensor;
-    castedTensor = l0op::Cast(inputTensor.gradOutput, op::DataType::DT_FLOAT, executor);
-    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT return nullptr.",
-             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-    inputTensor.gradOutput = castedTensor;
-  }
-  return ACLNN_SUCCESS;
-}
-
-static aclnnStatus BiasReDtypeProcess(const aclTensor *&outputTensor, const string &tensorName,
-                                   ConvolutionBackwardParams &params, aclOpExecutor *executor) {
-  if (params.cubeMathType == USE_FP16 && outputTensor->GetDataType() != op::DataType::DT_BF16) {
-    auto castedTensor  = l0op::Cast(outputTensor, op::DataType::DT_FLOAT16, executor);
-    OP_CHECK(castedTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The bias perprocess failed, %s with Cast DataType to DT_FLOAT16 return nullptr.",
-             tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
-    outputTensor = castedTensor;
   }
   return ACLNN_SUCCESS;
 }
@@ -900,7 +885,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
-    BiasReDtypeProcess(gradBiasResult, "gradBias", params, executor);
     OP_LOGD("gradBiasResult: %s", gradBiasResult->ToString().GetString());
     CHECK_RET(
         OutputPostProcess(outputTensor.gradBias, gradBiasResult, "gradBias", params.groups, executor) == ACLNN_SUCCESS,
