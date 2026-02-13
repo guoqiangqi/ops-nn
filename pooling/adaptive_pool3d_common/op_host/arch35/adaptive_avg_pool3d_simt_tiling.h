@@ -40,7 +40,7 @@ protected:
 
     AdaptivePool3DTiling::AdaptivePool3DSimtTilingData* tilingData_ = 
         context_->GetTilingData<AdaptivePool3DTiling::AdaptivePool3DSimtTilingData>();
-    uint64_t maxDivUseNum_ = 0;
+    int64_t maxDivUseNum_ = 0;
     ge::Format inputDataFormat_ = ge::Format::FORMAT_NDHWC;
 };
 

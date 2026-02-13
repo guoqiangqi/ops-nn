@@ -41,6 +41,7 @@ static const int64_t OUTPUT_SIZE_NONE = 0;
 static const int64_t OUTPUT_SIZE_ONE = 1;
 static const int64_t OUTPUT_SIZE_THREE = 3;
 static const int64_t DHW_DIMS = 3;
+static const int64_t outputSizeLimit = 3;
 static const std::initializer_list<op::DataType> dtypeSupportList310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> dtypeSupportListOrigin = {

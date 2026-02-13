@@ -14,7 +14,6 @@
  */
 
 #include <cstdint>
-#include "adaptive_max_pool3d_tiling.h"
 #include "adaptive_max_pool3d_para_tiling.h"
 
 constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
