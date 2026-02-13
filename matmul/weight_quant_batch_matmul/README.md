@@ -5,6 +5,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
+|Ascend 950PR/Ascend 950DT|×|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
 |Atlas 200I/500 A2 推理产品|×|
@@ -25,7 +26,7 @@
 <table class="tg"><thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出</th>
+      <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
@@ -34,56 +35,56 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>公式中的输入`self`</td>
+      <td>公式中的输入self。</td>
       <td>FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>经处理能得到公式中的输入`mat2`</td>
+      <td>经处理能得到公式中的输入mat2。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>diagonalMatrix</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>对x2反量化得到公式中的输入mat2。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>deqOffset</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码</td>
+      <td>对x2反量化得到公式中的输入mat2，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>deqScale</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`，由接口aclnnTransQuantParam计算得到，计算方式见示例代码</td>
+      <td>对x2反量化得到公式中的输入mat2，由接口[aclnnTransQuantParam](../../quant/trans_quant_param/docs/aclnnTransQuantParam.md)计算得到，计算方式见示例代码。</td>
       <td>UINT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>addOffset</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>对x2反量化得到公式中的输入mat2。</td>
       <td>FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mulScale</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`</td>
+      <td>对x2反量化得到公式中的输入mat2。</td>
       <td>FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>公式中的输入`bias`</td>
+      <td>公式中的输入bias。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -104,21 +105,21 @@
     <tr>
       <td>antiquantScale</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`。</td>
+      <td>对x2反量化得到公式中的输入mat2。</td>
       <td>float</td>
       <td>-</td>
     </tr>
     <tr>
       <td>antiquantOffset</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入`mat2`。</td>
+      <td>对x2反量化得到公式中的输入mat2。</td>
       <td>float</td>
       <td>-</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的`result`</td>
+      <td>公式中的result。</td>
       <td>FLOAT16,INT8</td>
       <td>ND</td>
     </tr>

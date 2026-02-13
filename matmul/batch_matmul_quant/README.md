@@ -5,6 +5,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----: |
+| Ascend 950PR/Ascend 950DT |    ×     |
 | Atlas A3 训练系列产品/Atlas A3 推理系列产品 |    √     |
 | Atlas A2 训练系列产品/Atlas A2 推理系列产品 |    √     |
 | Atlas 200I/500 A2 推理产品 |    ×     |
@@ -27,7 +28,7 @@
 <table class="tg"><thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出</th>
+      <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
@@ -57,7 +58,7 @@
     <tr>
       <td>quantParam</td>
       <td>输入</td>
-      <td>硬件完成量化计算的量化参数，可以通过aclnnTransQuantParam接口获取。</td>
+      <td>硬件完成量化计算的量化参数，可以通过[aclnnTransQuantParam](../../quant/trans_quant_param/docs/aclnnTransQuantParam.md)接口获取。</td>
       <td>UINT64</td>
       <td>NC1HWC0</td>
     </tr>

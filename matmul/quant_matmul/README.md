@@ -26,7 +26,7 @@ $$
 <table class="tg"><thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出</th>
+      <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
@@ -35,28 +35,28 @@ $$
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>公式中的输入x1，device侧的aclTensor。</td>
+      <td>公式中的输入x1。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>公式中的输入x2，device侧的aclTensor。</td>
+      <td>公式中的输入x2。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>公式中的输入bias，device侧的aclTensor。</td>
+      <td>公式中的输入bias。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>deqScale</td>
       <td>输入</td>
-      <td>表示量化参数，公式中的输入deqScale，device侧的aclTensor。</td>
+      <td>表示量化参数，公式中的输入deqScale。</td>
       <td>UINT64</td>
       <td>ND</td>
     </tr>
@@ -77,7 +77,7 @@ $$
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的输出out，device侧的aclTensor。</td>
+      <td>公式中的输出out。</td>
       <td>FLOAT16</td>
       <td>ND</td>
     </tr>
