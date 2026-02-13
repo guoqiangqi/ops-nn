@@ -103,7 +103,7 @@ public:
 OP_ADD(UniqueConsecutive);
 // 手动注册opDef.AICore()里设置的CheckSupport函数
 // 需要当前目录下的CMakeLists.txt将本_def.cpp加入${OPHOST_NAME}_tiling_obj编译目标内
-static int unique_consecutive_registered = [](const char* name) {
+static int UNIQUE_CONSECUTIVE_REGISTERED = [](const char* name) {
     UniqueConsecutive opDef(name);
     optiling::OpCheckFuncHelper(FUNC_CHECK_SUPPORTED, name, opDef.AICore().GetCheckSupport());
     return 0;
