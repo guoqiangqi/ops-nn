@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：伪量化用于对self * mat2（matmul/batchmatmul）中的mat2进行量化。
+- 接口功能：伪量化用于对self * mat2（matmul/batchmatmul）中的mat2进行量化。
 - 计算公式：
 
   $$
