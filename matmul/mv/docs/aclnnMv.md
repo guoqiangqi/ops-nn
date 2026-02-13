@@ -145,7 +145,6 @@ aclnnStatus aclnnMv(
   </tbody></table>
 
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
-    - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
@@ -156,15 +155,6 @@ aclnnStatus aclnnMv(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR): 1. 传入的self、vec或out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID): 1. self,vec和out的数据类型不在支持的范围之内。
-                                   2. self，vec和out的数据类型不同。
-                                   3. self，vec和out的shape不符合约束。
-                                   4. 传入的cubeMathType不符合约束。
-  ```
 
   第一段接口完成入参校验，出现以下场景时报错：
 
