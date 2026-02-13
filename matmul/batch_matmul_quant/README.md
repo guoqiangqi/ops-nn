@@ -58,7 +58,7 @@
     <tr>
       <td>quantParam</td>
       <td>输入</td>
-      <td>硬件完成量化计算的量化参数，可以通过[aclnnTransQuantParam](../../quant/trans_quant_param/docs/aclnnTransQuantParam.md)接口获取。</td>
+      <td>硬件完成量化计算的量化参数，可以通过 <a href="../../quant/trans_quant_param/docs/aclnnTransQuantParam.md">aclnnTransQuantParam</a> 接口获取。</td>
       <td>UINT64</td>
       <td>NC1HWC0</td>
     </tr>
@@ -79,7 +79,7 @@
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>-</td>
+      <td>公式中的输出out。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>

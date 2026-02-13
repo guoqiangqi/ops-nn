@@ -63,7 +63,7 @@
     <tr>
       <td>deqScale</td>
       <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2，由接口[aclnnTransQuantParam](../../quant/trans_quant_param/docs/aclnnTransQuantParam.md)计算得到，计算方式见示例代码。</td>
+      <td>对x2反量化得到公式中的输入mat2，由接口 <a href="../../quant/trans_quant_param/docs/aclnnTransQuantParam.md">aclnnTransQuantParam</a> 计算得到，计算方式见示例代码。</td>
       <td>UINT64</td>
       <td>ND</td>
     </tr>
