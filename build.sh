@@ -28,7 +28,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
-  "simulator"
+  "simulator" "bisheng_flags"
 )
 
 source "./install_deps.sh"
@@ -797,6 +797,8 @@ checkopts() {
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
+        bisheng_flags=*)
+          export BISHENG_FLAGS=${OPTARG#*=} ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
