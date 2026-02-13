@@ -171,16 +171,15 @@ private:
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize) {
-        uint32_t leftRows = rowSize / 2
+        uint32_t leftRows = rowSize / 2;
         uint32_t rightRows = rowSize - leftRows;
         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, leftRows * BASE_TILE_SIZE);
         PipeBarrier<PIPE_V>();
         if (rightRows > 0) {
             auto start = leftRows * BASE_TILE_SIZE;
             auto nums = rightRows * BASE_TILE_SIZE;
-            Gather(this->dstUbLocal[start], this->srcUbLocal[start], this->gatherIndices[start], 0, nums);
+            Gather(this->dstUbLocal[start], this->srcUbLocal, this->gatherIndices[start], 0, nums);
         }
-        this->PIPE_V_S();
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
