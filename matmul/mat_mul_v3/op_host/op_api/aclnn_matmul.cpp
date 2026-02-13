@@ -676,6 +676,12 @@ public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
+        // bool selfFloat = matA->GetDataType() == DataType::DT_FLOAT;
+        // bool mEqual1 = matA->GetViewShape().GetDim(0) == 1;
+        // bool isHf32 = cubeMathType == USE_HF32;
+        // if (selfFloat && mEqual1 && isHf32) {
+
+        // }
         // 执行 Matmul: out = matA @ matB
         const aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
