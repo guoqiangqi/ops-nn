@@ -42,7 +42,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" && opType == "mul") {
+    if (opType == "add" || opType == "mul") {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
@@ -69,9 +69,10 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" && opType == "mul") {
+    if (opType == "add" || opType == "mul") {
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
