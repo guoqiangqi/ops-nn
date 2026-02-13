@@ -201,7 +201,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetWorkspaceSize()
 
 ge::graphStatus InplaceIndexFillTilingBase::PostTiling()
 {
-    context_->setBlockDim(coreNum);
+    context_->SetBlockDim(coreNum);
     return ge::GRAPH_SUCCESS;
 }
 
