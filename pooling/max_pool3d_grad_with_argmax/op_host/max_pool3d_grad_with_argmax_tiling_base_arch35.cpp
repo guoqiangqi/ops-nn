@@ -50,6 +50,7 @@ static inline bool IsGreaterThanInt32Max(const MaxPool3DGradWithArgmaxInputInfo&
 
 bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
 {
+    std::cout<<"添加tilingbase日志"<<std::endl;
     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
     const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
     const gert::StorageShape* argmaxShape = context_->GetInputShape(ARGMAX_INDEX);

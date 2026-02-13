@@ -58,6 +58,7 @@ static int64_t DivRtn(int64_t x, int64_t y)
 static void UpdateMaxShape(
     const int64_t (&param)[PARAM_NUM], bool ceil_mode, const int64_t& dim_size, int64_t& out_max_shape)
 {
+    std::cout<<"添加infershape日志"<<std::endl;
     int64_t ksize = param[ATTR_INDEX_KSIZE];
     int64_t strides = param[ATTR_INDEX_STRIDES];
     int64_t pad = param[ATTR_INDEX_PADS];
