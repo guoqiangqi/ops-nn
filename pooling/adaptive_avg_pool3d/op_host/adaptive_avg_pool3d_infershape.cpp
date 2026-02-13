@@ -65,22 +65,34 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    // 这个地方应该问题，这里的0应该是outputSize那个，1的话才sPtr
     const string *sPtr = attrs->GetAttrPointer<std::string>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
+
     const string data_format = *sPtr;
 
-    size_t s_idx = 0;
+    size_t s_idx = 0; 
     auto ori_format = context->GetInputFormat(X_INDEX);
-    if (input_dim_num == 5) {
-        // NCDHW -> 2,3,4; 其他(NDHWC) -> 1,2,3
-        s_idx = (data_format == "NCDHW") ? 2 : 1;
-    } else { // input_dim_num == 4
-        // CDHW -> 1,2,3; 其他(DHWC) -> 0,1,2
-        s_idx = (data_format == "CDHW") ? 1 : 0;
+    // dataformat没有这两个值
+    // if (input_dim_num == 5) {
+    //     // NCDHW -> 2,3,4; 其他(NDHWC) -> 1,2,3
+    //     s_idx = (data_format == "NCDHW") ? 2 : 1;
+    // } else { // input_dim_num == 4
+    //     // CDHW -> 1,2,3; 其他(DHWC) -> 0,1,2
+    //     s_idx = (data_format == "CDHW") ? 1 : 0;
+    // }
+
+    if (data_format == "NCDHW") {
+        // NCDHW --> 2,CDHW-->1
+        s_idx = (input_dim_num == 5) ? 2 : 1;
+    } else { 
+        // NDHWC -> 1, DHWC-->0
+        s_idx = (data_format == 5) ? 1 : 0;
     }
 
     int64_t target_d, target_h, target_w;
     if (output_size_len == 0) {
+        // 魔鬼数字
         target_d = x_shape->GetDim(s_idx);
         target_h = x_shape->GetDim(s_idx + 1);
         target_w = x_shape->GetDim(s_idx + 2);
@@ -92,7 +104,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         target_w = output_size[2];
     }
 
-    // 设置输出形状：非空间维继承，空间维替换
+    // 设置输出形状：非空间维继承，空间维替换, 可能可以优化
     for (size_t i = 0; i < input_dim_num; ++i) {
         if (i == s_idx) {
             y_shape->SetDim(i, target_d);
