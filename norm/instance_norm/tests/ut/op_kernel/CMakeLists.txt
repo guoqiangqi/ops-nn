@@ -9,6 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(instance_norm "ascend910B1" "" )
-    # AddOpTestCase(instance_norm "ascend950pr_9599" "-DDTYPE_X=float -DDTYPE_BETA=half -DDTYPE_MEAN=half" norm_common)
+    AddOpTestCase(instance_norm "ascend950pr_9599" "-DDTYPE_X=half -DDTYPE_BETA=half -DDTYPE_MEAN=half" norm_common)
 endif()

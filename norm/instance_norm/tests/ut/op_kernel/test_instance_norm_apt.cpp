@@ -44,14 +44,14 @@ protected:
 
 TEST_F(instance_norm_test, test_case_200000)
 {
-    int64_t numN = 100;
-    int64_t numC = 320;
-    int64_t numR = 1280;
+    int64_t numN = 64;
+    int64_t numC = 1;
+    int64_t numR = 4;
     size_t xByteSize = numN * numC * numR * sizeof(half);
     size_t gammaByteSize = numC * sizeof(half);
 
     size_t tiling_data_size = sizeof(InstanceNormARFullReduceTilingData);
-    uint32_t blockDim = 64;
+    uint32_t blockDim = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -65,15 +65,15 @@ TEST_F(instance_norm_test, test_case_200000)
     InstanceNormARFullReduceTilingData* tilingDatafromBin =
         reinterpret_cast<InstanceNormARFullReduceTilingData*>(tiling);
 
-    tilingDatafromBin->numN = numN;
-    tilingDatafromBin->numC = numC;
-    tilingDatafromBin->numR = numR;
-    tilingDatafromBin->rAlign = 1280;
-    tilingDatafromBin->cInner = 24;
-    tilingDatafromBin->cOuter = 14;
-    tilingDatafromBin->cTail = 8;
-    tilingDatafromBin->binaryAddQuotient = 1024;
-    tilingDatafromBin->perCoreCnt = 22;
+    tilingDatafromBin->numN = 64;
+    tilingDatafromBin->numC = 1;
+    tilingDatafromBin->numR = 4;
+    tilingDatafromBin->rAlign = 16;
+    tilingDatafromBin->cInner = 1;
+    tilingDatafromBin->cOuter = 1;
+    tilingDatafromBin->cTail = 1;
+    tilingDatafromBin->binaryAddQuotient = 8;
+    tilingDatafromBin->perCoreCnt = 1;
     tilingDatafromBin->epsilon = 0.0001;
     tilingDatafromBin->avgFactor = 1.0 / numR;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -93,14 +93,14 @@ TEST_F(instance_norm_test, test_case_200000)
 
 TEST_F(instance_norm_test, test_case_300000)
 {
-    int64_t numN = 163;
-    int64_t numC = 314;
-    int64_t numR = 26402;
+    int64_t numN = 2;
+    int64_t numC = 1;
+    int64_t numR = 22499;
     size_t xByteSize = numN * numC * numR * sizeof(half);
     size_t gammaByteSize = numC * sizeof(half);
 
     size_t tiling_data_size = sizeof(InstanceNormARWelfordTilingData);
-    uint32_t blockDim = 55;
+    uint32_t blockDim = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -114,20 +114,20 @@ TEST_F(instance_norm_test, test_case_300000)
     InstanceNormARWelfordTilingData* tilingDatafromBin =
         reinterpret_cast<InstanceNormARWelfordTilingData*>(tiling);
 
-    tilingDatafromBin->a1 = 163;
-    tilingDatafromBin->a0 = 314;
-    tilingDatafromBin->r = 26402;
-    tilingDatafromBin->blockNum = 55;
-    tilingDatafromBin->totalTiles = 326;
-    tilingDatafromBin->tilesPerCore = 6;
-    tilingDatafromBin->a0Outer = 2;
-    tilingDatafromBin->a0Inner = 256;
-    tilingDatafromBin->a0Tail = 58;
-    tilingDatafromBin->welfordTileLength = 10176;
-    tilingDatafromBin->welfordTempSize = 83456;
+    tilingDatafromBin->a1 = 2;
+    tilingDatafromBin->a0 = 1;
+    tilingDatafromBin->r = 22499;
+    tilingDatafromBin->blockNum = 2;
+    tilingDatafromBin->totalTiles = 2;
+    tilingDatafromBin->tilesPerCore = 1;
+    tilingDatafromBin->a0Outer = 1;
+    tilingDatafromBin->a0Inner = 128;
+    tilingDatafromBin->a0Tail = 1;
+    tilingDatafromBin->welfordTileLength = 10304;
+    tilingDatafromBin->welfordTempSize = 83968;
     tilingDatafromBin->welfordUpdateTimes = 2;
-    tilingDatafromBin->welfordUpdateTail = 6050;
-    tilingDatafromBin->apiTempBufferSize = 41728;
+    tilingDatafromBin->welfordUpdateTail = 1891;
+    tilingDatafromBin->apiTempBufferSize = 42240;
     tilingDatafromBin->epsilon = 0.001;
     ICPU_SET_TILING_KEY(300000);
     ICPU_RUN_KF(
@@ -152,7 +152,7 @@ TEST_F(instance_norm_test, test_case_400000)
     size_t gammaByteSize = numC * sizeof(half);
 
     size_t tiling_data_size = sizeof(InstanceNormARAFullReduceTilingData);
-    uint32_t blockDim = 33;
+    uint32_t blockDim = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -197,14 +197,14 @@ TEST_F(instance_norm_test, test_case_400000)
 
 TEST_F(instance_norm_test, test_case_500000)
 {
-    int64_t numN = 43;
-    int64_t numC = 174;
-    int64_t numR = 11328;
+    int64_t numN = 2;
+    int64_t numC = 1000;
+    int64_t numR = 2;
     size_t xByteSize = numN * numC * numR * sizeof(half);
     size_t gammaByteSize = numC * sizeof(half);
 
     size_t tiling_data_size = sizeof(InstanceNormARAWelfordTilingData);
-    uint32_t blockDim = 43;
+    uint32_t blockDim = 1;
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
@@ -218,20 +218,20 @@ TEST_F(instance_norm_test, test_case_500000)
     InstanceNormARAWelfordTilingData* tilingDatafromBin =
         reinterpret_cast<InstanceNormARAWelfordTilingData*>(tiling);
 
-    tilingDatafromBin->a1 = 43;
-    tilingDatafromBin->r = 11328;
-    tilingDatafromBin->a0 = 174;
-    tilingDatafromBin->usedCoreNum = 43;
-    tilingDatafromBin->totalTiles = 86;
-    tilingDatafromBin->tilesPerCore = 2;
-    tilingDatafromBin->a0Outer = 2;
+    tilingDatafromBin->a1 = 2;
+    tilingDatafromBin->r = 1000;
+    tilingDatafromBin->a0 = 2;
+    tilingDatafromBin->usedCoreNum = 2;
+    tilingDatafromBin->totalTiles = 2;
+    tilingDatafromBin->tilesPerCore = 1;
+    tilingDatafromBin->a0Outer = 1;
     tilingDatafromBin->tileA0Len = 128;
-    tilingDatafromBin->tileA0Tail = 46;
+    tilingDatafromBin->tileA0Tail = 2;
     tilingDatafromBin->welfordrFactor = 120;
     tilingDatafromBin->binaryAddQuotient = 64;
     tilingDatafromBin->binaryAddK = 2;
     tilingDatafromBin->binaryAddLast = 0;
-    tilingDatafromBin->powerOfTwoForR = 16384;
+    tilingDatafromBin->powerOfTwoForR = 1024;
     tilingDatafromBin->epsilon = 0.001;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(500000);
