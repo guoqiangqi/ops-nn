@@ -430,6 +430,9 @@ private:
         }
         uint64_t offsetCout = self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                               self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
+        if constexpr (Intf::groupOptPreloadFlag) {
+            offsetCout += self_->ctx.groupOptIter * self_->ctx.co1Opt;
+        }
         uint64_t offsetMAL1 = self_->ctx.mAL1Iter * self_->ctx.mAL1 +
                               self_->ctx.mL0Iter * self_->ctx.mL0;
                           
