@@ -38,7 +38,7 @@ constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
 
 bool IndexFillSimdTiling::IsCapable()
 {
-    if (inputData.Q * dtypeSize_ <= SIMD_THRESHPLD) {
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD) {
         return false;
     }
     return true;
