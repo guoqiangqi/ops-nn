@@ -93,6 +93,7 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTenso
 
 static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
 {
+    CHECK_RET(input != nullptr, nullptr);
     OP_LOGD("set tensor to ND format.");
     auto formatTensor = const_cast<aclTensor*>(input);
     if (input->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
