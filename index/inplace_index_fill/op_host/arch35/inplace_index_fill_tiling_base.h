@@ -70,6 +70,7 @@ protected:
 public:
     int64_t coreNum = 1;
     uint64_t ubSize = 0;
+    int64_t usedCoreNum = 1;
 };
 
 ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context);

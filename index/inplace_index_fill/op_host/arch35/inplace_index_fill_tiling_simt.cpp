@@ -72,6 +72,7 @@ void InplaceIndexFillTilingSimt::SetTilingData()
     tilingData_->q = inputData.Q;
     tilingData_->indicesNum = inputData.indicesNum;
     tilingData_->tilingKeySimt = GetTilingKey();
+    usedCoreNum = tilingData_->usedCoreNum;
 }
 
 void InplaceIndexFillTilingSimt::DumpTilingInfo()

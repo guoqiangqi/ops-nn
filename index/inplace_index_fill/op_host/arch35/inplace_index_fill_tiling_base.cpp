@@ -94,6 +94,10 @@ void InplaceIndexFillTilingBase::CalculatePQ(
 }
 ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
 {
+    OP_CHECK_IF(CheckDataType() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "please check the data types of input and output!"),
+                return ge::GRAPH_FAILED);
+
     // 校验x和y的shape是否相同，value、indices无需校验shape
     auto xShapePtr = context_->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
@@ -195,6 +199,8 @@ ge::graphStatus InplaceIndexFillTilingBase::GetWorkspaceSize()
 
 ge::graphStatus InplaceIndexFillTilingBase::PostTiling()
 {
+    // 设置blockDim，即参与计算的Vector核数
+    context_->SetBlockDim(usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -213,10 +219,17 @@ static ge::graphStatus InplaceIndexFillTilingArch35(gert::TilingContext* context
 
 ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context_)
 {
+    // OP_LOGD("InplaceIndexFillTiling", "Enter Tiling4InplaceIndexFillArch35");
+    // if (context_ == nullptr) {
+    //     OP_LOGE("InplaceIndexFillTiling", "Tiling context is nullptr");
+    //     return ge::GRAPH_FAILED;
+    // }
+
+    // OP_LOGD(context, "Enter ascendc InplaceIndexFillTiling");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context_);
 }
 
 IMPL_OP_OPTILING(InplaceIndexFill)
-    .Tiling(InplaceIndexFillTilingArch35)
+    .Tiling(Tiling4InplaceIndexFillArch35)
     .TilingParse<InplaceIndexFillCompileInfo>(TilingPrepareForInplaceIndexFill);
 } // namespace optiling
