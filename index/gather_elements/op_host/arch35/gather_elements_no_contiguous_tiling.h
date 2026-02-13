@@ -156,6 +156,7 @@ private:
 
     inline bool ParamTypeIsInvalid(ge::DataType &x);
     ge::graphStatus GetInAndOutInfo();
+    inline std::string GetSupportDtypeString();
     inline ge::graphStatus GetAttrInfo();
     inline int HandleCount(int &count, int i, int j);
     void CalcuCore();
