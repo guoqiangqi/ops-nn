@@ -38,7 +38,7 @@ public:
     __aicore__ inline void Process()
     {
         if ASCEND_IS_AIV {
-            OutputClearZeroWithUb2Gm();
+            // OutputClearZeroWithUb2Gm();
         }
         if ASCEND_IS_AIC {
             CrossCoreWaitFlag(VEC_FALG_ID);
