@@ -404,6 +404,12 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         add_custom_target(${KERNEL_COMMON_COPY_TARGET}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/catlass/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/dynamic
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/dynamic/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/dynamic
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/tla/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
