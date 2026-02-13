@@ -102,16 +102,22 @@ __aicore__ inline void OptimizedTransducer<T>::Init(GM_ADDR logits, GM_ADDR targ
     this->maxU = maxU;
     this->V = V;
     if (blank >= 0)
+    {
         this->blank = blank;
+    }
     else
+    {
         this->blank = V + blank;
+    }
     this->clamp = clamp;
     this->fused_log_softmax = fused_log_softmax;
     this->requires_grad = requires_grad;
     this->globalBufferIndex = coreIdx * bigCoreProcessNum;
     uint64_t TU = (maxT * maxU + 15) / 16 * 16;
     if (coreIdx < bigCoreNum)
+    {
         this->processNum = bigCoreProcessNum;
+    }
     else
     {
         this->processNum = smallCoreProcessNum;
