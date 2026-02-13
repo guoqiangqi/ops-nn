@@ -186,6 +186,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbs(uint64_t idx)
     if constexpr (std::is_same_v<T, float>)
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
             {
                 uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
@@ -200,11 +201,13 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbs(uint64_t idx)
                     probsGm.SetValue(offset * 2 + idx_probs + 1, logits.GetValue(targetsGm.GetValue(idx * (maxU - 1) + u)) - res);
                 }
             }
+        }
     }
     else
     {
         LocalTensor<float> logits_float = B_cast.Get<float>();
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
             {
                 uint64_t idx_logits = idx * maxT * maxU * V + t * maxU * V + u * V;
@@ -220,6 +223,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbs(uint64_t idx)
                     probsGm.SetValue(offset * 2 + idx_probs + 1, logits_float.GetValue(targetsGm.GetValue(idx * (maxU - 1) + u)) - res);
                 }
             }
+        }
     }
     Qin_logits.FreeTensor(logits);
 }
@@ -232,6 +236,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbsForLogSoftmax(uint
     if constexpr (std::is_same_v<T, float>)
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
             {
                 uint64_t offset_logits = offset * V + t * maxU * V + u * V;
@@ -241,10 +246,12 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbsForLogSoftmax(uint
                     probsGm.SetValue(offset * 2 + idx_probs + 1, logitsGm.GetValue(offset_logits + targetsGm.GetValue(idx * (maxU - 1) + u)));
                 }
             }
+        }
     }
     else
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++, idx_probs += 2)
             {
                 uint64_t offset_logits = offset * V + t * maxU * V + u * V;
@@ -254,6 +261,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeLogProbsForLogSoftmax(uint
                     probsGm.SetValue(offset * 2 + idx_probs + 1, (float)logitsGm.GetValue(offset_logits + targetsGm.GetValue(idx * (maxU - 1) + u)));
                 }
             }
+        }
     }
 }
 
@@ -264,9 +272,13 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeAlpha(uint64_t idx)
     uint64_t offset = idx * maxT * maxU;
     alphaGm.SetValue(offset, (float)0);
     for (int32_t t = 1; t != len_T; t ++)
+    {
         alphaGm.SetValue(offset + t * len_U, alphaGm.GetValue(offset + (t - 1) * len_U) + probsGm.GetValue(offset * 2 + (t - 1) * len_U * 2));
+    }
     for (int32_t u = 1; u != len_U; u ++)
+    {
         alphaGm.SetValue(offset + u, alphaGm.GetValue(offset + u - 1) + probsGm.GetValue(offset * 2 + (u - 1) * 2 + 1));
+    }
     LocalTensor<float> buf2 = B2.Get<float>();
     LocalTensor<float> buf3 = B3.Get<float>();
     if (len_T < len_U)
@@ -376,9 +388,13 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeBeta(uint64_t idx)
     uint64_t offset = idx * maxT * maxU;
     betaGm.SetValue(offset + (len_T - 1) * len_U + len_U - 1, probsGm.GetValue(offset * 2 + 2 * len_T * len_U - 2));
     for (int32_t t = len_T - 2; t >= 0; t --)
+    {
         betaGm.SetValue(offset + t * len_U + len_U - 1, betaGm.GetValue(offset + (t + 1) * len_U + len_U - 1) + probsGm.GetValue(offset * 2 + (t + 1) * len_U * 2 - 2));
+    }
     for (int32_t u = len_U - 2; u >= 0; u --)
+    {
         betaGm.SetValue(offset + (len_T - 1) * len_U + u, betaGm.GetValue(offset + (len_T - 1) * len_U + u + 1) + probsGm.GetValue(offset * 2 + ((len_T - 1) * len_U + u) * 2 + 1));
+    }
     LocalTensor<float> buf2 = B2.Get<float>();
     LocalTensor<float> buf3 = B3.Get<float>();
     if (len_T < len_U)
@@ -506,6 +522,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
     if constexpr (std::is_same_v<T, float>)
     {
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++)
             {
                 float c = alphaGm.GetValue(offset + t * len_U + u) + loss - denGm.GetValue(offset + t * len_U + u);
@@ -546,11 +563,13 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
                 WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             }
+        }
     }
     else
     {
         LocalTensor<float> logits_float = B_cast.Get<float>();
         for (int32_t t = 0; t != len_T; t ++)
+        {
             for (int32_t u = 0; u != len_U; u ++)
             {
                 float c = alphaGm.GetValue(offset + t * len_U + u) + loss - denGm.GetValue(offset + t * len_U + u);
@@ -593,6 +612,7 @@ __aicore__ inline void OptimizedTransducer<T>::ComputeGrad(uint64_t idx)
                 SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
                 WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             }
+        }
     }
     Qin_logits.FreeTensor(logits);
     Qout_grad.FreeTensor(grad);
