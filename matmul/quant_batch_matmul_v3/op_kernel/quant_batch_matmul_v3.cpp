@@ -512,34 +512,34 @@ private:
     uint32_t swizzl_cnt_{0};
 };
 
-extern "C" __global__ __aicore__ void
-pp_matmul_int8_nz(__gm__ uint8_t *__restrict__ gm_a_, __gm__ uint8_t *__restrict__ gm_b_,
-                  __gm__ uint8_t *__restrict__ gm_bias_, __gm__ uint8_t *__restrict__ gm_scale_, __gm__ uint8_t *__restrict__ gm_pertoken_descale,
-                  __gm__ uint8_t *__restrict__ gm_c_, __gm__ uint8_t *__restrict__ tiling_data)
-{
-    SetPadding<uint64_t>((uint64_t)0x0);
-    SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
-    SetAtomicnone();
-#if __CCE_AICORE__ == 100
-    PpMatmul<0, false, true, false, int8_t, float, int32_t, half> kernel;
-#else
-    PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
-#endif
-    AscendC::GlobalTensor<int32_t> gm_tiling;
-    gm_tiling.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(tiling_data));
-    AscendC::LocalTensor<int32_t> ub_tiling = kernel.buf.GetBuffer<BufferType::ASCEND_UB, int32_t>(0);
-    gm_to_ub<ArchType::ASCEND_V200, int32_t>(ub_tiling, gm_tiling,
-                                             0,                   // sid
-                                             1,                   // nBurst
-                                             512 / BLOCK_SIZE_32, // lenBurst
-                                             0,                   // srcStride
-                                             0                    // dstStride
-    );
-    SET_FLAG(MTE2, S, EVENT_ID0);
-    WAIT_FLAG(MTE2, S, EVENT_ID0);
-    kernel.Init(gm_a_, gm_b_, gm_bias_, gm_scale_, gm_c_, (__ubuf__ int32_t *)ub_tiling.GetPhyAddr());
-    kernel.Process();
-}
+// extern "C" __global__ __aicore__ void
+// pp_matmul_int8_nz(__gm__ uint8_t *__restrict__ gm_a_, __gm__ uint8_t *__restrict__ gm_b_,
+//                   __gm__ uint8_t *__restrict__ gm_bias_, __gm__ uint8_t *__restrict__ gm_scale_, __gm__ uint8_t *__restrict__ gm_pertoken_descale,
+//                   __gm__ uint8_t *__restrict__ gm_c_, __gm__ uint8_t *__restrict__ tiling_data)
+// {
+//     SetPadding<uint64_t>((uint64_t)0x0);
+//     SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
+//     SetAtomicnone();
+// #if __CCE_AICORE__ == 100
+//     PpMatmul<0, false, true, false, int8_t, float, int32_t, half> kernel;
+// #else
+//     PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
+// #endif
+//     AscendC::GlobalTensor<int32_t> gm_tiling;
+//     gm_tiling.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(tiling_data));
+//     AscendC::LocalTensor<int32_t> ub_tiling = kernel.buf.GetBuffer<BufferType::ASCEND_UB, int32_t>(0);
+//     gm_to_ub<ArchType::ASCEND_V200, int32_t>(ub_tiling, gm_tiling,
+//                                              0,                   // sid
+//                                              1,                   // nBurst
+//                                              512 / BLOCK_SIZE_32, // lenBurst
+//                                              0,                   // srcStride
+//                                              0                    // dstStride
+//     );
+//     SET_FLAG(MTE2, S, EVENT_ID0);
+//     WAIT_FLAG(MTE2, S, EVENT_ID0);
+//     kernel.Init(gm_a_, gm_b_, gm_bias_, gm_scale_, gm_c_, (__ubuf__ int32_t *)ub_tiling.GetPhyAddr());
+//     kernel.Process();
+// }
 
 #endif
 
