@@ -959,6 +959,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
 
 ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
 {
+    printf("[cwj-log] ================= PostTiling\n");
     size_t tilingDataSize = sizeof(QuantBatchMatmulV3TilingData);
     OP_LOGD(inputParams_.opName, "Final tiling data size: %zu.", tilingDataSize);
 
