@@ -65,6 +65,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
         COM_T mIdx = Simt::UintDiv(static_cast<COM_T>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
         COM_T qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
         COM_T nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
+        // 少一个判断是否索引越界？？？？？
         COM_T offset = pIdx * n * q + nIdx * q + qIdx;
         x[offset] = fillValue;
     }
