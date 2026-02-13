@@ -742,7 +742,7 @@ __global__ __aicore__ void mat_mul_v3(
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
     GET_TILING_DATA(tilingData, tilingGM);
     PpMatmul<0, false, false, half, half, float, true> op;
-    op.SetArgs(x1, x2, y, tilingData.ppmatmulData);
+    op.SetArgs(aGM, bGM, cGM, tilingData.ppmatmulData);
     op.Run();
 
 // #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
