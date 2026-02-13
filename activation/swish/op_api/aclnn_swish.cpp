@@ -110,7 +110,8 @@ aclnnStatus aclnnSwishGetWorkspaceSize(const aclTensor* self, const aclScalar* b
   if (betaOptional != nullptr) {
     scale = betaOptional->ToFloat();
   }
-
+  
+  OP_LOGW("======================Swish", "scale value is %f", scale);
   auto swishOut = l0op::Swish(reshapeSelf, scale, uniqueExecutor.get());
   CHECK_RET(swishOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

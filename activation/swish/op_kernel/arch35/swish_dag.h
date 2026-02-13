@@ -34,6 +34,7 @@
      struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
          __aicore__ inline SwishNegOneDagCalc(LocalTensor<T>& dst, LocalTensor<T>& src1, float scale, uint32_t count) {
      #ifdef __CCE_AICORE__
+             PRINTF("1 ====================fmt scale is  %lf\n", scale);
              uint32_t dtypeSize = sizeof(float);
              constexpr uint64_t VECTOR_REG_WIDTH = 256UL;
              uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
@@ -85,6 +86,7 @@
      struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
          __aicore__ inline SwishCalc(LocalTensor<T>& dst, LocalTensor<T>& src1, float scale, uint32_t count) {
      #ifdef __CCE_AICORE__
+             PRINTF("2 ====================fmt scale is  %lf\n", scale);
              uint32_t dtypeSize = sizeof(float);
              constexpr uint64_t VECTOR_REG_WIDTH = 256UL;
              constexpr float NEGATIVE_ONE = -1;
