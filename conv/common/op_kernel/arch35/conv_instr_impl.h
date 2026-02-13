@@ -87,6 +87,7 @@ public:
         }
         uint32_t offset = 0;
         if (self_->ctx.convTiling->biasFullLoadFlag) {
+            // todo：bias的偏移需要计算
             offset = self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                      self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
         }
