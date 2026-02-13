@@ -124,3 +124,9 @@ logits的输入shape需要保证(V + max(T, U)) * 3大小的数据不会超过UB
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_optimized_transducer](./examples/test_aclnn_optimized_transducer.cpp) | 通过aclnnOptimizedTransducer接口方式调用OptimizedTransducer算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| HustAga | 个人开发者 | OptimizedTransducer | 2025/12/30 | OptimizedTransducer算子适配开源仓 |
