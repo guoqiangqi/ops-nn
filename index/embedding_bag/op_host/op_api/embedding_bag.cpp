@@ -63,7 +63,6 @@ static aclTensor* AllocTensorForEmbeddingBag(
     op::DataType dtype910,
     const op::Shape& shapeOther,
     op::DataType dtypeOther,
-    op::SocVersion socVersion,
     aclOpExecutor* executor)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
