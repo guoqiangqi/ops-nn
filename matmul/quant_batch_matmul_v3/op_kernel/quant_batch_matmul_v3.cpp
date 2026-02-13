@@ -693,7 +693,8 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         return;
     }
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
-    GET_TILING_DATA(tilingData, tiling);
+    // GET_TILING_DATA(tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tiling);
     SetPadding<uint64_t>((uint64_t)0x0);
     // SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
     SetAtomicnone();
@@ -703,7 +704,7 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
 
     SET_FLAG(MTE2, S, EVENT_ID0);
     WAIT_FLAG(MTE2, S, EVENT_ID0);
-    kernel.Init(x1, x2, bias, scale, y, tilingData.ppmatmulData);
+    kernel.Init(x1, x2, bias, scale, y, tilingData);
     kernel.Process();
 
 #if 0
