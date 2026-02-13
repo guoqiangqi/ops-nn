@@ -25,7 +25,7 @@ using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
 
-template<typename xType, typename DTYPE_INDICES>
+template<typename xType, typename indexType>
 class IndexFillSimdImpl {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
@@ -34,13 +34,13 @@ public:
     __aicore__ inline void Process();
 
 private:
-    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n);
+    static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ indexType* indices, __gm__ int8_t* mask, uint64_t n);
     __aicore__ inline void ProcessCopy();
     __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
 private:
     AscendC::GlobalTensor<xType> xGm_;
-    AscendC::GlobalTensor<DTYPE_INDICES> indicesGm_;
+    AscendC::GlobalTensor<indexType> indicesGm_;
     AscendC::GlobalTensor<xType> varGm_; 
     AscendC::GlobalTensor<xType> yGm_;
     AscendC::GlobalTensor<int8_t> maskGm_;
@@ -64,14 +64,14 @@ __aicore__ inline static uint64_t Div(uint64_t value, uint64_t factor)
     return value / factor;
 }
 
-template<typename xType, typename DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
+template<typename xType, typename indexType>
+__aicore__ inline void IndexFillSimdImpl<xType, indexType>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
     }
     xGm_.SetGlobalBuffer((__gm__ xType*)(x));
-    indicesGm_.SetGlobalBuffer((__gm__ DTYPE_INDICES*)(indices));
+    indicesGm_.SetGlobalBuffer((__gm__ indexType*)(indices));
     varGm_.SetGlobalBuffer((__gm__ xType*)(value));
     yGm_.SetGlobalBuffer((__gm__ xType*)(y));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
@@ -87,13 +87,13 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Init(GM_ADDR x, 
     SyncAll();
 }
 
-template<typename xType, typename DTYPE_INDICES>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, 
-__gm__ DTYPE_INDICES* indices, __gm__ int8_t* mask, uint64_t n)
+template<typename xType, typename indexType>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimdImpl<xType, indexType>::IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, 
+__gm__ indexType* indices, __gm__ int8_t* mask, uint64_t n)
 {   
-    for (DTYPE_INDICES idx = Simt::GetThreadIdx() + blockIdx * Simt::GetThreadNum(); idx < n; 
+    for (indexType idx = Simt::GetThreadIdx() + blockIdx * Simt::GetThreadNum(); idx < n; 
         idx += blockNum * Simt::GetThreadNum()) {
-        DTYPE_INDICES indices_value = indices[idx];
+        indexType indices_value = indices[idx];
         if (indices_value < 0) {
             indices_value = indices_value + n;
         }
@@ -118,8 +118,8 @@ __aicore__ inline void CommonCopyOut(GlobalTensor<xType> dstGm, LocalTensor<xTyp
     DataCopyPad(dstGm[offset], srcLocal, dataCoptExtParams);
 }
 
-template<typename xType, typename DTYPE_INDICES>
-__aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64_t startIdx, uint64_t endIdx)
+template<typename xType, typename indexType>
+__aicore__ inline int8_t IndexFillSimdImpl<xType, indexType>::GetMask(uint64_t startIdx, uint64_t endIdx)
 {
     //UB中没有所需索引，需重新拷贝
     if (startIdx >= indicesOffsetBase_ + curIndexSize_ || startIdx < indicesOffsetBase_) {
@@ -159,12 +159,12 @@ __aicore__ inline int8_t IndexFillSimdImpl<xType, DTYPE_INDICES>::GetMask(uint64
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
         WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
-    LocalTensor<DTYPE_INDICES> indicesLocal = indicesBuf_.Get<DTYPE_INDICES>();
+    LocalTensor<indexType> indicesLocal = indicesBuf_.Get<indexType>();
     return indicesLocal.GetValue(startIdx - indicesOffsetBase_);
 }
 
-template<typename xType, typename DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
+template<typename xType, typename indexType>
+__aicore__ inline void IndexFillSimdImpl<xType, indexType>::ProcessCopy()
 {
     LocalTensor<xType> valLocal = valueQueue_.AllocTensor<xType>();
     xType valScalar = static_cast<xType>(((__gm__ xType*)(varGm_.GetPhyAddr()))[0]);
@@ -241,15 +241,15 @@ __aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::ProcessCopy()
     }
 }
 
-template<typename xType, typename DTYPE_INDICES>
-__aicore__ inline void IndexFillSimdImpl<xType, DTYPE_INDICES>::Process()
+template<typename xType, typename indexType>
+__aicore__ inline void IndexFillSimdImpl<xType, indexType>::Process()
 {
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
     }
     uint64_t n = tilingData_.n;
-    AscendC::Simt::VF_CALL<IndexFillSimdImpl<xType, DTYPE_INDICES>::IndexFillSimtMaskFill>(
-        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ DTYPE_INDICES*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), n);
+    AscendC::Simt::VF_CALL<IndexFillSimdImpl<xType, indexType>::IndexFillSimtMaskFill>(
+        AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ indexType*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), n);
     SyncAll();
     ProcessCopy();
 }
