@@ -69,24 +69,6 @@ constexpr uint32_t UB_SCALE_BLOCK_SIZE = 4;
 #endif
 } // namespace
 
-struct PpMatmulTilingData {
-    uint32_t batch{0};
-    uint32_t m{0};
-    uint32_t k{0};
-    uint32_t n{0};
-    uint32_t m0{0};
-    uint32_t k0{0};
-    uint32_t n0{0};
-    uint32_t mLoop{0};
-    uint32_t kLoop{0};
-    uint32_t nLoop{0};
-    uint32_t coreLoop{0};
-    uint32_t swizzlCount{0};
-    uint32_t tilingKey{0};
-    uint32_t blockDim{1};
-    uint32_t swizzlDirect{0};
-    uint32_t splitk{0};
-};
 
 __aicore__ __force_inline__ uint32_t CeilDiv(const uint32_t dividend, const uint32_t divisor)
 {
@@ -120,7 +102,7 @@ public:
 
     __aicore__ __force_inline__ void Init(__gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
                                           __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
-                                          __gm__ uint8_t *__restrict__ C, __ubuf__ int32_t *tiling_data)
+                                          __gm__ uint8_t *__restrict__ C, ppmatmulData &tiling_data)
     {
         gm_a.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(A));
         gm_b.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(B));
@@ -712,7 +694,19 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     }
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
     GET_TILING_DATA(tilingData, tiling);
+    SetPadding<uint64_t>((uint64_t)0x0);
+    SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
+    SetAtomicnone();
 
+    PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
+
+
+    SET_FLAG(MTE2, S, EVENT_ID0);
+    WAIT_FLAG(MTE2, S, EVENT_ID0);
+    kernel.Init(x1, x2, bias, scale, y, tilingData.ppmatmulData);
+    kernel.Process();
+
+#if 0
 // 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
 #if (ORIG_DTYPE_Y == DT_FLOAT16 || ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_INT32)  // fp16, int8, int32
 #if (ORIG_DTYPE_SCALE != DT_FLOAT || ORIG_DTYPE_Y == DT_INT32)
@@ -953,5 +947,6 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
             }
         }
     }
+#endif
 #endif
 }
