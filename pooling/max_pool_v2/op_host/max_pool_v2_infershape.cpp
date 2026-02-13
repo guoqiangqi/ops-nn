@@ -25,7 +25,7 @@ constexpr size_t INSHAPE_DIM_NUM = 4;
 constexpr size_t INPUT_KSIZE_IDX = 1;
 constexpr size_t INPUT_STRIDES_IDX = 2;
 
-using ge::graphStatus (*InferShapePaddingFunc)(gert::InferShapeContext*, size_t, size_t);
+using InferShapePaddingFunc = ge::graphStatus (*)(gert::InferShapeContext*, size_t, size_t);
 
 static int64_t SameUpdateDim(const int64_t ksize, const int64_t strides, int64_t dimSize)
 {
