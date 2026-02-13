@@ -35,6 +35,7 @@ bool InplaceIndexFillTilingSimd::IsCapable()
 	//     return true;
     // }
     // return false;
+    cout<<"xDtypeSize"<<inputData.xDtypeSize<<endl;
     return true;
 }
 
