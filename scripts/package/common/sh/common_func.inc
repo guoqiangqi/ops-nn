@@ -1,5 +1,5 @@
 #!/bin/sh
-# ----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -7,7 +7,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------------------------------------
 
 ## module log
 
@@ -557,11 +557,11 @@ check_pkg_ver_deps() {
 check_install_path_valid() {
     local install_path="$1"
     # 黑名单设置，不允许//，...这样的路径
-    if echo "${install_path}" | grep -Eq '\/{2,}|\.{3,}'; then
+    if echo "${install_path}" | grep -Eq '/{2,}|\.{3,}'; then
         return 1
     fi
     # 白名单设置，只允许常见字符
-    if echo "${install_path}" | grep -Eq '^\~?[a-zA-Z0-9./_-]*$'; then
+    if echo "${install_path}" | grep -Eq '^~?[a-zA-Z0-9./_-]*$'; then
         return 0
     else
         return 1
@@ -1041,7 +1041,7 @@ is_multi_version_pkg() {
 _filelist_column() {
     local _filepath="$1"
     local _idx="$2"
-    tail -n +2 "$_filepath" | cut -d, -f${_idx} | sort | uniq
+    tail -n +2 "$_filepath" | grep -v '^#' | cut -d, -f${_idx} | sort | uniq
 }
 
 # 移除comm特性
