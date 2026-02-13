@@ -104,17 +104,10 @@ private:
         PipeBarrier<PIPE_V>();
         Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(int32_t)), taskRows);
         PipeBarrier<PIPE_V>();
-        for (uint64_t i = 1; i < 8; i++) {
+        for (uint64_t i = 1; i < taskCols; i++) {
             Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
             PipeBarrier<PIPE_V>();
             Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(int32_t)), taskRows);
-            PipeBarrier<PIPE_V>();
-        }
-
-        for (uint64_t i = 1; i < 16; i++) {
-            Add(offsetLocal[i * taskRows * 8], offsetLocal[i * taskRows * 8], offsetLocal, taskRows * 8);
-            PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows * 8], offsetLocal[i * taskRows * 8], (int32_t)(i * 16 * sizeof(int32_t)), taskRows * 8);
             PipeBarrier<PIPE_V>();
         }
     }
@@ -153,10 +146,11 @@ private:
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 this->PIPE_MTE2_S();
-                this->DoTranspose(CACHE_CAPACITY);
+                this->DoTranspose(rowSize);
                 this->PIPE_V_S();
                 // 存储当前块到全局内存
                 this->StoreDataToGm(dstOffset, rowSize, colSize);
+                this->PIPE_MTE3_S();
             }
         }
     }
@@ -176,11 +170,16 @@ private:
         DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
     }
 
-    __aicore__ inline void DoTranspose(uint32_t cacheCapacity) {
-        uint32_t halfNums = cacheCapacity / 2;
-        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, halfNums);
+    __aicore__ inline void DoTranspose(uint32_t rowSize) {
+        uint32_t leftRows = rowSize / 2
+        uint32_t rightRows = rowSize - leftRows;
+        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, leftRows * BASE_TILE_SIZE);
         PipeBarrier<PIPE_V>();
-        Gather(this->dstUbLocal[halfNums], this->srcUbLocal[halfNums], this->gatherIndices[halfNums], 0, halfNums);
+        if (rightRows > 0) {
+            auto start = leftRows * BASE_TILE_SIZE;
+            auto nums = rightRows * BASE_TILE_SIZE;
+            Gather(this->dstUbLocal[start], this->srcUbLocal[start], this->gatherIndices[start], 0, nums);
+        }
         this->PIPE_V_S();
     }
 
@@ -196,7 +195,6 @@ private:
             0
         };
         DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
-        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void PIPE_V_S() {
