@@ -56,8 +56,13 @@ public:
         batchCores = batchCores > 0 ? batchCores : 1;
         if (this->cols >= this->rows) {
             // 按列分核
+            uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
             uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
             uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
+            // 重新划分，以让整块列数对齐
+            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
+            batchCores = this->cols / baseCols;
+            extraCols = this->cols - batchCores * baseCols;
             // 先对齐，再分块
             uint32_t coreId = -1;
             // 处理每个batch
@@ -169,7 +174,7 @@ private:
         uint32_t halfNums = cacheCapacity / 2;
         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, halfNums);
         PipeBarrier<PIPE_V>();
-        Gather(this->dstUbLocal[halfNums], this->srcUbLocal[halfNums], this->gatherIndices[halfNums], halfNums);
+        Gather(this->dstUbLocal[halfNums], this->srcUbLocal[halfNums], this->gatherIndices[halfNums], 0, halfNums);
         this->PIPE_V_S();
     }
 
