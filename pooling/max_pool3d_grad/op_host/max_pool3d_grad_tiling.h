@@ -39,8 +39,8 @@ public:
     {}
 
     const std::string nodeName = "MaxPool3DGrad";
-    Pool3DGradNCDHWTilingData* tilingData_ = context_->GetTilingData<Pool3DGradNCDHWTilingData>();
-    Pool3DGradNCDHWInputInfo inputData;
+    MaxPool3DGradNCDHWBigKernelTilingData* tilingData_ = context_->GetTilingData<MaxPool3DGradNCDHWBigKernelTilingData>();
+    MaxPool3DGradBigKernelInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 

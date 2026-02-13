@@ -19,9 +19,12 @@
 namespace MaxPool3DGradTiling{
 class MaxPool3DGradNCDHWBigKernelTilingData {
 public:
-    int64_t dInput = 0;
-    int64_t hInput = 0;
-    int64_t wInput = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dArgmax = 0;
+    int64_t hArgmax = 0;
+    int64_t wArgmax = 0;
     int64_t dOutput = 0;
     int64_t hOutput = 0;
     int64_t wOutput = 0;
@@ -31,7 +34,7 @@ public:
     int64_t dStride = 0;
     int64_t hStride = 0;
     int64_t wStride = 0;
-    int64_t padFront = 0;
+    int64_t padFront = 0;   // 为什么没有buttom
     int64_t padLeft = 0;
     int64_t padTop = 0;
     int64_t highAxisInner = 0;
