@@ -54,11 +54,11 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         outShape.SetDim(DIM_0, selfShape.GetDim(DIM_0));
         outShape.SetDim(DIM_1, selfShape.GetDim(DIM_1));
-        outShape.SetDim(DIM_2, outShape.GetDim(DIM_2));
-        outShape.SetDim(DIM_3, outShape.GetDim(DIM_3));
+        outShape.SetDim(DIM_2, selfShape.GetDim(DIM_2));
+        outShape.SetDim(DIM_3, selfShape.GetDim(DIM_3));
         if (dimNum == 5) {
             std::cout << "wyh-debug AdaptiveAvgPool3dGrad, dimNum = 5\n";
-            outShape.SetDim(DIM_4, outShape.GetDim(DIM_4));
+            outShape.SetDim(DIM_4, selfShape.GetDim(DIM_4));
         }
     } else {
         outShape.SetDim(DIM_0, selfShape.GetDim(dimNum - DIM_D));
