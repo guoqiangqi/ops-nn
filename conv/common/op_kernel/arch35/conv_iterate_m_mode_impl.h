@@ -68,6 +68,11 @@ __aicore__ inline void FirstIterateImplMMode(Intf *self)
 
     CalcMDirectionVar<Intf>(self);
     CalcCoDirectionVar<Intf>(self);
+
+    if (Intf::groupOptPreloadFlag) {
+        LoadAL1BaseMoudle<Intf>(self);
+        self->ctx.loadAL1Flag = true;
+    }
 }
 
 template <class Intf>
@@ -107,6 +112,35 @@ __aicore__ inline bool IterateL0MFirstMMode(Intf *self)
 }
 
 template <class Intf>
+__aicore__ inline void CalcGroupOptParamForMMode(Intf *self)
+{
+    uint64_t enlargeTail = self->ctx.singleGroups % self->ctx.enlarge;
+    enlargeTail = enlargeTail == 0 ? self->ctx.enlarge : enlargeTail;
+    if (enlargeTail != self->ctx.enlarge) {
+        self->ctx.singleCoreCi = enlargeTail * self->ctx.ciPerGroup;
+        self->ctx.singleCoreCo = enlargeTail * self->ctx.coPerGroup;
+    }
+
+    InitBatchDirectionValue<Intf>(self);
+    if ASCEND_IS_AIC_CONV {
+        InitCoDirectionValue<Intf>(self);
+        InitMDirectionValue<Intf>(self);
+        if constexpr (Intf::groupOptFlag) {
+            OptGroupCalcBL1LoadTimes<Intf>(self);
+        }
+    }
+    if ASCEND_IS_AIV_CONV {
+        if constexpr (Intf::groupOptNDFlag) {
+            OptGroupInitNValue<Intf>(self);
+            OptGroupInitIterValue<Intf>(self);
+            if (self->ctx.vecId == 1) {
+                OptGroupCalcBL1LoadTimes<Intf>(self);
+            }
+        }
+    }
+}
+
+template <class Intf>
 __aicore__ inline bool IterateMFirstMMode(Intf *self)
 {
     if (IterateL0MFirstMMode<Intf>(self)) {
@@ -114,8 +148,10 @@ __aicore__ inline bool IterateMFirstMMode(Intf *self)
     }
 
     if ASCEND_IS_AIC_CONV {
-        if (self->ctx.kAL1fullload) {
-            self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+        if constexpr (!Intf::groupOptPreloadFlag) {
+            if (self->ctx.kAL1fullload) {
+                self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+            }
         }
     }
 
@@ -148,8 +184,10 @@ __aicore__ inline bool IterateMFirstMMode(Intf *self)
     }
 
     if ASCEND_IS_AIC_CONV {
-        if (self->ctx.kBL1fullload) {
-            self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
+        if constexpr (!Intf::groupOptPreloadFlag) {
+            if (self->ctx.kBL1fullload) {
+                self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
+            }
         }
     }
 
@@ -159,6 +197,18 @@ __aicore__ inline bool IterateMFirstMMode(Intf *self)
         self->ctx.loadBL1Flag = true;
         if (self->ctx.nBL1Iter != self->ctx.ddr2l1LoopN) {
             return true;
+        }
+    }
+
+    if constexpr (Intf::groupOptPreloadFlag) {
+        self->ctx.nBL1Iter = 0;
+        self->ctx.groupOptIter++;
+        self->ctx.vecId = (self->ctx.groupOptIter % VEC_NUM) * VEC_ID_MAX;
+        CalcGroupOptParamForMMode<Intf>(self);
+        if (self->ctx.groupOptIter != self->ctx.singleGroupOpt) {
+            return true;
+        } else {
+            self->ctx.loadAL1Flag = false;
         }
     }
 

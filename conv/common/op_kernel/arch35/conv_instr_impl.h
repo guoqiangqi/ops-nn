@@ -87,8 +87,12 @@ public:
         }
         uint32_t offset = 0;
         if (self_->ctx.convTiling->biasFullLoadFlag) {
+            // todo：bias的偏移需要计算
             offset = self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                      self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
+            if constexpr (Intf::groupOptPreloadFlag) {
+                offset += self_->ctx.groupOptIter * self_->ctx.co1Opt;
+            }
         }
 
         // fixed-point multiplication should set cvt_mode = 2 and fix_val, which is encapsulated by basic api.
