@@ -253,7 +253,7 @@ template <class CONV, class RUN_INFO>
 __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
     UpdateRealCoutOptGroup()
 {
-    convOps->singleCoreN = convOps->singleCoOpt;
+    convOps->singleCoreN = convOps->singleCoOpt;    // todo：这里用于尾块逻辑的参考
 
     // update singleGroups : real groups nums in singlecore
     enlargeTail = convRunInfo->groups % convRunInfo->enlarge;
@@ -390,6 +390,10 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
     ConvKernelImplOptGroup()
 {
     convOps->conv.SetWeightStartPosition(convOps->nIdxStart);
+    if () {
+        ConvKernelImplOptGroupPreload();
+        return;
+    }
     for (uint64_t groupOptIter = 0; groupOptIter < convOps->singleGroupOpt; ++groupOptIter) {
         if (unlikely(convOps->isGroupDimTail && enlargeTail != 0 &&  groupOptIter == convOps->singleGroupOpt - 1)) {
             if (unlikely(convOps->singleCoOpt == 0)) {
@@ -422,6 +426,43 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
         }
         convOps->conv.End();
     }
+}
+
+template <class CONV, class RUN_INFO>
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
+    ConvKernelImplOptGroupPreload()
+{
+    uint64_t groupOptIter = 0;
+    
+    if (convOps->isGroupDimTail) {
+        SetOptGroupTail();
+    } else {
+        convOps->conv.SetOptGroupParams(convRunInfo->enlarge, convOps->singleGroupOpt);
+    }
+
+    convOps->conv.SetIterIndex(groupOptIter);
+
+    convOps->conv.SetFmap(convOps->fmapGm[groupOptIter * fmapOneGroupSize]);
+    convOps->conv.SetWeight(convOps->filterGm[groupOptIter * weightOneGroupSize]);
+
+    if (convRunInfo->hasBias) {
+        convOps->conv.SetBias(convOps->biasGm[groupOptIter * convRunInfo->coutOpt]);
+    }
+    
+    // quant need, current not care
+    DealFixpiepParams(groupOptIter, convRunInfo->coutOpt);
+
+    if constexpr (CONV::IS_EXTEND_CONV2D) {
+        if (convOps->dualOutput) {
+            convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize],
+                                    convOps->output1Gm[groupOptIter * outputOneGroupSize]);
+        } else {
+                convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize]);
+        }
+    } else {
+        convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize]);
+    }
+    convOps->conv.End();
 }
 
 template <class CONV, class RUN_INFO>

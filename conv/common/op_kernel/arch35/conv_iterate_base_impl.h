@@ -35,6 +35,7 @@ struct TempIters {
     uint64_t woAL1Iter = 0; // hw mode
     uint64_t nBL1Iter = 0;
     uint64_t batchIter = 0;
+    uint64_t groupOptIter = 0;
     bool endTag = false;
 };
 
@@ -170,9 +171,9 @@ __aicore__ inline void LoadAL1BaseMoudle(Intf *self, TempIters& tempIters)
 {
     self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
     if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-        self->ctx.loadAl1Ins.LoadAL1(tempIters.kAL1Iter, tempIters.mAL1Iter, tempIters.batchIter);
+        self->ctx.loadAl1Ins.LoadAL1(tempIters.kAL1Iter, tempIters.mAL1Iter, tempIters.batchIter, tempIters.groupOptIter);
     } else {
-        self->ctx.loadAl1Ins.LoadAL1(tempIters.kAL1Iter, tempIters.woAL1Iter, tempIters.hoAL1Iter, tempIters.batchIter);
+        self->ctx.loadAl1Ins.LoadAL1(tempIters.kAL1Iter, tempIters.woAL1Iter, tempIters.hoAL1Iter, tempIters.batchIter, tempIters.groupOptIter);
     }
     self->ctx.queueAL1.EnQue(self->ctx.al1);
     self->ctx.loadAL1Flag = false;  // Only k directrion can be reloaded in LoopK
@@ -181,7 +182,11 @@ __aicore__ inline void LoadAL1BaseMoudle(Intf *self, TempIters& tempIters)
 template <class Intf>
 __aicore__ inline void LoadBL1BaseMoudle(Intf *self)
 {
-    if constexpr (Intf::weightUbTrans) {
+    if constexpr (Intf::groupOptPreloadFlag) {
+        self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
+        CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+        self->ctx.pingPongFlag ^= 1;
+    } else if constexpr (Intf::weightUbTrans) {
         self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
         self->ctx.loadUB2L1Iter++;
@@ -267,7 +272,9 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
         self->ctx.bl0 = self->ctx.wholeBl0Tensor;
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0(isFirst);
-        if constexpr (Intf::groupOptNDFlag) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            OptGroupPreloadSyncSet<Intf>(self);
+        } else if constexpr (Intf::groupOptNDFlag) {
             OptGroupSyncSet<Intf>(self);
         } else if constexpr (Intf::c04NDFlag) {
             Conv2dFunc::C04SyncSet<Intf>(self);
@@ -303,7 +310,9 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongF
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(e);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(e);
         self->ctx.loadBL0Ins.LoadBL0(isFirst);
-        if constexpr (Intf::groupOptNDFlag) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            OptGroupPreloadSyncSet<Intf>(self);
+        } else if constexpr (Intf::groupOptNDFlag) {
             OptGroupSyncSet<Intf>(self);
         } else if constexpr (Intf::c04NDFlag) {
             Conv2dFunc::C04SyncSet<Intf>(self);
@@ -329,7 +338,9 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
         self->ctx.wholeBl0Tensor[(bl0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
     self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
     self->ctx.loadBL0Ins.LoadBL0(isFirst);
-    if constexpr (Intf::groupOptNDFlag) {
+    if constexpr (Intf::groupOptPreloadFlag) {
+        OptGroupPreloadSyncSet<Intf>(self);
+    } else if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self);
     } else if constexpr (Intf::c04NDFlag) {
         Conv2dFunc::C04SyncSet<Intf>(self);
@@ -375,7 +386,9 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPo
 
     self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
     self->ctx.loadBL0Ins.LoadBL0(isFirst);
-    if constexpr (Intf::groupOptNDFlag) {
+    if constexpr (Intf::groupOptPreloadFlag) {
+        OptGroupPreloadSyncSet<Intf>(self);
+    } else if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self);
     } else if constexpr (Intf::c04NDFlag) {
         Conv2dFunc::C04SyncSet<Intf>(self);
@@ -444,7 +457,7 @@ __aicore__ inline void SetMNBeforeIterateK(Intf *self)
 template <class Intf>
 __aicore__ inline void FreeL1Tensor(Intf *self)
 {
-    if (!self->ctx.kAL1fullload) {
+    if (!self->ctx.kAL1fullload || Intf::groupOptPreloadFlag) {
         self->ctx.queueAL1.FreeTensor(self->ctx.al1);
     }
 
