@@ -14,6 +14,7 @@
 #include <array>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"
+#include "op_api/aclnn_util.h"
 
 #ifdef __cplusplus
 extern "C" {
