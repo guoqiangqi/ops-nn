@@ -1,0 +1,49 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file hello_world_tiling_data.h
+ * \brief Minimal tiling data struct (unused but required by framework)
+ */
+
+#ifndef __HELLO_WORLD_TILLING_DATA_H__
+#define __HELLO_WORLD_TILLING_DATA_H__
+
+#include "kernel_tiling/kernel_tiling.h"                                      
+
+// Actually you can put just a regular struct here, 
+// i just copied from matmuls that are already implemented
+
+struct OpShapeNz {
+    uint32_t batchSize;
+    uint32_t m;
+    uint32_t k;
+    uint32_t n;
+    uint32_t m0;
+    uint32_t k0;
+    uint32_t n0;
+};
+
+#pragma pack(push, 8)
+struct PpMatmulFp16NzTilingData {
+    OpShapeNz opShape;
+    uint32_t mLoop;
+    uint32_t kLoop;
+    uint32_t nLoop;
+    uint32_t coreLoop;
+    uint32_t swizzlCount;
+    uint32_t tilingKey;
+    uint32_t blockDim;
+    uint32_t swizzlDirect;
+    uint32_t splitk;
+};
+#pragma pack(pop)
+
+#endif
