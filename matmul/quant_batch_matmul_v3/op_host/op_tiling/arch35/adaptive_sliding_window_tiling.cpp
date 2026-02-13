@@ -692,12 +692,12 @@ bool AdaptiveSlidingWindowTiling::isA8W8GB() const
     auto x1ScaleOriginShapeLen = x1ScaleShape->GetOriginShape().GetDimNum();
     auto x2ScaleOriginShapeLen = x2ScaleShape->GetOriginShape().GetDimNum();
     // 检查是否符合A8W8GB量化场景
-    return inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510 &&
+           inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
            inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
            inputParams_.cDtype == ge::DT_BF16 &&
            ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias) &&
-           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen &&
-           ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen;
 }
 
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
