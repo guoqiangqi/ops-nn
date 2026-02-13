@@ -28,7 +28,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
-  "simulator"
+  "simulator" "bisheng_flags"
 )
 
 source "./install_deps.sh"
@@ -358,6 +358,8 @@ usage() {
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
+  echo "    --bisheng_flags Compile binary with specified parameters, like: \
+--bisheng_flags=--cce-simd-vf-fusion=true,--cce-simd-at-voss=true, use ',' to separate different parameter"
   echo "to be continued ..."
 }
 
@@ -797,6 +799,8 @@ checkopts() {
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
+        bisheng_flags=*)
+          export BISHENG_FLAGS=${OPTARG#*=} ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
@@ -1175,6 +1179,7 @@ build_single_example() {
   local command=""
 
   if [[ "${ENABLE_SIMULATOR}" == "TRUE" ]]; then
+    # 根据soc设置仿真库路径
     if [[ -n $COMPUTE_UNIT_SHORT ]]; then
       IFS=';' read -ra unit <<<"$COMPUTE_UNIT_SHORT"
       unit=${unit[0]}
@@ -1183,7 +1188,7 @@ build_single_example() {
     fi
     SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/dav_${SOC_TO_ARCH[${unit}]}/lib"
     export LD_LIBRARY_PATH=${SIMULATOR_PATH}:${LD_LIBRARY_PATH}
-    command="-L${SIMULATOR_PATH} -lruntime_camodel"
+    simulator_parameter="-L${SIMULATOR_PATH} -lruntime_camodel"
   fi
 
   if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
@@ -1194,16 +1199,18 @@ build_single_example() {
       export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
       export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
       export LD_LIBRARY_PATH=${CUST_LIBRARY_PATH}:${LD_LIBRARY_PATH}
+      local cust_path_param="-I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH}"
       if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase ${command} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        g++ ${file} ${cust_path_param} -lcust_opapi -lopapi_math -lascendcl -lnnopbase ${simulator_parameter} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
       else
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase ${command} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        g++ ${file} ${cust_path_param} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase ${simulator_parameter} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
       fi
     elif [[ "${PKG_MODE}" == "" ]]; then
+      local path_param="-I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH}"
       if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ] || [ -f ${EAGER_LIBRARY_OPP_PATH}/libascendcl.so]; then
-        g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lascendcl -lnnopbase ${command} -o test_aclnn_${example}
+        g++ ${file} ${path_param} -lopapi_nn -lopapi_math -lascendcl -lnnopbase ${simulator_parameter} -o test_aclnn_${example}
       else
-        g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lacl_rt -lnnopbase ${command} -o test_aclnn_${example}
+        g++ ${file} ${path_param} -lopapi_nn -lopapi_math -lacl_rt -lnnopbase ${simulator_parameter} -o test_aclnn_${example}
       fi
     else
       usage "run_example"
@@ -1212,7 +1219,7 @@ build_single_example() {
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
     g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${EXTERNAL_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} \
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
-                -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
+                -lgraph -lge_runner -lgraph_base -lge_compiler ${simulator_parameter} -o test_geir_${example}
   fi
   ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
 }
