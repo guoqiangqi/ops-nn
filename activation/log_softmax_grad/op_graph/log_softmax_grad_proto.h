@@ -12,8 +12,8 @@
  * \file log_softmax_grad_proto.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_LOG_SOFTMAX_GRAD_OPS_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_LOG_SOFTMAX_GRAD_OPS_H_
 
 #include "graph/operator_reg.h"
 namespace ge {
@@ -43,4 +43,4 @@ REG_OP(LogSoftmaxGrad)
     .ATTR(axis, ListInt, {-1})
     .OP_END_FACTORY_REG(LogSoftmaxGrad)
 }  // namespace ge
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
+#endif  // OPS_BUILT_IN_OP_PROTO_INC_LOG_SOFTMAX_GRAD_OPS_H_
