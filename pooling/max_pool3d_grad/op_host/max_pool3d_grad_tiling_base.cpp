@@ -251,7 +251,9 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     std::string padModeStr = padMode;
     if (padModeStr == "VALID") {
-        inputData.hPad = inputData.wPad = 0;  // top, bottom, left, right
+        inputData.dPad = 0;
+        inputData.hPad = 0;
+        inputData.wPad = 0;
     } else if (padModeStr == "SAME") {
         int64_t dPadNeed = std::max(int64_t{0}, (inputData.dGrad - 1) * inputData.dStride +
                                                 inputData.dKernel - inputData.dX);

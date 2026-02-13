@@ -26,6 +26,7 @@ static constexpr int64_t UB_RESVERVED_SIZE = 2048;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD= 2;
+static constexpr int64_t KSIZE_THRESHOLD= 4096;
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
@@ -41,6 +42,11 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
         return false;
+    }
+    if (base->GetBaseData().dProBatchSize == 1 &&
+        base->GetBaseData().hProBatchSize == 1 &&
+        base->GetBaseData().wProBatchSize == 1) {
+        return inputData.dKernel * inputData.hKernel * inputData.wKernel < KSIZE_THRESHOLD;
     }
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;

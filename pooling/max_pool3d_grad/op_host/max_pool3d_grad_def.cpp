@@ -55,8 +55,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool3d_grad")
-            .ExtendCfgInfo("opInterface.value", "max_pool3d_grad")
-            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
+            .ExtendCfgInfo("opInterface.value", "max_pool3d_grad");
 
         this->AICore().AddConfig("ascend950", aicore_config);
     }
