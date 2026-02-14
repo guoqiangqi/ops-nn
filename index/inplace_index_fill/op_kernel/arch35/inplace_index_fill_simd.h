@@ -33,7 +33,7 @@ public:
 
   __aicore__ inline void Process();
 
-  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<X_T> qValuesLocal);
+  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<X_T>& qValuesLocal);
 
   __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
 
@@ -105,11 +105,11 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 
         int64_t indiceValue = static_cast<int64_t>(indicesGm_(mIdx));
         if (indiceValue < 0) {
-            indiceValue = indiceValue + tilingData_.m;
+            indiceValue = indiceValue + tilingData_.n;
         }
 
         // 索引越界
-        if (indiceValue < 0 || indiceValue >= tilingData_.m) {
+        if (indiceValue < 0 || indiceValue >= tilingData_.n) {
             return;
         }
 
@@ -119,7 +119,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         // 重新计算按Q切分分核场景，每一行的行尾的Q对应的blockFactor, loopSize
         if (qCoreId == tilingData_.qUsedCoreNum - 1) {
             int64_t tailQBlockFactor = tilingData_.q - (tilingData_.qUsedCoreNum - 1) * tilingData_.qBlockFactor;
-            qLoopSize = Ops::Base::CeilAlign(tailQBlockFactor, tilingData_.qUbFactor);
+            qLoopSize = Ops::Base::CeilDiv(tailQBlockFactor, tilingData_.qUbFactor);
             qUbTailFactor = tailQBlockFactor - (qLoopSize-1) * tilingData_.qUbFactor;
         }
 
@@ -153,7 +153,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
 } 
 
 template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<X_T> valuesLocal) 
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<X_T>& valuesLocal) 
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
     DataCopyPad(xGm_[offset], valuesLocal, copyParams);
