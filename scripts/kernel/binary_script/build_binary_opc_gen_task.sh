@@ -111,6 +111,7 @@ main() {
   local enable_debug=$5
   local enable_oom=$6
   local enable_dump_cce=$7
+  local tiling_key="${8#*=}"
   local is_need_gen_opc_info=TRUE
   local python_arg=${HI_PYTHON}
   if [ "${python_arg}" = "" ]; then
@@ -293,6 +294,10 @@ main() {
           IFS=','
           cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
           IFS="$OLD_IFS"
+        fi
+        if [[ -n "$tiling_key" ]]; then
+          echo "tiling_key is: ${tiling_key}"
+          cmd="${cmd} --tiling_key=${tiling_key}"
         fi
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
