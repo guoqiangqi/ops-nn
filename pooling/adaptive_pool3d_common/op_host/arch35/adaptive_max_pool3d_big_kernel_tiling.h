@@ -36,7 +36,7 @@ struct AdaptiveMaxPool3dBigKernelInfo {
     int64_t totalIdx {0};
     int64_t coreNums {0};
     int64_t maxCount {0};
-    int64_t kernelMaxDHW {0};
+    uint64_t kernelMaxDHW {0};
     int64_t batchCount {1};
 };
 

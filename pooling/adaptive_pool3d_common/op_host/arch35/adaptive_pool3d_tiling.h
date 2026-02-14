@@ -20,6 +20,7 @@
 
 #include <array>
 #include "log/log.h"
+#include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
@@ -49,7 +50,7 @@ constexpr int64_t DTYPE_INT64 = 9;
 constexpr int64_t ONE_DIM = 1;
 constexpr int64_t NONE_DIM = 0;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
-constexpr int64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
+constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 
 struct BaseInput {
     uint64_t coreNum{0};
@@ -78,9 +79,7 @@ public:
     {}
     ~AdaptivePool3dBaseTiling() override
     {}
-    ge::graphStatus GetAndCheckIndicesType();
-    ge::graphStatus GetAndCheckDataFormat();
-    int64_t CalKernelMax(int64_t inSize, int64_t outSize);
+
     BaseInput input_;
 
 protected:
@@ -93,6 +92,9 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
+    ge::graphStatus GetAndCheckIndicesType();
+    ge::graphStatus GetAndCheckDataFormat();
+    uint64_t CalKernelMax(uint64_t inSize, uint64_t outSize);
 };
 
 }// namespace optiling
