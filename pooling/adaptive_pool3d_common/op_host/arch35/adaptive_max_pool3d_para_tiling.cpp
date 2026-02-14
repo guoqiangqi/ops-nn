@@ -304,7 +304,7 @@ void AdaptiveMaxPool3dParaPoolTiling::PrintTilingData() const
 uint64_t AdaptiveMaxPool3dParaPoolTiling::GetTilingKey() const
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling GetTilingKey start.");
-    return GET_TPL_TILING_KEY(TPL_MODE_0, TPL_DYTPE_0, TPL_MULTI_MODE_0);
+    return GET_TPL_TILING_KEY(TPL_MODE_0, TPL_DYTPE_0, TPL_MULTI_MODE_0, TPL_DATA_FORMAT_MODE_0);
 }
 
 ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::PostTiling()
