@@ -38,7 +38,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     // input 2, x shape
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);  // 1
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape); 
 
     // output shape
     gert::Shape* xGradShape = context->GetOutputShape(X_GRAD_INDEX);  // 1
@@ -74,6 +74,12 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     uint32_t cPosIdx = (dataFormatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
     uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetDim(0);
     uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetDim(0);
+    std::cout << "data format is " << dataFormatStr << std::endl;
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: xDimNum(%lu), cPosIdx(%lu), gradNDim(%lu), xNDim(%lu)", xDimNum, cPosIdx, gradNDim, xNDim);
+
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: ygrad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)",  
+        gradShape->GetDim(0),gradShape->GetDim(1),gradShape->GetDim(2),gradShape->GetDim(3),gradShape->GetDim(4),
+        xShape->GetDim(0),xShape->GetDim(1),xShape->GetDim(2),xShape->GetDim(3),xShape->GetDim(4));
     uint64_t xCDim = xShape->GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetDim(cPosIdx);
     OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "NC: grad(%lu,%lu), x(%lu,%lu)", gradNDim, gradCDim, xNDim, xCDim);
