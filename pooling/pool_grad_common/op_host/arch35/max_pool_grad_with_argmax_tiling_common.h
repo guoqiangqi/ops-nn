@@ -30,6 +30,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info_def.h"
 #include "util.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
