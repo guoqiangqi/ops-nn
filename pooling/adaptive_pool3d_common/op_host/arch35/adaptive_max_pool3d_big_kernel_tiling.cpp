@@ -55,7 +55,7 @@ void AdaptiveMaxPool3dBigKernelTiling::DoBlockTiling()
     }
 
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
-    auto idxDtypeSize = ge::GetSizeByDataType(bigKernelInfo.indicesDtype);
+    auto idxDtypeSize = ge::GetSizeByDataType(input_.indicesDtype);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTPES : FLOAT16_BYTPES;
     int64_t ubAvailable = input_.ubSize - (xDtypeSize + idxDtypeSize) * UB_MAX_INDICES_USE_COUNT;
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);

@@ -38,7 +38,7 @@ bool AdaptiveAvgPool3DTilingSimt::IsCapable()
 
 void AdaptiveAvgPool3DTilingSimt::SetTilingData()
 {
-    if (inputDataFormat_ == ge::Format::FORMAT_NDHWC) {
+    if (input_.dataFormat == ge::Format::FORMAT_NDHWC) {
         tilingData_->cDim = input_.wIn;
         tilingData_->dInDim = input_.cIn;
         tilingData_->hInDim = input_.dIn;
@@ -75,7 +75,7 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 
 uint64_t AdaptiveAvgPool3DTilingSimt::GetTilingKey() const
 {
-    uint64_t formatMode = inputDataFormat_ == ge::Format::FORMAT_NDHWC ? TPL_DATA_FORMAT_MODE_0 : TPL_DATA_FORMAT_MODE_1;
+    uint64_t formatMode = input_.dataFormat == ge::Format::FORMAT_NDHWC ? TPL_DATA_FORMAT_MODE_0 : TPL_DATA_FORMAT_MODE_1;
     uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_UINT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
     return GET_TPL_TILING_KEY(TPL_MODE_2, divMode, TPL_MULTI_MODE_0, formatMode);
 }

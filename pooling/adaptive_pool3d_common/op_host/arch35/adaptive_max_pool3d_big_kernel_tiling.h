@@ -30,7 +30,6 @@ using namespace AdaptivePool3DTiling;
 namespace optiling {
 
 struct AdaptiveMaxPool3dBigKernelInfo {
-    ge::DataType indicesDtype{ge::DT_INT32};
     int64_t blockFactor {0};
     int64_t blockTail {0};
     int64_t totalIdx {0};
