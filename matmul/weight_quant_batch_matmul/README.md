@@ -14,11 +14,32 @@
 
 ## 功能说明
 
-- 算子功能：伪量化用于对self * mat2（matmul/batchmatmul）中的mat2进行量化。
+- 算子功能：完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。
 - 计算公式：
 
   $$
-  result = self@mat2+bias
+  result = self @ ANTIQUANT(mat2) + bias
+  $$
+
+  公式中的$mat2$为伪量化场景的输入，其反量化公式$ANTIQUANT(mat2)$为
+
+  $$
+  ANTIQUANT(mat2) = (mat2 + antiquantOffset) * antiquantScale
+  $$
+
+  当需要对输出进行量化处理时，其量化公式为
+
+  $$
+  \begin{aligned}
+  result &= QUANT(self @ ANTIQUANT(mat2) + bias) \\
+  &= (self @ ANTIQUANT(mat2) + bias) * quantScale + quantOffset \\
+  \end{aligned}
+  $$
+
+  当不需要对输出再进行量化操作时，其计算公式为
+
+  $$
+  result = self @ ANTIQUANT(mat2) + bias
   $$
 
 ## 参数说明
@@ -47,45 +68,38 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>diagonalMatrix</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>INT8</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>deqOffset</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码。</td>
-      <td>INT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>deqScale</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2，由接口 <a href="../../quant/trans_quant_param/docs/aclnnTransQuantParam.md">aclnnTransQuantParam</a> 计算得到，计算方式见示例代码。</td>
-      <td>UINT64</td>
-      <td>ND</td>
-    </tr>
-    <tr>
       <td>bias</td>
       <td>输入</td>
       <td>公式中的输入bias。</td>
-      <td>FLOAT</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>transposeX1</td>
+      <td>antiquantScale</td>
       <td>输入</td>
-      <td>用于描述x1是否转置。</td>
-      <td>bool</td>
+      <td>反量化参数中的缩放因子，对应公式的antiquantScale。</td>
+      <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>transposeX2</td>
+      <td>antiquantOffset</td>
       <td>输入</td>
-      <td>用于描述x2是否转置。</td>
-      <td>bool</td>
+      <td>反量化参数中的偏置因子，对应公式的antiquantOffset。</td>
+      <td>FLOAT32</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>quantScale</td>
+      <td>输入</td>
+      <td>量化参数中的缩放因子，对应公式的quantScale。</td>
+      <td>FLOAT32</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>quantOffset</td>
+      <td>输入</td>
+      <td>量化参数中的偏置因子，对应公式的quantOffset。</td>
+      <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
