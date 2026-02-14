@@ -20,16 +20,6 @@ using namespace std;
 
 namespace optiling {
 
-static const gert::Shape g_vec_1_shape = {1};
-
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape)
-{
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
-}
-
 ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
 {
     auto outputIndicesDesc = context_->GetOutputDesc(1);
@@ -68,7 +58,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckDataFormat()
         input_.dataFormat = ge::Format::FORMAT_NDHWC;
     } else {
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_, "AdaptiveAvgPool3d: only support NCDHW and NDHWC, not support format %s",
+            context_, "AdaptivePool3d only support NCDHW and NDHWC, not support format %s",
             inputFormatStr.c_str());
         return ge::GRAPH_FAILED;
     }
@@ -116,7 +106,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
         OP_LOGE(nodeName, "The data type of x only supports float, float16, bfloat16"), return ge::GRAPH_FAILED);
     input_.xDtype = xDtype;
 
-    gert::Shape xShape = EnsureNotScalar(inputX->GetStorageShape());
+    gert::Shape xShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
     if (xShape.GetDimNum() == DIM_NUM_FIVE) {
         input_.nIn = xShape.GetDim(DIM_N);
         input_.cIn = xShape.GetDim(DIM_C);

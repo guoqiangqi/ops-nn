@@ -40,9 +40,9 @@ bool AdaptiveMaxPool3dParaPoolTiling::IsCapable()
     computeInfo_.hoFactor = 1;
     computeInfo_.woFactor = 1;
 
-    computeInfo_.kernelDMax = AdaptivePool3dBaseTiling::CalKernelMax(input_.dIn, input_.dOut);
-    computeInfo_.kernelHMax = AdaptivePool3dBaseTiling::CalKernelMax(input_.hIn, input_.hOut);
-    computeInfo_.kernelWMax = AdaptivePool3dBaseTiling::CalKernelMax(input_.wIn, input_.wOut);
+    computeInfo_.kernelDMax = CalKernelMax(input_.dIn, input_.dOut);
+    computeInfo_.kernelHMax = CalKernelMax(input_.hIn, input_.hOut);
+    computeInfo_.kernelWMax = CalKernelMax(input_.wIn, input_.wOut);
 
     bool isKernelSizeMeet =
         (computeInfo_.kernelDMax * computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
@@ -218,7 +218,7 @@ ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling DoOpTiling start.");
     OP_CHECK_IF(
-        AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS,
+        GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling get indices type failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(

@@ -58,7 +58,7 @@ void AdaptiveAvgPool3DTilingSimt::SetTilingData()
 ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 {
     OP_TILING_CHECK(
-        AdaptivePool3dBaseTiling::GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
+        GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."),
         return ge::GRAPH_FAILED);
     SetTilingData();
@@ -76,7 +76,7 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 uint64_t AdaptiveAvgPool3DTilingSimt::GetTilingKey() const
 {
     uint64_t formatMode = input_.dataFormat == ge::Format::FORMAT_NDHWC ? TPL_DATA_FORMAT_MODE_0 : TPL_DATA_FORMAT_MODE_1;
-    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_UINT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
+    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_INT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
     return GET_TPL_TILING_KEY(TPL_MODE_2, divMode, TPL_MULTI_MODE_0, formatMode);
 }
 

@@ -87,7 +87,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool3
                 }
             }
         }
-        y[idxOut] = static_cast<X_T>(sum / static_cast<float>(windowsSize));
+        y[idxOut] = static_cast<X_T>(sum / static_cast<float>(windowsSize));  // 加编译开关处理除法不准确问题，看性能，性能劣化严重找SE确认加不加，看大用例性能
     }
 }
 
@@ -180,19 +180,18 @@ __aicore__ inline void AdaptiveAvgPool3DSimt<X_T, DIV_T, FORMAT_TYPE>::Process()
     GetUintDivMagicAndShift<DIV_T>(magicD, shiftD, tilingDataLocal(IDX5));
     GetUintDivMagicAndShift<DIV_T>(magicH, shiftH, tilingDataLocal(IDX6));
     GetUintDivMagicAndShift<DIV_T>(magicW, shiftW, tilingDataLocal(IDX7));
-    GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, tilingDataLocal(IDX1));
-
     uintDivLocal.SetValue(IDX0, static_cast<DIV_T>(magicW));
     uintDivLocal.SetValue(IDX1, static_cast<DIV_T>(shiftW));
     uintDivLocal.SetValue(IDX2, static_cast<DIV_T>(magicH));
     uintDivLocal.SetValue(IDX3, static_cast<DIV_T>(shiftH));
     uintDivLocal.SetValue(IDX4, static_cast<DIV_T>(magicD));
     uintDivLocal.SetValue(IDX5, static_cast<DIV_T>(shiftD));
-    uintDivLocal.SetValue(IDX6, static_cast<DIV_T>(magicC));
-    uintDivLocal.SetValue(IDX7, static_cast<DIV_T>(shiftC));
 
     DataSyncBarrier<MemDsbT::UB>();
     if constexpr (FORMAT_TYPE == 0) {
+        GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, tilingDataLocal(IDX1));
+        uintDivLocal.SetValue(IDX6, static_cast<DIV_T>(magicC));
+        uintDivLocal.SetValue(IDX7, static_cast<DIV_T>(shiftC));
         Simt::VF_CALL<AdaptiveAvgPool3DNdSimtCompute<X_T, DIV_T>>(Simt::Dim3(USE_THREAD_NUM), 
             (__gm__ X_T*)x_.GetPhyAddr(), (__gm__ X_T*)y_.GetPhyAddr(), 
             (__ubuf__ AdaptivePool3DTiling::AdaptivePool3DSimtTilingData*)(tilingDataLocal.GetPhyAddr()),
