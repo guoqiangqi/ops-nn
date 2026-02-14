@@ -97,6 +97,7 @@ void InplaceIndexFillTilingBase::CalculatePQ(
 }
 ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
 {
+    InplaceIndexFillTilingBase::CheckDataType()
     // 校验x和y的shape是否相同，value、indices无需校验shape
     auto xShapePtr = context_->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
@@ -133,7 +134,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
     auto indicesShape = indicesShapePtr->GetStorageShape();
     inputData.indicesNum = indicesShape.GetDim(0);
     inputData.totalDataSize = inputData.P * inputData.indicesNum * inputData.Q;
-
     return ge::GRAPH_SUCCESS;
 }
 
