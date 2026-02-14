@@ -42,7 +42,7 @@
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>经处理能得到公式中的输入mat2。</td>
+      <td>公式中的输入mat2。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
@@ -68,20 +68,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>addOffset</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>FLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>mulScale</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>FLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
       <td>bias</td>
       <td>输入</td>
       <td>公式中的输入bias。</td>
@@ -100,20 +86,6 @@
       <td>输入</td>
       <td>用于描述x2是否转置。</td>
       <td>bool</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>antiquantScale</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>float</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>antiquantOffset</td>
-      <td>输入</td>
-      <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>float</td>
       <td>-</td>
     </tr>
     <tr>
