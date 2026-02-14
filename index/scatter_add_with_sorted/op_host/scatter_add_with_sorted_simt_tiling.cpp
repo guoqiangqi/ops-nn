@@ -67,8 +67,9 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
-{
-    workspacesSize_ = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+{ 
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    workspacesSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     if (isDeterminTemplate_) {
         uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
                                       usedCoreNum_ * DOUBLE * indicesDtypeSize_;
@@ -82,7 +83,7 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::PostTiling()
     OP_LOGD(context_->GetNodeName(), "ScatterAddWithSortedSimtTiling simt PostTiling enter.");
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = workSpacesSize_;
+    workspaces[0] = workspacesSize_;
 
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
