@@ -8,4 +8,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 message(STATUS "=== Debug: start ops.pooling.max_pool_grad_with_argmax.op_host.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE max_pool_grad_with_argmax ACLNNTYPE aclnn_exclude  DEPENDENCIES max_pool_grad_with_argmax_common)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE max_pool_grad_with_argmax ACLNNTYPE aclnn_exclude  DEPENDENCIES pool_grad_common)

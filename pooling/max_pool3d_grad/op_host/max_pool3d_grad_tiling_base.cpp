@@ -46,13 +46,6 @@ constexpr uint32_t MAX_BLOCK_COUNT = 4095;
 constexpr size_t NC_DIM_NUM = 2;
 constexpr size_t NCDHW_DIM_NUM = 5;
 
-// static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-//   if (inShape.IsScalar()) {
-//     return g_vec_1_shape;
-//   }
-//   return inShape;
-// }
-
 static inline bool IsGreaterThanInt32Max(const Pool3DGradNCDHWInputInfo& inputData)
 {
     int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
@@ -74,8 +67,8 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
     std::string data_formatStr = data_format;
 
     // data_format should be NCDHW
-    OP_CHECK_IF(!(data_formatStr == "NCDHW"),
-                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NCDHW].", data_format),
+    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
+                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
                 return false);
 
     // origXDimNum should be 5
@@ -151,11 +144,11 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
             return ge::GRAPH_FAILED);
 
     // Check attr dim num
-    OP_CHECK_IF((kSizeDimNum != DHW_DIM_NUM) && (kSizeDimNum != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 3 or 1."),
+    OP_CHECK_IF((kSizeDimNum != NCDHW_DIM_NUM),
+                OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 5."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((stridesDimNum != DHW_DIM_NUM) && (stridesDimNum != 1) && (stridesDimNum != 0),
-                OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 3 or 1 or 0."),
+    OP_CHECK_IF((stridesDimNum != NCDHW_DIM_NUM),
+                OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 5."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((padsDimNum != DHW_DIM_NUM) && (padsDimNum != 1),
                 OP_LOGE(context_->GetNodeName(), "Attr pads dim num invalid, dim num should equal 3 or 1."),
@@ -264,6 +257,11 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
         int64_t wPadNeed = std::max(int64_t{0}, (inputData.wGrad - 1) * inputData.wStride +
                                                 inputData.wKernel - inputData.wX);
         inputData.wPad = wPadNeed / DIGIT_TWO;
+    } else if (padModeStr == "CALCULATED") {
+        auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
+        inputData.dPad = padsVector[D_ATTR_INDEX];
+        inputData.hPad = (padsDimNum == 1) ? inputData.dPad : padsVector[H_ATTR_INDEX];
+        inputData.wPad = (padsDimNum == 1) ? inputData.dPad : padsVector[W_ATTR_INDEX];
     }
 
     return ge::GRAPH_SUCCESS;

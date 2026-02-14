@@ -28,7 +28,7 @@ static constexpr size_t PADDING_ATTR_INDEX = 2U;
 static constexpr size_t PADS_ATTR_INDEX = 3U;
 static constexpr size_t DATA_FORMAT_ATTR_INDEX = 4U;
 static constexpr size_t INDEX_OUT_MAX = 0;
-static constexpr size_t ATTR_LIST_SHAPE_SIZE = 3;
+static constexpr size_t ATTR_LIST_SHAPE_SIZE = 5;
 static constexpr size_t INDEX_ZERO = 0;
 static constexpr size_t INDEX_ONE = 1;
 static constexpr size_t INDEX_TWO = 2;
@@ -39,44 +39,6 @@ static constexpr size_t SHAPE_D_DIM = 2;
 static constexpr size_t SHAPE_H_DIM = 3;
 static constexpr size_t SHAPE_W_DIM = 4;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
-
-// static int64_t DivRtn(int64_t x, int64_t y)
-// {
-//     if (y == 0) {
-//         OP_LOGE("MaxPool3DGrad", "strides value cannot be zero.");
-//         return GRAPH_FAILED;
-//     }
-//     if (x < 0) {
-//         OP_LOGE("MaxPool3DGrad", "x value cannot small than zero.");
-//         return GRAPH_FAILED;
-//     }
-//     int64_t q = x / y;
-//     return q;
-// }
-
-// static void UpdateMaxShape(
-//     const int64_t (&param)[PARAM_NUM], bool ceil_mode, const int64_t& dim_size, int64_t& out_max_shape)
-// {
-//     int64_t ksize = param[KSIZE_ATTR_INDEX];
-//     int64_t strides = param[STRIDES_ATTR_INDEX];
-//     int64_t pad = param[PADS_ATTR_INDEX];
-//     int64_t dilation = 1;
-//     int64_t exact_size = dim_size + 2 * pad - dilation * (ksize - 1) - 1 + (ceil_mode ? (strides - 1) : 0);
-//     out_max_shape = DivRtn(exact_size, strides) + 1;
-//     if (ceil_mode) {
-//         if ((out_max_shape - 1) * strides >= dim_size + pad) {
-//             out_max_shape = out_max_shape - 1;
-//         }
-//     }
-// }
-
-// static int64_t CalcOutDim(int64_t input_dim, int64_t k, int64_t s, int64_t p, int64_t d, bool ceil_mode)
-// {
-//     int64_t param[PARAM_NUM] = {k, s, p, d};
-//     int64_t out_dim = 0;
-//     UpdateMaxShape(param, ceil_mode, input_dim, out_dim);
-//     return out_dim;
-// }
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
@@ -100,10 +62,6 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape running");
     auto inputXDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
-    auto inputXFormat = inputXDesc->GetOriginFormat();
-    OP_CHECK_IF(
-        inputXFormat != FORMAT_NCDHW, 
-        OP_LOGE(context->GetNodeName(), "format only supports NCDHW"), return GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -111,8 +69,8 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
     OP_CHECK_IF(
-        ksize->GetSize() != 1 && ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be equal 1 or 3!", ksize->GetSize()),
+        ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
+        OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be equal 5!", ksize->GetSize()),
         return GRAPH_FAILED);
 
     auto ksize_data = reinterpret_cast<const int64_t*>(ksize->GetData());
@@ -128,8 +86,8 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     OP_CHECK_IF(
-        strides->GetSize() != 0 && strides->GetSize() != 1 && strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be equal 0 or 1 or 3!", strides->GetSize()),
+        strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
+        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be equal 5!", strides->GetSize()),
         return GRAPH_FAILED);
 
     auto strides_data = reinterpret_cast<const int64_t*>(strides->GetData());
@@ -145,8 +103,8 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     auto padsPtr = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     std::string padding(padsPtr);
-    OP_CHECK_IF(padding != "SAME" && padding != "VALID",
-             OP_LOGE(context->GetNodeName(), "Pads attritube must be 'SAME' or 'VALID'!"),
+    OP_CHECK_IF(padding != "SAME" && padding != "VALID" && padding != "CALCULATED",
+             OP_LOGE(context->GetNodeName(), "Pads attritube must be 'SAME' or 'VALID' or 'CALCULATED'!"),
              return GRAPH_FAILED);
 
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_ATTR_INDEX);

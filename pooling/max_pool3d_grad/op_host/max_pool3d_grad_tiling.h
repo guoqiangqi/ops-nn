@@ -16,9 +16,9 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
-#include "../../max_pool_grad_with_argmax_common/op_host/pool3d_grad_ncdhw_small_kernel_tiling.h"
-#include "../../max_pool_grad_with_argmax_common/op_kernel/pool3d_grad_struct_common.h"
-#include "../../max_pool_grad_with_argmax_common/op_host/util.h"
+#include "../../pool_grad_common/op_host/pool3d_grad_ncdhw_small_kernel_tiling.h"
+#include "../../pool_grad_common/op_kernel/pool3d_grad_struct_common.h"
+#include "../../pool_grad_common/op_host/util.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
