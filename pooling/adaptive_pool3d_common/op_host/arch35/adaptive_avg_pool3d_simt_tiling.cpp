@@ -36,27 +36,6 @@ bool AdaptiveAvgPool3DTilingSimt::IsCapable()
     return true;
 }
 
-ge::graphStatus AdaptiveAvgPool3DTilingSimt::GetDataFormatAttrInfo()
-{
-    auto curAttrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, curAttrs);
-    std::string inputFormatStr("NDHWC");
-    const char* inputFormat = curAttrs->GetAttrPointer<char>(1);
-    if (inputFormat != nullptr) {
-        inputFormatStr = inputFormat;
-    }
-    if (inputFormatStr == "NCDHW") {
-        inputDataFormat_ = ge::Format::FORMAT_NCDHW;
-    } else if (inputFormatStr == "NDHWC") {
-        inputDataFormat_ = ge::Format::FORMAT_NDHWC;
-    } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "AdaptiveAvgPool3d: only support NCDHW and NDHWC, not support format %s",
-                                        inputFormatStr.c_str());
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 void AdaptiveAvgPool3DTilingSimt::SetTilingData()
 {
     if (inputDataFormat_ == ge::Format::FORMAT_NDHWC) {
@@ -78,8 +57,10 @@ void AdaptiveAvgPool3DTilingSimt::SetTilingData()
 
 ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoOpTiling()
 {
-    OP_TILING_CHECK(GetDataFormatAttrInfo() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        AdaptivePool3dBaseTiling::GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."),
+        return ge::GRAPH_FAILED);
     SetTilingData();
 
     int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
@@ -104,7 +85,7 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::PostTiling()
     int64_t ubSize = input_.ubSize - DCACHE_SIZE;
     auto res = context_->SetLocalMemorySize(ubSize);
     OP_TILING_CHECK((res != ge::GRAPH_SUCCESS),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SetLocalMemorySize ubSize = %lu failed.", ubSize),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
