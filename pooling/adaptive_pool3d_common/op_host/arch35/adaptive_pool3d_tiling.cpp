@@ -106,7 +106,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
         OP_LOGE(nodeName, "The data type of x only supports float, float16, bfloat16"), return ge::GRAPH_FAILED);
     input_.xDtype = xDtype;
 
-    gert::Shape xShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
+    gert::Shape xShape = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
     if (xShape.GetDimNum() == DIM_NUM_FIVE) {
         input_.nIn = xShape.GetDim(DIM_N);
         input_.cIn = xShape.GetDim(DIM_C);
