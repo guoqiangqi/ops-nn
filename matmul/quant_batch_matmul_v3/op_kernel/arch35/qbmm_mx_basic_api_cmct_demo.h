@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file qbmm_mx_basic_api_cmct.h
+ * \file qbmm_mx_basic_api_cmct_demo.h
  * \brief
  */
 #ifndef QBMM_MX_BAISC_API_CMCT_H
@@ -47,7 +47,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
-    using BlockMmad = Block::BlockMmadMx<
+    using BlockMmad = Block::BlockMmadMxDEMO<
         DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout,
         void>;
 
