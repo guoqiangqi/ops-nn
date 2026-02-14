@@ -345,7 +345,7 @@ void AvgPoolV2GradCommonNHWCTiling::SearchBestTiling()
         int64_t tmpH = (inputData.outShape[H_DIM] - inputData.kernelSize[H_DIM] % inputData.stride[H_DIM]);
         int64_t tmpW = (inputData.outShape[W_DIM] - inputData.kernelSize[W_DIM] % inputData.stride[W_DIM]);
         if (tmpH != 0 || tmpW != 0) {
-            SplitData.isCheckRange = 1;
+            splitData.isCheckRange = 1;
         }
     }
 
