@@ -89,7 +89,7 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::PostTiling()
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF(
-        (res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
+        (res != ge::GRAPH_SUCCESS), OP_LOGE(opName, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
