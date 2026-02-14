@@ -49,6 +49,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT
+};
+
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
 __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
@@ -94,27 +101,40 @@ __aicore__ inline void GenGatterIndex3D(
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
+template <const uint32_t COUNT_PAD>
 __aicore__ inline void ComputeDivisor(
     MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
     MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-    MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW,
+    MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW, uint16_t padDownH, uint16_t padRightW,
     MicroAPI::MaskReg& pregI32)
 {
-    AscendC::MicroAPI::RegTensor<int32_t> actualIndexReg;
     AscendC::MicroAPI::RegTensor<int32_t> wIndexEndReg;
     AscendC::MicroAPI::RegTensor<int32_t> hIndexEndReg;
     AscendC::MicroAPI::RegTensor<int32_t> divisorWPad;
     AscendC::MicroAPI::RegTensor<int32_t> divisorHPad;
 
-    AscendC::MicroAPI::Adds(wIndexEndReg, wIndexReg, int32_t(kW), pregI32);
-    AscendC::MicroAPI::Max(actualIndexReg, wIndexReg, zeroConstReg, pregI32);
-    AscendC::MicroAPI::Min(wIndexEndReg, wIndexEndReg, wMaxReg, pregI32);
-    AscendC::MicroAPI::Sub(divisorWPad, wIndexEndReg, actualIndexReg, pregI32);
+    if constexpr (COUNT_PAD == 0) {
+        AscendC::MicroAPI::RegTensor<int32_t> actualIndexReg;
+        AscendC::MicroAPI::Adds(wIndexEndReg, wIndexReg, int32_t(kW), pregI32);
+        AscendC::MicroAPI::Max(actualIndexReg, wIndexReg, zeroConstReg, pregI32);
+        AscendC::MicroAPI::Min(wIndexEndReg, wIndexEndReg, wMaxReg, pregI32);
+        AscendC::MicroAPI::Sub(divisorWPad, wIndexEndReg, actualIndexReg, pregI32);
 
-    AscendC::MicroAPI::Adds(hIndexEndReg, hIndexReg, int32_t(kH), pregI32);
-    AscendC::MicroAPI::Max(actualIndexReg, hIndexReg, zeroConstReg, pregI32);
-    AscendC::MicroAPI::Min(hIndexEndReg, hIndexEndReg, hMaxReg, pregI32);
-    AscendC::MicroAPI::Sub(divisorHPad, hIndexEndReg, actualIndexReg, pregI32);
+        AscendC::MicroAPI::Adds(hIndexEndReg, hIndexReg, int32_t(kH), pregI32);
+        AscendC::MicroAPI::Max(actualIndexReg, hIndexReg, zeroConstReg, pregI32);
+        AscendC::MicroAPI::Min(hIndexEndReg, hIndexEndReg, hMaxReg, pregI32);
+        AscendC::MicroAPI::Sub(divisorHPad, hIndexEndReg, actualIndexReg, pregI32);
+    } else {
+        AscendC::MicroAPI::Adds(wIndexEndReg, wIndexReg, int32_t(kW), pregI32);
+        AscendC::MicroAPI::Adds(wMaxReg, wMaxReg, padRightW, pregI32);
+        AscendC::MicroAPI::Min(wIndexEndReg, wIndexEndReg, wMaxReg, pregI32);
+        AscendC::MicroAPI::Sub(divisorWPad, wIndexEndReg, wIndexReg, pregI32);
+
+        AscendC::MicroAPI::Adds(hIndexEndReg, hIndexReg, int32_t(kH), pregI32);
+        AscendC::MicroAPI::Adds(hMaxReg, hMaxReg, padDownH, pregI32);
+        AscendC::MicroAPI::Min(hIndexEndReg, hIndexEndReg, hMaxReg, pregI32);
+        AscendC::MicroAPI::Sub(divisorHPad, hIndexEndReg, hIndexReg, pregI32);
+    }
 
     AscendC::MicroAPI::Mul(divisorReg, divisorWPad, divisorHPad, pregI32);
 }
@@ -146,13 +166,16 @@ __aicore__ inline void FilterMask(
 template <typename T>
 __aicore__ inline void GradientAcc(
     __local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
-    MicroAPI::RegTensor<T>& scatterIndexReg, MicroAPI::RegTensor<int32_t> divisorReg, MicroAPI::MaskReg& pregRes)
+    MicroAPI::RegTensor<T>& scatterIndexReg, MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::MaskReg& pregRes)
 {
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
+    AscendC::MicroAPI::RegTensor<computeType> divisorCastReg;
+    AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
     AscendC::MicroAPI::DataCopyGather(
         scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
-    AscendC::MicroAPI::Div(gradReg, gradReg, (AscendC::MicroAPI::RegTensor<computeType>&)divisorReg, pregRes);
-    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregRes);
+    AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
+    AscendC::MicroAPI::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
+    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
     AscendC::MicroAPI::DataCopyScatter(
         yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
 }
