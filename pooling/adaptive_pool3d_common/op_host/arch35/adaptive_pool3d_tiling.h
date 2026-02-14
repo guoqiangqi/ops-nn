@@ -49,12 +49,14 @@ constexpr int64_t DTYPE_INT64 = 9;
 constexpr int64_t ONE_DIM = 1;
 constexpr int64_t NONE_DIM = 0;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr int64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 
 struct BaseInput {
     uint64_t coreNum{0};
     uint64_t ubSize{0};
     ge::DataType xDtype{ge::DT_FLOAT};
     ge::DataType indicesDtype{ge::DT_INT32};
+    ge::Format dataFormat{ge::Format::FORMAT_NDHWC};
     uint64_t nIn{0};
     uint64_t cIn{0};
     uint64_t dIn{0};
@@ -76,7 +78,9 @@ public:
     {}
     ~AdaptivePool3dBaseTiling() override
     {}
-
+    ge::graphStatus GetAndCheckIndicesType();
+    ge::graphStatus GetAndCheckDataFormat();
+    int64_t CalKernelMax(int64_t inSize, int64_t outSize);
     BaseInput input_;
 
 protected:
@@ -89,9 +93,6 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
-    ge::graphStatus CheckIndicesTypeAttrsInfo();
-    ge::graphStatus CheckDataFormatAttrsInfo();
-    int64_t CheckIndicesTypeAttrsInfo(int64_t inSize, int64_t outSize);
 };
 
 }// namespace optiling
