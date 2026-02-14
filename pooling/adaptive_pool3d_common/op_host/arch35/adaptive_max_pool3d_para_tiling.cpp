@@ -57,25 +57,6 @@ bool AdaptiveMaxPool3dParaPoolTiling::IsCapable()
     return isCapable;
 }
 
-uint64_t AdaptiveMaxPool3dParaPoolTiling::CalKernelMax(uint64_t inputSize, uint64_t outputSize)
-{
-    if (outputSize == 0) {
-        OP_LOGE(context_->GetNodeName(), "outputSize is 0, not support");
-        return 0;
-    }
-    uint64_t kernelSize = 1;
-    if (outputSize > CAL_KER_THRESHOLD) {
-        return (inputSize + outputSize - 1) / outputSize + 1; // 防止计算时间过长
-    }
-    for (uint64_t i = 0; i < outputSize; i++) {
-        auto kernelLeft = (i * inputSize) / outputSize;
-        auto kernelRight = ((i + 1) * inputSize + outputSize - 1) / outputSize;
-        auto kernelCurrent = kernelRight - kernelLeft;
-        kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
-    }
-    return kernelSize;
-}
-
 void AdaptiveMaxPool3dParaPoolTiling::CalMaxUbSplitSize()
 {
     auto doNum = computeInfo_.doFactor;
@@ -236,6 +217,10 @@ ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::InitUbFactor()
 ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling DoOpTiling start.");
+    OP_CHECK_IF(
+        GetAndCheckIndicesType() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling get indices type failed"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         InitUbFactor() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3dParaPoolTiling init ubfactor failed"),

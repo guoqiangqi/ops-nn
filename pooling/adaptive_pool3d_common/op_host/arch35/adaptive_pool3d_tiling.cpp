@@ -30,25 +30,57 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape)
   return inShape;
 }
 
-ge::graphStatus AdaptivePool3dBaseTiling::CheckIndicesTypeAttrsInfo()
+ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesType()
 {
-    auto attrPtr = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
-    int64_t attrDtype = DTYPE_INT32;
-    const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrDtypePtr);
-    if (attrDtypePtr != nullptr) {
-        attrDtype = *attrDtypePtr;
-    } else {
-        return ge::GRAPH_SUCCESS;
-    }
+    auto outputIndicesDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
+    auto indicesDtype = outputIndicesDesc->GetDataType();
     OP_CHECK_IF(
-        attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
+        indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64,
         OP_LOGE(context_->GetNodeName(), "The data type of indices should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && attrDtype != ge::DataType::DT_INT64,
+        input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && indicesDtype != ge::DT_INT64,
         OP_LOGE(context_->GetNodeName(), "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
+    input_.indicesDtype = indicesDtype;
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckDataFormat()
+{
+    auto curAttrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, curAttrs);
+    std::string inputFormatStr("NDHWC");
+    const char* inputFormat = curAttrs->GetAttrPointer<char>(1);
+    if (inputFormat != nullptr) {
+        inputFormatStr = inputFormat;
+    }
+    if (inputFormatStr == "NCDHW") {
+        input_.dataFormat = ge::Format::FORMAT_NCDHW;
+    } else if (inputFormatStr == "NDHWC") {
+        input_.dataFormat = ge::Format::FORMAT_NDHWC;
+    } else {
+        VECTOR_INNER_ERR_REPORT_TILIING(context_, "AdaptiveAvgPool3d: only support NCDHW and NDHWC, not support format %s",
+                                        inputFormatStr.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AdaptivePool3dBaseTiling::CalKernelMax(int64_t inSize, int64_t outSize)
+{
+    // 计算kernel size的max值
+    int64_t kernelSize = 1;
+    outSize = outSize == 0 ? 1 : outSize;
+    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
+        return (inSize + outSize - 1) / outSize + 1;
+    }
+    for (int64_t i = 0; i < outSize; i++) {
+        auto kernelLeft = (i * inSize) / outSize;
+        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+        auto kernelCurrent = kernelRight - kernelLeft;
+        kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
+    }
+    return kernelSize;
 }
 
 ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
@@ -74,13 +106,6 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
         (xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16),
         OP_LOGE(nodeName, "The data type of x only supports float, float16, bfloat16"), return ge::GRAPH_FAILED);
     input_.xDtype = xDtype;
-
-    auto outputIndicesDesc = context_->GetOutputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
-    auto indicesDtype = outputIndicesDesc->GetDataType();
-    OP_CHECK_IF((indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64),
-        OP_LOGE(nodeName, "output indices datatype only support int32, int64"), return ge::GRAPH_FAILED);
-    input_.indicesDtype = indicesDtype;
 
     gert::Shape xShape = EnsureNotScalar(inputX->GetStorageShape());
     if (xShape.GetDimNum() == DIM_NUM_FIVE) {

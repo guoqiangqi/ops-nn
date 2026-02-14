@@ -91,6 +91,7 @@ protected:
     void DumpTilingInfo() override;
     ge::graphStatus CheckIndicesTypeAttrsInfo();
     ge::graphStatus CheckDataFormatAttrsInfo();
+    int64_t CheckIndicesTypeAttrsInfo(int64_t inSize, int64_t outSize);
 };
 
 }// namespace optiling
