@@ -53,11 +53,11 @@ std::tuple<aclTensor*, aclTensor*> AdapativeMaxPool2dAiCpu(
     return std::tuple<aclTensor*, aclTensor*>(outputOut, indicesOut);
 }
 
-std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool2dAiCore(
+std::tuple<aclTensor*, aclTensor*> AdapativeMaxPool2dAiCore(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut,
     aclOpExecutor* executor)
 {
-    L0_DFX(AdaptiveMaxPool2dAiCore, self, outputSize, outputOut, indicesOut);
+    L0_DFX(AdapativeMaxPool2dAiCore, self, outputSize, outputOut, indicesOut);
     ADD_TO_LAUNCHER_LIST_AICORE(
         AdaptiveMaxPool2d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize));
     return std::tuple<aclTensor*, aclTensor*>(outputOut, indicesOut);
@@ -92,7 +92,8 @@ std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool2d(
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "indicesInt32Out is nullptr.");
             return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
         }
-        return AdaptiveMaxPool2dAiCore(self, outputSize, outputOut, indicesInt32Out, executor);
+        OP_LOGI("beigin adaptive maxpool2d.\n");
+        return AdapativeMaxPool2dAiCore(self, outputSize, outputOut, indicesInt32Out, executor);
     }
     auto indicesInt64Out = executor->AllocTensor(outShape, op::DataType::DT_INT64, self->GetStorageFormat());
     if (indicesInt64Out == nullptr) {
