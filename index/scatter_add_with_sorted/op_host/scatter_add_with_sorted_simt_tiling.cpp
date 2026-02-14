@@ -40,6 +40,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->varShape[1] = varShape_[1];
     tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->tailBlockIndices = tailBlockIndices_;
+    tilingData_->isDeterminTemplate = isDeterminTemplate_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
     return;
@@ -48,13 +49,6 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
 ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 
 {
-    // if (isDeterminTemplate_) {
-    // // OP_CHECK_IF(ScatterAddDeterministicTiling() != ge::GRAPH_SUCCESS,
-    // //             OP_LOGE(opName, "ScatterAddDeterministicTiling fail."), return ge::GRAPH_FAILED);
-    // // // SetTilingData();
-    // // return ge::GRAPH_SUCCESS;
-    // }
-
     normBlockIndices_ = Ops::Base::CeilDiv(indicesNum_, totalCoreNum_);
     usedCoreNum_ = Ops::Base::CeilDiv(static_cast<int64_t>(indicesNum_), normBlockIndices_);
     tailBlockIndices_ = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
@@ -73,14 +67,23 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
 {
+    workSpacesSize_ = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "ScatterAddWithSortedSimtTiling simt PostTiling enter.");
+    auto workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workSpacesSize_;
+
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
+    auto res = context_->SetLocalMemorySize(ubSize_);
+    OP_CHECK_IF(
+        (res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
