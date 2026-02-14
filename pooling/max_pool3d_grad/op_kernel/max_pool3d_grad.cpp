@@ -2,9 +2,7 @@
 #include "../inc/load_store_utils.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
-#include <cstdint>
-#include "kernel_tiling/kernel_tiling.h"
-#include "ascendc/host_api/tiling/template_argument.h"
+#include "../../../pool_grad_common/op_kernel/arch35/pool3d_grad_struct_common.h"
 
 using namespace MaxPool3DGradOp;
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
