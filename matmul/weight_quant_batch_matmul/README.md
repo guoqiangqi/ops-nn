@@ -77,28 +77,28 @@
     <tr>
       <td>antiquantScale</td>
       <td>输入</td>
-      <td>反量化参数中的缩放因子，对应公式的antiquantScale。</td>
+      <td>反量化参数中的缩放因子，对应公式中的antiquantScale。</td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>antiquantOffset</td>
       <td>输入</td>
-      <td>反量化参数中的偏置因子，对应公式的antiquantOffset。</td>
+      <td>反量化参数中的偏置因子，对应公式中的antiquantOffset。</td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>quantScale</td>
       <td>输入</td>
-      <td>量化参数中的缩放因子，对应公式的quantScale。</td>
+      <td>量化参数中的缩放因子，对应公式中的quantScale。</td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>quantOffset</td>
       <td>输入</td>
-      <td>量化参数中的偏置因子，对应公式的quantOffset。</td>
+      <td>量化参数中的偏置因子，对应公式中的quantOffset。</td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
