@@ -122,7 +122,7 @@ public:
         }
 
         if ASCEND_IS_AIV {
-            scendC::PRINTF("zzy_process_aiv: %d\n", block_idx);
+            AscendC::PRINTF("zzy_process_aiv: %d\n", block_idx);
         }
 
         this->dw_.End();
