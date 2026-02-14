@@ -596,10 +596,6 @@ bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
     if (inputParams_.batchC != 1UL) {
         return false;
     }
-    // 3. only support m <= 256
-    if (inputParams_.mSize > 256UL) {
-        return false;
-    }
     // 4. only support no bias
     if (inputParams_.hasBias) {
         return false;
@@ -1367,7 +1363,7 @@ void QuantBatchMatmulV3Tiling::SpiltForWorkSpaceLimit(int32_t singleCoreM, int32
 
         tilingData_.matmulTiling.stepN = tbeTiling_.n_bl1;
     }
-    inputParams_.bf16ExtreWorkSpaceSize = static_cast<uint64_t>(newSingleM) * static_cast<uint64_t>(newSingleN) * 
+    inputParams_.bf16ExtreWorkSpaceSize = static_cast<uint64_t>(newSingleM) * static_cast<uint64_t>(newSingleN) *
                                             sizeof(int32_t) * static_cast<uint64_t>(blockDim);
 }
 
