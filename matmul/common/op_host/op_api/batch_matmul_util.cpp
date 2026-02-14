@@ -1089,7 +1089,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
             self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
         selfCast = SetTensorToNDFormat(selfCast);
     } else {
-        auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
+        selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCast != nullptr, nullptr);
     }
     auto mat2Cast = mat2;
@@ -1124,7 +1124,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     }
     auto selfTransdata = selfReshape;
     if (static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
-        auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
+        selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
         CHECK_RET(selfTransdata != nullptr, nullptr);
     }
     auto mat2Transdata = mat2Reshape;
