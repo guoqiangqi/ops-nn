@@ -42,7 +42,7 @@ static constexpr int64_t DIGIT_TWO = 2;
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxBaseTiling::GetShapeAttrsInfo()");
      auto inputX = context_->GetInputShape(INPUT_X);
      OPS_CHECK_NULL_WITH_CONTEXT(context_, inputX);
-     auto xShape = Op::Base::EnsureNotScalar(inputX->GetStorageShape());
+     auto xShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
  
      OP_TILING_CHECK(xShape.GetDimNum() != DIMS_FOUR,
                      VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
@@ -67,7 +67,7 @@ static constexpr int64_t DIGIT_TWO = 2;
 
    auto inputGrad = context_->GetInputShape(INPUT_GRAD);
    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputGrad);
-   auto gradShape = Op::Base::EnsureNotScalar(inputGrad->GetStorageShape());
+   auto gradShape = Ops::Base::EnsureNotScalar(inputGrad->GetStorageShape());
 
    OP_TILING_CHECK(gradShape.GetShapeSize() <= 0,
                      VECTOR_INNER_ERR_REPORT_TILIING(
@@ -77,7 +77,7 @@ static constexpr int64_t DIGIT_TWO = 2;
  
    auto inputArgmax = context_->GetInputShape(INPUT_ARGMAX);
    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputArgmax);
-   auto argmaxShape = Op::Base::EnsureNotScalar(inputArgmax->GetStorageShape());
+   auto argmaxShape = Ops::Base::EnsureNotScalar(inputArgmax->GetStorageShape());
    OP_TILING_CHECK(argmaxShape.GetShapeSize() <= 0,
                      VECTOR_INNER_ERR_REPORT_TILIING(
                          context_->GetNodeName(), "MaxPoolGradWithArgmax: argmax shape size %ld less than zero failed",
@@ -102,7 +102,7 @@ static constexpr int64_t DIGIT_TWO = 2;
  
     auto outY = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outY);
-    auto yShape = Op::Base::EnsureNotScalar(outY->GetStorageShape());
+    auto yShape = Ops::Base::EnsureNotScalar(outY->GetStorageShape());
     OP_TILING_CHECK(yShape != xShape,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                                                     "MaxPoolGradWithArgmax: output shape is not same as input shape"),
