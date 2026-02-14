@@ -48,7 +48,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesType()
 ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckDataFormat()
 {
     auto curAttrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, curAttrs);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, curAttrs);
     std::string inputFormatStr("NDHWC");
     const char* inputFormat = curAttrs->GetAttrPointer<char>(1);
     if (inputFormat != nullptr) {
@@ -59,8 +59,9 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckDataFormat()
     } else if (inputFormatStr == "NDHWC") {
         input_.dataFormat = ge::Format::FORMAT_NDHWC;
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "AdaptiveAvgPool3d: only support NCDHW and NDHWC, not support format %s",
-                                        inputFormatStr.c_str());
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_, "AdaptiveAvgPool3d: only support NCDHW and NDHWC, not support format %s",
+            inputFormatStr.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
