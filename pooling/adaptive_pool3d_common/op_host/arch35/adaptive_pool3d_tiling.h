@@ -94,7 +94,7 @@ protected:
     void DumpTilingInfo() override;
     ge::graphStatus GetAndCheckIndicesDtype();
     ge::graphStatus GetAndCheckDataFormat();
-    uint64_t CalKernelMax(uint64_t inSize, uint64_t outSize);
+    uint64_t CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize);
 };
 
 }// namespace optiling

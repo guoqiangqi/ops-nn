@@ -40,9 +40,9 @@ bool AdaptiveMaxPool3dParaPoolTiling::IsCapable()
     computeInfo_.hoFactor = 1;
     computeInfo_.woFactor = 1;
 
-    computeInfo_.kernelDMax = CalKernelMax(input_.dIn, input_.dOut);
-    computeInfo_.kernelHMax = CalKernelMax(input_.hIn, input_.hOut);
-    computeInfo_.kernelWMax = CalKernelMax(input_.wIn, input_.wOut);
+    computeInfo_.kernelDMax = CalKernelSizeOneDimMax(input_.dIn, input_.dOut);
+    computeInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+    computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
     bool isKernelSizeMeet =
         (computeInfo_.kernelDMax * computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);

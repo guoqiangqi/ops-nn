@@ -65,7 +65,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckDataFormat()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptivePool3dBaseTiling::CalKernelMax(uint64_t inSize, uint64_t outSize)
+uint64_t AdaptivePool3dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize)
 {
     // 计算kernel size的max值
     uint64_t kernelSize = 1;
