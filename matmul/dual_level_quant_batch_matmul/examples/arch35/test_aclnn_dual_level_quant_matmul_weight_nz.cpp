@@ -15,6 +15,7 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_dual_level_quant_matmul_nz.h"
 #include "aclnnop/aclnn_npu_format_cast.h"
+#include "aclnnop/aclnn_cast.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -45,14 +46,15 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintMat(std::vector<float> resultData, std::vector<int64_t> resultShape)
+template <typename T>
+void PrintMat(std::vector<T> resultData, std::vector<int64_t> resultShape)
 {
     int64_t m = resultShape[0];
     int64_t n = resultShape[1];
     for (size_t i = 0; i < m; i++) {
         printf(i == 0 ? "[[" : " [");
         for (size_t j = 0; j < n; j++) {
-            printf(j == n - 1 ? "%.1f" : "%.1f, ", resultData[i * n + j]);
+            std::cout << resultData[i * n + j] << (j == n - 1 ? "" : ", ");
             if (j == 2 && j + 3 < n) {
                 printf("..., ");
                 j = n - 4;
@@ -111,18 +113,10 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int main()
+int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
 {
-    // 1.（固定写法）device/stream初始化，参考acl API手册
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
+    int ret = 0;
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    constexpr int64_t H0 = 16;
-    constexpr int64_t W0 = 32;
     constexpr int64_t B4_IN_B8_NUMS = 2L;
     constexpr int64_t B8_IN_B16_NUMS = 2L;
     int64_t m = 256;
@@ -163,19 +157,18 @@ int main()
     aclTensor* out = nullptr;
     aclTensor* outFp32 = nullptr;
 
-    // fp4的1.0二进制表示,0b0010，每个uint8_t表示两个fp4，用uint8_t承载fp4，内轴减半
-    x1Shape[1] /= 2;
-    x2Shape[1] /= 2;
-    std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape), 0b0010'0010);
-    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape), 0b00100'010);
-    std::vector<float> biasHostData(n, 1.0f);
+    // fp4的1.0二进制表示,0b0010，每个uint8_t表示两个fp4，用uint8_t承载fp4
+    std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape) / 2, 0b0010'0010);
+    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape), 0b0010'0010);
+    std::vector<float> biasHostData(n, 1002.0f);
     std::vector<float> x1Level0ScaleHostData(GetShapeSize(x1Level0ScaleShape), 1.0f);
-    // fp8e8m0的1.0二进制表示，0b0111'1111
-    std::vector<uint8_t> x1Level1ScaleHostData(GetShapeSize(x1Level0ScaleShape), 0b0111'1111);
     std::vector<float> x2Level0ScaleHostData(GetShapeSize(x2Level0ScaleShape), 1.0f);
-    std::vector<uint8_t> x2Level1ScaleHostData(GetShapeSize(x2Level0ScaleShape), 0b0111'1111);
+    // fp8e8m0的1.0二进制表示，0b0111'1111
+    std::vector<uint8_t> x1Level1ScaleHostData(GetShapeSize(x1Level1ScaleShape), 0b0111'1111);
+    std::vector<uint8_t> x2Level1ScaleHostData(GetShapeSize(x2Level1ScaleShape), 0b0111'1111);
     // 输出用0填充
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
+    std::vector<float> outFp32HostData(GetShapeSize(outShape), 0.0f);
 
     // 创建x1 aclTensor
     ret = CreateAclTensor(
@@ -185,6 +178,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建x2 aclTensor
+    // NpuFormatCast无法转换B4类型，使用B8代替，因此内轴减半
+    x2Shape[1] /= 2;
     ret =
         CreateAclTensor(x2HostData, x2Shape, x2Shape.data(), x2Shape.size(), &x2DeviceAddr, aclDataType::ACL_INT8, &x2);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2, aclDestroyTensor);
@@ -192,7 +187,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 使用NpuFormatCast接口转换为实际tensor，或者直接构造weightNZ数据
     int64_t* x2NzShape = nullptr;
-    int64_t x2NzShapeSize = 0;
+    uint64_t x2NzShapeSize = 0;
     int x2NzFormat;
     // 计算目标tensor的shape和format
     ret = aclnnNpuFormatCastCalculateSizeAndFormat(
@@ -203,8 +198,8 @@ int main()
     ret = CreateAclTensor(
         x2HostData, x2Shape, x2NzShape, x2NzShapeSize, &x2NzDeviceAddr, aclDataType::ACL_INT8, &x2Nz,
         static_cast<aclFormat>(x2NzFormat));
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2Nz, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> x2DeviceAddrPtr(x2NzDeviceAddr, aclrtFree);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzTensorPtr(x2Nz, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> x2NzDeviceAddrPtr(x2NzDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
 
     // 创建x1Level0Scale aclTensor
@@ -258,7 +253,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建outFp32 aclTensor
     ret = CreateAclTensor(
-        outHostData, outShape, outShape.data(), outShape.size(), &outFp32DeviceAddr, aclDataType::ACL_FLOAT, &outFp32);
+        outFp32HostData, outShape, outShape.data(), outShape.size(), &outFp32DeviceAddr, aclDataType::ACL_FLOAT, &outFp32);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outFp32TensorPtr(outFp32, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outFp32DeviceAddrPtr(outFp32DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -273,14 +268,16 @@ int main()
     // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
     ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2Nz, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    void* workspaceNpuFormatCastAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceNpuFormatCastAddrPtr(nullptr, aclrtFree);
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        ret = aclrtMalloc(&workspaceNpuFormatCastAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceAddrPtr.reset(workspaceAddr);
+        workspaceNpuFormatCastAddrPtr.reset(workspaceNpuFormatCastAddr);
     }
     // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
-    ret = aclnnNpuFormatCast(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnNpuFormatCast(workspaceNpuFormatCastAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
 
     // 调用aclnnDualLevelQuantMatmulWeightNz第一段接口
@@ -321,13 +318,24 @@ int main()
 
     // 6. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
-    std::vector<float> resultData(size, 0);
     ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), outFp32DeviceAddr, size * sizeof(resultData[0]),
+        outFp32HostData.data(), size * sizeof(outFp32HostData[0]), outFp32DeviceAddr, size * sizeof(outFp32HostData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    PrintMat(resultData, outShape);
+    PrintMat(outFp32HostData, outShape);
+    return ret;
+}
 
+int main()
+{
+    // 1.（固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    // 执行测试过程，并释放内存
+    AclnnDualLevelQuantMatmulWeightNz(deviceId, stream);
     Finalize(deviceId, stream);
     return 0;
 }
