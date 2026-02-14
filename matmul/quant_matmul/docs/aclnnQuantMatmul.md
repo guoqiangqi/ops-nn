@@ -15,9 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：完成量化的矩阵乘计算，最小支持维度为2维，最大支持输入维度为3维。
-
-  相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
+- 接口功能：完成量化的矩阵乘计算，最小支持维度为2维，最大支持输入维度为3维。相似接口有[aclnnMm](../../mat_mul_v3/docs/aclnnMm.md)（仅支持2维Tensor作为输入的矩阵乘）和[aclnnBatchMatMul](../../batch_mat_mul_v3/docs/aclnnBatchMatMul.md)（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
 - 计算公式：
 
@@ -233,7 +231,7 @@ aclnnStatus aclnnQuantMatmul(
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas A3 训练系列产品</term>、<term>Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品</term>、<term>Atlas A2 推理系列产品</term>：aclnnQuantMatmul默认确定性实现
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnQuantMatmul默认确定性实现。
 
 该接口迁移到aclnnQuantMatmulV4接口的方法：
 - 输入x1，x2，bias可以直接转为aclnnQuantMatmulV4接口中的x1，x2，bias。

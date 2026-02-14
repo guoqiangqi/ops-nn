@@ -257,7 +257,7 @@ aclnnStatus aclnnBatchMatmulQuant(
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas A3 训练系列产品</term>、<term>Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品</term>、<term>Atlas A2 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
 
 
 ## 调用示例

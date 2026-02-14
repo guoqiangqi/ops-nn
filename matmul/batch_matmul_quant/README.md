@@ -83,20 +83,6 @@
       <td>INT8</td>
       <td>ND</td>
     </tr>
-    <tr>
-      <td>workspaceSize</td>
-      <td>出参</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>出参</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
   </tbody></table>
 
 ## 约束说明
