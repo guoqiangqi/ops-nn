@@ -157,7 +157,6 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
     
-    // 256B * 9 = 2304 其实还好
     TBuf<QuePosition::VECCALC> gmKernelSize;
     TBuf<QuePosition::VECCALC> gmhighIdx;
     TBuf<QuePosition::VECCALC> gmStD;
@@ -242,7 +241,6 @@ public:
 
     constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
 
-    // 因为本质是在算索引 所以要用INDEX作为一次可处理长度
     constexpr static int64_t GRADINPUT_ONE_VL = platform::GetVRegSize() / sizeof(INDEX);
 
     using INDEX_U = std::conditional_t<std::is_same_v<INDEX, int32_t>, uint32_t, uint64_t>;
@@ -321,17 +319,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Init(
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarCompute(int64_t loopNum)
 {   
-    // idx * proNum + 当前loopNum ?TODO: 不需要考虑尾核吗
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
-    // nc轴切分的索引
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
-    // 理论上只会有一个走Tail?
     highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_; 
-    // 算 d h w
     int64_t tempTail = baseBlockIdx % (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  
-    // 算d
     dAxisIndex_ = tempTail / (hOutputOuter_ * wOutputOuter_); 
-    // d是否尾轴
     dOutputActual_ = dAxisIndex_ == (dOutputOuter_ - 1) ? dOutputTail_ : dOutputInner_; 
     int64_t tempTail2 = tempTail % (hOutputOuter_ * wOutputOuter_);  
     hAxisIndex_ = tempTail2 / wOutputOuter_;  
@@ -339,10 +331,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     wAxisIndex_ = tempTail2 % wOutputOuter_;
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
-    // 以上计算得到 本ub在gm上的所有偏移
-    // 计算 左上角的 std sth stw
-    // 计算 右下角的 edd edh edw
-    // 乘以小的 除以大的 算的是小的
     dStLeftCornerIdx = GetStartFromOutputInputSize(dAxisIndex_ * dOutputInner_, dGradInput_, dOutput_);
     hStLeftCornerIdx = GetStartFromOutputInputSize(hAxisIndex_ * hOutputInner_, hGradInput_, hOutput_);
     wStLeftCornerIdx = GetStartFromOutputInputSize(wAxisIndex_ * wOutputInner_, wGradInput_, wOutput_);
@@ -350,26 +338,19 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
     hEndRightCornerIdx = GetEndFromOutputInputSize(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_, hOutput_);
     wEndRightCornerIdx = GetEndFromOutputInputSize(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_, wOutput_);
 
-    // 32B对齐 Ceil 也不需要?
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
-    // 算一下 要把argmax也搬进来
     wGradInputActual_ = wEndRightCornerIdx - wStLeftCornerIdx;
-    // 不需要对齐
-    // wGradInputAligned_ =
-    //     (wGradInputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
     hGradInputActual_ = hEndRightCornerIdx - hStLeftCornerIdx;
     dGradInputActual_ = dEndRightCornerIdx - dStLeftCornerIdx;
 
-    // nc轴切分索引* 每个切分内nc数量* argmax单个大小
     highAxisGradInputOffset_ = highAxisIndex_ * highAxisInner_ * gradInputPlaneSize_;
     dAxisGradInputOffset_ = dStLeftCornerIdx * hGradInput_ * wGradInput_;
     hAxisGradInputOffset_ = hStLeftCornerIdx * wGradInput_;
     wAxisGradInputOffset_ = wStLeftCornerIdx;
 
-    //计算gradInputLoop
     int64_t gradInputTotalCount = dGradInputActual_ * hGradInputActual_ * wGradInputActual_ * highAxisActual_;
     gradInputLoopCount = gradInputTotalCount / GRADINPUT_ONE_VL;
     gradInputLoopTail = gradInputTotalCount - gradInputLoopCount * GRADINPUT_ONE_VL;
@@ -378,7 +359,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScalarComp
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CopyIn()
 {
-    // 将GM上离散的gradInput 搬成连续的ub上的
     LocalTensor<T> gradInputLocal = gradInputQue_.AllocTensor<T>();
     int64_t gradInputGmOffset = highAxisGradInputOffset_ + dAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
     MultiCopyLoopInfo<4> loopInfo;
@@ -466,31 +446,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
 {
     AscendC::MicroAPI::RegTensor<INDEX> gradInputUbCalTemp;
 
-    // 算ub
-    // 算外抛High
     AscendC::MicroAPI::Div(gradInputHigh, gradInputUbIdx, gradInputDHWValueConstReg, allMaskIndex);
     AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputHigh, gradInputDHWValueConstReg, allMaskIndex);
-    // 算d
-    // idx / (ubh * ubw) = ubd
     AscendC::MicroAPI::Sub(gradInputUbIdx, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
     AscendC::MicroAPI::Div(gradInputD, gradInputUbIdx, gradInputHWValueConstReg, allMaskIndex);
-    // 算h
-    // ubd * (ubh * ubw)
     AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputD, gradInputHWValueConstReg, allMaskIndex);
-    // idx - ubd * (ubh * ubw)
     AscendC::MicroAPI::Sub(gradInputUbIdx, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
-    // (idx - ubd * (ubh * ubw)) / ubw = ubh
     AscendC::MicroAPI::Div(gradInputH, gradInputUbIdx, gradInputWValueConstReg, allMaskIndex);
-    // 算w
     AscendC::MicroAPI::Mul(gradInputUbCalTemp, gradInputH, gradInputWValueConstReg, allMaskIndex);
     AscendC::MicroAPI::Sub(gradInputW, gradInputUbIdx, gradInputUbCalTemp, allMaskIndex);
 
-    // 算gm
-    // 算d
     AscendC::MicroAPI::Adds(gradInputD, gradInputD, INDEX(dStLeftCornerIdx), allMaskIndex);
-    // 算h
     AscendC::MicroAPI::Adds(gradInputH, gradInputH, INDEX(hStLeftCornerIdx), allMaskIndex);
-    // 算w
     AscendC::MicroAPI::Adds(gradInputW, gradInputW, INDEX(wStLeftCornerIdx), allMaskIndex);
 }
 
@@ -504,10 +471,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     INDEX idxAxisIndex_, INDEX idxInner_, INDEX idxOutputActual_, AscendC::MicroAPI::MaskReg& allMaskIndex
 )
 {
-    // 计算std edd
     AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, idxOutput_);
     AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, idxGradInput_);
-    // 乘以大的除以小的反算 分别算st和ed
+
     AscendC::MicroAPI::Mul(gradKernelKernelStIdx, gradInputIdxValue, gradKernelRegConstBig, allMaskIndex);
     AscendC::MicroAPI::Div(gradKernelKernelStIdx, gradKernelKernelStIdx, gradKernelRegConstSmall, allMaskIndex);
     AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradInputIdxValue, INDEX(1), allMaskIndex);
@@ -515,11 +481,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     AscendC::MicroAPI::Add(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskIndex);
     AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, INDEX(-1), allMaskIndex);
     AscendC::MicroAPI::Div(gradKernelKernelEdIdx, gradKernelKernelEdIdx, gradKernelRegConstSmall, allMaskIndex);
-    // 把窗口乘回去
+
     AscendC::MicroAPI::Sub(gradKernelKernelMulTemp, gradKernelKernelEdIdx, gradKernelKernelStIdx, allMaskIndex);
     AscendC::MicroAPI::Mul(gradKernelSize, gradKernelSize, gradKernelKernelMulTemp, allMaskIndex);
 
-    // 根据gm output 大小再计算 gmRealStd gmRealEdd
     AscendC::MicroAPI::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, idxAxisIndex_ * idxInner_, allMaskIndex);
     AscendC::MicroAPI::Adds(gradKernelKernelStIdx, gradKernelKernelStIdx, -idxAxisIndex_ * idxInner_, allMaskIndex);
     AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, idxAxisIndex_ * idxInner_ + idxOutputActual_, allMaskIndex);
@@ -556,7 +521,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
         AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
-        // 搬运多少 处理多少
         AscendC::MicroAPI::MaskReg allMaskIndex =
                     AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::RegTensor<INDEX> gradInputUbIdx;
@@ -610,7 +574,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     }
     __VEC_SCOPE__
     {
-        // 搬运多少 处理多少
         AscendC::MicroAPI::MaskReg allMaskIndex =
                     AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
 
@@ -636,14 +599,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     }
     __VEC_SCOPE__
     {
-        // 搬运多少 处理多少
         AscendC::MicroAPI::MaskReg allMaskIndex =
                     AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
 
         AscendC::MicroAPI::RegTensor<INDEX> gradInputW;
         AscendC::MicroAPI::DataCopy(gradInputW, gmStWAddr);
 
-        // 计算std edd sth edh stw edw
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelSize;
         AscendC::MicroAPI::DataCopy(gradKernelSize, gmKernelSizeAddr);
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelStIdx;
@@ -669,12 +630,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     __local_mem__ INDEX* gmEdHAddr, __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
     __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr)
 {
-    // 计算所有索引之类的东西
-    // 根据idx 计算 ub上的 ubd ubh ubw
-    // 根据offset 计算 gm上的 gmd gmh gmw
-    // 根据gm d h w 计算 sth edh stw edw
-    // 计算窗口大小
-
     INDEX dOutput = dOutput_;
     INDEX dGradInput = dGradInput_;
     INDEX dAxisIndex = dAxisIndex_;
@@ -694,13 +649,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     INDEX wOutputActual = wOutputActual_;
     __VEC_SCOPE__
     {
-        // 将gradInput搬入reg
-        // grad float 4
-        // d h w 32 8
         AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
-        // 搬运多少 处理多少
         AscendC::MicroAPI::MaskReg allMaskIndex =
                     AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::RegTensor<INDEX> gradInputUbIdx;
@@ -722,7 +673,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
                         allMaskIndex);
         AscendC::MicroAPI::DataCopy(gmHighIdxAddr, gradInputHigh, allMaskIndex);
 
-        // 计算std edd sth edh stw edw
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelSize;
         AscendC::MicroAPI::Duplicate(gradKernelSize, INDEX(1));
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelStIdx;
@@ -753,8 +703,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
             allMaskIndex
         );
         AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
-        // 保存std edd sth edh stw edw kernelsize(这东西是不能直接除回去?) high这个也要保存
-        // 这里两种思路了 一种我直接搞一波min max 直接限制到ub的窗口 我认为这个好一些 也有保存的意义了
     }
 }
 
@@ -817,15 +765,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
     __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr, __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr
 )
 {
-    // 至此准备工作完成 开始真正的反填循环
-    // 计算KernelSize 还要算h w 反算 kh kw要用到的
-    // for GetValue 直接从ub上取gradInput
     for (uint32_t loopGradInputIdx = 0; loopGradInputIdx < gradInputLoopCount; ++loopGradInputIdx) {
-        // 从UB上取这个loopGradInputUbRealIdx 从Buf上取loopGradInputIdx
+
         uint32_t loopGradInputUbRealIdx = loopGradInputIdx + gradInputUbIdxValue;
 
-        // GetValue
-        // 计算或 直接得到(选这个) 这个点在ub上需要填充的窗口 std edd ...
         COMPUTE_TYPE gradInputValue;
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             gradInputValue = static_cast<COMPUTE_TYPE>(gmGradInputF32Addr[loopGradInputIdx]);
@@ -845,41 +788,22 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
         INDEX gradKernelD = gradEdDIdx - gradStDIdx;
         INDEX gradKernelH = gradEdHIdx - gradStHIdx;
         INDEX gradKernelW = gradEdWIdx - gradStWIdx;
-        // 根据W进行循环
-        // 根据kw kh kd决定走什么模板
-        // kw > VL/2(256/2) 只能单个w去搞
-        // VL/2 > kw  kw*kh > VL/2  kw并发
-        // VL/2 > kw*kh  kw*kh*kd > VL/2 khkw并发
-        // VL/2 > kw*kh*kd  kdkhkw并发
-        // 内部要算相对索引 根据相对索引计算mask 这样能保证值填入自己的gm 前面已经算了(gm上的真实相对索引范围) 这里应该不需要算了
-        // 其实应该不用INDEX? gather和load的逻辑不一样 load不需要index 其实可以不用索引? 但是先统一吧 都用INDEX 其实大部分情况INDEX没问题
-        // 我好想只需要三种场景 w循环 合w循环 合hw循环 没有合dhw循环?(或者说合dhw就没有循环了)
         if (gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
-            // 我不需要high轴的for循环 因为最多填一个dhw
-            
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
             uint16_t wloopCount = gradKernelW / vlFullSize;
             uint32_t wloopCountTail = gradKernelW % vlFullSize;
 
             for (uint32_t dloopIdx = gradStDIdx; dloopIdx < gradEdDIdx; ++dloopIdx) {
                 for (uint32_t hloopIdx = gradStHIdx; hloopIdx < gradEdHIdx; ++hloopIdx) {
-                    // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
                     INDEX highDHWOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_)
                                         + dloopIdx * (hOutputActual_ * wOutputAligned_)
                                         + hloopIdx * (wOutputAligned_) + gradStWIdx;
-                    // 计算头部
                     __VEC_SCOPE__
                     {
-                        // 根据真实索引把值Copy出去
-                        // 先搬入再搬出 唉我去
                         AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                        // 搬运多少 处理多少 mask只能用u32
                         AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
-                        // 硬件循环只能是U16
                         for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
-                            // 生成索引
                             AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHWOffset + wloopIdx * vlFullSize));
 
                             // TODO 这里改成连续非对齐搬入搬出
@@ -903,18 +827,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     }
                     highDHWOffset += wloopCount * vlFullSize;
 
-                    // 计算尾部
                     __VEC_SCOPE__
                     {
-                        // 根据真实索引把值Copy出去
-                        // 先搬入再搬出 唉我去
                         AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                        // 搬运多少 处理多少
-                        // 生成索引
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
                         AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHWOffset));
 
-                        // TODO 这里改成连续非对齐搬入搬出
                         GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, wloopCountTail);
                         DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
                         ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, wloopCountTail);
@@ -922,53 +840,35 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 }
             }
         } else if (gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
-        // } else if (true) {
-            // 与上一个场景不同的是 这个场景需要在VL上合并W 没有batch的并行度 这里算offset会简单不少
-            // Idx - Idx // KW * KW + Idx // KW * WActualO 得到GM上的索引 之后直接搞一波完事 错了错了
-            // 重来一把 合并W
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
-            // 最多能并行几个W 即H量
             uint32_t maxWParaNum = vlFullSize / gradKernelW;
-            // h并行几次能搞完
             uint16_t hwloopCount = gradKernelH / maxWParaNum;
-            // 尾部h的数量
             uint32_t hwloopCountTail = gradKernelH % maxWParaNum;
-            // 头部数量 这里一定不高于 GRADINPUT_ONE_VL
             uint32_t maskCountFull = gradKernelW * maxWParaNum;
             uint32_t maskCountTail = gradKernelW * hwloopCountTail;
 
             for (uint32_t dloopIdx = gradStDIdx; dloopIdx < gradEdDIdx; ++dloopIdx) {
-                // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
                 INDEX highDHOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_)
                                     + dloopIdx * (hOutputActual_ * wOutputAligned_);
-                // 头部hw
                 __VEC_SCOPE__
                 {
-                    // 根据真实索引把值Copy出去
-                    // 先搬入再搬出 唉我去
                     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                    // 搬运多少 处理多少 mask只能用u32
                     AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
-                    // 硬件循环只能是U16
                     for (uint16_t hwloopIdx = 0; hwloopIdx < hwloopCount; ++hwloopIdx) {
-                        // 生成索引
-                        // AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHOffset + hwloopIdx * GRADINPUT_ONE_VL));
                         AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
 
-                        // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
                         AscendC::MicroAPI::RegTensor<INDEX> regConst;
                         AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBDivKW;
-                        // a // KW
+
                         AscendC::MicroAPI::Div(gradOutputUBDivKW, gradOutputUBIdx, regConst, pregU32MaskAll);
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBCellAlignKW;
                         AscendC::MicroAPI::Mul(gradOutputUBCellAlignKW, gradOutputUBDivKW, regConst, pregU32MaskAll);
                         AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBLineInKW;
                         AscendC::MicroAPI::Sub(gradOutputUBLineInKW, gradOutputUBIdx, gradOutputUBCellAlignKW, pregU32MaskAll);
 
-                        // 每个并行W的 H起始量
                         AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx + hwloopIdx * maxWParaNum));
                         AscendC::MicroAPI::Add(gradOutputUBDivKW, gradOutputUBDivKW, regConst, pregU32MaskAll);
                         AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
@@ -987,33 +887,25 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     }
                 }
 
-                // 尾部hw
                 __VEC_SCOPE__
                 {
-                    // 根据真实索引把值Copy出去
-                    // 先搬入再搬出 唉我去
                     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                    // 搬运多少 处理多少 mask只能用u32
                     AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
-                    // 生成索引
-                    // AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHOffset + hwloopIdx * GRADINPUT_ONE_VL));
                     AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
 
-                    // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
                     AscendC::MicroAPI::RegTensor<INDEX> regConst;
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBDivKW;
-                    // a // KW
+
                     AscendC::MicroAPI::Div(gradOutputUBDivKW, gradOutputUBIdx, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBCellAlignKW;
                     AscendC::MicroAPI::Mul(gradOutputUBCellAlignKW, gradOutputUBDivKW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBLineInKW;
                     AscendC::MicroAPI::Sub(gradOutputUBLineInKW, gradOutputUBIdx, gradOutputUBCellAlignKW, pregU32MaskAll);
 
-                    // 每个并行W的 H起始量
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx + hwloopCount * maxWParaNum));
                     AscendC::MicroAPI::Add(gradOutputUBDivKW, gradOutputUBDivKW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
@@ -1031,52 +923,34 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 }
             }
         } else if (gradKernelD * gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
-        // } else if (true) {
-            // 合并 HW
-            // 来一把 合并HW
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
             uint32_t gradKernelHW = gradKernelH * gradKernelW;
-            // 最多能并行几个HW 即D量
             uint32_t maxHWParaNum = vlFullSize / gradKernelHW;
-            // h并行几次能搞完
             uint16_t dhwloopCount = gradKernelD / maxHWParaNum;
-            // 尾部h的数量
             uint32_t dhwloopCountTail = gradKernelD % maxHWParaNum;
-            // 头部数量 这里一定不高于 GRADINPUT_ONE_VL
             uint32_t maskCountFull = gradKernelHW * maxHWParaNum;
             uint32_t maskCountTail = gradKernelHW * dhwloopCountTail;
             uint32_t hOutputActualU32 = hOutputActual_;
             uint32_t wOutputAlignedU32 = wOutputAligned_;
             uint32_t outputHWAlign = hOutputActualU32 * wOutputAlignedU32;
 
-            // 不需要外抛的D循环了
-            // 这里计算一次Offset就行了呀 想啥呢 外抛两层循环 直接用真实索引去循环就行
             INDEX highOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_);
-            // 头部dhw
+
             __VEC_SCOPE__
             {
-                // 根据真实索引把值Copy出去
-                // 先搬入再搬出 唉我去
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
-                // 硬件循环只能是U16
                 for (uint16_t dhwloopIdx = 0; dhwloopIdx < dhwloopCount; ++dhwloopIdx) {
-                    // 生成索引
-                    // AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(highDHOffset + hwloopIdx * GRADINPUT_ONE_VL));
                     AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
 
-                    // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
                     AscendC::MicroAPI::RegTensor<INDEX> regConst;
-                    // 算D
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelHW));
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKHW;
                     AscendC::MicroAPI::Div(gradOutputUBIdxDivKHW, gradOutputUBIdx, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKHW;
                     AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
-                    // 算H 先减去D
+
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInHW;
                     AscendC::MicroAPI::Sub(gradOutputUBIdxLineInHW, gradOutputUBIdx, gradOutputUBIdxCeilAlignKHW, pregU32MaskAll);
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
@@ -1084,26 +958,25 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     AscendC::MicroAPI::Div(gradOutputUBIdxDivKW, gradOutputUBIdxLineInHW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKW;
                     AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
-                    // 算W
+
                     AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInW;
                     AscendC::MicroAPI::Sub(gradOutputUBIdxLineInW, gradOutputUBIdxLineInHW, gradOutputUBIdxCeilAlignKW, pregU32MaskAll);
 
-                    // 反加D
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStDIdx + dhwloopIdx * maxHWParaNum));
                     AscendC::MicroAPI::Add(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(outputHWAlign));
                     AscendC::MicroAPI::Mul(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKHW, pregU32MaskAll);
-                    // 反加H
+
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx));
                     AscendC::MicroAPI::Add(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
                     AscendC::MicroAPI::Mul(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                     AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKW, pregU32MaskAll);
-                    // 反加W
+
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStWIdx));
                     AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdxLineInW, regConst, pregU32MaskAll);
-                    // 反加High
+
                     AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                     AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
@@ -1114,29 +987,21 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 }
             }
 
-            // 尾部dhw
             __VEC_SCOPE__
             {
-                // 根据真实索引把值Copy出去
-                // 先搬入再搬出 唉我去
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
-                // 生成索引
                 AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
 
-                // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
                 AscendC::MicroAPI::RegTensor<INDEX> regConst;
-                // 算D
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelHW));
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKHW;
                 AscendC::MicroAPI::Div(gradOutputUBIdxDivKHW, gradOutputUBIdx, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKHW;
                 AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
-                // 算H 先减去D
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInHW;
                 AscendC::MicroAPI::Sub(gradOutputUBIdxLineInHW, gradOutputUBIdx, gradOutputUBIdxCeilAlignKHW, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
@@ -1144,26 +1009,21 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::Div(gradOutputUBIdxDivKW, gradOutputUBIdxLineInHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKW;
                 AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
-                // 算W
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInW;
                 AscendC::MicroAPI::Sub(gradOutputUBIdxLineInW, gradOutputUBIdxLineInHW, gradOutputUBIdxCeilAlignKW, pregU32MaskAll);
 
-                // 反加D
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStDIdx + dhwloopCount * maxHWParaNum));
                 AscendC::MicroAPI::Add(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(outputHWAlign));
                 AscendC::MicroAPI::Mul(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKHW, pregU32MaskAll);
-                // 反加H
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx));
                 AscendC::MicroAPI::Add(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
                 AscendC::MicroAPI::Mul(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKW, pregU32MaskAll);
-                // 反加W
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStWIdx));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdxLineInW, regConst, pregU32MaskAll);
-                // 反加High
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
@@ -1172,36 +1032,30 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
             }
         } else {
-            // DHW一把加载 啥循环都没了
             INDEX highOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_);
             uint32_t maskCountFull = gradKernelD * gradKernelH * gradKernelW;
             uint32_t gradKernelHW = gradKernelH * gradKernelW;
             uint32_t hOutputActualU32 = hOutputActual_;
             uint32_t wOutputAlignedU32 = wOutputAligned_;
             uint32_t outputHWAlign = hOutputActualU32 * wOutputAlignedU32;
-            // 全部的dhw 一把搞完
+
             __VEC_SCOPE__
             {
-                // 根据真实索引把值Copy出去
-                // 先搬入再搬出 唉我去
                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                // 搬运多少 处理多少 mask只能用u32
                 AscendC::MicroAPI::MaskReg pregU32MaskAll = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdx;
 
-                // 生成索引
                 AscendC::MicroAPI::Arange(gradOutputUBIdx, INDEX(0));
 
-                // 与单w唯一不同的地方就是这里 需要重新再反算一下索引 因为索引跨w了 错了错了 没这么简单
                 AscendC::MicroAPI::RegTensor<INDEX> regConst;
-                // 算D
+
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelHW));
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxDivKHW;
                 AscendC::MicroAPI::Div(gradOutputUBIdxDivKHW, gradOutputUBIdx, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKHW;
                 AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
-                // 算H 先减去D
+
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInHW;
                 AscendC::MicroAPI::Sub(gradOutputUBIdxLineInHW, gradOutputUBIdx, gradOutputUBIdxCeilAlignKHW, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradKernelW));
@@ -1209,26 +1063,25 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::MicroAPI::Div(gradOutputUBIdxDivKW, gradOutputUBIdxLineInHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxCeilAlignKW;
                 AscendC::MicroAPI::Mul(gradOutputUBIdxCeilAlignKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
-                // 算W
+
                 AscendC::MicroAPI::RegTensor<INDEX> gradOutputUBIdxLineInW;
                 AscendC::MicroAPI::Sub(gradOutputUBIdxLineInW, gradOutputUBIdxLineInHW, gradOutputUBIdxCeilAlignKW, pregU32MaskAll);
 
-                // 反加D
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStDIdx));
                 AscendC::MicroAPI::Add(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(outputHWAlign));
                 AscendC::MicroAPI::Mul(gradOutputUBIdxDivKHW, gradOutputUBIdxDivKHW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKHW, pregU32MaskAll);
-                // 反加H
+
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStHIdx));
                 AscendC::MicroAPI::Add(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(wOutputAligned_));
                 AscendC::MicroAPI::Mul(gradOutputUBIdxDivKW, gradOutputUBIdxDivKW, regConst, pregU32MaskAll);
                 AscendC::MicroAPI::Add(gradOutputUBIdxLineInW, gradOutputUBIdxLineInW, gradOutputUBIdxDivKW, pregU32MaskAll);
-                // 反加W
+
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(gradStWIdx));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdxLineInW, regConst, pregU32MaskAll);
-                // 反加High
+
                 AscendC::MicroAPI::Duplicate(regConst, INDEX(highOffset));
                 AscendC::MicroAPI::Add(gradOutputUBIdx, gradOutputUBIdx, regConst, pregU32MaskAll);
 
@@ -1256,11 +1109,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
             gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr);
     }
 
-    // 如果是bfloat16_t 需要在外面cast
     if constexpr (std::is_same<T, bfloat16_t>::value) {
-        // 搬入再搬出
-        // 数据搬运 不需要这些 理由很简单 所有ub上的数据都是本核内生成的 不需要在读取的时候提升精度
-        // 唉还以为这么简单呢 还是得DataCopyGather 没招了
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::RegTensor<int32_t> gradInputUbIdx;
@@ -1271,20 +1120,19 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
             AscendC::MicroAPI::MaskReg allMaskU32 =
                 AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
             AscendC::MicroAPI::MaskReg pregT = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
-            // 32 到 16
+
             AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16,
                 (AscendC::MicroAPI::RegTensor<uint32_t>&)gradInputUbIdx, allMaskU32);
-            // 将它视为32位数据 取低16位放入前者
+
             AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
             AscendC::MicroAPI::DataCopyGather(gradRegT, gradAddr, parallelRegIndexU16, pregT);
-            // 将它视为16位数据 以高16位填充符号位的形式放入前者
+
             AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT,
                                     (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT);
             AscendC::MicroAPI::Cast<COMPUTE_TYPE, T, castTraitTF32>(gradOutputUbValue, gradRegT, allMaskU32);
             AscendC::MicroAPI::DataCopy(gmGradInputF32Addr, gradOutputUbValue, allMaskU32);
         }
     }
-    // S等V
     PIPE_V_S();
     DoGradInputAccUb(gradInputLoopCount, gradInputUbIdxValue, gradAddr, yAddr,
         gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
@@ -1299,7 +1147,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     Duplicate(yLocal, COMPUTE_TYPE(0), calCount);
     LocalTensor<T> gradLocal = gradInputQue_.DeQue<T>();
 
-    // TODO：拆到Que 并且修改tiling
     LocalTensor<INDEX> gmhighIdxLocal = gmhighIdx.DeQue<INDEX>();
     LocalTensor<INDEX> gmKernelSizeLocal = gmKernelSize.DeQue<INDEX>();
     LocalTensor<INDEX> gmStDLocal = gmStD.DeQue<INDEX>();
@@ -1308,7 +1155,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     LocalTensor<INDEX> gmEdHLocal = gmEdH.DeQue<INDEX>();
     LocalTensor<INDEX> gmStWLocal = gmStW.DeQue<INDEX>();
     LocalTensor<INDEX> gmEdWLocal = gmEdW.DeQue<INDEX>();
-    //UB
+
     __local_mem__ COMPUTE_TYPE* yAddr = (__local_mem__ COMPUTE_TYPE*)yLocal.GetPhyAddr();
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
     __local_mem__ INDEX* gmHighIdxAddr = (__local_mem__ INDEX*)gmhighIdxLocal.GetPhyAddr();
@@ -1319,7 +1166,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     __local_mem__ INDEX* gmEdHAddr = (__local_mem__ INDEX*)gmEdHLocal.GetPhyAddr();
     __local_mem__ INDEX* gmStWAddr = (__local_mem__ INDEX*)gmStWLocal.GetPhyAddr();
     __local_mem__ INDEX* gmEdWAddr = (__local_mem__ INDEX*)gmEdWLocal.GetPhyAddr();
-    // 如果是bfloat16需要额外空间
+
     LocalTensor<COMPUTE_TYPE> gmGradInputF32Local;
     __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr;
     if constexpr (std::is_same<T, bfloat16_t>::value) {
@@ -1328,22 +1175,20 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::Compute()
     }
 
     uint32_t gradInputUbIdx = 0;
-    // 每批处理256B / int32(int64) 个gradInput Nonono 这里也得w 合w 合hw 合dhw TODO:当gradInput离散搬进来后 可以for循环一把搞
     for (int32_t i = 0; i < gradInputLoopCount; ++i) {
         DoAllGradInputProcess(static_cast<uint32_t>(GRADINPUT_ONE_VL), gradInputUbIdx, gradAddr, yAddr,
             gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
             gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr, gmGradInputF32Addr);
         gradInputUbIdx += GRADINPUT_ONE_VL;
     }
-    
-    // 尾块 这个是指的gradInput的尾块
+
     if (gradInputLoopTail > 0)
     {
         DoAllGradInputProcess(gradInputLoopTail, gradInputUbIdx, gradAddr, yAddr,
             gmStDAddr, gmEdDAddr, gmStHAddr, gmEdHAddr,
             gmStWAddr, gmEdWAddr, gmHighIdxAddr, gmKernelSizeAddr, gmGradInputF32Addr);
     }
-    // 回填的时候cast回去 所以中间都不用考虑了
+
     if constexpr (std::negation<std::is_same<T, COMPUTE_TYPE>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
