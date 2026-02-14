@@ -262,10 +262,10 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     gmA_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
     gmB_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr) + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
     gmC_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr) + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
-    if (isBias_) {
-        auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1, params.problemShape.n));
-        gmBias_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
-    }
+    //if (isBias_) {
+    auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1, params.problemShape.n));
+    gmBias_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
+    //}
     //TODO
     auto layoutX1Scale = MakeScaleANDLayout(AscendC::Te::MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
     auto layoutX2Scale = MakeScaleBNDLayout(AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
@@ -290,7 +290,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         auto gmBlockB = gmB_(AscendC::Te::MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_K>(singleShape), Get<MNK_N>(singleShape)));
         auto gmBlockX1Scale = gmX1scale_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_K>(singleShape)));
         auto gmBlockX2Scale = gmX2scale_(AscendC::Te::MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_K>(singleShape), Get<MNK_N>(singleShape)));
-        auto gmBlockBias = gmBias_(AscendC::Te::MakeCoord(1, Get<1>(blockIdx)), AscendC::Te::MakeShape(1, Get<MNK_N>(singleShape)));
+        auto gmBlockBias = gmBias_(AscendC::Te::MakeCoord(1L, Get<1>(blockIdx)), AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
         auto gmBlockC = gmC_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockX1Scale, gmBlockX2Scale, gmBlockBias, gmBlockC, singleShape);
     }
