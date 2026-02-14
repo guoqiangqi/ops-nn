@@ -16,6 +16,10 @@
 #include "max_pool_grad_with_argmax_tiling.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "log/log.h"
+#include "error_util.h"
+#include "platform/platform_info.h"
 
  using namespace AscendC;
  using namespace ge;
