@@ -44,7 +44,7 @@ private:
     int64_t normBlockIndices_ = 0;
     int64_t tailBlockIndices_ = 0;
     int64_t usedCoreNum_ = 0;
-    int64_t workSpacesSize_ = 0;
+    int64_t workspacesSize_ = 0;
     
 };
 }

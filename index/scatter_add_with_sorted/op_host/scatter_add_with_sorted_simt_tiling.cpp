@@ -20,6 +20,7 @@ namespace optiling {
 
 static constexpr int64_t SIMT_INNER_THRES = 128;
 static constexpr int64_t COL_TILING_THRES = 8 * 1024;
+static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TEN = 10;
 static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
 
@@ -67,7 +68,12 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
 {
-    workSpacesSize_ = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    workspacesSize_ = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (isDeterminTemplate_) {
+        uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
+                                      usedCoreNum_ * DOUBLE * indicesDtypeSize_;
+        workspacesSize_ += userWorkspacesSize;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
