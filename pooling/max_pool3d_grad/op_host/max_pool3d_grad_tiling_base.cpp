@@ -139,7 +139,7 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, padMode);
         std::string padModeStr = padMode;
         OP_TILING_CHECK(
-            IsInvalidPaddingMode(padModeStr),
+            IsInvalidPaddingModeWithCalculated(padModeStr),
             VECTOR_INNER_ERR_REPORT_TILIING(context_, "MaxPool3DGradTilingBase: not support padmode %s", padModeStr.c_str()),
             return ge::GRAPH_FAILED);
 

@@ -21,16 +21,16 @@ constexpr int64_t MAX_INT32 = 2147483647;
 static constexpr int64_t DIGIT_TWO = 2;
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
- if (inShape.IsScalar()) {
-   return g_vec_1_shape;
- }
- return inShape;
-}
-
 static bool IsInvalidPaddingMode(std::string padMode)
 {
     const std::set<std::string> supportedPadModeList = {"SAME", "VALID"};
+    bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
+    return padModeInValid;
+}
+
+static bool IsInvalidPaddingModeWithCalculated(std::string padMode)
+{
+    const std::set<std::string> supportedPadModeList = {"SAME", "VALID", "CALCULATED"};
     bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
     return padModeInValid;
 }
