@@ -22,8 +22,10 @@ namespace ops {
 constexpr size_t INDEX_ATTR_DST_TYPE = 2;
 constexpr size_t INDEX_ATTR_ROW_BLOCK_SIZE = 3;
 constexpr size_t INDEX_ATTR_COL_BLOCK_SIZE = 4;
+constexpr size_t INPUT_DIM_ONE = 1;
 constexpr size_t INPUT_DIM_TWO = 2;
 constexpr size_t INPUT_DIM_THREE = 3;
+constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 
 graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* context)
 {
@@ -39,6 +41,10 @@ graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int32_t* rowBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_ROW_BLOCK_SIZE);
     const int32_t* colBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_COL_BLOCK_SIZE);
+    if ((*rowBlockSize) <= 0 || (*colBlockSize) <= 0) {
+        OP_LOGD(context, "rowBlockSize or colBlockSize is invalid, please check!");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape* outputShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
@@ -62,9 +68,17 @@ graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* conte
         
         *outputShape = *inputXShape;
         scaleShape->SetDimNum(INPUT_DIM_TWO);
-        // In practice, the number of rows in each group may not be divisible by rowBlockSize, so we allocate additional space for groupNum here.
-        scaleShape->SetDim(0, dim0 / static_cast<int64_t>(*rowBlockSize) + groupNum);
-        scaleShape->SetDim(1, Ops::Base::CeilDiv(dim1, static_cast<int64_t>(*colBlockSize)));
+        if (dim0 == UNKNOWN_DIM_VALUE || groupNum == UNKNOWN_DIM_VALUE || Ops::Base::IsUnknownRank(*inputGroupListShape)) {
+            scaleShape->SetDim(0, UNKNOWN_DIM_VALUE);
+        } else {
+            // In practice, the number of rows in each group may not be divisible by rowBlockSize, so we allocate additional space for groupNum here.
+            scaleShape->SetDim(0, dim0 / static_cast<int64_t>(*rowBlockSize) + groupNum);
+        }
+        if (dim1 == UNKNOWN_DIM_VALUE) {
+            scaleShape->SetDim(1, UNKNOWN_DIM_VALUE);
+        } else {
+            scaleShape->SetDim(1, Ops::Base::CeilDiv(dim1, static_cast<int64_t>(*colBlockSize)));
+        }
     } else if (inputXShape->GetDimNum() == INPUT_DIM_THREE) {
         int64_t dim0 = inputXShape->GetDim(0);
         int64_t dim1 = inputXShape->GetDim(1);
@@ -76,10 +90,22 @@ graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* conte
         
         *outputShape = *inputXShape;
         scaleShape->SetDimNum(INPUT_DIM_THREE);
-        scaleShape->SetDim(0, dim0);
-        // In practice, the number of rows in each group may not be divisible by rowBlockSize, so we allocate additional space for groupNum here.
-        scaleShape->SetDim(1, dim1 / static_cast<int64_t>(*rowBlockSize) + groupNum);
-        scaleShape->SetDim(INPUT_DIM_TWO, Ops::Base::CeilDiv(dim2, static_cast<int64_t>(*colBlockSize)));
+        if (dim0 == UNKNOWN_DIM_VALUE) {
+            scaleShape->SetDim(0, UNKNOWN_DIM_VALUE);
+        } else {
+            scaleShape->SetDim(0, dim0);
+        }
+        if (dim1 == UNKNOWN_DIM_VALUE || groupNum == UNKNOWN_DIM_VALUE || Ops::Base::IsUnknownRank(*inputGroupListShape)) {
+            scaleShape->SetDim(1, UNKNOWN_DIM_VALUE);
+        } else {
+            // In practice, the number of rows in each group may not be divisible by rowBlockSize, so we allocate additional space for groupNum here.
+            scaleShape->SetDim(1, dim1 / static_cast<int64_t>(*rowBlockSize) + groupNum);
+        }
+        if (dim2 == UNKNOWN_DIM_VALUE) {
+            scaleShape->SetDim(2, UNKNOWN_DIM_VALUE);
+        } else {
+            scaleShape->SetDim(2, Ops::Base::CeilDiv(dim2, static_cast<int64_t>(*colBlockSize)));
+        }
     } else {
         OP_LOGE(context, "only support input dim num is 2 or 3, infershape failed");
         return ge::GRAPH_FAILED;
