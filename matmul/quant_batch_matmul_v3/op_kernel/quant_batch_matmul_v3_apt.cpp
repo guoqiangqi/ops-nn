@@ -37,7 +37,10 @@
 #else
 #include "kernel_operator.h"
 #endif
-
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
+ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
+#include "arch35/qbmm_int4_to_int8_preprocess_cmct.h"
+#endif
 #ifdef __CCE_KT_TEST__
 #define UT_STATIC static
 #else
@@ -95,6 +98,12 @@ using namespace matmul;
         FORMAT_X2 == FORMAT_ND
 #else
 #define CUBE_TEMPLATE_ND false
+#endif
+
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4)
+#define CUBE_TEMPLATE_INT4  (ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4)
+#else
+#define CUBE_TEMPLATE_INT4 false
 #endif
 
 #if defined(FORMAT_X1) && FORMAT_X1 == FORMAT_FRACTAL_NZ
@@ -156,6 +165,18 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
     } while (0)
+#endif
+
+#if CUBE_TEMPLATE_ND && CUBE_TEMPLATE_INT4
+#define QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
+ 	     do {                                                                                                     \
+ 	         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);   \
+ 	         /* 使用user1作为workspaceConverted存储转换后的int8数据 */                                             \
+ 	         /* 调用预处理函数将int4输入转换为int8后调用cube matmul */                                              \
+ 	         QbmmInt4ToInt8PreprocessKernel<int4_t, int4_t, DTYPE_SCALE, DTYPE_Y,              \
+ 	             DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,    \
+ 	             user1, &tilingData);                                                                             \
+ 	     } while (0)
 #endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE>
@@ -346,6 +367,20 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
+#endif
+#if CUBE_TEMPLATE_ND && CUBE_TEMPLATE_INT4
+    if constexpr (AscendC::IsSameType<AscendC::int4b_t, DTYPE_X2>::value &&
+                PL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS && TPL_ATRANS == 0) {
+        if constexpr (TPL_BTRANS == 0) {
+            QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
+                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0);
+        } else if constexpr (TPL_BTRANS == 1) {
+            QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
+                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                Cmct::Gemm::layout::RowMajorAlign, 0);
+        }
+    }
 #endif
         }
     }

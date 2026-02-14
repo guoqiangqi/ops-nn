@@ -38,6 +38,7 @@ constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+constexpr uint64_t BYTES_ALIGN_SIZE = 32UL;
 }
 
 namespace optiling {
@@ -88,10 +89,18 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
+    // 此处可以再把shape限制加上，以更精确定位int4场景
+    // 支持双int4输入：x1和x2都必须为int4，x2scale必须为uint64或int64，输出y必须为fp16，x1scale必须为空   
+    isDualInt4_ = inputParams_.aDtype == ge::DT_INT4 &&
+                  inputParams_.bDtype == ge::DT_INT4 &&
+                  inputParams_.cDtype == ge::DT_FLOAT16 &&
+                  inputParams_.isDoubleScale == false && // x1scale必须为空
+                  (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+    printf("!!!!!!!!!! in IsCapable isDualInt4_ is %s now !!!\n", isDualInt4_?"true" : "false" );
     return (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel ||
              inputParams_.isPerBlock) &&
             inputParams_.bFormat == ge::FORMAT_ND) ||
-           isMxfp8;
+           isMxfp8 || isDualInt4_;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
@@ -112,7 +121,26 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     AdaptiveSlidingWindowTiling::SetBf16Compat();
+
+    // 双int4输入时，kernel实际处理的是转换后的int8数据，需要临时修改dtype用于L1计算
+    ge::DataType origADtype = inputParams_.aDtype;
+    ge::DataType origBDtype = inputParams_.bDtype;
+    if (isDualInt4_) {
+        printf("!!!!!!!!!! in DoOpTiling change int8 now !!!\n");
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+        OP_LOGD(inputParams_.opName, "Dual int4 input, temporarily change dtype to INT8 for L1 calculation");
+    }
+
     AdaptiveSlidingWindowTiling::CalL1Tiling();
+
+    if (isDualInt4_) {
+        // 恢复原始dtype
+        printf("!!!!!!!!!! in DoOpTiling recover int8 now !!!\n");
+        inputParams_.aDtype = origADtype;
+        inputParams_.bDtype = origBDtype;
+    }
+
     if (inputParams_.isPertoken) {
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }
@@ -179,8 +207,16 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
         uint64_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
         kL1 = stepK * tilingData_.matmulTiling.baseK;
     }
-    uint64_t usedL1Size =
-        GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+
+    uint64_t usedL1Size;
+    if (isDualInt4_) {
+        printf("!!!!!!!!!! in CalculateNBufferNum4Cube int8 B矩阵L1空间 now !!!\n");
+        // 按int8计算B矩阵L1空间: baseN * kL1 * sizeof(int8) * L1_FOUR_BUFFER
+        usedL1Size = basicTiling_.baseN * kL1 * sizeof(int8_t) * L1_FOUR_BUFFER;
+    } else {
+        usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    }
+
     if (inputParams_.isPerChannel) {
         usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.scaleDtype) * L1_TWO_BUFFER;
     }
@@ -189,10 +225,21 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
     }
     if (isAFullLoad_) {
         uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, !inputParams_.transA ? CUBE_REDUCE_BLOCK : CUBE_BLOCK);
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype);
+        if (isDualInt4_) {
+            printf("!!!!!!!!!! in CalculateNBufferNum4Cube int8 A矩阵L1空间 isAFullLoad_ now !!!\n");
+            // 按int8计算A矩阵L1空间: baseM * kAligned * sizeof(int8)
+            usedL1Size += basicTiling_.baseM * kAligned * sizeof(int8_t);
+        } else {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype);
+        }
     } else {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) *
-                    L1_FOUR_BUFFER;
+        if (isDualInt4_) {
+            printf("!!!!!!!!!! in CalculateNBufferNum4Cube int8 A矩阵L1空间 now !!!\n");
+            // 按int8计算A矩阵L1空间: baseM * kL1 * sizeof(int8) * L1_FOUR_BUFFER
+            usedL1Size += basicTiling_.baseM * kL1 * sizeof(int8_t) * L1_FOUR_BUFFER;
+        } else {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+        }
     }
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
     if (tilingData_.matmulTiling.nBufferNum == L1_FOUR_BUFFER) {
@@ -229,6 +276,16 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
+uint64_t AdaptiveSlidingWindowBasicAPITiling::GetKernelType() const
+{
+    // 双int4输入场景需要使用int4预处理kernel类型
+    if (isDualInt4_) {
+        printf("!!!!!!!!!! in GetKernelType return TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS !!!\n");
+        return static_cast<uint64_t>(QuantBatchMatmulV3Arch35TilingKey::TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS);
+    }
+    return AdaptiveSlidingWindowTiling::GetKernelType();
+}
+
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
@@ -251,6 +308,22 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetWorkspaceSize()
+{
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    // 双int4输入需要额外的workspace用于存储转换后的int8数据: (A+B)*batchC*sizeof(int8) = m*k*batchC + k*n*batchC
+    if (isDualInt4_) {
+        printf("!!!!!!!!!! in GetWorkspaceSize int8 额外的workspace  now !!!\n");
+        uint64_t batchC = inputParams_.batchC;
+        uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize * batchC;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize * batchC;
+        uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size + bInt8Size, BYTES_ALIGN_SIZE);
+        workspaceSize_ += convertWorkspaceSize;
+        OP_LOGD(inputParams_.opName, "Dual int4 input, add convert workspace: %lu bytes", convertWorkspaceSize);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
 {
     if (!AdaptiveSlidingWindowTiling::CalcBasicBlock()) {
@@ -268,10 +341,6 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad();
-            // 切低阶api大于1轮时，A全载的mBlockCnt超过1时不能使能尾块切分，否则以当前blocksch会有精度问题
-            if (adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && adaptiveWin_.mBlockCnt != 1UL) {
-                adaptiveWin_.nTailTile = 1UL;
-            }
         } else {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlock();
         }
@@ -285,8 +354,15 @@ void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
         isAFullLoad_ = false;
         return;
     }
-    uint64_t singleCoreASize =
-        GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
+    uint64_t singleCoreASize = 0;
+    if (isDualInt4_) {
+        // int4转换后为int8，按int8计算: m * k * sizeof(int8)
+        printf("!!!!!!!!!! in GetWorkspaceSize int8 额外的workspace  now !!!\n");
+        singleCoreASize = static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize * sizeof(int8_t);
+    } else {
+        singleCoreASize = GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize,
+                                              inputParams_.aDtype);
+    }
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
