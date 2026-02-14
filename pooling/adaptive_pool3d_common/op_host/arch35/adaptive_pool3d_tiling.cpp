@@ -33,10 +33,13 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
         OP_LOGE(context_->GetNodeName(), "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
     input_.indicesDtype = indicesDtype;
 
+    int64_t attrDtype = DTYPE_INT32;
     auto attrPtr = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
     const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
-    int64_t attrDtype = attrDtypePtr != nullptr ? *attrDtypePtr : DTYPE_INT32;
+    if (attrDtypePtr != nullptr) {
+        attrDtype = *attrDtypePtr;
+    }
     OP_CHECK_IF(
         attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
         OP_LOGE(context_->GetNodeName(), "The attrs indices dtype should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
