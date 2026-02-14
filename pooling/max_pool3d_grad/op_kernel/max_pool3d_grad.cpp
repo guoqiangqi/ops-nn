@@ -1,3 +1,8 @@
+#include "kernel_operator.h"
+#include "../inc/load_store_utils.h"
+#include "../inc/platform.h"
+#include "../inc/kernel_utils.h"
+
 using namespace MaxPool3DGradOp;
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
 __global__ __aicore__ void max_pool3d_grad(
