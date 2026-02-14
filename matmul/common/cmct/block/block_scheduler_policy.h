@@ -32,7 +32,7 @@ struct IterateKScheduler {};
 struct QuantIterateKScheduler {};
 template <uint64_t FULL_LOAD_MODE_ = 0>
 struct QuantBatchMatmulV3Scheduler {
-    static constexpr uint64_t fullLoadMode = FULL_LOAD_MODE_;
+    static constexpr uint64_t FULL_LOAD_MODE = FULL_LOAD_MODE_;
 };
 } // namespace Gemm
 } // namespace Cmct

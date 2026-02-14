@@ -224,7 +224,12 @@ public:
         }
 
         int64_t mSplitIdx = (blockIdx_ % totalTailTile_) % mTailTile_;
-        int64_t nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
+        int64_t nSplitIdx = 0;
+        if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
+            nSplitIdx = blockIdx_ / mCnt_ % nTailTile_;
+        } else {
+            nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
+        }
         mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
         nSplitAddrOffset_ = nSplitIdx * singleCoreNSplit;
         if (mSplitAddrOffset_ >= singleCoreM || nSplitAddrOffset_ >= singleCoreN) {
@@ -265,7 +270,8 @@ public:
         int64_t tileIdx = newBlockIdx + roundIdx_ * blockNum_;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
             Get<MNK_M>(blockCoord) = blockIdx_ % mCnt_;
-            Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ / nTailTile_;
+            int64_t curNTailTile = (roundIdx_ == round_ - 1) ? nTailTile_ : 1;
+            Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ / curNTailTile;
             roundIdx_++;
             return true;
         }
