@@ -23,7 +23,7 @@
 namespace InplaceIndexFillSimt {
 using namespace AscendC;
 
-constexpr uint32_t THREAD_NUM = 512;
+constexpr uint32_t THREAD_NUM = 1024;
 
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 class InplaceIndexFillSimtImpl {
@@ -65,7 +65,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
         COM_T mIdx = Simt::UintDiv(static_cast<COM_T>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
         COM_T qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
         COM_T nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
-        // 少一个判断是否索引越界？？？？？
+        if (nIdx < 0 && nIdx > n) {
+            continue;
+        }
         COM_T offset = pIdx * n * q + nIdx * q + qIdx;
         x[offset] = fillValue;
     }
