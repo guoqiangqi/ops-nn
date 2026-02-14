@@ -30,7 +30,7 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape)
   return inShape;
 }
 
-ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesType()
+ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype()
 {
     auto outputIndicesDesc = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
@@ -42,6 +42,14 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetAndCheckIndicesType()
         input_.dIn * input_.hIn * input_.wIn > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && indicesDtype != ge::DT_INT64,
         OP_LOGE(context_->GetNodeName(), "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
     input_.indicesDtype = indicesDtype;
+
+    auto attrPtr = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
+    const int* attrDtypePtr = attrPtr->GetAttrPointer<int>(1);
+    int64_t attrDtype = attrDtypePtr != nullptr ? *attrDtypePtr : DTYPE_INT32;
+    OP_CHECK_IF(
+        attrDtype != DTYPE_INT32 && attrDtype != DTYPE_INT64,
+        OP_LOGE(context_->GetNodeName(), "The attrs indices dtype should be DT_INT64 or DT_INT32"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

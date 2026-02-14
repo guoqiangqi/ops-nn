@@ -38,7 +38,7 @@ bool AdaptiveMaxPool3DTilingSimt::IsCapable()
 
 ge::graphStatus AdaptiveMaxPool3DTilingSimt::DoOpTiling()
 {
-    OP_CHECK_IF(AdaptivePool3dBaseTiling::GetAndCheckIndicesType() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3d get indices dtype failed."), return ge::GRAPH_FAILED);
     tilingData_->nDim = input_.nIn;
     tilingData_->cDim = input_.cIn;

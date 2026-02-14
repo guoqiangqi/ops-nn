@@ -92,7 +92,7 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
-    ge::graphStatus GetAndCheckIndicesType();
+    ge::graphStatus GetAndCheckIndicesDtype();
     ge::graphStatus GetAndCheckDataFormat();
     uint64_t CalKernelMax(uint64_t inSize, uint64_t outSize);
 };

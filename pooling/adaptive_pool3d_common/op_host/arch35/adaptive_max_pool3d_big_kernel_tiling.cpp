@@ -105,7 +105,7 @@ void AdaptiveMaxPool3dBigKernelTiling::SetTilingData()
 ge::graphStatus AdaptiveMaxPool3dBigKernelTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigKernelTiling DoOpTiling start.");
-    OP_CHECK_IF(AdaptivePool3dBaseTiling::GetAndCheckIndicesType() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(AdaptivePool3dBaseTiling::GetAndCheckIndicesDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3d indices dtype unexpected"), return ge::GRAPH_FAILED);
     DoBlockTiling();
     SetTilingData();
