@@ -38,7 +38,7 @@ public:
     __aicore__ inline void Process()
     {
         if ASCEND_IS_AIV {
-            // OutputClearZeroWithUb2Gm();
+            OutputClearZeroWithUb2Gm();
         }
         if ASCEND_IS_AIC {
             CrossCoreWaitFlag(VEC_FALG_ID);
@@ -55,10 +55,10 @@ public:
             SyncAllCores();
             return;
         }
-        uint64_t offset = clearSizePerCore * GetBlockIdx();
-        uint64_t tail = outputSize_ - offset;
-        clearSizePerCore = tail > clearSizePerCore ? clearSizePerCore : tail;
-        InitOutput<float>(yGm_[offset], clearSizePerCore, 0.0f);
+        // uint64_t offset = clearSizePerCore * GetBlockIdx();
+        // uint64_t tail = outputSize_ - offset;
+        // clearSizePerCore = tail > clearSizePerCore ? clearSizePerCore : tail;
+        // InitOutput<float>(yGm_[offset], clearSizePerCore, 0.0f);
         SyncAllCores();
     }
 
@@ -81,14 +81,14 @@ protected:
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData *tilingData)
     {
-        uint64_t mSize = static_cast<uint64_t>(tilingData->dwTiling.cout);
-        uint64_t nSize = static_cast<uint64_t>(tilingData->dwTiling.cin) * tilingData->dwTiling.dk *
-            tilingData->dwTiling.hk * tilingData->dwTiling.wk;
-        if (tilingData->dwTiling.group > 1) {
-            nSize = static_cast<uint64_t>(tilingData->dwTiling.cin / tilingData->dwTiling.group) *
-                tilingData->dwTiling.dk * tilingData->dwTiling.hk * tilingData->dwTiling.wk;
-        }
-        outputSize_ = mSize * nSize;
+        // uint64_t mSize = static_cast<uint64_t>(tilingData->dwTiling.cout);
+        // uint64_t nSize = static_cast<uint64_t>(tilingData->dwTiling.cin) * tilingData->dwTiling.dk *
+        //     tilingData->dwTiling.hk * tilingData->dwTiling.wk;
+        // if (tilingData->dwTiling.group > 1) {
+        //     nSize = static_cast<uint64_t>(tilingData->dwTiling.cin / tilingData->dwTiling.group) *
+        //         tilingData->dwTiling.dk * tilingData->dwTiling.hk * tilingData->dwTiling.wk;
+        // }
+        // outputSize_ = mSize * nSize;
     }
 };
 }  // namespace AscendC
