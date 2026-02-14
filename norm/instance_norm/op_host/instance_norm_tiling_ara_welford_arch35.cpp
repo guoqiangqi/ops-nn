@@ -24,6 +24,7 @@ constexpr int64_t TILINGKEY_ARA_WELFORD = 500000;
 
 constexpr int64_t FP32_BYTE = 4;
 constexpr int64_t FP16_BYTE = 2;
+constexpr int64_t LOG_2 = 2;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t ARA_BINARY_ADD_THRESHOLD = 4;
@@ -134,10 +135,8 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     td_.tilesPerCore = tilesPerCore;
     td_.usedCoreNum = blockNum_;
 
-    int64_t powerOfTwoForR = 1;
-    while (powerOfTwoForR < r) {
-        powerOfTwoForR *= BINARY_ADD_COEF;
-    }
+    uint64_t powerOfTwoForR = std::floor(std::log(r - 1) / std::log(2));
+    powerOfTwoForR = std::pow(LOG_2, powerOfTwoForR);
     td_.powerOfTwoForR = powerOfTwoForR;
 
     return BinaryAddTiling(elemSize, gammaElemSize, tileA0Len);
