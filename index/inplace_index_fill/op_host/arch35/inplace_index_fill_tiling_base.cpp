@@ -122,9 +122,10 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
     // dim处理
     auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
-    // dim越界问题
-    // ！！！！！！
-
+    // dim越界判定
+    OP_CHECK_IF(curDim >= xDim, 
+                OP_LOGE(context_->GetNodeName(), "The dim value is out of bounds: dim is %d, range is [0, %d).", curDim, xDim), 
+                return ge::GRAPH_FAILED);
     inputData.dim = curDim;
     inputData.N = xShape.GetDim(curDim);
     CalculatePQ(xShape, curDim, xDim, inputData);
