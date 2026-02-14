@@ -117,6 +117,14 @@ public:
             return;
         }
         CalBasicBlock();
+        if ASCEND_IS_AIC {
+            AscendC::PRINTF("zzy_process_aic: %d\n", block_idx);
+        }
+
+        if ASCEND_IS_AIV {
+            scendC::PRINTF("zzy_process_aiv: %d\n", block_idx);
+        }
+
         this->dw_.End();
     }
 
@@ -387,6 +395,14 @@ protected:
                     if (GetSubBlockIdx() > 0) {
                         continue;
                     }
+                }
+
+                if ASCEND_IS_AIC {
+                    AscendC::PRINTF("zzy_CalSingleBasicBlock_aic: %d\n", block_idx);
+                }
+
+                if ASCEND_IS_AIV {
+                    AscendC::PRINTF("zzy_CalSingleBasicBlock_aiv: %d\n", block_idx);
                 }
 
                 if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
