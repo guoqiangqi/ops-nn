@@ -116,6 +116,11 @@ ${op_class}/${op_type}/
 - **experimental/**: 自定义算子存放目录
 - **examples/**: 端到端示例（如 add_example）
 
+## 模式支持
+
+- **Eager 模式**: 立即执行
+- **Graph 模式**: 图执行优化
+
 ## 算子实现机制
 
 ### 算子信息库
@@ -141,32 +146,22 @@ ${op_class}/${op_type}/
 - 对 `*_proto.h` 里定义的输出进行 shape 推导
 - 确定每个输出张量的形状信息
 
-**Elementwise 算子的 InferShape**：
-- 对于 Elementwise 计算模式的优化器算子，一般直接将"与输出同名的输入张量的 shape"赋值给"输出张量的 shape"
-- 例如：`apply_momentum` 的输出 `var` 与输入 `var` 同名，因此将输入 `var` 的 shape 赋给输出 `var`
+#### Elementwise 模式 vs Broadcast 模式
+
+**判断标准**：由算子的计算公式和输入形状支持决定
+
+- **Elementwise 模式**：算子的输入仅支持标量和 shape 相同的张量
+  - 例如：所有输入张量的 shape 必须完全一致，如 (10, 10)
+  - 示例算子：`apply_ftrl`, `apply_adagrad_d`, `apply_gradient_descent`, `apply_ftrl_v2`
+
+- **Broadcast 模式**：算子的输入张量支持可被 broadcast 的 shape
+  - 例如：支持输入张量 shape 为 (10, 1) 和 (10, 10) 等可广播的组合
+  - 示例算子：`adam_apply_one`, `adam_apply_one_with_decay`, `adam_apply_one_with_decay_assign`
 
 **工具函数的使用**：
-- 工具函数 `Ops::Base::InferShape4Elewise(context)` 恰好实现了上述功能
-- 该函数会自动查找与输出同名的输入，并将其 shape 赋值给输出
-- 因此，对于 Elementwise 模式的优化器算子，可以直接调用此工具函数简化实现
-
-**示例**：
-```cpp
-// apply_momentum_infershape.cpp
-#include "op_host/infershape_elewise_util.h"
-
-static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* context)
-{
-    OP_LOGD(context, "InferShapeForApplyMomentum begin.");
-    ge::graphStatus ret = ge::GRAPH_FAILED;
-    ret = Ops::Base::InferShape4Elewise(context);  // 使用工具函数
-    OP_CHECK_IF(ret == ge::GRAPH_FAILED,
-                OP_LOGE(context, "InferShapeForApplyMomentum failed."),
-                return ge::GRAPH_FAILED);
-    OP_LOGD(context, "InferShapeForApplyMomentum end");
-    return ret;
-}
-```
+- 工具函数 `Ops::Base::InferShape4Elewise(context)` 实现了 elementwise 模式的 shape 推导
+- 该函数会查找第一个输入的 tensor，并将其 shape 赋值给输出
+- 适用场景：所有 Elementwise 模式的算子
 
 ### Host 侧工具函数
 
@@ -232,13 +227,12 @@ Tiling 将大规模计算任务分解为适合硬件执行的小块，是性能�
 
 **示例**（使用 TilingKey 模板化）：
 ```cpp
-// apply_momentum_tiling.cpp
 // 调用 atvoss 模板的 DoTiling 方法
-EleBaseTiling eleBaseTiling(tilingContext_);
-ret = eleBaseTiling.DoTiling<ApplyMomentumDag<DTYPE_VAR>::OpDag>(tiling_->elewiseTiling);
+ElewiseBaseTiling eleBaseTiling(tilingContext_);
+ret = eleBaseTiling.DoTiling<OpDag>(tiling_->elewiseTiling);
 
 // 如果使用 TilingKey 模板化，将模板化参数传入 GET_TPL_TILING_KEY 自动生成 tilingkey
-tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode, tiling_->useNesterov);
+tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode, /*其他模板参数*/);
 tilingContext_->SetTilingKey(tilingKey);
 
 // 设置使用的核数（tilingdata 中包含 blockDim）
@@ -319,22 +313,22 @@ TilingKey 模板化是一种通过模板参数区分不同实现分支的技术�
 
 在 `*_tiling_key.h` 文件中定义模板参数。
 
-**示例**（apply_momentum）：
+**示例**：
 ```cpp
-// apply_momentum_tiling_key.h
+// ${op_type}_tiling_key.h
 #define TILING_KEY_SEL_0 0
 #define TILING_KEY_SEL_1 1
 #define BIT_WIDTH 1
 
-ASCENDC_TPL_ARGS_DECL(ApplyMomentum,
+ASCENDC_TPL_ARGS_DECL(${OpName},
     ASCENDC_TPL_UINT_DECL(schMode, BIT_WIDTH, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1),
-    ASCENDC_TPL_UINT_DECL(useNesterov, BIT_WIDTH, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1)
+    ASCENDC_TPL_UINT_DECL(param1, BIT_WIDTH, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1)
 );
 
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1),
-        ASCENDC_TPL_UINT_SELECT(useNesterov, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1)
+        ASCENDC_TPL_UINT_SELECT(param1, ASCENDC_TPL_UI_LIST, TILING_KEY_SEL_0, TILING_KEY_SEL_1)
     )
 );
 ```
@@ -343,11 +337,11 @@ ASCENDC_TPL_SEL(
 
 在 Tiling 侧调用 `GET_TPL_TILING_KEY` 时传入模板化参数，自动生成 tilingkey。
 
-**示例**（apply_momentum）：
+**示例**：
 ```cpp
-// apply_momentum_tiling.cpp - SetTilingData()
+// ${op_type}_tiling.cpp - SetTilingData()
 // 将模板化参数传入 GET_TPL_TILING_KEY，自动生成 tilingkey
-tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode, tiling_->useNesterov);
+tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode, tiling_->param1);
 tilingContext_->SetTilingKey(tilingKey);
 ```
 
@@ -355,20 +349,20 @@ tilingContext_->SetTilingKey(tilingKey);
 
 将模板化参数作为 kernel 入口函数的模板参数，使用 `if constexpr` 判断执行分支。
 
-**示例**（apply_momentum）：
+**示例**：
 ```cpp
-// apply_momentum_apt.cpp
+// ${op_type}_apt.cpp
 // 模板参数作为函数模板参数
-template <uint64_t schMode, uint64_t useNesterov>
-__global__ __aicore__ void apply_momentum(...) {
+template <uint64_t schMode, uint64_t param1>
+__global__ __aicore__ void ${op_type}(...) {
     // 使用 if constexpr 根据模板参数判断执行分支
-    if constexpr (static_cast<int>(useNesterov) == 0) {
-        // 使用普通 momentum 算法
-        ElementwiseSch<schMode, ApplyMomentumOp::ApplyMomentumDag<DTYPE_VAR>::OpDag> sch(...);
+    if constexpr (static_cast<int>(param1) == 0) {
+        // 使用某种算法
+        ElementwiseSch<schMode, OpNamespace::OpDag0<DTYPE_VAR>::OpDag> sch(...);
         sch.Process();
-    } else if constexpr (static_cast<int>(useNesterov) == 1) {
-        // 使用 nesterov momentum 算法
-        ElementwiseSch<schMode, ApplyMomentumOp::ApplyNesterovMomentumDag<DTYPE_VAR>::OpDag> sch(...);
+    } else if constexpr (static_cast<int>(param1) == 1) {
+        // 使用另一种算法
+        ElementwiseSch<schMode, OpNamespace::OpDag1<DTYPE_VAR>::OpDag> sch(...);
         sch.Process();
     }
 }
@@ -380,7 +374,8 @@ __global__ __aicore__ void apply_momentum(...) {
 |---------|------|------|--------|
 | `schMode` | `uint64_t` | 调度模式 | 0, 1 |
 | `dataType` | `int32_t` | 数据类型 | 0 (float), 1 (float16), 2 (bfloat16) |
-| `useNesterov` | `uint64_t` | 是否使用 Nesterov | 0 (false), 1 (true) |
+| `param1` | `uint64_t` | 自定义参数1 | 0, 1 |
+| `param2` | `uint64_t` | 自定义参数2 | 0, 1, 2 |
 
 **优势**：
 - ✅ 编译期优化，性能更好
@@ -436,7 +431,7 @@ Kernel 使用 Ascend C 语言编写，针对 AI Core 优化。
 
    - **在 DAG 中绑定**：通过 `Bind` 将自定义 Op 绑定到计算图，与普通 Vec 操作一样使用
 
-   **示例结构**（apply_momentum）：
+   **示例结构**：
    ```cpp
    // 定义自定义 Op，继承 Vec::ElemwiseTernaryOP
    template <typename U, typename T>
@@ -447,11 +442,11 @@ Kernel 使用 Ascend C 语言编写，针对 AI Core 优化。
            LoadOneTensor<U, T>(regAccum, accumAddr, pregUp, sizePerRepeat);
 
            // 使用 MicroAPI 进行计算
-           MicroAPI::Muls(regAccum, regAccum, momentumUp, pregUp);
+           MicroAPI::Muls(regAccum, regAccum, scalarParam, pregUp);
            MicroAPI::Add(regGrad, regAccum, regGrad, pregUp);
 
            // 使用 VF_CALL 调用微指令函数
-           VF_CALL<CalcAccum<U, T>>(accumAddr, gradAddr, accumResAddr, momentumUp, ...);
+           VF_CALL<CalcAccum<U, T>>(accumAddr, gradAddr, accumResAddr, scalarParam, ...);
            #endif
        }
    };
@@ -631,83 +626,9 @@ BroadcastSch<schMode, OpDag> sch(tiling);
 sch.Process(input0, input1, ..., output0, output1, output2);
 ```
 
-### 优化器算子目录结构
-
-```
-optim/
-├── adam_apply_one/
-├── adam_apply_one_with_decay/
-├── adam_apply_one_with_decay_assign/
-├── apply_adagrad_d/
-├── apply_adam_d/
-├── apply_adam_w/
-├── apply_adam_w_quant/
-├── apply_adam_w_v2/
-├── apply_ftrl/              # 重点算子
-├── apply_fused_ema_adam/
-├── apply_gradient_descent/
-└── advance_step/
-```
-
-每个 atvoss 模板算子结构（标准模式，参考 apply_momentum）：
-```
-${op_type}/
-├── op_host/
-│   ├── ${op_type}_def.cpp
-│   ├── ${op_type}_infershape.cpp    # 使用 Ops::Base::InferShape4Elewise 工具函数
-│   ├── arch35/                       # ascend950芯片的tiling实现（芯片隔离）
-│   │   ├── ${op_type}_tiling.h
-│   │   └── ${op_type}_tiling.cpp    # 使用 atvoss 的 EleBaseTiling
-│   ├── CMakeLists.txt               # 指定 TILING_DIR 为 arch35
-│   └── config/
-├── op_kernel/
-│   ├── ${op_type}_apt.cpp           # Kernel 入口
-│   └── arch35/
-│       ├── ${op_type}_dag.h         # DAG 计算图描述
-│       ├── ${op_type}_tiling_key.h  # Tiling 策略 key
-│       └── ${op_type}_tiling_data.h # Tiling 数据结构
-├── op_graph/
-│   ├── ${op_type}_proto.h           # 算子原型
-│   └── CMakeLists.txt
-├── tests/
-│   └── ut/
-├── examples/ (部分算子有)
-├── README.md
-└── CMakeLists.txt
-```
-
-**重要说明**：
-- **tiling 文件位置**：对于 ascend950 芯片，tiling 文件位于 `op_host/arch35/` 子目录，而不是直接在 `op_host/` 目录
-- **InferShape 工具函数**：使用 `Ops::Base::InferShape4Elewise(context)` 简化实现
-- **CMakeLists.txt 配置**：op_host/CMakeLists.txt 中需要明确指定 `TILING_DIR`
-
 ### 算子图引擎
 
 `op_graph/` 目录定义算子在图执行模式下的行为，通过 `*_proto.h` 定义算子原型；通过 fusion_pass 支持算子融合优化。
-
-## 调试和性能分析
-
-### 调试工具
-
-- **printf**: 在 Kernel 中打印标量数据
-  ```cpp
-  AscendC::PRINTF("Tiling blockLength is %llu\n", blockLength_);
-  ```
-
-- **DumpTensor**: Dump 指定 Tensor 内容
-  ```cpp
-  DumpTensor(zLocal, 0, 128);
-  ```
-
-### 性能分析
-
-- **msprof**: 采集算子性能数据
-  ```bash
-  cd build/
-  msprof --application="./test_aclnn_add_example"
-  ```
-
-- **CANN Simulator**: 仿真环境调试，支持无硬件场景开发
 
 ## 开发流程
 
@@ -743,8 +664,7 @@ mkdir -p optim/apply_ftrl_v2/op_kernel/arch35
 ```
 
 **开发流程**：
-1. 查看标准算子实现作为参考（优化器算子优先参考 apply_momentum 算子）
-2. 创建算子目录结构（参考知识库中的算子目录结构）
+1. 创建算子目录结构（参考知识库中的算子目录结构）
 3. 编写算子原型（op_graph/xxx_proto.h）：参考 canndev 中的原型定义
 4. 编写信息库（op_host/xxx_def.cpp）：配置芯片支持的数据类型和输入输出
 5. 编写 InferShape（op_host/xxx_infershape.cpp）：对于 Elementwise 算子，将输出 shape 设为与输出同名的输入 shape
@@ -761,7 +681,7 @@ mkdir -p optim/apply_ftrl_v2/op_kernel/arch35
 
 算子开发完成后，需要在 `scripts/kernel/binary_config/ascendc_config.json` 文件中注册算子配置，以便编译系统能够正确识别和编译该算子。
 
-**配置示例**（参考 apply_momentum 和 apply_ftrl）：
+**配置示例**：
 ```json
 {
   "name": "ApplyFtrlV2",
@@ -816,163 +736,250 @@ mkdir -p optim/apply_ftrl_v2/op_kernel/arch35
   add_graph_plugin_sources()
   ```
 
-#### 2. 编译单算子验证
+#### 2. 编译项目代码并验证
 
-在完成代码开发后，编译单个算子以验证代码正确性：
-
-```bash
-# 使用 login shell 编译指定算子（以 ascend950 芯片为例），并监控编译状态
-# 关键：使用 bash -l 确保环境变量被正确加载
-docker exec -u root -w /home/code/ops-nn 400a181e514d bash -l -c "bash build.sh --jit --soc=ascend950 --ops=apply_ftrl_v2" 2>&1 | grep -E '\[SUCCESS\]|\[ERROR\]|\[FATAL\]|error:' | tail -50
-```
-
-**命令说明**：
-- `-u root`：以 root 用户执行（避免权限问题）
-- `-w /home/code/ops-nn`：指定工作目录
-- `bash -l`：使用 login shell，确保 ~/.bashrc 中的环境变量被正确加载
-- `--jit`：构建运行包但不包含 kernel bin，用于快速验证
-- Docker 容器 ID：`400a181e514d`（预配置的开发环境）
-- `grep -E '\[SUCCESS\]|\[ERROR\]|\[FATAL\]|error:'`：监控关键编译状态信息
-
-**编译状态标志**：
-- ✅ **编译成功**：`[SUCCESS] Build package success!`
-- ❌ **编译失败**：`[ERROR]` 或 `[FATAL]` 或 `error:`
-
-**编译验证要点**：
-- 检查监控输出中的状态标志
-- 编译成功后验证生成文件：`ls -lh /home/code/ops-nn/build_out/cann-ops-nn-custom-linux.x86_64.run`
-- 如有编译错误，根据错误提示修改代码并重新编译
-
-#### 3. 编译项目代码并验证
-
-在验证单个算子可以成功编译后，下一步是编译整个项目代码并安装验证：
+在完成代码开发后，编译整个项目代码并安装验证：
 
 **步骤 1：编译整个项目代码**
 
 ```bash
-# 在 docker 容器内编译整个项目（不指定 --ops 参数）
-docker exec -u root -w /home/code/ops-nn 400a181e514d bash -l -c "bash build.sh --jit --soc=ascend950" 2>&1 | grep -E '\[SUCCESS\]|\[ERROR\]|\[FATAL\]|error:' | tail -50
+# 编译整个项目（需要先 source 环境变量脚本）
+source /mnt/workspace/c00862961/Ascend/cann/set_env.sh && bash build.sh --jit --soc=ascend950 2>&1 | tail -100
 ```
 
 **说明**：
+- **关键**：编译前必须先 source 环境变量脚本 `source /mnt/workspace/c00862961/Ascend/cann/set_env.sh`，否则可能遇到芯片不支持的问题
 - 不指定 `--ops` 参数，编译整个项目
+- `--jit`：构建运行包但不包含 kernel bin，用于快速验证
 - 期望输出：`[SUCCESS] Build package success!`
+- 生成的安装包：`build_out/cann-950-ops-nn_9.0.0_linux-aarch64.run`
 
 **步骤 2：安装生成的包**
 
 ```bash
-# 在 docker 容器内安装项目包
-docker exec -u root -w /home/code/ops-nn/build_out 400a181e514d bash -l -c "./cann-*-ops-nn-*.run --full --quiet --nox11 --install-path=/home/developer/Ascend"
+# 安装项目包
+cd build_out && ./cann-950-ops-nn_9.0.0_linux-aarch64.run --full --quiet --nox11 --install-path=/mnt/workspace/c00862961/Ascend
 ```
 
 **安装参数说明**：
 - `--full`：完整安装
 - `--quiet`：静默安装，减少输出
 - `--nox11`：不安装 X11 依赖
-- `--install-path=/home/developer/Ascend`：指定安装路径
+- `--install-path=/mnt/workspace/c00862961/Ascend`：指定安装路径
+
+**后续操作**：
+安装完成后需要设置环境变量：
+```bash
+export ASCEND_OPP_PATH=/mnt/workspace/c00862961/Ascend/cann/opp
+```
 
 **验证要点**：
 - 编译成功：检查 `[SUCCESS]` 标志
-- 安装成功：无错误信息输出
-- 安装后路径：`/home/developer/Ascend/opp/vendors/custom_nn/op_api/lib`
+- 安装成功：检查输出中的 `Opp package installed successfully!` 消息
+- 安装后路径：`/mnt/workspace/c00862961/Ascend/cann/opp`
+
+**步骤 3：生成测试用例**
+
+在完成算子开发和安装后，需要创建测试用例文件用于验证算子正确性。
+
+**测试用例文件位置**：
+```
+/mnt/workspace/c00862961/code/opstest/vector_st/david/three_group/${op_type}.csv
+```
+
+**测试用例文件格式**：
+
+测试用例使用 CSV 格式，包含以下主要字段：
+
+1. **基本信息字段**：
+   - `testcase_name`: 用例名称（如 apply_ftrl_v2_whitebox_case001）
+   - `op_name`: 算子名称（apply_ftrl_v2）
+
+2. **输入相关字段**：
+   - `stc_input_dtypes`: 静态输入数据类型（元组形式，包含所有输入的数据类型）
+   - `stc_ori_inputs`: 静态输入原始形状
+   - `stc_inputs`: 静态输入形状
+   - `dyn_inputs`: 动态输入形状（支持动态shape的场景）
+   - `dyn_input_dtypes`: 动态输入数据类型
+   - `dyn_ori_inputs`: 动态输入原始形状
+
+3. **输出相关字段**：
+   - `stc_ori_outputs`: 静态输出原始形状
+   - `output_dtypes`: 输出数据类型
+   - `stc_outputs`: 静态输出形状
+   - `output_formats`: 输出格式
+   - `dyn_outputs`: 动态输出形状
+   - `dyn_ori_outputs`: 动态输出原始形状
+
+4. **验证相关字段**：
+   - `precision_tolerances`: 精度容差（如 `(0, 1, 2)`）
+   - `input_data_ranges`: 输入数据范围（每个输入的数据范围）
+
+5. **其他字段**：
+   - `priority`: 用例优先级（1-普通，2-需要BenchmarkCompareStandard）
+   - `remark`: 备注
+
+**测试用例示例**（apply_ftrl_v2）：
+
+```csv
+testcase_name,network_name,op_name,stc_input_dtypes,stc_ori_inputs,stc_ori_outputs,...
+apply_ftrl_v2_whitebox_case001,,apply_ftrl_v2,"('float32', 'float32', ..., 'float32')","((6, 10), ..., ())","((6, 10),)",...
+```
+
+**创建测试用例要点**：
+- 覆盖多种数据类型（float32, float16, bfloat16）
+- 覆盖多种形状（1D到7D各种形状）
+- 包含边界值和特殊值（inf, -inf, nan, 0.0等）
+- 为新增参数设置合理的测试范围
+
+**步骤 4：执行单用例验证**
+
+在生成测试用例后，需要执行单用例验证来检查算子实现的正确性。
+
+**用例选择标准**：
+- 输出tensor元素个数在10000到20000之间的用例
+- 避免选择shape过大的用例，导致测试时间过长
+
+**执行步骤**：
+
+```bash
+# 1. 进入测试工具目录
+cd /mnt/workspace/c00862961/code/opstest/tbetoolkits
+
+# 2. source 环境变量脚本
+source /mnt/workspace/c00862961/Ascend/cann/set_env.sh
+
+# 3. 配置环境变量（打开debug日志和日志打屏）
+export ASCEND_GLOBAL_LOG_LEVEL=0
+export ASCEND_SLOG_PRINT_TO_STDOUT=1
+
+# 4. 执行测试命令
+bash run.sh /mnt/workspace/c00862961/code/opstest/vector_st/david/three_group/${op_type}.csv \
+  -s=false -d=true -c=false -b=false \
+  --pc=1 --overflow-mode=1 --no-memory-check \
+  --1982model=esl \
+  -t=testcase_name
+```
+
+**参数说明**：
+- `-s=false`: 禁用静态模式
+- `-d=true`: 启用动态编译
+- `-c=false`: 禁用const模式
+- `-b=false`: 禁用binary模式
+- `--pc=1`: 每个设备使用1个进程
+- `--overflow-mode=1`: 溢出检测模式
+- `--no-memory-check`: 禁用内存检查
+- `--1982model=esl`: 使用ESL模型
+- `-t=testcase_name`: 指定要执行的测试用例名称
+
+**验证要点**：
+- 编译成功：检查是否有编译错误
+- 测试通过：检查输出中的 `STATUS: PASS`
+- 精度验证：检查 `PRECISION_STATUS: PASS`
+
+**通过标准**：
+- **以精度验证为准**：在仿真模式下，性能数据不统计（DYN_PERF显示为0），导致整体STATUS为FAIL，这是正常现象
+- **算子功能正确的判断标准**：`PRECISION_STATUS: PASS` 且 `DYN_GOLD` 达到100%（或精度容差范围内）
+- 只要精度验证通过，即可认为算子实现正确
+
+**常见问题及解决方法**：
+
+1. **编译错误：Vec::Adds/Adds/Muls 等接口使用不当**
+   - 问题：在DAG计算图中，两个张量相加/相乘应使用 `Vec::Add<T>`/`Vec::Mul<T>`，而非 `Vec::Adds<T>`/`Vec::Muls<T>`
+   - 原因：`Vec::Duplicate` 会将标量转换为张量节点，后续节点继承张量类型
+   - 解决：根据节点实际类型（张量/标量）选择正确的 Vec 接口
+
+2. **算子未找到：Dyn operator xxx not found**
+   - 问题：测试框架无法找到动态编译的算子实现
+   - 可能原因：
+     * 算子只为特定芯片注册（如 ascend950），但测试平台不匹配（如 Ascend910B3）
+     * 动态编译配置问题
+   - 解决：确保测试平台与算子支持的芯片匹配
+
+3. **修改代码后测试仍失败**
+   - 问题：修改 DAG 文件后，单算子编译不会更新头文件
+   - 解决：需要重新编译整个项目（不指定 `--ops` 参数），然后重新安装
+
+4. **STATUS: FAIL 但精度验证通过**
+   - 问题：测试输出显示 `STATUS: FAIL`，但 `PRECISION_STATUS: PASS` 且 `DYN_GOLD: 100.0%`
+   - 原因：仿真模式下不统计性能数据，`DYN_PERF` 显示为 `(0, 0)`，导致整体状态为 FAIL
+   - 解决：这是正常现象，**以精度验证为通过标准**。只要 `PRECISION_STATUS: PASS` 且 `DYN_GOLD` 达到要求，即可认为算子功能正确
+
+**重新编译和安装流程**：
+
+```bash
+# 1. 重新编译整个项目
+source /mnt/workspace/c00862961/Ascend/cann/set_env.sh
+bash build.sh --jit --soc=ascend950
+
+# 2. 重新安装
+cd /mnt/workspace/c00862961/code/ops-nn/build_out
+./cann-950-ops-nn_9.0.0_linux-aarch64.run --full --quiet --nox11 --install-path=/mnt/workspace/c00862961/Ascend
+```
 
 ### 优化器算子代码开发过程
 
 **重要**：开发优化器算子时，**优先以标准算子（apply_momentum）为参考**，而非其他算子。标准算子提供了目录结构、代码风格、实现方式的最佳实践。
 
-优化器算子推荐使用 atvoss 模板：
+#### 优化器算子目录结构
 
-#### ElementwiseSch 算子（如 apply_momentum）
-1. 定义 DAG 计算图在 `op_kernel/arch35/${op_type}_dag.h`
-2. 创建 Tiling 结构 `op_kernel/arch35/${op_type}_tiling_data.h`
-3. 设置模板参数 `op_kernel/arch35/${op_type}_tiling_key.h`
-4. 创建 Tiling 头文件 `op_host/arch35/${op_type}_tiling.h`（注意：在 arch35 子目录）
-5. 创建 Tiling 实现文件 `op_host/arch35/${op_type}_tiling.cpp`
-6. 实现主 Kernel `op_kernel/${op_type}_apt.cpp` 调用 `ElementwiseSch`
-7. Host 端使用 `EleBaseTiling` 进行 Tiling
-8. **InferShape 使用工具函数** `Ops::Base::InferShape4Elewise(context)`
-9. **op_host/CMakeLists.txt 指定 TILING_DIR** 为对应芯片目录（如 arch35）
+optim 目录包含多种优化器算子的实现：
 
-#### Elementwise 模式 vs Broadcast 模式
+```
+optim/
+├── adam_apply_one/
+├── adam_apply_one_with_decay/
+├── adam_apply_one_with_decay_assign/
+├── apply_adagrad_d/
+├── apply_adam_d/
+├── apply_adam_w/
+├── apply_adam_w_quant/
+├── apply_adam_w_v2/
+├── apply_ftrl/
+├── apply_fused_ema_adam/
+├── apply_gradient_descent/
+├── advance_step/
+└── apply_momentum/         # 标准参考算子
+```
 
-**判断标准**：由算子的计算公式和输入形状支持决定
+每个 atvoss 模板优化器算子的标准目录结构：
 
-- **Elementwise 模式**：算子的输入仅支持标量和 shape 相同的张量
-  - 例如：所有输入张量的 shape 必须完全一致，如 (10, 10)
-  - 示例算子：`apply_ftrl`, `apply_adagrad_d`, `apply_gradient_descent`, `apply_ftrl_v2`
-
-- **Broadcast 模式**：算子的输入张量支持可被 broadcast 的 shape
-  - 例如：支持输入张量 shape 为 (10, 1) 和 (10, 10) 等可广播的组合
-  - 示例算子：`adam_apply_one`, `adam_apply_one_with_decay`, `adam_apply_one_with_decay_assign`
+```
+${op_type}/
+├── op_host/
+│   ├── ${op_type}_def.cpp
+│   ├── ${op_type}_infershape.cpp    # 使用 Ops::Base::InferShape4Elewise 工具函数
+│   ├── arch35/                       # ascend950芯片的tiling实现（芯片隔离）
+│   │   ├── ${op_type}_tiling.h
+│   │   └── ${op_type}_tiling.cpp    # 使用 atvoss 的 ElewiseBaseTiling
+│   ├── CMakeLists.txt               # 指定 TILING_DIR 为 arch35
+│   └── config/
+├── op_kernel/
+│   ├── ${op_type}_apt.cpp           # Kernel 入口
+│   └── arch35/
+│       ├── ${op_type}_dag.h         # DAG 计算图描述
+│       ├── ${op_type}_tiling_key.h  # Tiling 策略 key
+│       └── ${op_type}_tiling_data.h # Tiling 数据结构
+├── op_graph/
+│   ├── ${op_type}_proto.h           # 算子原型
+│   └── CMakeLists.txt
+├── tests/
+│   └── ut/
+├── examples/ (部分算子有)
+├── README.md
+└── CMakeLists.txt
+```
 
 **重要说明**：
-1. Elementwise/Broadcast 模式与 D 实现/非D 实现是两个独立的维度，无直接关联。
-2. **D实现与非D实现仅为开发过程中的通俗定义，并不是通用定义，不要在原型文件等对外接口中体现**。
+- **tiling 文件位置**：对于 ascend950 芯片，tiling 文件位于 `op_host/arch35/` 子目录，而不是直接在 `op_host/` 目录
+- **InferShape 工具函数**：使用 `Ops::Base::InferShape4Elewise(context)` 简化实现
+- **CMakeLists.txt 配置**：op_host/CMakeLists.txt 中需要明确指定 `TILING_DIR`
 
-#### BroadcastSch 算子（如 adam_apply_one）
-1. 定义支持广播的 DAG 计算图
-2. 直接使用 `BroadcastSch` 调度器
-3. 输入数据使用 `Vec::CopyInBrc`
-4. 不需要单独的 Tiling 数据结构
+优化器算子推荐使用 atvoss 模板实现。
 
-#### 优化器算子的原地更新设计
+#### 重点算子：apply_momentum（标准参考算子）
 
-优化器算子一般为原地更新算子：原型定义中的输出 `var` 与输入 `var` 同名，表示输出与输入同地址。
-
-当优化器算子的计算过程中有多个参数需要被更新时，算子区分为 **D 实现** 和 **非D 实现**：
-
-**非D 实现**（如 `apply_ftrl`）：
-- 算子名称不带 `_d` 后缀
-- 原型 `*_proto.h` 中定义的输出仅包含 var
-- Kernel 入口的 `*_apt.cpp` 文件中，入口函数入参仅包含一个输出，函数内命名为 `var_out` 用于与输入 `var` 区分
-- 但在入口函数内部的 `sch.Init` 中要将其他需要更新的参数以原名作为入参传入，表示同地址更新
-- Dag 计算图中使用 `CopyOut` 将对应参数搬出
-
-**D 实现**（如 `apply_adagrad_d`）：
-- 算子名称带 `_d` 后缀
-- 原型 `*_proto.h` 中定义的输出包含所有需要更新的参数
-- Kernel 入口的 `*_apt.cpp` 文件中，入口函数入参包含所有输出，函数内命名为 `*_out` 用于与输入区分
-- 入口函数内部的 `sch.Init` 中将所有 `*_out` 参数作为入参传入，表示同地址更新
-- Dag 计算图中使用 `CopyOut` 将对应参数搬出
-
-#### 优化器算子的参数校验
-
-优化器算子一般为 Elementwise 模板算子，在 tiling 侧调用 atvoss 模板实现 tilingdata 计算之前需要对标量入参和张量入参进行校验，具体校验方式参考 apply_momentum 算子的 tiling 部分
-
-#### 优化器算子开发注意事项
-
-**类名验证**：
-
-在使用 atvoss 模板提供的类时，必须严格验证类名的正确性：
-
-| 正确类名 | 错误类名 | 说明 |
-|---------|---------|------|
-| `ElewiseBaseTiling` | `EleBaseTiling` | Elementwise Base Tiling 的正确缩写 |
-| `BroadcastBaseTiling` | `BrodBaseTiling` | Broadcast Base Tiling 的正确缩写 |
-
-**常见错误原因**：
-1. **命名混淆**：错误缩写导致类名不存在，如 `EleBaseTiling`（应该是 `ElewiseBaseTiling`）
-2. **参考算子选择不当**：参考了非标准算子（如 apply_ftrl），而非标准参考算子 apply_momentum
-3. **缺乏验证**：使用新类或接口时，没有验证其是否存在于对应的命名空间
-4. **命名空间掩盖错误**：自定义命名空间可能掩盖类名错误，删除后才暴露问题
-
-**开发规范**：
-- ✅ **优先参考标准算子**：apply_momentum 是标准参考算子，应优先参考它而非其他算子
-- ✅ **使用新接口前要验证**：在使用 atvoss 模板提供的类时，先检查其是否存在于 `Ops::Base` 命名空间
-- ✅ **重构后全面检查**：删除冗余代码或命名空间后，必须对照标准算子进行全面验证
-- ✅ **保持代码简洁**：不必要的自定义命名空间会增加出错风险和排查难度
-
-**问题案例**（apply_ftrl_v2 开发过程）：
-```
-错误代码：EleBaseTiling eleBaseTiling(tilingContext_);
-正确代码：ElewiseBaseTiling eleBaseTiling(tilingContext_);
-问题原因：类名拼写错误，且在参考 apply_ftrl 算子时引入了不必要的自定义命名空间
-解决方案：对照 apply_momentum 标准算子，删除冗余命名空间，修正类名
-```
-
-### 重点算子：apply_momentum（标准参考算子）
-
-**apply_momentum** 是优化器算子的标准参考算子，使用完整的 Elementwise 模板体系。该算子的目录结构、代码风格、实现方式为新开发优化器算子提供了最佳实践参考（DAG 计算图除外）。
+**apply_momentum** 是优化器算子的标准参考算子，使用完整的 Elementwise 模板体系。该算子的目录结构、代码风格、实现方式为新开发优化器算子提供了最佳实践参考。
 
 **算子特性**：
 - 支持 Momentum 优化算法
@@ -981,6 +988,7 @@ docker exec -u root -w /home/code/ops-nn/build_out 400a181e514d bash -l -c "./ca
 - 非D实现，accum 参数被隐式更新
 - 支持多种数据类型：float, float16, bfloat16
 - 支持属性：use_nesterov（可选 bool，默认 false）
+- 使用atvoss自定义Op方式实现
 
 **目录结构（标准模式）**：
 ```
@@ -1017,8 +1025,8 @@ apply_momentum/
    static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* context)
    {
        ge::graphStatus ret = Ops::Base::InferShape4Elewise(context);
-       // 该工具函数会自动查找与输出同名的输入，
-       // 并将输入的shape赋值给输出，适用于Elementwise模式的优化器算子
+       // 该工具函数会查找第一个输入的 tensor，
+       // 并将其 shape 赋值给输出，适用于 Elementwise 模式的优化器算子
        return ret;
    }
    ```
@@ -1068,10 +1076,138 @@ apply_momentum/
 - ✅ 包含完整的参数校验和属性获取逻辑
 - ✅ 为新算子开发提供了可复制的模板
 
-### 模式支持
+#### 优化器算子的特殊机制
 
-- **Eager 模式**: 立即执行
-- **Graph 模式**: 图执行优化
+优化器算子相比普通算子具有一些特殊的设计和实现机制。
+
+**原地更新设计**：
+
+优化器算子一般为原地更新算子：原型定义中的输出 `var` 与输入 `var` 同名，表示输出与输入同地址。
+
+当优化器算子的计算过程中有多个参数需要被更新时，算子区分为 **D 实现** 和 **非D 实现**：
+
+**非D 实现**（如 `apply_ftrl`）：
+- 算子名称不带 `_d` 后缀
+- 原型 `*_proto.h` 中定义的输出仅包含 var
+- Kernel 入口的 `*_apt.cpp` 文件中，入口函数入参仅包含一个输出，函数内命名为 `var_out` 用于与输入 `var` 区分
+- 但在入口函数内部的 `sch.Init` 中要将其他需要更新的参数以原名作为入参传入，表示同地址更新
+- Dag 计算图中使用 `CopyOut` 将对应参数搬出
+
+**D 实现**（如 `apply_adagrad_d`）：
+- 算子名称带 `_d` 后缀
+- 原型 `*_proto.h` 中定义的输出包含所有需要更新的参数
+- Kernel 入口的 `*_apt.cpp` 文件中，入口函数入参包含所有输出，函数内命名为 `*_out` 用于与输入区分
+- 入口函数内部的 `sch.Init` 中将所有 `*_out` 参数作为入参传入，表示同地址更新
+- Dag 计算图中使用 `CopyOut` 将对应参数搬出
+
+**重要说明**：
+1. Elementwise/Broadcast 模式与 D 实现/非D 实现是两个独立的维度，无直接关联。
+2. **D实现与非D实现仅为开发过程中的通俗定义，并不是通用定义，不要在原型文件等对外接口中体现**。
+
+**参数校验规范**：
+
+优化器算子一般为 Elementwise 模板算子，在 tiling 侧调用 atvoss 模板实现 tilingdata 计算之前需要对标量入参和张量入参进行校验。
+
+**校验方式**：参考 apply_momentum 算子的 tiling 部分，使用 map 定义张量索引列表和标量索引列表，提供统一的形状和类型校验方法。
+
+#### 优化器算子开发流程
+
+优化器算子推荐使用 atvoss 模板实现，主要分为两类：
+
+**ElementwiseSch 算子**：
+1. 定义 DAG 计算图在 `op_kernel/arch35/${op_type}_dag.h`
+2. 创建 Tiling 结构 `op_kernel/arch35/${op_type}_tiling_data.h`
+3. 设置模板参数 `op_kernel/arch35/${op_type}_tiling_key.h`
+4. 创建 Tiling 头文件 `op_host/arch35/${op_type}_tiling.h`（注意：在 arch35 子目录）
+5. 创建 Tiling 实现文件 `op_host/arch35/${op_type}_tiling.cpp`
+6. 实现主 Kernel `op_kernel/${op_type}_apt.cpp` 调用 `ElementwiseSch`
+7. Host 端使用 `ElewiseBaseTiling` 进行 Tiling
+8. **InferShape 使用工具函数** `Ops::Base::InferShape4Elewise(context)`
+
+   **优化器算子的 InferShape 特性**：
+   - 优化器算子通常为原地更新算子：输出张量与输入张量同名（如输出 `var` 与输入 `var`）
+   - 因此，InferShape 只需将输入张量的 shape 直接赋值给输出张量
+   - 使用工具函数 `Ops::Base::InferShape4Elewise(context)` 可自动实现上述逻辑
+
+   **示例**：
+   ```cpp
+   // apply_momentum_infershape.cpp
+   #include "op_host/infershape_elewise_util.h"
+
+   static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* context)
+   {
+       OP_LOGD(context, "InferShapeForApplyMomentum begin.");
+       ge::graphStatus ret = Ops::Base::InferShape4Elewise(context);
+       OP_CHECK_IF(ret == ge::GRAPH_FAILED,
+                   OP_LOGE(context, "InferShapeForApplyMomentum failed."),
+                   return ge::GRAPH_FAILED);
+       OP_LOGD(context, "InferShapeForApplyMomentum end");
+       return ret;
+   }
+   ```
+
+9. **op_host/CMakeLists.txt 指定 TILING_DIR** 为对应芯片目录（如 arch35）
+
+**BroadcastSch 算子**（如 adam_apply_one）：
+1. 定义支持广播的 DAG 计算图
+2. 直接使用 `BroadcastSch` 调度器
+3. 输入数据使用 `Vec::CopyInBrc`
+4. 不需要单独的 Tiling 数据结构
+
+#### 优化器算子开发注意事项
+
+**类名验证**：
+
+在使用 atvoss 模板提供的类时，必须严格验证类名的正确性：
+
+| 正确类名 | 错误类名 | 说明 |
+|---------|---------|------|
+| `ElewiseBaseTiling` | `EleBaseTiling` | Elementwise Base Tiling 的正确缩写 |
+| `BroadcastBaseTiling` | `BrodBaseTiling` | Broadcast Base Tiling 的正确缩写 |
+
+**常见错误原因**：
+1. **命名混淆**：错误缩写导致类名不存在，如 `EleBaseTiling`（应该是 `ElewiseBaseTiling`）
+2. **参考算子选择不当**：参考了非标准算子（如 apply_ftrl），而非标准参考算子 apply_momentum
+3. **缺乏验证**：使用新类或接口时，没有验证其是否存在于对应的命名空间
+4. **命名空间掩盖错误**：自定义命名空间可能掩盖类名错误，删除后才暴露问题
+
+**开发规范**：
+- ✅ **优先参考标准算子**：apply_momentum 是标准参考算子，应优先参考它而非其他算子
+- ✅ **使用新接口前要验证**：在使用 atvoss 模板提供的类时，先检查其是否存在于 `Ops::Base` 命名空间
+- ✅ **重构后全面检查**：删除冗余代码或命名空间后，必须对照标准算子进行全面验证
+- ✅ **保持代码简洁**：不必要的自定义命名空间会增加出错风险和排查难度
+
+**问题案例**（apply_ftrl_v2 开发过程）：
+```
+错误代码：EleBaseTiling eleBaseTiling(tilingContext_);
+正确代码：ElewiseBaseTiling eleBaseTiling(tilingContext_);
+问题原因：类名拼写错误，且在参考 apply_ftrl 算子时引入了不必要的自定义命名空间
+解决方案：对照 apply_momentum 标准算子，删除冗余命名空间，修正类名
+```
+
+## 调试和性能分析
+
+### 调试工具
+
+- **printf**: 在 Kernel 中打印标量数据
+  ```cpp
+  AscendC::PRINTF("Tiling blockLength is %llu\n", blockLength_);
+  ```
+
+- **DumpTensor**: Dump 指定 Tensor 内容
+  ```cpp
+  DumpTensor(zLocal, 0, 128);
+  ```
+
+### 性能分析
+
+- **msprof**: 采集算子性能数据
+  ```bash
+  cd build/
+  msprof --application="./test_aclnn_add_example"
+  ```
+
+- **CANN Simulator**: 仿真环境调试，支持无硬件场景开发
 
 ## 依赖
 

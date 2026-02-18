@@ -80,7 +80,7 @@ namespace ApplyFtrlV2Op {
         using OpAccNewLrPowerMulLr = Bind<Vec::Mul<T>, OpAccNewLrPower, OpLrCast>;
         using OpInvAccNewLrPowerMulLr = Bind<Vec::Divs<T>, OpOne, OpAccNewLrPowerMulLr>;
         using OpL2Mul2 = Bind<Vec::Muls<T>, OpL2Cast, OpTwo>;
-        using OpAdd2L2 = Bind<Vec::Adds<T>, OpInvAccNewLrPowerMulLr, OpL2Mul2>;
+        using OpAdd2L2 = Bind<Vec::Add<T>, OpInvAccNewLrPowerMulLr, OpL2Mul2>;
 
         // var = (sign(linear) * l1 - linear) / quadratic if |linear| > l1 else 0.0
         using OpZeroTensor = Bind<Vec::Duplicate<T>, OpZero>;
