@@ -104,8 +104,6 @@ protected:
     uint64_t GetTilingKey() const override;
 
     bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
