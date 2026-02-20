@@ -17,7 +17,7 @@
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel_tiling.h"
 
 namespace optiling {
-using namespace AdaptiveAvgPool3dGrad;
+using namespace AdaptiveAvgPool3dGradOp;
 
 void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 {

@@ -20,8 +20,7 @@
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "adaptive_avg_pool3d_grad_tiling_arch35.h"
-#include "../op_kernel/arch35/adaptive_avg_pool3d_grad_tiling_data.h"
-#include "../op_kernel/arch35/adaptive_avg_pool3d_grad_tiling_key.h"
+#include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
 namespace optiling {
 
@@ -36,6 +35,7 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t THRESHOLD= 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
+constexpr int64_t MAX_INT32 = 2147483647;
 
 struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
@@ -96,8 +96,8 @@ public:
     ~AdaptiveAvgPool3dGradTilingBigKernel() override
     {}
     
-    AdaptiveAvgPool3dGrad::AdaptiveAvgPool3dGradBigKernelTilingData* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGrad::AdaptiveAvgPool3dGradBigKernelTilingData>();
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;
