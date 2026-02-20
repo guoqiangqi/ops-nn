@@ -134,8 +134,6 @@ public:
     int64_t gradOutputH;
     int64_t gradOutputW;
 
-    ge::DataType inputDtype{ge::DataType::DT_FLOAT};
-
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;
     AdaptiveAvgPool3dGradNCDHWSplitInfo splitData;
 };

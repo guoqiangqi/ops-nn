@@ -37,7 +37,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     // UB block单元大小 32B
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
+    baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE; 
     // 这里还要减去
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE; 
     baseData.totalCoreNum = coreNum_; 
