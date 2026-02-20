@@ -46,6 +46,19 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
         op.Init(y_grad, x, x_grad);
         op.Process();
     }
+    else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 0) {
+        REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35);
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35, tilingData, tiling);
+        if constexpr (INDEX_DTYPE == TPL_INT32) {
+            AdaptiveAvgPool3dGradNCDHWBigKernel<DTYPE_X, int32_t> op;
+            op.Init(y_grad, x_grad, pipe, tilingData);
+            op.Process();
+        } else {
+            AdaptiveAvgPool3dGradNCDHWBigKernel<DTYPE_X, int64_t> op;
+            op.Init(y_grad, x_grad, pipe, tilingData);
+            op.Process();
+        }
+    }
 }
 #else
 extern "C" __global__ __aicore__ void adaptive_avg_pool3d_grad(
