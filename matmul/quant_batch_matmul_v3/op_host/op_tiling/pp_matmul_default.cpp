@@ -92,7 +92,7 @@ void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P)
     // return blockDim;
 }
 
-void PpTilingData310P::SetTilingKey(const MatMulInfo310P &mmInfo)
+void PpMatmulDefaultTilingData::SetTilingKey(const MatMuMatMulInfolInfo310P &mmInfo)
 {
     tilingKey = swizzlDirect;
     tilingKey = (tilingKey << 1) + static_cast<uint32_t>(mmInfo.transA);
