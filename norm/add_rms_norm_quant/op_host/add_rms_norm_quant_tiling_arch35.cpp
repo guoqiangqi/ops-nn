@@ -25,14 +25,13 @@ constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t ONCE_VECTOR_SIZE = 256;
-constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t ZERO_POINTS1_BIN_OFFSET = 2;
 constexpr uint32_t SCALES2_BIN_OFFSET = 1;
 constexpr uint32_t FULL_LOAD_R_MAX = 16384;
-constexpr uint32_t ALIGN_SPACE = 1 * 1024;  //TODO:能否换成更小的？
+constexpr uint32_t ALIGN_SPACE = 256; 
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
@@ -235,7 +234,6 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
         ge::DataType::DT_FLOAT, ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
     std::vector<ge::DataType> supportedZeroPointsDtypes = {
         ge::DataType::DT_INT32, ge::DataType::DT_FLOAT, ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
-    // std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8};
 
     const uint32_t totalCheckCnt = 7;
     string checkNameList[totalCheckCnt] = {"x1", "x2", "gamma", "scales1", "scales2", "zeroPoints1", "zeroPoints2"};
@@ -662,9 +660,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::PostTiling()
     context_->SetBlockDim(tilingParams.usedCoreNum);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
+    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
