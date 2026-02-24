@@ -35,7 +35,6 @@ bool InplaceIndexFillTilingSimd::IsCapable()
 	    return true;
     }
     return false;
-    // return true;
 }
 
 void InplaceIndexFillTilingSimd::BlockTiling() 
@@ -83,7 +82,7 @@ void InplaceIndexFillTilingSimd::UBTiling()
         }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
         qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
-        qLoopSize_ = Ops::Base::CeilAlign(qBlockFactor_, qUbFactor_);
+        qLoopSize_ = Ops::Base::CeilDiv(qBlockFactor_, qUbFactor_);
         
         //TODO :kernel侧需要区分, tilings还是否还必须
         qUbTailFactor_ = qBlockFactor_ - (qLoopSize_ -1) * qUbFactor_;

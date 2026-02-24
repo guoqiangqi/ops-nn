@@ -104,13 +104,12 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         int64_t pIdx = pmIdx / tilingData_.m;
 
         int64_t indiceValue = static_cast<int64_t>(indicesGm_(mIdx));
+        // 索引越界
+        if (indiceValue < -tilingData_.n || indiceValue >= tilingData_.n) {
+            return;
+        }
         if (indiceValue < 0) {
             indiceValue = indiceValue + tilingData_.n;
-        }
-
-        // 索引越界
-        if (indiceValue < 0 || indiceValue >= tilingData_.n) {
-            return;
         }
 
         int64_t qLoopSize = tilingData_.qLoopSize;
@@ -134,15 +133,19 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         copyInIndicesCount_ = tilingData_.indicesUbFactor;
         
         // 设置初值
-        indicesOffsetBase_ = -1;
+        indicesOffsetBase_ = -tillingData_.indicesUbFactor-1;
         indicesLocal_ = indicesBuf_.Get<INDICES_T>();
         for (int64_t idx = start_; idx < end_; idx++) {
             int64_t pIdx = idx / tilingData_.m;
             int64_t mIdx = idx % tilingData_.m;
             int64_t indiceValue = static_cast<int64_t>(GetIndex(mIdx));
-            if (indiceValue < 0) {
-                indiceValue = indiceValue + tilingData_.m;
+             // 索引越界
+            if (indiceValue < -tilingData_.n || indiceValue >= tilingData_.n) {
+                return;
             }
+            if (indiceValue < 0) {
+                indiceValue = indiceValue + tilingData_.n;
+            }   
             for (int i=0; i < tilingData_.qLoopSize; i++) {
                 int64_t xGmOffset = pIdx * tilingData_.n * tilingData_.q + indiceValue * tilingData_.q + i * tilingData_.qUbFactor;
                 int64_t dataLen = i == tilingData_.qLoopSize - 1 ? tilingData_.qUbTailFactor : tilingData_.qUbFactor;
