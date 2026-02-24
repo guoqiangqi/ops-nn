@@ -65,7 +65,8 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dims %zu should be in 4 or 5.", inputDimNum);
         return false;
     }
-    // 校验修改，这里要修改为和竞品一致
+    
+    // 校验修改，这里要修改为和竞品一致,检查
     for (size_t i = 0; i < inputDimNum; i++) {
         if (inputShape.GetDim(i) <= 0) {
             OP_LOGE(
@@ -108,7 +109,7 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
         return false;
     }
 
-    // 如果输入格式是私有格式，记录日志，直接报错
+    // 如果输入格式是私有格式，记录日志
     if (op::IsPrivateFormat(self->GetStorageFormat())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format don't support private format.");
         return false;
@@ -275,18 +276,9 @@ static aclnnStatus SelectAdaptiveAvgPool3D(
 {
     auto selfShape = self->GetViewShape();
     size_t outputDimNum = out->GetViewShape().GetDimNum();
-    size_t offset = outputDimNum == static_cast<size_t>(cdhwShapeSize) ? 1UL : 2UL;
     int64_t dValue = (*outputSize)[0];
     int64_t hValue = (*outputSize)[1];
     int64_t wValue = (*outputSize)[2];
-
-    // if inputShape == inputShape, self -> out,maxpool 窗口大小不变
-    // if(dValue == selfShape.GetDim(offset + 0) && hValue == selfShape.GetDim(offset + 1) && wValue == selfShape.GetDim(offset + 2)){
-    //     auto viewCopyResult = l0op::ViewCopy(self, out, executor);
-    //     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    //     return ACLNN_SUCCESS;
-    // }
-
     if (dValue == 1 && hValue == 1 && wValue == 1) {
         return DoReduceMean(self, out, executor);
     }
@@ -306,7 +298,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    // wxw 空Tensor处理
+    // 空Tensor处理
     if (self->IsEmpty()) {
         *workspaceSize = 0UL;
         uniqueExecutor.ReleaseTo(executor);
@@ -325,7 +317,10 @@ aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
         int64_t  outputD = 1;
         int64_t  outputH = 1;
         int64_t  outputW = 1;
+        // torch 如果到aclnn都是3，那不用改
+        // ？是否可以直接在
         if (size == static_cast<uint64_t>(OUTPUT_SIZE_NONE)) {
+            // 魔鬼数字，
             outputD = selfShape.GetDim(offset + 0);
             outputH = selfShape.GetDim(offset + 1);
             outputW = selfShape.GetDim(offset + 2);
