@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_elements_v2_transpose.h
- * \brief 完成transpose与cast功能
+ * \brief 完成transpose与cast功能，当T为bool时反向transpose时会将非0值归一
  * 正向transpose时:MODE=0
  * T: float U: float
  * T: int32_t U: int32_t
@@ -317,9 +317,9 @@ private:
                 auto compareMaskLocal = this->srcUbLocal.template ReinterpretCast<uint8_t>();
                 CompareScalar(compareMaskLocal, this->dstUbLocal, static_cast<half>(1), CMPMODE::LT, CACHE_CAPACITY);
                 PipeBarrier<PIPE_V>();
-                Duplicate(this->dstUbLocal, static_cast<half>(1), CACHE_CAPACITY);
+                Duplicate(this->dstUbLocal, static_cast<half>(0), CACHE_CAPACITY);
                 PipeBarrier<PIPE_V>();
-                Select(this->dstUbLocal, compareMaskLocal, this->dstUbLocal, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, CACHE_CAPACITY);
+                Select(this->dstUbLocal, compareMaskLocal, this->dstUbLocal, static_cast<half>(1), SELMODE::VSEL_TENSOR_SCALAR_MODE, CACHE_CAPACITY);
                 PipeBarrier<PIPE_V>();
                 Cast(this->dstUbLocal.template ReinterpretCast<uint8_t>(), this->dstUbLocal, RoundMode::CAST_NONE, CACHE_CAPACITY);
                 this->PIPE_V_S();
