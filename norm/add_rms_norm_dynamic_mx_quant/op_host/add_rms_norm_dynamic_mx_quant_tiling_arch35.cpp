@@ -44,8 +44,8 @@ auto CeilAlign(T x, T y) -> T
     return CeilDiv(x, y) * y;
 }
 
-// Determine the TilingKey based on dst_type, scale_alg, and full_load/recompute mode
-static uint32_t SelectTilingKey(int64_t dstType, int64_t scaleAlg, bool isFullLoad)
+// Determine the TilingKey based on dst_type, quant_alg, and full_load/recompute mode
+static uint32_t SelectTilingKey(int64_t dstType, int64_t quantAlg, bool isFullLoad)
 {
     uint32_t baseKey = isFullLoad ? 1000 : 2000;
 
@@ -54,13 +54,13 @@ static uint32_t SelectTilingKey(int64_t dstType, int64_t scaleAlg, bool isFullLo
     } else if (dstType == DT_FP4_E1M2) {
         return baseKey + 1;    // 1001 or 2001
     } else if (dstType == DT_FP8_E4M3FN) {
-        if (scaleAlg == 1) {
+        if (quantAlg == 1) {
             return baseKey + 4;  // 1004 or 2004
         }
         return baseKey + 2;      // 1002 or 2002
     } else {
         // DT_FP8_E5M2
-        if (scaleAlg == 1) {
+        if (quantAlg == 1) {
             return baseKey + 5;  // 1005 or 2005
         }
         return baseKey + 3;      // 1003 or 2003
@@ -84,6 +84,9 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     const gert::Shape xShape = context->GetInputShape(X1_INDEX)->GetStorageShape();
     const gert::Shape gammaShape = context->GetInputShape(GAMMA_INDEX)->GetStorageShape();
 
+    // Detect optional beta input
+    bool hasBeta = (context->GetInputShape(BETA_INDEX) != nullptr);
+
     // Get attrs
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -91,8 +94,28 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
     const int64_t* dstTypePtr = attrs->GetInt(DST_TYPE_ATTR_INDEX);
     int64_t dstType = (dstTypePtr != nullptr) ? *dstTypePtr : DT_FP4_E2M1;
-    const int64_t* scaleAlgPtr = attrs->GetInt(SCALE_ALG_ATTR_INDEX);
-    int64_t scaleAlg = (scaleAlgPtr != nullptr) ? *scaleAlgPtr : 0;
+    const int64_t* quantAlgPtr = attrs->GetInt(QUANT_ALG_ATTR_INDEX);
+    int64_t quantAlg = (quantAlgPtr != nullptr) ? *quantAlgPtr : 0;
+
+    // Read round_mode attr (string -> int conversion)
+    const char* roundModeStr = attrs->GetAttrPointer<char>(ROUND_MODE_ATTR_INDEX);
+    int64_t roundMode = ROUND_MODE_RINT;  // default
+    if (roundModeStr != nullptr) {
+        std::string rmStr(roundModeStr);
+        if (rmStr == "floor") {
+            roundMode = ROUND_MODE_FLOOR;
+        } else if (rmStr == "round") {
+            roundMode = ROUND_MODE_ROUND;
+        }
+    }
+
+    // Validate round_mode: Ascend950 vcvt f32->f8 only supports ROUND_R (rint)
+    bool isFp8 = (dstType == DT_FP8_E4M3FN || dstType == DT_FP8_E5M2);
+    if (isFp8 && roundMode != ROUND_MODE_RINT) {
+        OP_LOGE(context, "FP8 output only supports round_mode='rint' on Ascend950 "
+            "(hardware vcvt f32->f8 constraint). Got round_mode=%ld.", roundMode);
+        return ge::GRAPH_FAILED;
+    }
 
     // Determine if FP4
     bool isFp4 = (dstType == DT_FP4_E2M1 || dstType == DT_FP4_E1M2);
@@ -137,7 +160,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     // Compute full-load UB requirement per row
     uint64_t binaryAddElemtMaxLen = vlfp32 * vlfp32 * NUM_2 * NUM_2;
 
-    uint64_t flYScaleBufSize = CeilAlign(scaleNumAlign, ubBlockSize);
+    uint64_t flMxscaleBufSize = CeilAlign(scaleNumAlign, ubBlockSize);
     uint64_t flMaxExpBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
     uint64_t flInvScaleBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
 
@@ -150,14 +173,15 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         numColAlign * curElementByte * DOUBLE_BUFFER_NUM +     // x2
         numColAlign * curElementByte * DOUBLE_BUFFER_NUM +     // xOut
         yBytesPerRow * DOUBLE_BUFFER_NUM +                     // y (fp4 or fp8)
-        flYScaleBufSize * DOUBLE_BUFFER_NUM +                  // yScale (block-aligned)
+        flMxscaleBufSize * DOUBLE_BUFFER_NUM +                  // mxscale (block-aligned)
         numColAlign * sizeof(float) +                          // fp32 intermediate
-        numColAlign * curElementByte +                         // normOut (T)
+        numColAlign * 2 +                                      // normOut (always bf16)
         sizeof(float);                                         // rstd per row
 
     // Fixed cost (allocated once, not per rowFactor):
     uint64_t fullLoadFixedCost =
         numColAlign * curElementByte +                         // gamma (single buffer)
+        (hasBeta ? numColAlign * curElementByte : 0) +         // beta (single buffer, optional)
         flMaxExpBufSize +                                      // maxExp (block-aligned)
         flInvScaleBufSize +                                    // invScale (block-aligned)
         binAddBufferOneline * sizeof(float);                   // binAdd work
@@ -187,18 +211,20 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         tiling.set_epsilon(*epsilon);
         tiling.set_avgFactor(avgFactor);
         tiling.set_dstType(dstType);
-        tiling.set_scaleAlg(scaleAlg);
+        tiling.set_quantAlg(quantAlg);
         tiling.set_isFp4(isFp4 ? 1 : 0);
+        tiling.set_roundMode(roundMode);
+        tiling.set_hasBeta(hasBeta ? 1 : 0);
 
-        uint32_t tilingKey = SelectTilingKey(dstType, scaleAlg, true);
+        uint32_t tilingKey = SelectTilingKey(dstType, quantAlg, true);
 
         OP_LOGI(context,
             "FullLoad: numRow=%lu, numCol=%lu, numColAlign=%lu, blockFactor=%lu, "
             "rowFactor=%lu, binAddQuotient=%lu, scaleNum=%lu, scaleNumAlign=%lu, "
-            "epsilon=%f, avgFactor=%f, dstType=%ld, scaleAlg=%ld, isFp4=%u, tilingKey=%u",
+            "epsilon=%f, avgFactor=%f, dstType=%ld, quantAlg=%ld, isFp4=%u, tilingKey=%u",
             numRow, numCol, numColAlign, blockFactor,
             rowFactor, binAddQuotient, scaleNum, scaleNumAlign,
-            *epsilon, avgFactor, dstType, scaleAlg, isFp4 ? 1U : 0U, tilingKey);
+            *epsilon, avgFactor, dstType, quantAlg, isFp4 ? 1U : 0U, tilingKey);
 
         tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
@@ -214,7 +240,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
             uint64_t baseScaleNum = CeilDiv(nextBaseN, static_cast<uint64_t>(MX_BLOCK_SIZE));
             uint64_t baseScaleAlign = CeilAlign(baseScaleNum, static_cast<uint64_t>(2));
 
-            uint64_t yScaleBufSize = CeilAlign(baseScaleAlign, ubBlockSize);
+            uint64_t mxscaleBufSize = CeilAlign(baseScaleAlign, ubBlockSize);
             uint64_t maxExpBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
             uint64_t invScaleBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
 
@@ -225,11 +251,12 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
                 baseNAlign * curElementByte * DOUBLE_BUFFER_NUM * 2 + // x1+x2 double buffer
                 baseNAlign * curElementByte * DOUBLE_BUFFER_NUM * 2 + // x1_fold+x2_fold double buffer (pass 1)
                 baseNAlign * curElementByte * DOUBLE_BUFFER_NUM +     // gamma double buffer
+                (hasBeta ? baseNAlign * curElementByte * DOUBLE_BUFFER_NUM : 0) + // beta double buffer (optional)
                 baseNAlign * curElementByte * DOUBLE_BUFFER_NUM +     // xOut double buffer
                 yTileBufSize * DOUBLE_BUFFER_NUM +                    // y fp4/fp8 double buffer
-                yScaleBufSize * DOUBLE_BUFFER_NUM +                   // yScale double buffer (block-aligned)
+                mxscaleBufSize * DOUBLE_BUFFER_NUM +                   // mxscale double buffer (block-aligned)
                 baseNAlign * sizeof(float) +                          // fp32 intermediate
-                baseNAlign * curElementByte +                         // normOut
+                baseNAlign * 2 +                                      // normOut (always bf16)
                 maxExpBufSize +                                       // maxExp (block-aligned)
                 invScaleBufSize +                                     // invScale (block-aligned)
                 UB_RESERVE_BYTES;                                     // rstd + cache + binAdd work
@@ -294,20 +321,22 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         tiling.set_epsilon(*epsilon);
         tiling.set_avgFactor(avgFactor);
         tiling.set_dstType(dstType);
-        tiling.set_scaleAlg(scaleAlg);
+        tiling.set_quantAlg(quantAlg);
         tiling.set_isFp4(isFp4 ? 1 : 0);
+        tiling.set_roundMode(roundMode);
+        tiling.set_hasBeta(hasBeta ? 1 : 0);
 
-        uint32_t tilingKey = SelectTilingKey(dstType, scaleAlg, false);
+        uint32_t tilingKey = SelectTilingKey(dstType, quantAlg, false);
 
         OP_LOGI(context,
             "Recompute: numM=%lu, numN=%lu, baseN=%lu, mPerCore=%lu, mLastCore=%lu, "
             "nUbLoops=%lu, binAddQuotient=%lu, powerSplit=%lu, mainFoldCount=%lu, "
             "foldTail=%lu, scaleNum=%lu, scaleNumAlign=%lu, epsilon=%f, avgFactor=%f, "
-            "dstType=%ld, scaleAlg=%ld, isFp4=%u, tilingKey=%u",
+            "dstType=%ld, quantAlg=%ld, isFp4=%u, tilingKey=%u",
             numRow, numCol, baseN, mPerCore, mLastCore,
             nUbLoops, recomputeBinAdd, powerSplit, mainFoldCount,
             foldTail, scaleNum, scaleNumAlign, *epsilon, avgFactor,
-            dstType, scaleAlg, isFp4 ? 1U : 0U, tilingKey);
+            dstType, quantAlg, isFp4 ? 1U : 0U, tilingKey);
 
         tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());

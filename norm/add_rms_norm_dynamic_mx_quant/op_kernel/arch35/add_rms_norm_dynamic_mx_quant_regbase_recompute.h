@@ -11,7 +11,7 @@
 /*!
  * \file add_rms_norm_dynamic_mx_quant_regbase_recompute.h
  * \brief Recompute kernel: hidden_size exceeds UB, two-pass approach
- *        Template: T=input dtype, U=output quant type (fp8/fp4x2), CeilExp=scale_alg==1
+ *        Template: T=input dtype, U=output quant type (fp8/fp4x2), CeilExp=quant_alg==1
  *
  * Pass 1: For each row, iterate across column tiles, compute x1+x2, square-reduce to get sum(sq).
  *         Accumulate tile sums via inter-tile binary-add cache. Store final sum into rstdBuf.
@@ -35,8 +35,8 @@ public:
     __aicore__ inline KernelRecompute(TPipe* pipe) : pPipe(pipe) {}
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma,
-        GM_ADDR y, GM_ADDR yScale, GM_ADDR xOut,
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
+        GM_ADDR y, GM_ADDR mxscale, GM_ADDR xOut,
         const AddRmsNormDynamicMxQuantRecomputeTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -56,6 +56,8 @@ public:
         epsilon = tiling->epsilon;
         avgFactor = tiling->avgFactor;
         isFp4 = tiling->isFp4;
+        roundMode = tiling->roundMode;
+        hasBeta = tiling->hasBeta;
 
         uint64_t coreRows = (GetBlockIdx() < GetBlockNum() - 1) ? mPerCore : mLastCore;
         coreRowCount = coreRows;
@@ -73,6 +75,9 @@ public:
         xGm1.SetGlobalBuffer((__gm__ T*)x1 + GetBlockIdx() * mPerCore * numN, coreRows * numN);
         xGm2.SetGlobalBuffer((__gm__ T*)x2 + GetBlockIdx() * mPerCore * numN, coreRows * numN);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numN);
+        if (hasBeta) {
+            betaGm.SetGlobalBuffer((__gm__ T*)beta, numN);
+        }
 
         if (isFp4) {
             // FP4: y stores numN/2 bytes per row
@@ -82,7 +87,7 @@ public:
             yGm.SetGlobalBuffer((__gm__ uint8_t*)y + GetBlockIdx() * mPerCore * numN,
                 coreRows * numN);
         }
-        yScaleGm.SetGlobalBuffer((__gm__ uint8_t*)yScale + GetBlockIdx() * mPerCore * scaleNumAlign,
+        mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + GetBlockIdx() * mPerCore * scaleNumAlign,
             coreRows * scaleNumAlign);
         xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * mPerCore * numN, coreRows * numN);
 
@@ -91,12 +96,16 @@ public:
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(inQueueGamma, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
+        if (hasBeta) {
+            pPipe->InitBuffer(inQueueBeta, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
+        }
         pPipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, yBufPerTile);
         pPipe->InitBuffer(outQueueYScale, DOUBLE_BUFFER_NUM,
             CeilAlign(baseScaleAlign * sizeof(uint8_t), static_cast<uint64_t>(BLOCK_SIZE)));
         pPipe->InitBuffer(outQueueXOut, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(xFp32Buf, baseNAlign * sizeof(float));
-        pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(T));
+        // normOut always stored as bf16 (VF functions require 16-bit data via DIST_DINTLV_B16)
+        pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(bfloat16_t));
         pPipe->InitBuffer(maxExpBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
         pPipe->InitBuffer(invScaleBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
 
@@ -531,13 +540,20 @@ private:
             uint64_t curTileScaleNum = CeilDiv(curTileCols, static_cast<uint64_t>(MX_BLOCK_SIZE));
             uint64_t curTileScaleAlign = CeilAlign(curTileScaleNum, static_cast<uint64_t>(2));
 
-            // CopyIn x1, x2, gamma tile
+            // CopyIn x1, x2, gamma (and optionally beta) tile
             CopyInXTile(gmRowOffset + colOffset, curTileCols);
             CopyInGammaTile(colOffset, curTileCols);
+            if (hasBeta) {
+                CopyInBetaTile(colOffset, curTileCols);
+            }
 
             LocalTensor<T> x1Local = inQueueX1.DeQue<T>();
             LocalTensor<T> x2Local = inQueueX2.DeQue<T>();
             LocalTensor<T> gammaLocal = inQueueGamma.DeQue<T>();
+            LocalTensor<T> betaLocal;
+            if (hasBeta) {
+                betaLocal = inQueueBeta.DeQue<T>();
+            }
             LocalTensor<T> xOutLocal = outQueueXOut.AllocTensor<T>();
             LocalTensor<float> fp32Local = xFp32Buf.Get<float>();
 
@@ -556,18 +572,21 @@ private:
                 outQueueXOut.FreeTensor(xOutDeque);
             }
 
-            // RmsNorm: normOut = gamma * add_out * rstd
-            LocalTensor<T> normOutLocal = normOutBuf.Get<T>();
-            ComputeNormTile(fp32Local, gammaLocal, normOutLocal, rstdLocal, rowIndex, curTileCols);
+            // RmsNorm: normOut = gamma * add_out * rstd (+ beta if present), stored as bf16
+            LocalTensor<bfloat16_t> normOutLocal = normOutBuf.Get<bfloat16_t>();
+            ComputeNormTile(fp32Local, gammaLocal, betaLocal, normOutLocal, rstdLocal, rowIndex, curTileCols);
 
             inQueueGamma.FreeTensor(gammaLocal);
+            if (hasBeta) {
+                inQueueBeta.FreeTensor(betaLocal);
+            }
 
             // MX Quantize this tile
             LocalTensor<uint8_t> yLocal = outQueueY.AllocTensor<uint8_t>();
-            LocalTensor<uint8_t> yScaleLocal = outQueueYScale.AllocTensor<uint8_t>();
-            MxQuantizeTile(normOutLocal, yLocal, yScaleLocal, curTileCols, curTileScaleNum, curTileScaleAlign);
+            LocalTensor<uint8_t> mxscaleLocal = outQueueYScale.AllocTensor<uint8_t>();
+            MxQuantizeTile(normOutLocal, yLocal, mxscaleLocal, curTileCols, curTileScaleNum, curTileScaleAlign);
             outQueueY.EnQue<uint8_t>(yLocal);
-            outQueueYScale.EnQue<uint8_t>(yScaleLocal);
+            outQueueYScale.EnQue<uint8_t>(mxscaleLocal);
 
             // CopyOut y tile
             {
@@ -583,16 +602,16 @@ private:
                 outQueueY.FreeTensor(yDeque);
             }
 
-            // CopyOut yScale tile
+            // CopyOut mxscale tile
             {
-                LocalTensor<uint8_t> yScaleDeque = outQueueYScale.DeQue<uint8_t>();
+                LocalTensor<uint8_t> mxscaleDeque = outQueueYScale.DeQue<uint8_t>();
                 uint64_t tileScaleGmOffset = scaleGmOffset + tileIdx * baseN / MX_BLOCK_SIZE;
                 uint32_t scaleBytes = static_cast<uint32_t>(curTileScaleAlign * sizeof(uint8_t));
                 if (scaleBytes > 0) {
                     DataCopyExtParams copyParams{1, scaleBytes, 0, 0, 0};
-                    DataCopyPad(yScaleGm[tileScaleGmOffset], yScaleDeque, copyParams);
+                    DataCopyPad(mxscaleGm[tileScaleGmOffset], mxscaleDeque, copyParams);
                 }
-                outQueueYScale.FreeTensor(yScaleDeque);
+                outQueueYScale.FreeTensor(mxscaleDeque);
             }
         }
     }
@@ -635,6 +654,16 @@ private:
         inQueueGamma.EnQue<T>(gammaLocal);
     }
 
+    __aicore__ inline void CopyInBetaTile(uint64_t colOffset, uint64_t tileCols)
+    {
+        LocalTensor<T> betaLocal = inQueueBeta.AllocTensor<T>();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(tileCols * sizeof(T)),
+            0, static_cast<uint32_t>((baseNAlign - tileCols) * sizeof(T)), 0};
+        DataCopyPadExtParams<T> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0)};
+        DataCopyPad(betaLocal, betaGm[colOffset], copyParams, padParams);
+        inQueueBeta.EnQue<T>(betaLocal);
+    }
+
     __aicore__ inline void ComputeAdd(
         LocalTensor<T>& x1Local, LocalTensor<T>& x2Local,
         LocalTensor<T>& xOutLocal, LocalTensor<float>& fp32Local, uint64_t tileCols)
@@ -666,12 +695,13 @@ private:
 
     __aicore__ inline void ComputeNormTile(
         LocalTensor<float>& fp32Local, LocalTensor<T>& gammaLocal,
-        LocalTensor<T>& normOutLocal, LocalTensor<float>& rstdLocal,
-        uint32_t rowIndex, uint64_t tileCols)
+        LocalTensor<T>& betaLocal, LocalTensor<bfloat16_t>& normOutLocal,
+        LocalTensor<float>& rstdLocal, uint32_t rowIndex, uint64_t tileCols)
     {
         __local_mem__ float* fp32Addr = (__local_mem__ float*)fp32Local.GetPhyAddr();
         __local_mem__ T* gammaAddr = (__local_mem__ T*)gammaLocal.GetPhyAddr();
-        __local_mem__ T* normOutAddr = (__local_mem__ T*)normOutLocal.GetPhyAddr();
+        __local_mem__ T* betaAddr = hasBeta ? (__local_mem__ T*)betaLocal.GetPhyAddr() : nullptr;
+        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
         uint32_t elemCount = static_cast<uint32_t>(tileCols);
@@ -692,22 +722,27 @@ private:
                 LoadTensorForDtypeTIn<T>(gammaAddr, gammaReg, pregLoop, off);
                 Mul(normReg, xReg, rstdReg, pregLoop);
                 Mul(normReg, normReg, gammaReg, pregLoop);
-                StoreTensorForDtypeTOut<T>(normOutAddr, normReg, pregLoop, off);
+                if (hasBeta) {
+                    RegTensor<float> betaReg;
+                    LoadTensorForDtypeTIn<T>(betaAddr, betaReg, pregLoop, off);
+                    Add(normReg, normReg, betaReg, pregLoop);
+                }
+                StoreTensorForDtypeTOut<bfloat16_t>(normOutAddr, normReg, pregLoop, off);
             }
         }
     }
 
     __aicore__ inline void MxQuantizeTile(
-        LocalTensor<T>& normOutLocal, LocalTensor<uint8_t>& yLocal,
-        LocalTensor<uint8_t>& yScaleLocal, uint64_t tileCols,
+        LocalTensor<bfloat16_t>& normOutLocal, LocalTensor<uint8_t>& yLocal,
+        LocalTensor<uint8_t>& mxscaleLocal, uint64_t tileCols,
         uint64_t tileScaleNum, uint64_t tileScaleAlign)
     {
-        __local_mem__ T* normOutAddr = (__local_mem__ T*)normOutLocal.GetPhyAddr();
-        __local_mem__ uint8_t* yScaleAddr = (__local_mem__ uint8_t*)yScaleLocal.GetPhyAddr();
+        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
+        __local_mem__ uint8_t* mxscaleAddr = (__local_mem__ uint8_t*)mxscaleLocal.GetPhyAddr();
         __local_mem__ uint16_t* maxExpAddr = (__local_mem__ uint16_t*)maxExpBuf.Get<uint16_t>().GetPhyAddr();
         __local_mem__ uint16_t* invScaleAddr = (__local_mem__ uint16_t*)invScaleBuf.Get<uint16_t>().GetPhyAddr();
 
-        uint32_t vlForT = VL_SIZE / sizeof(T);
+        uint32_t vlForT = VL_SIZE / sizeof(bfloat16_t);
         uint32_t numVRegBlocks = VL_SIZE / BLOCK_SIZE;
 
         uint16_t expLowerBound = GetExpLowerBound<U>();
@@ -721,30 +756,30 @@ private:
         uint16_t dataLoopNum = maxExpLoopNum;
 
         if constexpr (CeilExp) {
-            // scale_alg=1: ceil exponent (FP8 only)
+            // quant_alg=1: ceil exponent (FP8 only)
             float invMax;
             if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                 invMax = FP8_E4M3_INV_MAX;
             } else {
                 invMax = FP8_E5M2_INV_MAX;
             }
-            vfComputeMaxExpCeilAlg<T, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-            vfComputeScaleCeilAlg<T, U>(maxExpAddr, (__ubuf__ uint16_t*)yScaleAddr, invScaleAddr,
+            vfComputeMaxExpCeilAlg<bfloat16_t, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+            vfComputeScaleCeilAlg<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, invMax);
         } else {
-            // scale_alg=0: standard floor-log2
-            vfComputeMaxExp<T, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-            vfComputeScale<T, U>(maxExpAddr, (__ubuf__ uint16_t*)yScaleAddr, invScaleAddr,
+            // quant_alg=0: standard floor-log2
+            vfComputeMaxExp<bfloat16_t, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+            vfComputeScale<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, expLowerBound);
         }
 
         // Quantize data
         if constexpr (IsSameType<U, fp4x2_e2m1_t>::value || IsSameType<U, fp4x2_e1m2_t>::value) {
             __local_mem__ uint8_t* yAddr = (__local_mem__ uint8_t*)yLocal.GetPhyAddr();
-            vfComputeDataFP4<T, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
+            vfComputeDataFP4<bfloat16_t, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
         } else {
             __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
-            vfComputeDataFP8<T, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
+            vfComputeDataFP8<bfloat16_t, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
         }
     }
 
@@ -754,6 +789,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX1Fold;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX2Fold;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueGamma;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueBeta;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueY;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueYScale;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueXOut;
@@ -768,8 +804,9 @@ private:
     GlobalTensor<T> xGm1;
     GlobalTensor<T> xGm2;
     GlobalTensor<T> gammaGm;
+    GlobalTensor<T> betaGm;
     GlobalTensor<uint8_t> yGm;
-    GlobalTensor<uint8_t> yScaleGm;
+    GlobalTensor<uint8_t> mxscaleGm;
     GlobalTensor<T> xOutGm;
 
     uint64_t numM;
@@ -792,6 +829,8 @@ private:
     float epsilon;
     float avgFactor;
     uint64_t isFp4;
+    int64_t roundMode;
+    uint64_t hasBeta;
 };
 
 } // namespace AddRmsNormDynamicMxQuant

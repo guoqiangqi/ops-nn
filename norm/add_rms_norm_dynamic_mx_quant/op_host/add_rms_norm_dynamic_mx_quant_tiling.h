@@ -42,8 +42,10 @@ TILING_DATA_FIELD_DEF(uint64_t, scaleNumAlign);   // scaleNum aligned to even
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);          // 1.0 / numCol
 TILING_DATA_FIELD_DEF(int64_t, dstType);          // output quantization type enum
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);         // scale algorithm (0=floor-log2, 1=ceil-exp)
+TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // scale algorithm (0=floor-log2, 1=ceil-exp)
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // 1 if dst_type is FP4 (E2M1/E1M2), 0 otherwise
+TILING_DATA_FIELD_DEF(int64_t, roundMode);         // 0=rint, 1=floor, 2=round
+TILING_DATA_FIELD_DEF(uint64_t, hasBeta);          // 1 if optional beta input present, 0 otherwise
 END_TILING_DATA_DEF;
 
 // Recompute TilingData: hidden_size exceeds UB, split along column
@@ -64,8 +66,10 @@ TILING_DATA_FIELD_DEF(uint64_t, scaleNumAlign);   // scaleNum aligned to even
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);          // 1.0 / numN
 TILING_DATA_FIELD_DEF(int64_t, dstType);          // output quantization type enum
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);         // scale algorithm
+TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // scale algorithm
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // 1 if dst_type is FP4, 0 otherwise
+TILING_DATA_FIELD_DEF(int64_t, roundMode);         // 0=rint, 1=floor, 2=round
+TILING_DATA_FIELD_DEF(uint64_t, hasBeta);          // 1 if optional beta input present, 0 otherwise
 END_TILING_DATA_DEF;
 
 // Base TilingData: used only for base REGISTER_TILING_DATA_CLASS lookup (must be unique name)
@@ -88,8 +92,10 @@ TILING_DATA_FIELD_DEF(uint64_t, scaleNumAlign);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(int64_t, dstType);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+TILING_DATA_FIELD_DEF(int64_t, quantAlg);
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);
+TILING_DATA_FIELD_DEF(int64_t, roundMode);
+TILING_DATA_FIELD_DEF(uint64_t, hasBeta);
 END_TILING_DATA_DEF;
 
 // ===================== TilingKey constants =====================
@@ -137,12 +143,19 @@ struct AddRmsNormDynamicMxQuantCompileInfo {
 constexpr uint64_t X1_INDEX = 0;
 constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
+constexpr uint64_t BETA_INDEX = 3;
 constexpr uint64_t Y_INDEX = 0;
-constexpr uint64_t Y_SCALE_INDEX = 1;
+constexpr uint64_t MXSCALE_INDEX = 1;
 constexpr uint64_t X_INDEX = 2;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint64_t DST_TYPE_ATTR_INDEX = 1;
-constexpr uint64_t SCALE_ALG_ATTR_INDEX = 2;
+constexpr uint64_t QUANT_ALG_ATTR_INDEX = 2;
+constexpr uint64_t ROUND_MODE_ATTR_INDEX = 3;
+
+// round_mode enum values
+constexpr int64_t ROUND_MODE_RINT = 0;
+constexpr int64_t ROUND_MODE_FLOOR = 1;
+constexpr int64_t ROUND_MODE_ROUND = 2;
 
 // MX block size
 constexpr uint64_t MX_BLOCK_SIZE = 32;

@@ -13,9 +13,11 @@
  * \brief aclnn example for AddRmsNormDynamicMxQuant operator (cannsim compatible).
  *
  * Test case:
- *   Inputs:  x1 [2, 128] bf16, x2 [2, 128] bf16, gamma [128] bf16
- *   Outputs: y [2, 128] fp8_e4m3fn, y_scale [2, 4] fp8_e8m0, x [2, 128] bf16
- *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), scale_alg=0
+ *   Inputs:  x1 [2, 128] bf16, x2 [2, 128] bf16, gamma [128] bf16, beta [128] bf16 (optional)
+ *   Outputs: y [2, 128] fp8_e4m3fn, mxscale [2, 4] fp8_e8m0, x [2, 128] bf16
+ *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), quant_alg=0, round_mode="rint"
+ *
+ * Env vars: TEST_ROWS, TEST_COLS, TEST_BETA=1 (enable beta), TEST_ROUND_MODE
  *
  * Generates deterministic input data from fp32 random seed, saves all
  * input/output tensors to binary files for golden reference comparison.
@@ -185,13 +187,31 @@ int main()
     std::vector<int64_t> xShape     = {numRows, numCols};
     std::vector<int64_t> gammaShape = {numCols};
     std::vector<int64_t> yShape      = {numRows, numCols};
-    std::vector<int64_t> yScaleShape = {numRows, scaleDim};
+    std::vector<int64_t> mxscaleShape = {numRows, scaleDim};
     std::vector<int64_t> xOutShape   = {numRows, numCols};
+
+    // Optional beta shape (same as gamma)
+    std::vector<int64_t> betaShape = {numCols};
+    bool useBeta = false;
+    const char* envBeta = std::getenv("TEST_BETA");
+    if (envBeta && std::string(envBeta) == "1") {
+        useBeta = true;
+    }
 
     // Attributes
     double  epsilon  = 1e-6;
     int64_t dstType  = 36;   // ACL_FLOAT8_E4M3FN
-    int64_t scaleAlg = 0;    // standard MX floor-log2
+    int64_t quantAlg = 0;    // standard MX floor-log2
+    char roundMode[16] = "rint";
+    const char* envRoundMode = std::getenv("TEST_ROUND_MODE");
+    if (envRoundMode) {
+        std::strncpy(roundMode, envRoundMode, sizeof(roundMode) - 1);
+        roundMode[sizeof(roundMode) - 1] = '\0';
+    }
+    // TEST_DST_TYPE: 36=FP8_E4M3FN, 37=FP8_E5M2, 40=FP4_E2M1, 41=FP4_E1M2
+    const char* envDstType = std::getenv("TEST_DST_TYPE");
+    if (envDstType) dstType = std::atol(envDstType);
+    bool isFp4 = (dstType == 40 || dstType == 41);  // ACL_FLOAT4_E2M1 or ACL_FLOAT4_E1M2
 
     int64_t xShapeSize     = GetShapeSize(xShape);
     int64_t gammaShapeSize = GetShapeSize(gammaShape);
@@ -217,10 +237,20 @@ int main()
         gammaFp32[i] = 0.5f + 0.5f * dist(gen);  // gamma in [0, 1] for stability
     }
 
+    std::vector<float> betaFp32(gammaShapeSize);
+    if (useBeta) {
+        for (int64_t i = 0; i < gammaShapeSize; i++) {
+            betaFp32[i] = 0.1f * dist(gen);  // small beta values
+        }
+    }
+
     // Save fp32 source data for golden reference
     SaveBinaryFile("input_x1_fp32.bin", x1Fp32.data(), x1Fp32.size() * sizeof(float));
     SaveBinaryFile("input_x2_fp32.bin", x2Fp32.data(), x2Fp32.size() * sizeof(float));
     SaveBinaryFile("input_gamma_fp32.bin", gammaFp32.data(), gammaFp32.size() * sizeof(float));
+    if (useBeta) {
+        SaveBinaryFile("input_beta_fp32.bin", betaFp32.data(), betaFp32.size() * sizeof(float));
+    }
 
     // Convert fp32 -> bf16 (stored as uint16_t)
     std::vector<uint16_t> x1Bf16(xShapeSize);
@@ -237,10 +267,20 @@ int main()
         gammaBf16[i] = Float32ToBf16(gammaFp32[i]);
     }
 
+    std::vector<uint16_t> betaBf16(gammaShapeSize);
+    if (useBeta) {
+        for (int64_t i = 0; i < gammaShapeSize; i++) {
+            betaBf16[i] = Float32ToBf16(betaFp32[i]);
+        }
+    }
+
     // Save bf16 input data (the actual data sent to device)
     SaveBinaryFile("input_x1.bin", x1Bf16.data(), x1Bf16.size() * sizeof(uint16_t));
     SaveBinaryFile("input_x2.bin", x2Bf16.data(), x2Bf16.size() * sizeof(uint16_t));
     SaveBinaryFile("input_gamma.bin", gammaBf16.data(), gammaBf16.size() * sizeof(uint16_t));
+    if (useBeta) {
+        SaveBinaryFile("input_beta.bin", betaBf16.data(), betaBf16.size() * sizeof(uint16_t));
+    }
 
     // -----------------------------------------------------------------------
     // 4. Create input aclTensors (bf16 on device)
@@ -261,24 +301,32 @@ int main()
     ret = CreateAclTensor(gammaBf16, gammaShape, &gammaDeviceAddr, aclDataType::ACL_BF16, &gammaTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
+    void* betaDeviceAddr = nullptr;
+    aclTensor* betaTensor = nullptr;
+    if (useBeta) {
+        ret = CreateAclTensor(betaBf16, betaShape, &betaDeviceAddr, aclDataType::ACL_BF16, &betaTensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
+
     // -----------------------------------------------------------------------
     // 5. Create output aclTensors
     // -----------------------------------------------------------------------
     void* yDeviceAddr      = nullptr;
-    void* yScaleDeviceAddr = nullptr;
+    void* mxscaleDeviceAddr = nullptr;
     void* xOutDeviceAddr   = nullptr;
     aclTensor* yTensor      = nullptr;
-    aclTensor* yScaleTensor = nullptr;
+    aclTensor* mxscaleTensor = nullptr;
     aclTensor* xOutTensor   = nullptr;
 
-    // y: fp8_e4m3fn [2, 128], 1 byte per element
-    ret = CreateOutputAclTensor(yShape, 1, &yDeviceAddr,
-                                aclDataType::ACL_FLOAT8_E4M3FN, &yTensor);
+    // y output: FP8 = 1 byte/elem, FP4 = 0.5 byte/elem (stored as fp4x2)
+    aclDataType yAclType = static_cast<aclDataType>(dstType);
+    size_t yElemBytes = isFp4 ? 1 : 1;  // fp4x2 is 1 byte per 2 elems, but ACL handles alignment
+    ret = CreateOutputAclTensor(yShape, yElemBytes, &yDeviceAddr, yAclType, &yTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // y_scale: fp8_e8m0 [2, 4], 1 byte per element
-    ret = CreateOutputAclTensor(yScaleShape, 1, &yScaleDeviceAddr,
-                                aclDataType::ACL_FLOAT8_E8M0, &yScaleTensor);
+    // mxscale: fp8_e8m0 [2, 4], 1 byte per element
+    ret = CreateOutputAclTensor(mxscaleShape, 1, &mxscaleDeviceAddr,
+                                aclDataType::ACL_FLOAT8_E8M0, &mxscaleTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // x_out: bf16 [2, 128], 2 bytes per element
@@ -293,9 +341,9 @@ int main()
     aclOpExecutor* executor = nullptr;
 
     ret = aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
-        x1Tensor, x2Tensor, gammaTensor,
-        epsilon, dstType, scaleAlg,
-        yTensor, yScaleTensor, xOutTensor,
+        x1Tensor, x2Tensor, gammaTensor, betaTensor,
+        epsilon, dstType, quantAlg, roundMode,
+        yTensor, mxscaleTensor, xOutTensor,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -326,25 +374,26 @@ int main()
     // -----------------------------------------------------------------------
     // 8. Copy output from device to host and save to binary files
     // -----------------------------------------------------------------------
-    // y: fp8_e4m3fn [2, 128] - 1 byte per element
+    // y output: FP8 = 1 byte/elem, FP4 = 1 byte per 2 elems
     int64_t yNumElem = GetShapeSize(yShape);
-    std::vector<uint8_t> yHostData(yNumElem);
-    ret = aclrtMemcpy(yHostData.data(), yNumElem * sizeof(uint8_t),
-                      yDeviceAddr, yNumElem * sizeof(uint8_t),
+    int64_t yBytes = isFp4 ? (yNumElem + 1) / 2 : yNumElem;
+    std::vector<uint8_t> yHostData(yBytes);
+    ret = aclrtMemcpy(yHostData.data(), yBytes,
+                      yDeviceAddr, yBytes,
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("copy y from device to host failed. ERROR: %d\n", ret); return ret);
-    SaveBinaryFile("output_y.bin", yHostData.data(), yHostData.size() * sizeof(uint8_t));
+    SaveBinaryFile("output_y.bin", yHostData.data(), yBytes);
 
-    // y_scale: fp8_e8m0 [2, 4] - 1 byte per element
-    int64_t yScaleNumElem = GetShapeSize(yScaleShape);
-    std::vector<uint8_t> yScaleHostData(yScaleNumElem);
-    ret = aclrtMemcpy(yScaleHostData.data(), yScaleNumElem * sizeof(uint8_t),
-                      yScaleDeviceAddr, yScaleNumElem * sizeof(uint8_t),
+    // mxscale: fp8_e8m0 [2, 4] - 1 byte per element
+    int64_t mxscaleNumElem = GetShapeSize(mxscaleShape);
+    std::vector<uint8_t> mxscaleHostData(mxscaleNumElem);
+    ret = aclrtMemcpy(mxscaleHostData.data(), mxscaleNumElem * sizeof(uint8_t),
+                      mxscaleDeviceAddr, mxscaleNumElem * sizeof(uint8_t),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("copy y_scale from device to host failed. ERROR: %d\n", ret); return ret);
-    SaveBinaryFile("output_y_scale.bin", yScaleHostData.data(), yScaleHostData.size() * sizeof(uint8_t));
+        LOG_PRINT("copy mxscale from device to host failed. ERROR: %d\n", ret); return ret);
+    SaveBinaryFile("output_mxscale.bin", mxscaleHostData.data(), mxscaleHostData.size() * sizeof(uint8_t));
 
     // x_out: bf16 [2, 128] - 2 bytes per element
     int64_t xOutNumElem = GetShapeSize(xOutShape);
@@ -357,14 +406,16 @@ int main()
     SaveBinaryFile("output_x.bin", xOutHostData.data(), xOutHostData.size() * sizeof(uint16_t));
 
     // Print a few output values for quick inspection
-    LOG_PRINT("\n--- y (fp8_e4m3fn, raw hex) first 16 elements ---\n");
-    for (int i = 0; i < 16 && i < yNumElem; i++) {
-        LOG_PRINT("  y[%d] = 0x%02X\n", i, yHostData[i]);
+    const char* yTypeStr = isFp4 ? (dstType == 40 ? "fp4_e2m1" : "fp4_e1m2") :
+                           (dstType == 36 ? "fp8_e4m3fn" : "fp8_e5m2");
+    LOG_PRINT("\n--- y (%s, raw hex) first 16 bytes ---\n", yTypeStr);
+    for (int64_t i = 0; i < 16 && i < yBytes; i++) {
+        LOG_PRINT("  y[%ld] = 0x%02X\n", i, yHostData[i]);
     }
 
-    LOG_PRINT("\n--- y_scale (fp8_e8m0, raw hex) all %ld elements ---\n", yScaleNumElem);
-    for (int64_t i = 0; i < yScaleNumElem; i++) {
-        LOG_PRINT("  y_scale[%ld] = 0x%02X\n", i, yScaleHostData[i]);
+    LOG_PRINT("\n--- mxscale (fp8_e8m0, raw hex) all %ld elements ---\n", mxscaleNumElem);
+    for (int64_t i = 0; i < mxscaleNumElem; i++) {
+        LOG_PRINT("  mxscale[%ld] = 0x%02X\n", i, mxscaleHostData[i]);
     }
 
     LOG_PRINT("\n--- x_out (bf16, raw hex) first 16 elements ---\n");
@@ -378,8 +429,9 @@ int main()
     aclDestroyTensor(x1Tensor);
     aclDestroyTensor(x2Tensor);
     aclDestroyTensor(gammaTensor);
+    if (betaTensor) aclDestroyTensor(betaTensor);
     aclDestroyTensor(yTensor);
-    aclDestroyTensor(yScaleTensor);
+    aclDestroyTensor(mxscaleTensor);
     aclDestroyTensor(xOutTensor);
 
     // -----------------------------------------------------------------------
@@ -388,8 +440,9 @@ int main()
     aclrtFree(x1DeviceAddr);
     aclrtFree(x2DeviceAddr);
     aclrtFree(gammaDeviceAddr);
+    if (betaDeviceAddr) aclrtFree(betaDeviceAddr);
     aclrtFree(yDeviceAddr);
-    aclrtFree(yScaleDeviceAddr);
+    aclrtFree(mxscaleDeviceAddr);
     aclrtFree(xOutDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);

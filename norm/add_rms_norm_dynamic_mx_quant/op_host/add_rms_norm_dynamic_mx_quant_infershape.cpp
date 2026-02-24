@@ -14,7 +14,7 @@
  *
  * y shape = x1 shape (dtype differs)
  * x shape = x1 shape (residual output)
- * y_scale shape:
+ * mxscale shape:
  *   - FP8 output: [batch..., ceil_align(ceil(hidden_size/32), 2)]
  *   - FP4 output: [batch..., ceil(ceil(hidden_size/32)/2), 2]
  *     (last dim replaced by two dims: ceil(scaleNum/2), 2)
@@ -25,7 +25,7 @@
 static constexpr int INPUT_X1_IDX = 0;
 static constexpr int INPUT_GAMMA_IDX = 2;
 static constexpr int OUTPUT_Y_IDX = 0;
-static constexpr int OUTPUT_Y_SCALE_IDX = 1;
+static constexpr int OUTPUT_MXSCALE_IDX = 1;
 static constexpr int OUTPUT_X_IDX = 2;
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 1;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
@@ -66,10 +66,10 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
 
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_Y_IDX);
-    gert::Shape* yScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_IDX);
+    gert::Shape* mxscaleShape = context->GetOutputShape(OUTPUT_MXSCALE_IDX);
     gert::Shape* xShape = context->GetOutputShape(OUTPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
     // y shape = x1 shape (but dtype is fp4/fp8)
@@ -89,29 +89,29 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
 
     bool isFp4 = (dstType == DT_FP4_E2M1 || dstType == DT_FP4_E1M2);
 
-    // y_scale shape
+    // mxscale shape
     size_t x1DimNum = x1Shape->GetDimNum();
     int64_t hiddenSize = gammaShape->GetShapeSize();
     int64_t scaleNum = CeilDiv64(hiddenSize, MX_BLOCK_SIZE);
 
     if (isFp4) {
-        // FP4 output: y_scale shape = [batch..., ceil(scaleNum/2), 2]
+        // FP4 output: mxscale shape = [batch..., ceil(scaleNum/2), 2]
         // The last dim of x1 is replaced with two new dims
         int64_t scaleGroupDim = CeilDiv64(scaleNum, 2);
 
         // Build new shape: x1 leading dims (excluding last) + scaleGroupDim + 2
-        *yScaleShape = *x1Shape;
+        *mxscaleShape = *x1Shape;
         if (x1DimNum > 0) {
-            yScaleShape->SetDim(x1DimNum - 1, scaleGroupDim);
+            mxscaleShape->SetDim(x1DimNum - 1, scaleGroupDim);
         }
         // Append dimension 2
-        yScaleShape->AppendDim(2);
+        mxscaleShape->AppendDim(2);
     } else {
-        // FP8 output: y_scale shape = [batch..., ceil_align(scaleNum, 2)]
+        // FP8 output: mxscale shape = [batch..., ceil_align(scaleNum, 2)]
         int64_t scaleDim = CeilAlign64(scaleNum, 2);
-        *yScaleShape = *x1Shape;
+        *mxscaleShape = *x1Shape;
         if (x1DimNum > 0) {
-            yScaleShape->SetDim(x1DimNum - 1, scaleDim);
+            mxscaleShape->SetDim(x1DimNum - 1, scaleDim);
         }
     }
 
@@ -139,7 +139,7 @@ static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeCon
     }
 
     context->SetOutputDataType(OUTPUT_Y_IDX, yDtype);
-    context->SetOutputDataType(OUTPUT_Y_SCALE_IDX, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(OUTPUT_MXSCALE_IDX, ge::DT_FLOAT8_E8M0);
     context->SetOutputDataType(OUTPUT_X_IDX, context->GetInputDataType(INPUT_X1_IDX));
 
     OP_LOGD(context, "End to do InferDataType4AddRmsNormDynamicMxQuant");
