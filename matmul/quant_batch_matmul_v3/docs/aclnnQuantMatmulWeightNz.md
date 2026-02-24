@@ -134,11 +134,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>公式中的输入x1。</td>
         <td>
-          <ul>
-              <li>支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md"> 非连续的Tensor</a>不支持。</li>
-              <li>在transposeX1为false情况下各个维度表示：(batch, m, k)，batch可不存在。</li>
-              <li>在transposeX1为true情况下各个维度表示：(batch, k, m)，batch可不存在。</li>
-          </ul>
+            <li>支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md"> 非连续的Tensor</a>不支持。</li>
+            <li>在transposeX1为false情况下各个维度表示：(batch, m, k)，batch可不存在。</li>
+            <li>在transposeX1为true情况下各个维度表示：(batch, k, m)，batch可不存在。</li>
         </td>
         <td>INT4<sup>1、3</sup>、INT8、FLOAT8_E4M3FN<sup>1、2</sup></td>
         <td>ND</td>
@@ -150,11 +148,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>公式中的输入x2。</td>
         <td>
-          <ul>
-              <li>在transposeX2为true情况下各个维度表示：(batch, k1, n1, n0, k0)，batch可不存在，k0 = 32， n0 = 16。</li>
-              <li>在transposeX2为false情况下各个维度表示：(batch, n1, k1, k0, n0)，batch可不存在，k0 = 16， n0 = 32。</li>
-              <li>x1 shape中的k和x2 shape中的k1需要满足ceil(k / k0) = k1, </br>x2 shape中的n1与out的n需要满足ceil(n / n0) = n1。</li>
-          </ul>
+            <li>在transposeX2为true情况下各个维度表示：(batch, k1, n1, n0, k0)，batch可不存在，k0 = 32， n0 = 16。</li>
+            <li>在transposeX2为false情况下各个维度表示：(batch, n1, k1, k0, n0)，batch可不存在，k0 = 16， n0 = 32。</li>
+            <li>x1 shape中的k和x2 shape中的k1需要满足ceil(k / k0) = k1, </br>x2 shape中的n1与out的n需要满足ceil(n / n0) = n1。</li>
         </td>
         <td>INT4<sup>1、3</sup>、INT8、FLOAT4_E2M1<sup>1、2</sup>、FLOAT32<sup>1、2</sup>、FLOAT8_E4M3FN<sup>1、2</sup></td>
         <td>NZ</td>
@@ -166,10 +162,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>可选的量化参数，公式中的输入x1Scale。</td>
         <td>
-          <ul>     
-              <li>x1Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX1为false时为(m, ceil(k / 64), 2)，transposeX1为true时为(ceil(k / 64), m, 2)。</li>
-              <li>x1Scale时FLOAT32时，shape是1维(t, )，t = m，其中m与x1的m一致。</li>
-          </ul>
+            <li>x1Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX1为false时为(m, ceil(k / 64), 2)，transposeX1为true时为(ceil(k / 64), m, 2)。</li>
+            <li>x1Scale时FLOAT32时，shape是1维(t, )，t = m，其中m与x1的m一致。</li>
         </td>
         <td>FLOAT32<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup></td>
         <td>ND</td>
@@ -181,11 +175,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>表示量化参数，公式中的输入x2Scale。</td>
         <td>
-          <ul>     
-              <li>x2Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX2为false时为(ceil(k / 64), n, 2)，transposeX2为true时为(n, ceil(k / 64), 2)。</li>
-              <li>x2Scale是其他dtype时。shape是1维(t, )，t = 1或n，其中n与x2的n一致。</li>
-              <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
-          </ul>
+            <li>x2Scale是FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX2为false时为(ceil(k / 64), n, 2)，transposeX2为true时为(n, ceil(k / 64), 2)。</li>
+            <li>x2Scale是其他dtype时。shape是1维(t, )，t = 1或n，其中n与x2的n一致。</li>
+            <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
         </td>
         <td>UINT64、INT64、FLOAT32<sup>1</sup>、BFLOAT16<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup></td>
         <td>ND</td>
@@ -197,9 +189,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>输出y的反量化scale参数。</td>
         <td>
-          <ul>     
-              shape是2维(1, n)，其中n与x2的n一致。
-          </ul>
+            shape是2维(1, n)，其中n与x2的n一致。
         </td>
         <td>UINT64<sup>1、2</sup>、INT64<sup>1、2</sup></td>
         <td>ND</td>
@@ -211,9 +201,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>预留参数。</td>
         <td>
-          <ul>
-              当前版本不支持，需要传入nullptr或者空tensor。
-          </ul>
+            当前版本不支持，需要传入nullptr或者空tensor。
         </td>
         <td>-</td>
         <td>-</td>
@@ -225,9 +213,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>可选量化参数，公式中的输入x2Offset。</td>
         <td>
-          <ul>
-              shape是1维(t, )，t = 1或n，其中n与x2的n一致。
-          </ul>
+            shape是1维(t, )，t = 1或n，其中n与x2的n一致。
         </td>
         <td>FLOAT32</td>
         <td>ND</td>
@@ -239,9 +225,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>预留参数。</td>
         <td>
-          <ul>
-              当前版本不支持，需要传入nullptr或者空tensor。
-          </ul>
+            当前版本不支持，需要传入nullptr或者空tensor。
         </td>
         <td>-</td>
         <td>-</td>
@@ -254,10 +238,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>可选参数，公式中的输入bias。</td>
         <td>
-          <ul>
-              <li>shape支持1维(n, )或3维(batch, 1, n)，n与x2的n一致。</li>
-              <li>当out的shape为2、4、5、6维时，bias的shape只支持1维(n, )。</li>
-          </ul>
+            <li>shape支持1维(n, )或3维(batch, 1, n)，n与x2的n一致。</li>
+            <li>当out的shape为2、4、5、6维时，bias的shape只支持1维(n, )。</li>
         </td>
         <td>INT32、BFLOAT16<sup>1</sup>、FLOAT16<sup>1</sup>、FLOAT32<sup>1</sup></td>
         <td>ND</td>
@@ -289,9 +271,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
         <td>
-          <ul>
             由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（高16位的数值无效），计算公式见表格下方公式一。不支持groupSize的场景，传入0。
-          </ul>
         </td>
         <td>INT64</td>
         <td>-</td>
@@ -303,10 +283,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>输出</td>
         <td>公式中的输出out。</td>
         <td>
-          <ul>
-              <li>shape支持2~6维，(batch, m, n)，batch可不存在。</li>
-              <li>支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n1以及n0满足ceil(n / n0) = n1的关系。</li>
-          </ul>
+            <li>shape支持2~6维，(batch, m, n)，batch可不存在。</li>
+            <li>支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n1以及n0满足ceil(n / n0) = n1的关系。</li>
         </td>
         <td>FLOAT16、INT8、BFLOAT16<sup>1</sup>、INT32<sup>1</sup>、FLOAT32<sup>1、2</sup></td>
         <td>ND</td>
@@ -1156,7 +1134,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   ```
 
 
-- <term>昇腾910_95 AI处理器</term>：
+- <term>Ascend 950PR/Ascend 950DT</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
   ```Cpp
   #include <iostream>
