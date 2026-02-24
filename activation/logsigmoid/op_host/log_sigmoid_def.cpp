@@ -40,7 +40,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "log_sigmoid_apt");
+            .ExtendCfgInfo("opFile.value", "logsigmoid_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
