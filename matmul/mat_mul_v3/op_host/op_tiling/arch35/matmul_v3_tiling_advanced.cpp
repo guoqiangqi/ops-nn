@@ -56,10 +56,6 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
             args.isHf32 = *((context.GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
         }
     }
-    // if (context->GetInputShape(0)->GetOriginShape()[0] == 1) {
-    //     std::cout<<"WYF========M=1"<<std::endl;
-    //     args.isHf32 = false;
-    // }
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
