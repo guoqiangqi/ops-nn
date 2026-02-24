@@ -55,12 +55,23 @@ bool TransposeBatchMatMulEinsumTiling::GetMatMulInfo()
     size_t idx = 0;
     auto inputAStorageShape = context_->GetInputShape(indexA)->GetStorageShape();
     auto outputCStorageShape = context_->GetOutputShape(idxC)->GetStorageShape();
-    matMulInfo_.m = static_cast<uint32_t>(inputAStorageShape[idx]);
-    idx++;
-    matMulInfo_.batchSize = static_cast<uint32_t>(inputAStorageShape[idx]);
-    idx++;
-    matMulInfo_.k = static_cast<uint32_t>(inputAStorageShape[idx]);
-    matMulInfo_.n = static_cast<uint32_t>(outputCStorageShape[idx]);
+    if (inputAStorageShape.GetDimNum() == 2 ) {
+        matMulInfo_.batchSize = 1;
+        matMulInfo_.m = static_cast<uint32_t>(inputAStorageShape[0]);
+        matMulInfo_.k = static_cast<uint32_t>(inputAStorageShape[1]);
+        matMulInfo_.n = static_cast<uint32_t>(outputCStorageShape[1]);
+    } else {
+        matMulInfo_.batchSize = static_cast<uint32_t>(inputAStorageShape[0]);;
+        matMulInfo_.m = static_cast<uint32_t>(inputAStorageShape[1]);
+        matMulInfo_.k = static_cast<uint32_t>(inputAStorageShape[2]);
+        matMulInfo_.n = static_cast<uint32_t>(outputCStorageShape[1]);
+    }
+    // matMulInfo_.m = static_cast<uint32_t>(inputAStorageShape[idx]);
+    // idx++;
+    // matMulInfo_.batchSize = static_cast<uint32_t>(inputAStorageShape[idx]);
+    // idx++;
+    // matMulInfo_.k = static_cast<uint32_t>(inputAStorageShape[idx]);
+    // matMulInfo_.n = static_cast<uint32_t>(outputCStorageShape[idx]);
     OP_TILING_CHECK(
         (matMulInfo_.formatA != ge::Format::FORMAT_ND ||
         matMulInfo_.formatB != ge::Format::FORMAT_ND ||

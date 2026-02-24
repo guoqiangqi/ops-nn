@@ -1531,9 +1531,10 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    if (true) {
-        return TbmmEinsumTilingFunc(context);
-    }
+    // if (true) {
+    //     return TbmmEinsumTilingFunc(context);
+    // }
+    TbmmEinsumTilingFunc(context);
      if (compileInfoPtr->supportMmadS8S4) {
         vector<int32_t> registerList = {2, 4};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
