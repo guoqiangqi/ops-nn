@@ -1062,7 +1062,7 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     return true;
 }
 
-static bool IsIndexPutV2Scene(const aclTensor *selfRef, const bool accumulate) 
+static bool IsIndexPutV2Scene() 
 {
   if (Ops::NN::AclnnUtil::IsRegbase()) {
       int64_t deterministicValue = 0;
@@ -1108,7 +1108,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   const aclTensor* selfRefContiguous = selfRef;
   const aclTensor* valuesContiguous = values;
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  bool isIndexPutV2 = IsIndexPutV2Scene(selfRef, accumulate);
+  bool isIndexPutV2 = IsIndexPutV2Scene();
   bool nonContiguous = IsNonContiguousScene(selfRef, indices, values, allDefinedIndices, masks, indicesNum, masksNum, 
                         selfRefContiguous, valuesContiguous,  uniqueExecutor.get());    // 是否满足非连续场景条件
   bool isSupportAiCpu = IsAiCPUSupportCheckIndicesArch3510(selfRef, allDefinedIndices, values);
