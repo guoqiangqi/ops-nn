@@ -51,7 +51,7 @@ ge::graphStatus InferShapeForLookupOrInsert(gert::InferShapeContext* context) {
   return GRAPH_SUCCESS;
 }
 
-graphStatus InferDtypeForLookupOrInsert (gert::InferDataTypeContext* context) {
+graphStatus InferDtypeForLookupOrInsert(const gert::InferDataTypeContext* context) {
   OP_LOGD(context->GetNodeName(), "Begin to do InferDtypeForLookupOrInsert rt2.0");
   int64_t totalInNum = context->GetComputeNodeInputNum();
     if (!(totalInNum == INPUT_NODE_NUM)) {

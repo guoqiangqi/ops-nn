@@ -30,7 +30,7 @@ static constexpr int64_t VALUES_IDX = 6;
 
 static constexpr int64_t INPUT_NODE_NUM = 7;
 
-ge::graphStatus Infershape4EmbeddingHashTableImport(gert::InferShapeContext *context)
+ge::graphStatus Infershape4EmbeddingHashTableImport(const gert::InferShapeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do EmbeddingHashTableImportInfershape.");
 
@@ -84,7 +84,7 @@ ge::graphStatus Infershape4EmbeddingHashTableImport(gert::InferShapeContext *con
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferDataType4EmbeddingHashTableImport(gert::InferDataTypeContext *context)
+ge::graphStatus InferDataType4EmbeddingHashTableImport(const gert::InferDataTypeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do EmbeddingHashTableImportInferDataType.");
     auto computeNodeInfo = context->GetComputeNodeInfo();
