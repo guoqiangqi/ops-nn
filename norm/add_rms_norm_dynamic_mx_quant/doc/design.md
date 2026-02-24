@@ -31,7 +31,7 @@
 - **beta（可选输入）**：与 gamma 同 shape、同 dtype。若提供，在 RMSNorm 后、量化前加到归一化结果上
 
 ### 多核分发
-- 按行维度均分到 AIV 核（Ascend950 有 20 个 AIV 核），列方向不跨核
+- 按行维度均分到 AIV 核（Ascend950 有 64 个 AIV 核），列方向不跨核
 
 ---
 
