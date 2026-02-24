@@ -52,71 +52,84 @@ public:
     __aicore__ inline void Process() {
         this->InitGatherIndices();
         this->PIPE_V_S();
+        if (this->cols >= this->rows) {
+            this->ProcessByColumns();
+        } else {
+            this->ProcessByRows();
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessByColumns() {
         uint64_t batchCores = this->coreNums / this->batchSize; // 每个batch可用的核数
         batchCores = batchCores > 0 ? batchCores : 1;
-        if (this->cols >= this->rows) {
-            // 按列分核
-            uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-            uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
-            uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
-            // 重新划分，以让整块列数对齐
-            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
-            batchCores = this->cols / baseCols;
-            extraCols = this->cols - batchCores * baseCols;
-            uint32_t coreId = 0;
-            // 处理每个batch
-            for (uint32_t i = 0; i < this->batchSize; i++) {
-                // 处理每个batch的每个列块
-                uint32_t batchSrcGm = i * this->rows * this->cols; // 每个batch的起始地址
-                uint32_t batchDstGm = i * this->cols * this->rows; // 每个batch的起始地址
-                for (uint32_t j = 0; j <= batchCores; j++) {
-                    if (j == batchCores && extraCols == 0) {
-                        break;
-                    }
-                    uint64_t transposeCols = j == batchCores ? extraCols : baseCols; // 要处理的列数
-                    uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
-                    this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
-                    if (GetBlockIdx() != coreId) {
-                        continue;
-                    }
-                    // 当前核处理当前块
-                    this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, 0, this->rows);
-
+        
+        // 按列分核
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
+        uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
+        // 重新划分，以让整块列数对齐
+        baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
+        batchCores = this->cols / baseCols;
+        extraCols = this->cols - batchCores * baseCols;
+        uint32_t coreId = 0;
+        
+        // 处理每个batch
+        for (uint32_t i = 0; i < this->batchSize; i++) {
+            // 处理每个batch的每个列块
+            uint32_t batchSrcGm = i * this->rows * this->cols; // 每个batch的起始地址
+            uint32_t batchDstGm = i * this->cols * this->rows; // 每个batch的起始地址
+            for (uint32_t j = 0; j <= batchCores; j++) {
+                if (j == batchCores && extraCols == 0) {
+                    break;
                 }
-            }
-        } else {
-            // 按行分核，以复用this->ProcessTask为主要设计思路
-            uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-            uint32_t baseRows = this->rows / batchCores;
-            uint32_t extraRows = this->rows % batchCores;
-            // 重新划分，以让整块行数对齐
-            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-            batchCores = this->rows / baseRows;
-            extraRows = this->rows - batchCores * baseRows;
-            uint32_t coreId = 0;
-            // 处理每个batch
-            for (uint32_t i = 0; i < this->batchSize; i++) {
-                // 处理每个batch的每个行块
-                uint32_t batchSrcGm = i * this->rows * this->cols; // 每个batch的起始地址
-                uint32_t batchDstGm = i * this->cols * this->rows; // 每个batch的起始地址
-                for (uint32_t j = 0; j <= batchCores; j++) {
-                    if (j == batchCores && extraRows == 0) {
-                        break;
-                    }
-                    uint64_t transposeRows = j == batchCores ? extraRows : baseRows; // 要处理的行数
-                    uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
-                    uint64_t transposeCols = this->cols; // 要处理的列数
-                    uint64_t transposeStartCol = 0; // 要处理的起始列
-                    this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
-                    if (GetBlockIdx() != coreId) {
-                        continue;
-                    }
-                    // 当前核处理当前块
-                    this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, transposeStartRow, transposeRows);
+                uint64_t transposeCols = j == batchCores ? extraCols : baseCols; // 要处理的列数
+                uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
+                this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
+                if (GetBlockIdx() != coreId) {
+                    continue;
                 }
+                // 当前核处理当前块
+                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, 0, this->rows);
             }
         }
+    }
 
+    __aicore__ inline void ProcessByRows() {
+        uint64_t batchCores = this->coreNums / this->batchSize; // 每个batch可用的核数
+        batchCores = batchCores > 0 ? batchCores : 1;
+        
+        // 按行分核，以复用this->ProcessTask为主要设计思路
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseRows = this->rows / batchCores;
+        uint32_t extraRows = this->rows % batchCores;
+        // 重新划分，以让整块行数对齐
+        baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
+        batchCores = this->rows / baseRows;
+        extraRows = this->rows - batchCores * baseRows;
+        uint32_t coreId = 0;
+        
+        // 处理每个batch
+        for (uint32_t i = 0; i < this->batchSize; i++) {
+            // 处理每个batch的每个行块
+            uint32_t batchSrcGm = i * this->rows * this->cols; // 每个batch的起始地址
+            uint32_t batchDstGm = i * this->cols * this->rows; // 每个batch的起始地址
+            for (uint32_t j = 0; j <= batchCores; j++) {
+                if (j == batchCores && extraRows == 0) {
+                    break;
+                }
+                uint64_t transposeRows = j == batchCores ? extraRows : baseRows; // 要处理的行数
+                uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
+                uint64_t transposeCols = this->cols; // 要处理的列数
+                uint64_t transposeStartCol = 0; // 要处理的起始列
+                this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
+                if (GetBlockIdx() != coreId) {
+                    continue;
+                }
+                // 当前核处理当前块
+                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, transposeStartRow, transposeRows);
+            }
+        }
     }
 
 private:
@@ -181,42 +194,6 @@ private:
             }
         }
     }
-
-    // __aicore__ inline void ProcessTask(uint32_t startCol, uint32_t taskCols, uint32_t batchSrcGm, uint32_t batchDstGm,
-    //                                    uint32_t taskRows) {
-    //     // 对rows和cols都按BASE_TILE_SIZE分核，方便双重for循环处理每一块。
-    //     // 对taskCols按BASE_TILE_SIZE分核
-    //     uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
-    //     uint32_t colLeft = taskCols % BASE_TILE_SIZE;
-    //     // 对taskRows按BASE_TILE_SIZE分核
-    //     uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
-    //     uint32_t rowLeft = taskRows % BASE_TILE_SIZE;
-        
-    //     // 双重for循环处理每一块
-    //     for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-    //         if (rowBlockIdx == rowBlocks && rowLeft == 0) {
-    //             break;
-    //         }
-    //         uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE); 
-    //         for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-    //             if (colBlockIdx == colBlocks && colLeft == 0) {
-    //                 break;
-    //             }
-    //             uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE); 
-    //             // 计算当前块的起始地址
-    //             uint32_t srcOffset = (batchSrcGm + rowBlockIdx * BASE_TILE_SIZE * this->cols + startCol + colBlockIdx * BASE_TILE_SIZE);
-    //             uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + rowBlockIdx * BASE_TILE_SIZE);
-    //             // 从全局内存加载当前块到ub
-    //             this->LoadDataToUb(srcOffset, rowSize, colSize);
-    //             this->PIPE_MTE2_S();
-    //             this->DoTranspose(BASE_TILE_SIZE); // 无论有多少数据，都是做128 * 128的转置
-    //             this->PIPE_V_S();
-    //             // 存储当前块到全局内存
-    //             this->StoreDataToGm(dstOffset, rowSize, colSize);
-    //             this->PIPE_MTE3_S();
-    //         }
-    //     }
-    // }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
@@ -284,7 +261,7 @@ private:
     LocalTensor<uint8_t> allUbLocal;
     uint32_t batchSize;
     uint32_t rows;
-    uint32_t cols; 
+    uint32_t cols;
     uint32_t coreNums;
     
     LocalTensor<T> srcUbLocal;
