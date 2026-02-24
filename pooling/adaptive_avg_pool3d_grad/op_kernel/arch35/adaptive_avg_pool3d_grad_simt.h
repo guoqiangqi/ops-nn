@@ -177,11 +177,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                     DIV_T outputIdx = n * cDims * outD * outH * outW + c * outD * outH * outW +
                                       od * outH * outW + oh * outW + ow;
 
-                    gradient += static_cast<float>(gradY[outputIdx]);
+                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
                 }
             }
         }
-        gradX[index] = static_cast<VALUE_T>(gradient) / static_cast<float>(div);
+        gradX[index] = static_cast<VALUE_T>(gradient);
     }
 } 
 
@@ -253,11 +253,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
 
                     DIV_T outputIdx = n * outD * outH * outW * cDims + od * outH * outW * cDims +
                                       oh * outW * cDims + ow * cDims + c;
-                    gradient += static_cast<float>(gradY[outputIdx]);
+                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
                 }
             }
         }
-        gradX[index] = static_cast<VALUE_T>(gradient) / static_cast<float>(div);
+        gradX[index] = static_cast<VALUE_T>(gradient);
     }
 }
 
