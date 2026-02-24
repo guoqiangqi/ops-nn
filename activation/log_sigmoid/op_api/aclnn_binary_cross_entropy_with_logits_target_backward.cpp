@@ -14,7 +14,7 @@
 #include "level0/sub.h"
 #include "level0/mul.h"
 #include "level0/muls.h"
-#include "logsigmoid.h"
+#include "log_sigmoid.h"
 
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
