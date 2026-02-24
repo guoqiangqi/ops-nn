@@ -266,8 +266,7 @@ public:
                 auto layoutScaleBL0 = AscendC::Te::MakeNNLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE), tileL1L0Param.curN);
                 auto tensorScaleAL0 = AscendC::Te::MakeTensor(MakeL0AmemPtr((__ca__ fp8_e8m0_t *)l0Offset + tileL1L0Param.curM * tileL1L0Param.curKL0 * sizeof(AType)), layoutScaleAL0);
                 auto tensorScaleBL0 = AscendC::Te::MakeTensor(MakeL0BmemPtr((__cb__ fp8_e8m0_t *)l0Offset + tileL1L0Param.curKL0 * tileL1L0Param.curN * sizeof(BType)), layoutScaleBL0);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
-                // TODO
+                // TODO:完善搬运的判断条件
                 Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleAL0, tensorScaleAL1, AscendC::Te::MakeCoord(0, 0));
                 Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorScaleBL0, tensorScaleBL1, AscendC::Te::MakeCoord(0, 0));
 
@@ -281,7 +280,7 @@ public:
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-                //TODO 
+                // TODO 
                 //tileMmad(tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, NeedBias(iter0, iter1));
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 l0PingPong_++;
