@@ -1,0 +1,190 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "aclnn_layer_norm_quant.h"
+#include "layer_norm_quant.h"
+#include "aclnn_kernels/cast.h"
+#include "aclnn_kernels/contiguous.h"
+#include "op_api/op_api_def.h"
+#include "aclnn/aclnn_base.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
+#include "opdev/op_log.h"
+#include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
+
+using namespace op;
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+constexpr size_t NORMALIZE_LEN = 3;
+constexpr size_t MAX_DIM_LEN = 8;
+constexpr size_t GRAD_INPUT_INDEX = 0;
+constexpr size_t GRAD_WEIGHT_INDEX = 1;
+constexpr size_t GRAD_BIAS_INDEX = 2;
+constexpr size_t LEAST_NORMALIZED_SHAPE_LEN = 1;
+constexpr size_t GRAD_OUT_NUM = 3;
+constexpr size_t X_OUT_NUM = 2;
+constexpr size_t BETA_GAMMAX_NUM = 2;
+constexpr int64_t MIN_GRAD_REDUCE_AXIS = 1024;
+constexpr int64_t MAX_GRAD_REDUCE_AXIS = 4096;
+
+// 根据API定义，需要列出所能支持的所有dtype
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
+
+inline static bool CheckNotNull(
+    const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* scalesOptional,
+    const aclTensor* zeroPointsOptional, aclTensor* res)
+{
+    // 校验输入是否为空指针
+    OP_CHECK_NULL(x, return false);
+    OP_CHECK_NULL(gamma, return false);
+    OP_CHECK_NULL(beta, return false);
+    OP_CHECK_NULL(scalesOptional, return false);
+    OP_CHECK_NULL(zeroPointsOptional, return false);
+    OP_CHECK_NULL(res, return false);
+    return true;
+}
+
+inline static bool CheckOptionalDtype(const aclTensor* tensorOptional)
+{
+    if (tensorOptional && !CheckType(tensorOptional->GetDataType(), DTYPE_SUPPORT_LIST)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Expected aclnnLayerNormQuant tensorOptional dtype [%s] to be in support list [%s] but check failed.",
+            ToString(tensorOptional->GetDataType()).GetString(), ToString(DTYPE_SUPPORT_LIST).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtype(
+    const aclTensor* x, const aclTensor* gammma, const aclTensor* beta, const aclTensor* scalesOptional,
+    const aclTensor* zeroPointsOptional, const char* quantMode, double epsilon, aclTensor* res, aclTensor* scaleOut)
+{
+    
+    return true;
+}
+
+static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalizedShape)
+{
+    auto inputShape = input->GetViewShape();
+    size_t inputLen = inputShape.GetDimNum();
+    size_t normLen = normalizedShape->Size();
+    size_t axis = inputLen - normLen;
+    for (size_t i = axis; i < normLen; i++) {
+        int64_t normDim = *(normalizedShape->GetData() + i);
+        int64_t inputDim = inputShape.GetDim(i + axis);
+        if (normDim != inputDim) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected normalized index [%zu] shape [%ld] be equal to tensor index [%zu] shape [%ld], but failed.",
+                i, normDim, i + axis, inputDim);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckShape(
+    const aclTensor* x, const aclTensor* gammma, const aclTensor* beta, const aclTensor* scalesOptional,
+    const aclTensor* zeroPointsOptional, const char* quantMode, double epsilon, aclTensor* res, aclTensor* scaleOut)
+{
+    
+    return true;
+}
+
+static aclnnStatus CheckParams(
+    const aclTensor* x, const aclTensor* gammma, const aclTensor* beta, const aclTensor* scalesOptional,
+    const aclTensor* zeroPointsOptional, const char* quantMode, double epsilon, aclTensor* res, aclTensor* scaleOut)
+{
+    // 1. 检查数据类型是否在API支持的数据类型范围之内
+    CHECK_RET(
+        CheckDtype(x, gammma, beta, scalesOptional, zeroPointsOptional, quantMode, epsilon, res, scaleOut),
+        ACLNN_ERR_PARAM_INVALID);
+    // 2. 检查入参间的shape关系
+    CHECK_RET(
+        CheckShape(x, gammma, beta, scalesOptional, zeroPointsOptional, quantMode, epsilon, res, scaleOut),
+        ACLNN_ERR_PARAM_INVALID);
+
+    return ACLNN_SUCCESS;
+}
+
+
+aclnnStatus aclnnLayerNormQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* gammma, const aclTensor* beta, const aclTensor* scalesOptional,
+    const aclTensor* zeroPointsOptional, const char* quantMode, double epsilon, aclTensor* res, aclTensor* scaleOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(
+        aclnnLayerNormQuant,
+        DFX_IN(x, gammma, beta, scalesOptional, zeroPointsOptional, quantMode, epsilon),
+        DFX_OUT(res, scaleOut));
+
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // 提前检查参数是否为空指针
+    CHECK_RET(CheckNotNull(x, gammma, beta, scalesOptional, zeroPointsOptional, res), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 固定写法，参数检查
+    auto ret = CheckParams(
+        x, gammma, beta, scalesOptional, zeroPointsOptional, quantMode, epsilon, res, scaleOut);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // // 空tensor场景处理
+    if (x->IsEmpty()) {
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 固定写法，将输入转换成连续的tensor
+    auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
+    CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gammmaContiguous = l0op::Contiguous(gammma, uniqueExecutor.get());
+    CHECK_RET(gammmaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto betaContiguous = l0op::Contiguous(beta, uniqueExecutor.get());
+    CHECK_RET(betaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto scalesOptionalContiguous = l0op::Contiguous(scalesOptional, uniqueExecutor.get());
+    CHECK_RET(scalesOptionalContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto zeroPointsOptionalContiguous = l0op::Contiguous(zeroPointsOptional, uniqueExecutor.get());
+    CHECK_RET(zeroPointsOptionalContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用LayerNormQuant算子进行计算
+    std::array<aclTensor*, 2> result =
+        l0op::LayerNormQuant(x, gammma, beta, scalesOptional, zeroPointsOptional, quantMode, epsilon, uniqueExecutor.get());
+    CHECK_RET(result[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(result[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，获取计算过程中需要使用的workspace大小
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnLayerNormQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnLayerNormQuant);
+    // 固定写法，调用框架能力，完成计算
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+#ifdef __cplusplus
+}
+#endif
