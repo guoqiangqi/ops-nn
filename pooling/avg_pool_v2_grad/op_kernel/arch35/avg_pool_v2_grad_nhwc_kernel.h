@@ -155,11 +155,9 @@ __aicore__ inline void ComputeStridedIndices(
     AscendC::MicroAPI::Muls(modReg, modReg, cOutputActual, preg);
     AscendC::MicroAPI::Sub(tmpReg, tmpReg, modReg, preg);
     
-    AscendC::MicroAPI::Muls(outReg, inputGradRepeatReg, stride, preg);
-    AscendC::MicroAPI::Muls(outReg, outReg, cOutputAligned, preg);
+    AscendC::MicroAPI::Muls(outReg, inputGradRepeatReg, cOutputAligned, preg);
     AscendC::MicroAPI::Add(outReg, outReg, tmpReg, preg);
 
-    AscendC::MicroAPI::Muls(inputGradRepeatReg, inputGradRepeatReg, stride, preg);
     AscendC::MicroAPI::Adds(inputGradRepeatReg, inputGradRepeatReg, -curIndex, preg);
 }
 
@@ -682,6 +680,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
+                        AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, stride, allMaskU32);
                         GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                             divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
                             padRightW, kH, kW, divisorOverride, mask0);
@@ -706,6 +705,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
+                    AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, stride, allMaskU32);
                     GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                         divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
                         padRightW, kH, kW, divisorOverride, mask1);
@@ -730,6 +730,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
+                    AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, stride, allMaskU32);
                     GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                         divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
                         padRightW, kH, kW, divisorOverride, mask2);
