@@ -18,6 +18,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "../inc/kernel_utils.h"
 #include "index_fill_struct.h"
 
 namespace IndexFillNS {
@@ -178,14 +179,14 @@ __aicore__ inline void IndexFillSimdImpl<X_T, IDX_T>::ProcessCopy()
         uint64_t nIdx = Div(pnIdx, tilingData_.n);
         uint64_t dstOffset = pnIdx * tilingData_.q + qCoreId * tilingData_.blockFactorQ;
         if (maskGm_.GetValue(nIdx) == 1) {
-            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
+            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
                 dstOffset += tilingData_.blockFactorUbFactorQ;
                 CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
             }
             dstOffset += tilingData_.blockFactorUbFactorQ;
             CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbTailQ);
         } else {
-            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
+            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
                 dstOffset += tilingData_.blockFactorUbFactorQ;
                 LocalTensor<X_T> xLocal = xQueue_.AllocTensor<X_T>();
                 CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
