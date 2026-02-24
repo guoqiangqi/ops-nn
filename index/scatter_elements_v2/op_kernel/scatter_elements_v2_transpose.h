@@ -34,7 +34,7 @@ public:
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
         // 分配ub空间
-        this->srcUbLocal = this->allUbLocal.template ReinterpretCast<T>(); // 类型为T，但给其分配U的空间，以在有需要时原地cast
+        this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
         this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(U) + CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<uint32_t>();
     }
@@ -206,8 +206,40 @@ private:
             dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
             0
         };
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
+            // T与U相同
+            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+            DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        }
+        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
+                      is_same<T, uint8_t>::value || is_same<T, int8_t>::value || is_same<T, bool>::value) {
+            // T->U
+            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            this->PIPE_MTE2_S();
+            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+            this->PIPE_V_S();
+        }
+        if constexpr (is_same<T, bool>::value) {
+            // T->uint8->U
+            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            this->PIPE_MTE2_S();
+            Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
+            this->PIPE_V_S();
+        }
+        if constexpr (is_same<T, int64_t>::value) {
+            // T->U
+            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>();
+            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            this->PIPE_MTE2_S();
+            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+            this->PIPE_V_S();
+        }
+        
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize) {
@@ -264,7 +296,7 @@ private:
     uint32_t cols;
     uint32_t coreNums;
     
-    LocalTensor<T> srcUbLocal;
+    LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndices;
 };
