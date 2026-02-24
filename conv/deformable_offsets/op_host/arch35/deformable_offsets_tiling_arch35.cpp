@@ -182,7 +182,7 @@ ge::graphStatus CheckDeformableOffsetAttrs(gert::TilingContext* context, Deforma
     deformableOffsetAttrInfo.dimKh = ksizesData[LIST_INDEX_0];
     deformableOffsetAttrInfo.dimKw = ksizesData[LIST_INDEX_1];
     deformableOffsetAttrInfo.offsetValueDim =
-        static_cast<int64_t>(isModulated ? POINT_WEIGHT_SIZE : POINT_NOT_WEIGHT_SIZE);
+        isModulated ? POINT_WEIGHT_SIZE : POINT_NOT_WEIGHT_SIZE;
     OP_CHECK_IF(
         !isModulated, OP_LOGE(context->GetNodeName(), "Deformable modulate attr only support true."),
         return ge::GRAPH_FAILED);
