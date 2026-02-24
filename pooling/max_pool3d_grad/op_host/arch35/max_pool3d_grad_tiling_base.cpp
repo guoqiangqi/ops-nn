@@ -15,6 +15,10 @@
 
 #include "error_util.h"
 #include "max_pool3d_grad_tiling.h"
+
+#include "platform/platform_info.h"
+#include "atvoss/broadcast/broadcast_tiling.h"
+#include "op_common/op_host/util/platform_util.h"
 // #include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
@@ -57,9 +61,9 @@ bool MaxPool3DGradTilingBase::CheckInputShape()
     const gert::StorageShape* origXShape = context_->GetInputShape(ORIG_X_INDEX);
     const gert::StorageShape* origYShape = context_->GetInputShape(ORIG_Y_INDEX);
     const gert::StorageShape* gradsShape = context_->GetInputShape(GRADS_INDEX);
-    size_t origXDimNum = EnsureNotScalar(origXShape->GetStorageShape()).GetDimNum();
-    size_t origYDimNum = EnsureNotScalar(origYShape->GetStorageShape()).GetDimNum();
-    size_t gradsDimNum = EnsureNotScalar(gradsShape->GetStorageShape()).GetDimNum();
+    size_t origXDimNum = Ops::Base::EnsureNotScalar(origXShape->GetStorageShape()).GetDimNum();
+    size_t origYDimNum = Ops::Base::EnsureNotScalar(origYShape->GetStorageShape()).GetDimNum();
+    size_t gradsDimNum = Ops::Base::EnsureNotScalar(gradsShape->GetStorageShape()).GetDimNum();
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
