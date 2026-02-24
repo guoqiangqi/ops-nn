@@ -42,6 +42,7 @@ namespace optiling {
 struct AdaptiveMaxPool2dCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSizePlatForm = 0;
+    size_t sysWorkspaceSize = 0;
 };
 
 } // namespace optiling

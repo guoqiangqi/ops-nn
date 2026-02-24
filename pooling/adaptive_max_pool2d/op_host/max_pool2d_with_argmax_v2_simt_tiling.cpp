@@ -54,7 +54,6 @@ bool AdaMaxPool2dTilingSIMT::IsCapable()
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetPlatformInfo()
 {
-    auto platformPtr = context_->GetPlatformInfo();
     auto compileInfo = reinterpret_cast<const AdaptiveMaxPool2dCompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->coreNum;
@@ -67,8 +66,9 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes() {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
+    NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
+    bool IsArch3510 = npuArch == NpuArch::DAV_3510;
+    if (!IsArch3510) {
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -80,7 +80,6 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes() {
     auto outShape = EnsureNotScalar(outX->GetStorageShape());
     auto indicesX = context_->GetOutputShape(SECPOS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
-    auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (inputShape.GetDimNum() != NCHW_DIMS) {
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
                                         "AdaptiveMaxPool2d: input shape dim = %zu, should be equal 5",
