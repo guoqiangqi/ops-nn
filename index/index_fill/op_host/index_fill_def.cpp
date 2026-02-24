@@ -16,12 +16,21 @@
 #include "register/op_def_registry.h"
 namespace {
     static const std::vector<ge::DataType> xDataType = {
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT64, ge::DT_INT32, ge::DT_BOOL,
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT64, ge::DT_INT32, ge::DT_BOOL};
+    static const std::vector<ge::Format> formatList = {
+            ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+            ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    static const std::vector<ge::DataType> indicesDataType = {
+            ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+            ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
+    static const std::vector<ge::DataType> ascend950_xDataType = {
         ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT64, ge::DT_INT32, ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_INT16, ge::DT_DOUBLE,
         ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT64, ge::DT_INT32, ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_INT16, ge::DT_DOUBLE};
-    static const std::vector<ge::Format> formatList = {
+    static const std::vector<ge::Format> ascend950_formatList = {
             ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
             ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-    static const std::vector<ge::DataType> indicesDataType = {
+    static const std::vector<ge::DataType> ascend950_indicesDataType = {
             ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
             ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
 }
@@ -45,6 +54,26 @@ public:
         this->AICore().AddConfig("ascend910_93", aicore_config);
 
         OpAICoreConfig config_950;
+        config_950.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(ascend950_xDataType)
+            .Format(ascend950_formatList)
+            .UnknownShapeFormat(ascend950_formatList);
+        config_950.Input("indices")
+            .ParamType(REQUIRED)
+            .DataType(ascend950_indicesDataType)
+            .Format(ascend950_formatList)
+            .UnknownShapeFormat(ascend950_formatList);
+        config_950.Input("value")
+            .ParamType(REQUIRED)
+            .DataType(ascend950_xDataType)
+            .Format(ascend950_formatList)
+            .UnknownShapeFormat(ascend950_formatList);
+        config_950.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(ascend950_xDataType)
+            .Format(ascend950_formatList)
+            .UnknownShapeFormat(ascend950_formatList);
         config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
