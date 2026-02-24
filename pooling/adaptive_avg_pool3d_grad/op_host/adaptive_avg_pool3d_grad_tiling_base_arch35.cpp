@@ -84,7 +84,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::CheckInputDtype()
     
     OP_CHECK_IF(
         xDataType != gradDataType,
-        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal to grad data type."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
@@ -134,7 +134,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::SetInputParams()
 
 static inline bool IsGreaterThanInt32Max(const AdaptiveAvgPool3dGradInputInfo& inputData)
 {
-    int64_t cubeSize = inputData.dX * inputData.hX * inputData.wX;
+    int64_t cubeSize = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     return cubeSize > static_cast<int64_t>(INT32_MAX);
 }
 
