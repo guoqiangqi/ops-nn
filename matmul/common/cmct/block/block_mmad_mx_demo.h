@@ -274,14 +274,15 @@ public:
                 // bias L1->L0
                 auto layoutBiasL0 = AscendC::Te::MakeNZLayout<BiasType>(1, tileL1L0Param.curN);
                 // TODO
-                auto tensorBiasL0 = AscendC::Te::MakeTensor(MakeBTmemPtr((BiasType *)baseN_ * biasBufId_ ), layoutBiasL0);
+                auto tensorBiasL0 = AscendC::Te::MakeTensor(MakeBiasmemPtr((BiasType *)(baseN_ * biasBufId_)), layoutBiasL0);
                 if (NeedBias(iter0, iter1)) {
                     Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBiasL0, tensorBiasL1, AscendC::Te::MakeCoord(0, 0));
                 }
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-                tileMmad(tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, NeedBias(iter0, iter1));
+                //TODO 
+                //tileMmad(tensorL0C, tensorAL0, tensorBL0, tensorBiasL0, NeedBias(iter0, iter1));
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 l0PingPong_++;
             }

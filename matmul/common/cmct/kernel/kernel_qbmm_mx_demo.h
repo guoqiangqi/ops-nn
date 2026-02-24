@@ -263,7 +263,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     gmB_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr) + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
     gmC_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr) + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
     //if (isBias_) {
-    auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1, params.problemShape.n));
+    auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1L, params.problemShape.n));
     gmBias_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
     //}
     //TODO
@@ -285,7 +285,6 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        // TODO:换成Slice写法
         auto gmBlockA = gmA_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_K>(singleShape)));
         auto gmBlockB = gmB_(AscendC::Te::MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_K>(singleShape), Get<MNK_N>(singleShape)));
         auto gmBlockX1Scale = gmX1scale_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_K>(singleShape)));
