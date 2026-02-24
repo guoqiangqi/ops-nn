@@ -68,23 +68,13 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
 { 
-    // auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    // workspacesSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
-    // if (isDeterminTemplate_) {
-    //     uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
-    //                                   usedCoreNum_ * DOUBLE * indicesDtypeSize_;
-    //     workspacesSize_ += userWorkspacesSize;
-    // }
-
-    size_t useWorkspace = 0;
-    if (isDeterminTemplate_) {
-        useWorkspace += (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ + usedCoreNum_ * DOUBLE * indicesDtypeSize_;
-    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = useWorkspace + sysWorkspaceSize;
+    workspacesSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    if (isDeterminTemplate_) {
+        uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
+                                      usedCoreNum_ * DOUBLE * indicesDtypeSize_;
+        workspacesSize_ += userWorkspacesSize;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -92,16 +82,13 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
 ge::graphStatus ScatterAddWithSortedSimtTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "ScatterAddWithSortedSimtTiling simt PostTiling enter.");
-    // auto workspaces = context_->GetWorkspaceSizes(1);
-    // OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    // workspaces[0] = workspacesSize_;
+    auto workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workspacesSize_;
 
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
-    // auto res = context_->SetLocalMemorySize(ubSize_);
-    // OP_CHECK_IF(
-    //     (res != ge::GRAPH_SUCCESS), OP_LOGE(opName, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
-    //     return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
