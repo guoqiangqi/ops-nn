@@ -24,10 +24,10 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 
-#include "log_sigmoid_tiling_arch35.h"
+#include "logsigmoid_tiling_arch35.h"
 
-#include "../op_kernel/arch35/log_sigmoid_dag.h"
-#include "../op_kernel/arch35/log_sigmoid_struct.h"
+#include "../op_kernel/arch35/logsigmoid_dag.h"
+#include "../op_kernel/arch35/logsigmoid_struct.h"
 #include "common/inc/tiling_base/tiling_util.h"
 #include "atvoss/elewise/elewise_tiling.h"
 
