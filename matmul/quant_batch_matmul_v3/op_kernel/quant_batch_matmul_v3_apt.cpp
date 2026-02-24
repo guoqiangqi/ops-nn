@@ -370,7 +370,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
 #if CUBE_TEMPLATE_ND && CUBE_TEMPLATE_INT4
     if constexpr (AscendC::IsSameType<AscendC::int4b_t, DTYPE_X2>::value &&
-                PL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS && TPL_ATRANS == 0) {
+                TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS && TPL_ATRANS == 0) {
         if constexpr (TPL_BTRANS == 0) {
             QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
                 Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
