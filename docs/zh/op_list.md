@@ -3095,6 +3095,16 @@
     <td>基础循环神经网络 (Recurrent Neural Network) 算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据， 仅支持单层RNN。</td>
   </tr>
   <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/thnn_fused_lstm_cell/README.md">ThnnFusedLstmCell</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>现长短期记忆网络单元（LSTM Cell）的单步前向计算中，矩阵乘法后的后续计算。</td>
+  </tr>
+  <tr>
     <td>vfusion</td>
     <td><a href="../../vfusion/multi_scale_deformable_attention_grad/README.md">multi_scale_deformable_attention_grad</a></td>
     <td>✓</td>
