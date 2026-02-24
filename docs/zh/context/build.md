@@ -59,3 +59,4 @@ bash build.sh --help
 | --oom            | 可选     | 开启kernel侧oom内存检测功能。                                                   |
 | --dump_cce       | 可选     | 开启kernel侧dump预编译文件功能。                                                      |
 | --cann_3rd_lib_path| 可选   | 离线编译场景下第三方库存放的目录。                                                   |
+| --bisheng_flags  | 可选     | 指定待编译算子的编译参数，如：--cce-simd-vf-fusion=true,--cce-simd-at-voss=true，多个参数用英文逗号“,”分隔。|
