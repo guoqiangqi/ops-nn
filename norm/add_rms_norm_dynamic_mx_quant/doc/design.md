@@ -6,29 +6,42 @@
 
 ### 平台约束
 - **仅支持 Ascend950**（ascend950 SoC，arch35 指令集）。不能在 ascend910b 上运行。
+  - 原因：本算子依赖 arch35 指令集提供的 VF（Vector-Float）硬件指令来执行 MX 量化（vfComputeMaxExp / vfComputeScale / vfComputeData）。这些 VF 指令是 Ascend950 特有的，ascend910b 的指令集中没有对应实现，因此无法在 ascend910b 上编译或运行。
 - 编程范式为 **regbase**（MicroAPI 命令式编程），非传统 Pipeline 范式。
+  - 原因：regbase 范式是 Ascend950 (arch35) 的标准编程模型，通过寄存器级别的命令式 API 直接控制硬件流水线，提供比传统 Pipeline 范式更细粒度的调度能力，适合本算子多遍遍历 + VF 量化的复杂控制流。
 
 ### 数据类型约束
 - **输入 dtype**：bf16、fp16、fp32（x1/x2/gamma/beta 必须同 dtype）
+  - 原因：RMSNorm 计算中 x1、x2、gamma 参与乘加运算，混合 dtype 会引入额外的类型转换开销且增加实现复杂度。统一输入 dtype 可以简化 buffer 分配和计算流水线。
 - **输出量化 dtype**：FP4_E2M1 (40)、FP4_E1M2 (41)、FP8_E4M3FN (36)、FP8_E5M2 (35)
+  - 原因：这 4 种类型是 OCP MX（Microscaling）标准定义的量化目标格式，也是 Ascend950 VF 硬件指令原生支持的量化输出类型。
 - **mxscale dtype**：始终为 FP8_E8M0 (37)
+  - 原因：MX 标准规定 scale 因子使用 E8M0 格式（8-bit 纯指数，无尾数），每个 scale 值表示 2^exponent。这是 MX 规范的硬性要求，非设计选择。
 - **输出 x（残差）dtype**：与输入 x1 相同
+  - 原因：残差输出 x = x1 + x2 仅做加法，不涉及量化，保持原始精度传递给下游层（如 attention 模块的残差连接）。
 
 ### 量化算法约束
 - `quant_alg=0`（标准 MX floor-log2）：适用于 FP4 和 FP8 所有输出类型
 - `quant_alg=1`（ceil exponent）：**仅适用于 FP8**（E4M3FN / E5M2），FP4 + quant_alg=1 不合法
+  - 原因：quant_alg=1 的 ceil exponent 算法通过 `amax(block) / amax(DType)` 计算 scale，然后对指数向上取整以防止量化溢出。该算法的 VF 实现路径（vfComputeScale 的 ceil 变体）仅针对 FP8 做了硬件适配。FP4 的值域极小（E2M1 最大值仅为 6.0），ceil exponent 会导致大量值被量化到零，实际精度不可接受，因此 MX 规范中也不推荐 FP4 使用此算法。
 
 ### 舍入模式约束（round_mode）
-- **FP8 输出**：仅支持 `"rint"`。Ascend950 硬件 `vcvt f32→f8` 指令只支持 `ROUND_R`（最近偶数舍入）。Host 侧 tiling 阶段对 FP8 + 非 rint 直接报错拒绝。
-- **FP4 输出**：支持 `"rint"`（默认）、`"floor"`、`"round"` 三种模式。通过 `Cast<bf16→fp4>` 的不同 CastTrait 实现。
+- **FP8 输出**：仅支持 `"rint"`。
+  - 原因：Ascend950 硬件的 `vcvt f32→f8` 指令只实现了 `ROUND_R`（最近偶数舍入）一种舍入模式，这是硬件限制而非软件选择。Host 侧 tiling 阶段对 FP8 + 非 rint 直接报错拒绝，避免运行时产生未定义行为。
+- **FP4 输出**：支持 `"rint"`（默认）、`"floor"`、`"round"` 三种模式。
+  - 原因：FP4 量化通过软件实现的 `Cast<bf16→fp4>` 完成（非硬件 vcvt 指令），可以通过不同的 CastTrait 模板参数选择舍入策略，因此不受硬件舍入模式限制。
 
 ### normOut 中间结果约束
-- **normOut 始终存储为 bf16**，无论输入 T 是什么类型。原因：VF 量化函数通过 `DIST_DINTLV_B16` 加载数据，要求 16-bit 格式。最终输出为 fp4/fp8，精度远低于 bf16，因此 bf16 中转不损失最终精度。
+- **normOut 始终存储为 bf16**，无论输入 T 是什么类型。
+  - 原因：下游 VF 量化函数通过 `DIST_DINTLV_B16` 指令加载数据，该指令要求输入为 16-bit 格式。使用 fp32 存储 normOut 会导致 VF 加载指令无法正确解析数据布局。最终输出为 fp4/fp8，精度远低于 bf16，因此 bf16 中转不损失最终精度。同时 bf16 相比 fp32 节省一半 UB 空间，有利于提高 full-load 模式的适用范围。
 
 ### Shape 约束
-- **FP4 输出时 hidden_size 必须为偶数**：fp4x2 pack 格式每字节存 2 个值
-- **MX block size 固定为 32**：每 32 个元素共享一个 scale，不可配置
+- **FP4 输出时 hidden_size 必须为偶数**
+  - 原因：fp4x2 pack 格式每字节存储 2 个 FP4 值（高 4 位 + 低 4 位）。奇数长度的最后一个元素无法单独写入一个完整字节，硬件不支持半字节寻址。
+- **MX block size 固定为 32**
+  - 原因：这是 OCP MX（Microscaling）标准规定的块大小——每 32 个元素共享一个 E8M0 scale 因子。Ascend950 的 VF 量化硬件指令也是按 32 元素为一组设计的，不可配置为其他值。
 - **beta（可选输入）**：与 gamma 同 shape、同 dtype。若提供，在 RMSNorm 后、量化前加到归一化结果上
+  - 原因：beta 是 LayerNorm/RMSNorm 的标准偏置参数。与 gamma 同 shape 是因为两者都作用于 hidden_size 维度的逐元素操作；同 dtype 是为了避免混合精度运算的额外开销。
 
 ### 多核分发
 - 按行维度均分到 AIV 核（Ascend950 有 64 个 AIV 核），列方向不跨核
