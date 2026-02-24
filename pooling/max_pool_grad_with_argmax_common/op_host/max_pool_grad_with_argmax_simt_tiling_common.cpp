@@ -34,10 +34,13 @@ void MaxPoolGradWithArgmaxSIMTTilingCommon::SetTilingData(gert::TilingContext* c
     tilingData->stridesW = inputData->wStride;
     tilingData->padH = inputData->hPad;
     tilingData->padW = inputData->wPad;
+    tilingData->dilationH = inputData->hDilation;
+    tilingData->dilationW = inputData->wDilation;
+    tilingData->ceilMode = inputData->ceilMode;
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxSIMTTilingCommon::SetTilingData");
 }
 
-ge::graphStatus MaxPoolGradWithArgmaxSIMTTilingCommon::PostTiling(gert::TilingContext* context_,MaxPoolGradWithArgmaxHardwareInfo hwinfo)
+ge::graphStatus MaxPoolGradWithArgmaxSIMTTilingCommon::PostTiling(gert::TilingContext* context_, MaxPoolGradWithArgmaxHardwareInfo hwinfo)
 {
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData =
         context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
