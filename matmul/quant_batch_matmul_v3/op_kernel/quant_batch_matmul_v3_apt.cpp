@@ -173,7 +173,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
  	         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);   \
  	         /* 使用user1作为workspaceConverted存储转换后的int8数据 */                                             \
  	         /* 调用预处理函数将int4输入转换为int8后调用cube matmul */                                              \
- 	         QbmmInt4ToInt8PreprocessKernel<int4_t, int4_t, DTYPE_SCALE, DTYPE_Y,              \
+ 	         QbmmInt4ToInt8PreprocessKernel<int8_t, int8_t, DTYPE_SCALE, DTYPE_Y,              \
  	             DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,    \
  	             user1, &tilingData);                                                                             \
  	     } while (0)
