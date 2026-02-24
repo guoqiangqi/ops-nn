@@ -73,12 +73,12 @@ public:
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t>;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     GM_ADDR tempa;
-    using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
-    using ReturnTypeB = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
-    using ReturnTypeC = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
-    using ReturnTypeBias = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
-    using ReturnTypeX1scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
-    using ReturnTypeX2scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(tempa)), AscendC::Te::MakeRowMajorLayout<AType>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
+    using ReturnTypeB = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(tempa)), AscendC::Te::MakeRowMajorLayout<BType>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
+    using ReturnTypeC = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(tempa)), AscendC::Te::MakeRowMajorLayout<CType>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
+    using ReturnTypeBias = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(tempa)), AscendC::Te::MakeRowMajorLayout<BiasType>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
+    using ReturnTypeX1scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)), AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
+    using ReturnTypeX2scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)), AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(0L, 0L))(AscendC::Te::MakeCoord(0L, 0L), AscendC::Te::MakeShape(0L, 0L)));
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;
@@ -236,8 +236,8 @@ public:
 
             // bias GM->L1
             biasBufId_ = abL1LoopCnt_ & 1;
-            auto layoutBiasL1 = AscendC::Te::MakeNDLayout<BiasType>(1, tileL1L0Param.curN);
-            auto tensorBiasL1 = AscendC::Te::MakeTensor(MakeL1memPtr((__cbuf__ BiasType *)l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)), layoutBiasL1);
+            auto layoutBiasL1 = AscendC::Te::MakeRowMajorLayout<BiasType>(1, tileL1L0Param.curN);
+            auto tensorBiasL1 = AscendC::Te::MakeTensor(MakeL1memPtr((__cbuf__ BiasType *)(l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType))), layoutBiasL1);
             if (isBias_ && iter0 == 0) {
                 Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBiasL1, biasGlobal, AscendC::Te::MakeCoord(0, 0));
             }

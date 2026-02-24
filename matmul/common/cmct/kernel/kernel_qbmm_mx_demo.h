@@ -121,17 +121,17 @@ private:
     TupleShape problemShape_{};
     BlockOffset blockOffset_{0, 0, 0, 0, 0, 0};
     GM_ADDR tempa;
-    using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(tempa)), AscendC::Te::MakeRowMajorLayout<AType>(0L, 0L)));
     ReturnTypeA gmA_;
-    using ReturnTypeB = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeB = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(tempa)), AscendC::Te::MakeRowMajorLayout<BType>(0L, 0L)));
     ReturnTypeB gmB_;
-    using ReturnTypeC = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeC = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(tempa)), AscendC::Te::MakeRowMajorLayout<CType>(0L, 0L)));
     ReturnTypeC gmC_;
-    using ReturnTypeBias = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeBias = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(tempa)), AscendC::Te::MakeRowMajorLayout<BiasType>(0L, 0L)));
     ReturnTypeBias gmBias_;
-    using ReturnTypeX1scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeX1scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)), AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(0L, 0L)));
     ReturnTypeX1scale gmX1scale_;
-    using ReturnTypeX2scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)),MakeLayout(AscendC::Te::MakeShape(0L, 0L))));
+    using ReturnTypeX2scale = decltype(AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(tempa)), AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(0L, 0L)));
     ReturnTypeX2scale gmX2scale_;
     uint64_t blockIdx_;
     uint64_t batchCOffset_{0};
@@ -256,19 +256,19 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
         Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) = batchCOffset_ * params.problemShape.n;
     }
 
-    auto layoutA = MakeLayout(AscendC::Te::MakeShape(params.problemShape.m, params.problemShape.k));
-    auto layoutB = MakeLayout(AscendC::Te::MakeShape(params.problemShape.k, params.problemShape.n));
-    auto layoutC = MakeLayout(AscendC::Te::MakeShape(params.problemShape.m, params.problemShape.n));
+    auto layoutA = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.m, params.problemShape.k);
+    auto layoutB = AscendC::Te::MakeRowMajorLayout<BType>(params.problemShape.k, params.problemShape.n);
+    auto layoutC = AscendC::Te::MakeRowMajorLayout<CType>(params.problemShape.m, params.problemShape.n);
     gmA_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)), layoutA);
     gmB_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr) + Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)), layoutB);
     gmC_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr) + Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)), layoutC);
     //if (isBias_) {
-    auto layoutBias = MakeLayout(AscendC::Te::MakeShape(1L, params.problemShape.n));
+    auto layoutBias = AscendC::Te::MakeRowMajorLayout<BiasType>(1L, params.problemShape.n);
     gmBias_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
     //}
     //TODO
-    auto layoutX1Scale = MakeScaleANDLayout(AscendC::Te::MakeShape(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
-    auto layoutX2Scale = MakeScaleBNDLayout(AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n));
+    auto layoutX1Scale = AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32));
+    auto layoutX2Scale = AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n);
     gmX1scale_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
     gmX2scale_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
 }
@@ -285,12 +285,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        auto gmBlockA = gmA_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<2>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_K>(singleShape)));
-        auto gmBlockB = gmB_(AscendC::Te::MakeCoord(Get<2>(blockIdx), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_K>(singleShape), Get<MNK_N>(singleShape)));
-        auto gmBlockX1Scale = gmX1scale_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_K>(singleShape)));
-        auto gmBlockX2Scale = gmX2scale_(AscendC::Te::MakeCoord(Cmct::Gemm::CeilDiv(Get<2>(blockIdx), 32), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_K>(singleShape), Get<MNK_N>(singleShape)));
-        auto gmBlockBias = gmBias_(AscendC::Te::MakeCoord(1L, Get<1>(blockIdx)), AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
-        auto gmBlockC = gmC_(AscendC::Te::MakeCoord(Get<0>(blockIdx), Get<1>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape)));
+        auto gmBlockA = gmA_(AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), 0L), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
+        auto gmBlockB = gmB_(AscendC::Te::MakeCoord(0L, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx)), AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
+        auto gmBlockX1Scale = gmX1scale_(AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), 0L), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 32)));
+        auto gmBlockX2Scale = gmX2scale_(AscendC::Te::MakeCoord(0L, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx)), AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), Get<MNK_N>(singleShape)));
+        auto gmBlockBias = gmBias_(AscendC::Te::MakeCoord(0L, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx)), AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
+        auto gmBlockC = gmC_(AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx)), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockX1Scale, gmBlockX2Scale, gmBlockBias, gmBlockC, singleShape);
     }
     bs.UpdateNextBatchBlockRoundParams();
