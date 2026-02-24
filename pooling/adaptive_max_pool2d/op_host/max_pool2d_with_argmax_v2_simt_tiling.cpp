@@ -67,8 +67,9 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes() {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
+    NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
+    bool IsArch3510 = npuArch == NpuArch::DAV_3510;
+    if (!IsArch3510) {
         return ge::GRAPH_PARAM_INVALID;
     }
 

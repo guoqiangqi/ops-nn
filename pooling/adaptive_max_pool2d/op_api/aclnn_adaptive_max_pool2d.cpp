@@ -70,8 +70,8 @@ static bool IsSelfDtypeDouble(const aclTensor* self)
 
 static bool IsSocVersion910B()
 {
-    if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND910B &&
-        op::GetCurrentPlatformInfo().GetSocVersion() <= op::SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201) {
         return true;
     }
     return false;
@@ -88,8 +88,7 @@ static bool IsSocVersion910D()
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if (IsSocVersion910B() || IsSocVersion910D()) {
         return DTYPE_SUPPORT_LIST_ASCEND910B;
     } else {
         return DTYPE_SUPPORT_LIST;
@@ -343,6 +342,7 @@ static aclnnStatus HandleMaxPool3DCase(
     return ACLNN_SUCCESS;
 }
 
+// AdaptiveMaxPool2d的处理逻辑
 static aclnnStatus ProcessAdaptiveMaxPoolResults(
     const aclTensor* outResult, 
     const aclTensor* indicesResult,
