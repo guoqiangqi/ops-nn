@@ -131,6 +131,31 @@ function(add_opapi_modules)
   endif()
 endfunction()
 
+# determine whether aicpu kernels skip the processing.
+function(skip_aicpu_kernel op_type ascend_op_name)
+  set(SKIP_AICPU_FLAG FALSE PARENT_SCOPE)
+
+  if(NO_AICPU)
+    message(STATUS "disable aicpu kernel ${op_type}, skip it.")
+    set(SKIP_AICPU_FLAG TRUE PARENT_SCOPE)
+    return()
+  endif()
+
+  if(NOT "${ascend_op_name}" STREQUAL "")
+    set(_ascend_op_name_tmp "${ascend_op_name}")
+    separate_arguments(_ascend_op_name_tmp)
+
+    list(FIND _ascend_op_name_tmp "${op_type}" _index)
+    if(_index EQUAL -1)
+      message(STATUS "[${op_type}] skipped, not in ascend_op_name list: ${ascend_op_name}")
+      set(SKIP_AICPU_FLAG TRUE PARENT_SCOPE)
+      return()
+    else()
+      message(STATUS "[${op_type}] selected, in ascend_op_name list: ${ascend_op_name}")
+    endif()
+  endif()
+endfunction()
+
 function(add_aicpu_kernel_modules)
   message(STATUS "add_aicpu_kernel_modules")
   if(NOT TARGET ${OPHOST_NAME}_aicpu_obj)
@@ -593,8 +618,8 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "mc62cm12a")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
@@ -608,8 +633,8 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599")
-  set(target_dir_values "arch22" "" "" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+  set(target_dir_values "arch22" "" "" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)

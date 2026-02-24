@@ -164,9 +164,8 @@ ge::graphStatus MatMulV3Tiling::DoTiling()
     }
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void *>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    platform_ascendc::SocVersion socVersion =
-        reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->socVersion;
-    MMRegisterCfg registerCfg{ "MatMulV3", socVersion, strategy::GetMatMulV3Priorities(socVersion) };
+    NpuArch npuArch = reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->npuArch;
+    MMRegisterCfg registerCfg{ "MatMulV3", npuArch, strategy::GetMatMulV3Priorities(npuArch) };
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
@@ -214,6 +213,12 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     // get (m, k, n)
     int64_t mkDims[TWO_BATCH_DIM];
     int64_t knDims[TWO_BATCH_DIM];
+
+    // NZ异常校验
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.outFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args_.opName, "Parameter format error: The 'self', and 'out' tensors not support NZ formats.");
+        return ge::GRAPH_FAILED;
+    }
 
     // 非连续校验
     if (!CheckIsNonContiguous(mkDims, knDims)) {

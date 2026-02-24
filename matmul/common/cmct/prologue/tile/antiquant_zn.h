@@ -11,13 +11,17 @@
 #define PROLOGUE_TILE_ANTIQUANT_ZN_H
 #include "../../utils/constant.h"
 #include "../../utils/underscore.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator_intf.h"
+#endif
 namespace Cmct::Prologue::Tile {
 using AscendC::MicroAPI::RegTensor;
 using Gemm::BLK_ELEM;
 using Gemm::C0;
 using Gemm::IsZn2D;
-using Gemm::Arch::Ascend950;
+using Gemm::Arch::DAV3510;
 namespace MicroAPI = AscendC::MicroAPI;
 namespace detail {
 // kn
@@ -28,7 +32,7 @@ template <
     bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix n to 64
-    Ascend950, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut,
+    DAV3510, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut,
     AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>,
     Shape,
     typename AscendC::Std::enable_if_t<
@@ -109,7 +113,7 @@ template <
     int32_t N, int32_t K, int32_t BufNum, class TensorOut, class TensorTraitIn, class Shape, typename TensorTraitScale,
     bool HasAntiQuantOffset>
 struct AntiquantImpl<
-    Ascend950, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
+    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
     AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>,
     Shape,
     typename AscendC::Std::enable_if_t<
@@ -349,7 +353,7 @@ template <
     int32_t N, int32_t K, int32_t BufNum, class TensorOut, class TensorTraitIn, class TensorTraitScale,
     class TensorOffset, class Shape, bool HasAntiQuantOffset>
 struct AntiquantImpl<
-    Ascend950, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
+    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
     AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, TensorOffset, Shape,
     typename AscendC::Std::enable_if_t<
         IsZn2D<decltype(TensorTraitIn{}.GetLayout())>::value &&

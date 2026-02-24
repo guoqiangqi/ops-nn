@@ -47,8 +47,7 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
         npuArch = compileInfoPtr->npuArch;
     }
     OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
-    std::vector<int32_t> registerList = {ASW_CUBE_BOUND_TEMPLATE};
-    return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParseContext* context)
