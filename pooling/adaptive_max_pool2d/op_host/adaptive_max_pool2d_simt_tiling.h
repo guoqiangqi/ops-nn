@@ -69,6 +69,8 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
+    ge::graphStatus CheckPlatformAndGetShapes();
+    ge::graphStatus CheckDataTypeAndAttrs();
     AdaptiveMaxPool2dTilingData tiling;
     InputSIMTInfo inputData;
     uint64_t coreNum_ = 1;
