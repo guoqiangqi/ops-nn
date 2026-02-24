@@ -274,7 +274,7 @@ __simd_vf__ inline void vfComputeScale(
     }
 }
 
-// Step 3a: Quantize data for FP8 (identical to mxfp8_quant)
+// Step 3a: Quantize data for FP8
 // Note: Ascend950 vcvt f32->f8 only supports ROUND_R (rint).
 // round_mode for FP8 is validated and rejected at host tiling stage.
 template <typename T, typename U>

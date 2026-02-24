@@ -136,11 +136,9 @@
     "x_out": "与 x1 相同"
   },
   "reference_ops": [
-    "add_rms_norm_mxfp8_quant",
     "dynamic_mx_quant"
   ],
   "reference_op_paths": {
-    "add_rms_norm_mxfp8_quant": "/mnt/workspace/code/ops-nn/norm/add_rms_norm_mxfp8_quant/",
     "dynamic_mx_quant": "/mnt/workspace/code/ops-nn/quant/dynamic_mx_quant/"
   },
   "target_soc": ["ascend950"],
@@ -221,5 +219,5 @@
     "gamma shape 必须为 1 维 [hidden_size]，与 x1 最后一维相同",
     "x1 和 x2 shape 必须完全相同"
   ],
-  "special_notes": "本算子是 add_rms_norm_mxfp8_quant 的扩展版本，新增 FP4 输出支持和 scale_alg 参数。实现时应以 add_rms_norm_mxfp8_quant 为主要参考（Add+RmsNorm 融合部分），以 dynamic_mx_quant 为量化部分参考（特别是 FP4 量化路径和 scale_alg=1 的 ceil exponent 算法）。在 _def.cpp 中需定义 8 种 dtype 组合（2 input x 4 output）。InferShape 需根据 dst_type 是 FP4 还是 FP8 决定 y_scale 的 shape 规则（FP4 时末尾追加维度 2）。InferDataType 需支持 4 种 y 输出 dtype。"
+  "special_notes": "本算子融合 Add + RmsNorm + DynamicMxQuant，支持 FP4 和 FP8 输出以及 scale_alg 参数。实现时以 dynamic_mx_quant 为量化部分参考（特别是 FP4 量化路径和 scale_alg=1 的 ceil exponent 算法）。在 _def.cpp 中需定义 8 种 dtype 组合（2 input x 4 output）。InferShape 需根据 dst_type 是 FP4 还是 FP8 决定 y_scale 的 shape 规则（FP4 时末尾追加维度 2）。InferDataType 需支持 4 种 y 输出 dtype。"
 }

@@ -87,7 +87,7 @@ CopyIn(x1, x2, gamma, [beta])
 
 ### 3.3 Recompute 路径（hidden_size 超过 UB）
 
-两遍遍历（与 add_rms_norm_mxfp8_quant 相同的 recompute 策略）：
+两遍遍历（recompute 策略）：
 
 ```
 Pass 1: 计算 sum(x^2)
@@ -337,7 +337,7 @@ Kernel 侧不使用 `BEGIN_TILING_DATA_DEF` 宏，使用与上述字段完全对
 
 ### 7.1 Full-Load 条件
 
-当 hidden_size 的所有 buffer 总和能放入 UB 时选择 full_load 模式。计算方式与 add_rms_norm_mxfp8_quant 相同：
+当 hidden_size 的所有 buffer 总和能放入 UB 时选择 full_load 模式。计算方式：
 
 ```
 Per-row cost (FP8) =
@@ -656,23 +656,7 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 ## 15. 参考算子复用分析
 
-### 15.1 add_rms_norm_mxfp8_quant（主参考）
-
-**直接复用**：
-- Add + RmsNorm 融合计算流程（full_load 和 recompute 两种模式）
-- Newton-Raphson CalculateRstd 算法
-- Binary-add SquareReduceSum 归约模式
-- Buffer 分配和双缓冲策略
-- VF 量化三步流程（vfComputeMaxExp + vfComputeScale + vfComputeData）
-- 多核按行均分策略
-
-**需扩展**：
-- TilingKey 从 4 个扩展到 12 个（增加 FP4 和 quant_alg 维度）
-- TilingData 增加 dstType、quantAlg、isFp4、roundMode、hasBeta 字段
-- InferShape 增加 FP4 的 scale shape 处理
-- _def.cpp 从 4 种 dtype 组合扩展到 12 种（3 输入 × 4 输出）
-
-### 15.2 dynamic_mx_quant（量化参考）
+### 15.1 dynamic_mx_quant（量化参考）
 
 **复用模式**：
 - FP4 量化的 CalcElement 函数逻辑（E2M1/E1M2 的指数提取+舍入+还原）
