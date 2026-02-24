@@ -309,7 +309,19 @@ private:
                 this->PIPE_V_S();
             }
             if constexpr (is_same<T, bool>::value) {
-                // todo: half需要先归1
+                // 非0值需要先归1
+                // 1. dstUbLocal与0比较大小，结果存入maskLocal
+                // 2. dstUbLocal置1
+                // 3. dstUbLocal根据maskLocal赋值为0
+                // 4. dstUbLocal转为bool类型
+                auto compareMaskLocal = this->srcUbLocal.template ReinterpretCast<uint8_t>();
+                CompareScalar(compareMaskLocal, this->dstUbLocal, static_cast<half>(1), CMPMODE::LT, CACHE_CAPACITY);
+                PipeBarrier<PIPE_V>();
+                Duplicate(this->dstUbLocal, static_cast<half>(1), CACHE_CAPACITY);
+                PipeBarrier<PIPE_V>();
+                Select(this->dstUbLocal, compareMaskLocal, this->dstUbLocal, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, CACHE_CAPACITY);
+                PipeBarrier<PIPE_V>();
+                Cast(this->dstUbLocal.template ReinterpretCast<uint8_t>(), this->dstUbLocal, RoundMode::CAST_NONE, CACHE_CAPACITY);
                 this->PIPE_V_S();
             }
 
