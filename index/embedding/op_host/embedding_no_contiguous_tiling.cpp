@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -207,7 +207,7 @@ ge::graphStatus EmbeddingNoContiguousTiling::CheckOutShape()
     OP_CHECK_IF(
         innerSize_ != yDim2Size,
         OP_LOGE(
-            opName_, "y dim2 shapeSize should be equal to x dim1 shapeSize [%ld], bug got %ld.", innerSize_, yDim2Size),
+            opName_, "y dim2 shapeSize should be equal to x dim1 shapeSize [%ld], but got %ld.", innerSize_, yDim2Size),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -246,22 +246,22 @@ ge::graphStatus EmbeddingNoContiguousTiling::GetShapeAttrsInfo()
 void EmbeddingNoContiguousTiling::CalcuCore()
 {
     if (enableInt64_) {
-            threadNum_ = threadNum_ / 2;
-        }
-        while ((threadNum_ >= NUM_TWO * SMALL_CASE_THREAD_NUM) &&
-            (Ops::Base::CeilDiv(ySize_, threadNum_) < (totalCoreNum_ / NUM_TWO))) {
-            threadNum_ = threadNum_ / NUM_TWO;
-        }
-        perCoreElements_ = Ops::Base::CeilDiv(ySize_, totalCoreNum_);
-        if (ySize_ < threadNum_) {
-            usedCoreNum_ = 1;
-            perCoreElements_ = ySize_;
-            lastCoreElements_ = ySize_;
-            return;
-        }
-        perCoreElements_ = (perCoreElements_ + threadNum_ - 1) / threadNum_ * threadNum_; // 对齐到threadNum_的倍数
-        usedCoreNum_ = Ops::Base::CeilDiv(ySize_, perCoreElements_);
-        lastCoreElements_ = ySize_ - perCoreElements_ * (usedCoreNum_ - 1);
+        threadNum_ = threadNum_ / 2;
+    }
+    while ((threadNum_ >= NUM_TWO * SMALL_CASE_THREAD_NUM) &&
+        (Ops::Base::CeilDiv(ySize_, threadNum_) < (totalCoreNum_ / NUM_TWO))) {
+        threadNum_ = threadNum_ / NUM_TWO;
+    }
+    perCoreElements_ = Ops::Base::CeilDiv(ySize_, totalCoreNum_);
+    if (ySize_ < threadNum_) {
+        usedCoreNum_ = 1;
+        perCoreElements_ = ySize_;
+        lastCoreElements_ = ySize_;
+        return;
+    }
+    perCoreElements_ = (perCoreElements_ + threadNum_ - 1) / threadNum_ * threadNum_;
+    usedCoreNum_ = Ops::Base::CeilDiv(ySize_, perCoreElements_);
+    lastCoreElements_ = ySize_ - perCoreElements_ * (usedCoreNum_ - 1);
 }
 
 void EmbeddingNoContiguousTiling::SetTilingData()
