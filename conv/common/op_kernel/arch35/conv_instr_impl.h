@@ -18,6 +18,7 @@
 
 #include "conv_config.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 
 namespace ConvFunc {
 using namespace AscendC;
@@ -86,7 +87,7 @@ public:
             return;
         }
         uint32_t offset = 0;
-        if (self_->ctx.convTiling->biasFullLoadFlag) {
+        if (CONV_TILING_BIAS_FULL_LOAD_FLAG(self_->ctx.convTiling)) {
             offset = self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                      self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
         }
@@ -243,7 +244,7 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf *self)
     // extend conv2d: may be scalar or vector quant
     if constexpr (AscendC::IsSameType<OutputT, float>::value) {
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 return QuantMode_t::VQF322F32_PRE;
             } else {
                 return QuantMode_t::QF322F32_PRE;
@@ -255,7 +256,7 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf *self)
 
     if constexpr (AscendC::IsSameType<OutputT, half>::value) {
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 return QuantMode_t::VQF322F16_PRE;
             } else {
                 return QuantMode_t::QF322F16_PRE;
@@ -267,7 +268,7 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf *self)
 
     if constexpr (AscendC::IsSameType<OutputT, bfloat16_t>::value) {
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 return QuantMode_t::VQF322BF16_PRE;
             } else {
                 return QuantMode_t::QF322BF16_PRE;
@@ -279,16 +280,16 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf *self)
 
     if constexpr (AscendC::IsSameType<OutputT, hifloat8_t>::value) {
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 return QuantMode_t::VQF322HIF8_PRE;
             } else {
                 return QuantMode_t::QF322HIF8_PRE;
             }
         } else {
-            if (self->ctx.convTiling->hasScale == 0) {
+            if (CONV_TILING_HAS_SCALE(self->ctx.convTiling) == 0) {
                 // conv2d support hif8 in hif8 out
                 return QuantMode_t::QF322HIF8_PRE;
-            } else if (self->ctx.convTiling->roundMode == ROUND_MODE_ROUND) {
+            } else if (CONV_TILING_ROUND_MODE(self->ctx.convTiling) == ROUND_MODE_ROUND) {
                 // quantconv2d/quantconv3d
                 return QuantMode_t::VQF322HIF8_PRE;
             }
@@ -297,7 +298,7 @@ __aicore__ inline QuantMode_t GetQuantPreHif8Fp8(Intf *self)
 
     if constexpr (AscendC::IsSameType<OutputT, fp8_e4m3fn_t>::value) {
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 return QuantMode_t::VQF322FP8_PRE;
             } else {
                 return QuantMode_t::QF322FP8_PRE;
@@ -317,13 +318,13 @@ __aicore__ inline QuantMode_t GetQuantPreInt32(Intf *self)
     if constexpr (AscendC::IsSameType<OutputT, half>::value) {
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VDEQF16;
                 } else {
                     return QuantMode_t::DEQF16;
                 }
             } else {
-                if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VDEQF16;
                 } else {
                     return QuantMode_t::DEQF16;
@@ -338,13 +339,13 @@ __aicore__ inline QuantMode_t GetQuantPreInt32(Intf *self)
     } else if constexpr (AscendC::IsSameType<OutputT, int8_t>::value) {
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VREQ8;
                 } else {
                     return QuantMode_t::REQ8;
                 }
             } else {
-                if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VREQ8;
                 } else {
                     return QuantMode_t::REQ8;
@@ -374,13 +375,13 @@ __aicore__ inline QuantMode_t GetQuantPreFp32(Intf *self)
     } else if constexpr (AscendC::IsSameType<OutputT, int8_t>::value) {
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VQF322B8_PRE;
                 } else {
                     return QuantMode_t::QF322B8_PRE;
                 }
             } else {
-                if (self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     return QuantMode_t::VQF322B8_PRE;
                 } else {
                     return QuantMode_t::QF322B8_PRE;

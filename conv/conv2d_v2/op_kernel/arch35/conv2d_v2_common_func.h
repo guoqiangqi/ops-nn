@@ -72,21 +72,34 @@ static __aicore__ inline void InitKDirectionValue(Intf *self)
     uint64_t totalKAlignK0 = AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelW;
     self->ctx.maxKAL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTiling->kAL1) - 1;
     self->ctx.maxKBL1Iter = CeilDiv(totalKAlignK0, self->ctx.convTiling->kBL1) - 1;
-    self->ctx.ddr2l0LoopK = CeilDiv(totalKAlignK0, self->ctx.convTiling->kL0);
-    self->ctx.maxKL0Iter = self->ctx.ddr2l0LoopK - 1;
+
+    // Use pre-computed values from tiling for common case (when singleCoreCi matches tiling value)
+    // For tail cores where singleCoreCi differs, recompute these values
+    if (likely(self->ctx.singleCoreCi == self->ctx.convTiling->singleCoreCi)) {
+        self->ctx.ddr2l0LoopK = self->ctx.convTiling->ddr2l0LoopK;
+        self->ctx.maxKL0Iter = self->ctx.convTiling->maxKL0Iter;
+        self->ctx.kL0Tail = self->ctx.convTiling->kL0Tail;
+    } else {
+        // Recompute for tail cores
+        self->ctx.ddr2l0LoopK = CeilDiv(totalKAlignK0, self->ctx.convTiling->kL0);
+        self->ctx.maxKL0Iter = self->ctx.ddr2l0LoopK - 1;
+        self->ctx.kL0Tail = totalKAlignK0 % self->ctx.convTiling->kL0;
+        self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTiling->kL0 : self->ctx.kL0Tail;
+    }
+
     self->ctx.kAL1Tail = (self->ctx.singleCoreCi * self->ctx.convTiling->kernelHxkernelW) % self->ctx.convTiling->kAL1;
     self->ctx.kAL1Tail = self->ctx.kAL1Tail == 0 ? self->ctx.convTiling->kAL1 : self->ctx.kAL1Tail;
     self->ctx.kBL1Tail = (self->ctx.singleCoreCi * self->ctx.convTiling->kernelHxkernelW) % self->ctx.convTiling->kBL1;
     self->ctx.kBL1Tail = self->ctx.kBL1Tail == 0 ? self->ctx.convTiling->kBL1 : self->ctx.kBL1Tail;
-    self->ctx.kL0Tail = totalKAlignK0 % self->ctx.convTiling->kL0;
     if constexpr (Intf::k0 != Intf::k0FmapTail) {
         self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTiling->kernelHxkernelW %
             self->ctx.convTiling->kL0;
         self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTiling->kL0 : self->ctx.kAL0Tail;
     }
-    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTiling->kL0 : self->ctx.kL0Tail;
-    self->ctx.multiKAL1 = CeilDiv(self->ctx.convTiling->kAL1, self->ctx.convTiling->kL0);
-    self->ctx.multiKBL1 = CeilDiv(self->ctx.convTiling->kBL1, self->ctx.convTiling->kL0);
+    // kL0Tail already set above (either from tiling or recomputed)
+    // Use pre-computed values from tiling (computed in host)
+    self->ctx.multiKAL1 = self->ctx.convTiling->multiKAL1;
+    self->ctx.multiKBL1 = self->ctx.convTiling->multiKBL1;
 
     if constexpr (Intf::kPreLoadFlag || Intf::WEIGHT_NZ_FLAG) {
         self->ctx.kBL1AlignK0Tail = totalKAlignK0 % self->ctx.convTiling->kBL1;
@@ -168,18 +181,18 @@ struct Init {
         self->ctx.orgWo = self->ctx.convTiling->orgWo;
         self->ctx.kernelH = self->ctx.convTiling->kernelH;
         self->ctx.kernelW = self->ctx.convTiling->kernelW;
-        self->ctx.dilatedKernelH = 1 + (self->ctx.kernelH - 1) * self->ctx.convTiling->dilationH;
-        self->ctx.dilatedKernelW = 1 + (self->ctx.kernelW - 1) * self->ctx.convTiling->dilationW;
+        // Use pre-computed values from tiling (computed in host)
+        self->ctx.dilatedKernelH = self->ctx.convTiling->dilatedKernelH;
+        self->ctx.dilatedKernelW = self->ctx.convTiling->dilatedKernelW;
         self->ctx.singleCoreCi = self->ctx.convTiling->singleCoreCi; // Cin Size in Single Core
         uint64_t alignCinKhKw =
             AlignB(self->ctx.convTiling->singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelW;
         self->ctx.kAL1fullload = alignCinKhKw == self->ctx.convTiling->kAL1;
         self->ctx.kBL1fullload = alignCinKhKw == self->ctx.convTiling->kBL1;
         self->ctx.singleCoreCo = self->ctx.convTiling->singleCoreCo; // Cout Size in Single Core
-        self->ctx.fmapOneBatchSize = self->ctx.convTiling->orgCi * self->ctx.convTiling->orgHi *
-                                     self->ctx.convTiling->orgWi;
-        self->ctx.outputOneBatchSize = self->ctx.convTiling->orgCo * self->ctx.convTiling->orgHo *
-                                       self->ctx.convTiling->orgWo;
+        // Use pre-computed values from tiling (computed in host)
+        self->ctx.fmapOneBatchSize = self->ctx.convTiling->fmapOneBatchSize;
+        self->ctx.outputOneBatchSize = self->ctx.convTiling->outputOneBatchSize;
     }
 
     static __aicore__ inline void InitValueMMode(Intf *self)
@@ -292,7 +305,7 @@ struct SetSingleOutputShape {
             }
         }
     }
- 
+
     static __aicore__ inline void call(Intf *self, uint64_t singleCo, uint64_t singleM, uint64_t singleCoreBatch)
     {
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
