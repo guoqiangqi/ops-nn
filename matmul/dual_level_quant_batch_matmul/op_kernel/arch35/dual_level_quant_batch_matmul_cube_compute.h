@@ -67,7 +67,7 @@ private:
 
     static constexpr uint64_t C0_SIZE = GetC0Size<wType>();
     static constexpr uint64_t B8_IN_B16_NUM = 2;
-    static constexpr uint64_t kAlignment64 = 64UL;
+    static constexpr uint64_t K_ALIGNMENT64 = 64UL;
 
     static constexpr uint64_t EVENT_MTE1_MTE2_ID = 2;
     static constexpr uint64_t EVENT_SCALE_MTE1_MTE2_ID = 4;
@@ -132,7 +132,7 @@ __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::CopyGmToL1(
 {
     if (blockParams.kGmOffset % blockParams.level1ScaleKL1Size == 0) {
         l0Params.scaleKL1Size = blockParams.kGmOffset + blockParams.level1ScaleKL1Size > blockParams.kSize ?
-                                    Ops::Base::CeilAlign(blockParams.kSize - blockParams.kGmOffset, kAlignment64) :
+                                    Ops::Base::CeilAlign(blockParams.kSize - blockParams.kGmOffset, K_ALIGNMENT64) :
                                     blockParams.level1ScaleKL1Size;
         DataCopyScaleGmToL1(blockParams, l0Params);
     }
@@ -181,7 +181,7 @@ DLQBMM_CUBE_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::DataCopyScaleGmToL1(
     const DualLevelQbmmBasicBlockOffsetParams& blockParams, const L0CopyAndCalcParams& l0Params)
 {
-    uint64_t kSizeAlign = Ops::Base::CeilAlign(blockParams.kSize, kAlignment64);
+    uint64_t kSizeAlign = Ops::Base::CeilAlign(blockParams.kSize, K_ALIGNMENT64);
     uint64_t scaleKGmGroupNum = Ops::Base::CeilDiv(kSizeAlign, MX_GROUPSIZE);
     uint64_t scaleKL1GroupNum = Ops::Base::CeilDiv(l0Params.scaleKL1Size, MX_GROUPSIZE);
 
