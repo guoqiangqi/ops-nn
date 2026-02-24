@@ -78,7 +78,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         auto attrs = context->GetAttrs();
         OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
         
-        const string *sPtr = attrs->GetAttrPointer<std::string>(1DATA_FORTMAT_INDEX);
+        const string *sPtr = attrs->GetAttrPointer<std::string>(DATA_FORTMAT_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
 
         const string data_format = *sPtr;
