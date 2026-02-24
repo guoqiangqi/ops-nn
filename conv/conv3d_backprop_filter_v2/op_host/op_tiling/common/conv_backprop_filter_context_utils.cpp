@@ -18,6 +18,7 @@
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv_backprop_filter_context_utils.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 
 namespace {
     constexpr size_t NCDHW_N_INDEX = 0;
@@ -37,8 +38,8 @@ namespace {
     constexpr size_t PADS_INDEX = 1;
     constexpr size_t DIALTIONS_INDEX = 2;
     constexpr size_t GROUPS_INDEX = 3;
-    constexpr size_t PADDING_INDEX = 5;
-    constexpr size_t PRECISION_MODE_INDEX = 6;
+    constexpr size_t ENABLE_HF32_INDEX = 5;
+    constexpr size_t PADDING_INDEX = 6;
 
     constexpr size_t DEFAULT_C0 = 16;
     constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -48,7 +49,7 @@ namespace {
     constexpr int32_t STRIDE_LOWER = 1;
     constexpr int32_t STRIDE_UPPER = INT32_MAX - 1;
     constexpr int32_t PAD_LOWWER = 0;
-    constexpr int32_t PAD_UPPER = 255;
+    int32_t PAD_UPPER = 255;
     constexpr int32_t SHAPE_LOWER = 1;
     constexpr int32_t SHAPE_UPPER = INT32_MAX - 1;
 }
@@ -153,7 +154,7 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
         OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
         normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), return false);
     int32_t dilation_limit =
-        context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion == platform_ascendc::SocVersion::ASCEND950 ? SHAPE_UPPER : DILATION_UPPER;
+        context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ? SHAPE_UPPER : DILATION_UPPER;
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit),
         OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
         normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit), return false);
@@ -224,12 +225,12 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         runInfoV2.cout1_g = (mag_factor * runInfoV2.co / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
     }
     runInfoV2.hf32Flag = 0;
-    if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > PRECISION_MODE_INDEX)) {
-        const int32_t *precision_mode = attrs->GetAttrPointer<int32_t>(PRECISION_MODE_INDEX);
-        OP_CHECK_IF(precision_mode == nullptr, OP_LOGE(op_name, "get precision_mode is null"), return false);
-        // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
-        // 0x10: support_of_bound_index  0x20: enable_float_32_execution  0x40: enable_hi_float_32_execution
-        runInfoV2.hf32Flag = static_cast<bool>(*precision_mode == 0x40) ? uint32_t(1) : uint32_t(0);
+    if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > ENABLE_HF32_INDEX)) {
+        auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
+        OP_CHECK_IF(enableHf32Ptr == nullptr, OP_LOGE(op_name, "get enable_hf32 attr is null"), return false);
+        bool enableHf32 = *enableHf32Ptr;
+        OP_LOGD(op_name, "attr idx[%zu] enable_hf32 = %d", ENABLE_HF32_INDEX, enableHf32);
+        runInfoV2.hf32Flag = static_cast<uint32_t>(enableHf32 ? 1 : 0);
     }
     return true;
 }
@@ -391,13 +392,13 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     int64_t do_expect =
-        (runInfoV2.di + runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
         runInfoV2.stride_d + 1;
     int64_t ho_expect =
-        (runInfoV2.hi + runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
         runInfoV2.stride_h + 1;
     int64_t wo_expect =
-        (runInfoV2.wi + runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
+        (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
         runInfoV2.stride_w + 1;
     OP_CHECK_IF(
         do_expect != runInfoV2.dout, OP_LOGE(op_name,
@@ -407,8 +408,14 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
             "out_backprop's H = %ld is not equal with inferred H = %ld", runInfoV2.ho, ho_expect), return false);
     OP_CHECK_IF(
         wo_expect != runInfoV2.wo, OP_LOGE(op_name,
-            "out_backprop's W = %ld is not equal with inferred W = %ld", runInfoV2.wo, ho_expect), return false);
+            "out_backprop's W = %ld is not equal with inferred W = %ld", runInfoV2.wo, wo_expect), return false);
     return true;
+}
+
+static bool IsArchAfter35(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == 
+                NpuArch::DAV_3510;
 }
 
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
@@ -438,6 +445,11 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         OP_LOGD(op_name, "no padding attr, skip calc and check");
         return true;
     }
+
+    if (IsArchAfter35(context)) {
+        PAD_UPPER = INT32_MAX - 1;
+    }
+
     const char *padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
     ReCalPaddings(runInfoV2, padding);
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER), OP_LOGE(op_name,
@@ -452,6 +464,14 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
         "pad_l is invalid, current is %d, pad_l support range is [%d, %d]", runInfoV2.pad_l, PAD_LOWWER, PAD_UPPER), return false);
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
         "pad_r is invalid, current is %d, pad_r support range is [%d, %d]", runInfoV2.pad_r, PAD_LOWWER, PAD_UPPER), return false);
+
+    if (std::max({runInfoV2.pad_f, runInfoV2.pad_b,
+         runInfoV2.pad_u, runInfoV2.pad_d,
+         runInfoV2.pad_l, runInfoV2.pad_r}) > 0) {
+        OP_LOGD(op_name,
+            "gradient calculation in padding regions is shape-dependent."
+            "certain kernel optimizations may skip computation and explicitly force these gradients to 0");
+    }
     return CheckGradOutputShape(context, runInfoV2);
 }
 }

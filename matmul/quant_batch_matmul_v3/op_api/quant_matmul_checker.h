@@ -19,7 +19,6 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 
-using namespace op;
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &, const int64_t &>;
@@ -36,9 +35,11 @@ public:
     void Init();
     aclnnStatus CheckParams() const;
     bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
+    bool InferGroupSize(int64_t &groupSize);
 
 private:
     void GetX1X2DimValue();
+    bool CheckDtype4WeightNz() const;
     aclnnStatus CheckDtype() const;
     aclnnStatus CheckDtypeL0c2outOrL0c2ub() const;
     bool CheckDoubleScaleAndFp8Hif8PertokenPerblock() const;
@@ -72,6 +73,7 @@ private:
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;
+    bool ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, int64_t &groupSize, const char *dimensionName) const;
 
 public:
     const TupleInput inputTensors_;
@@ -92,7 +94,7 @@ private:
     bool transposeX1_ = false;
     bool transposeX2_ = false;
     bool isA4W4_ = false;
-    uint64_t groupSize_ = 0;
+    mutable uint64_t groupSize_ = 0;
     int64_t interfaceType_ = 5;
     DataType outType_;
     DataType x2ScaleType_;
@@ -101,6 +103,7 @@ private:
     int64_t x2KDim_ = 0;
     int64_t x2NDim_ = 0;
     SocVersion socVersion_;
+    NpuArch npuArch_;
 };
 }
 

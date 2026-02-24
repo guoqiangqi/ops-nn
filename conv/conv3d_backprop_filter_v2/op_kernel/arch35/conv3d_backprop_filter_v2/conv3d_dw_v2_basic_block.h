@@ -25,7 +25,8 @@ constexpr uint32_t NO_STREAMK_CALC = 0;
 constexpr uint32_t STREAMK_BATCHDOUT = 1;
 constexpr uint32_t STREAMK_HWOUT = 2;
 // DW累加轴大小阈值，支持按需修改大小，当前大小 256*256
-constexpr uint64_t SINGLE_BLOCK_ADD_THRESHHOLD = 65536;
+constexpr uint64_t SINGLE_BLOCK_ADD_THRESHOLD = 65536;
+constexpr uint64_t HUGE_PADDING_HO_THRESHOLD = 256;
 
 namespace AscendC {
 using Conv3ddwConfig = typename ConvolutionBackprop::Conv3ddwConfig;
@@ -124,6 +125,7 @@ protected:
     static constexpr uint64_t L0C_SIZE_BY_ELEMENT_IN_FLOAT = AscendC::TOTAL_L0C_SIZE >> 2;
     static constexpr uint64_t DOUBLE_BUFFER = 2;
     uint32_t deterAddCoreNum_ = 0;
+    bool isSplitKernelHW_ = false;
 
     __aicore__ inline void InitSplitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
@@ -131,6 +133,7 @@ protected:
         this->singleShapeK_ = tilingData->basicBlockTiling.singleCoreK;
         this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
         this->singleCoreBatch_ = tilingData->basicBlockTiling.singleCoreBatchDout;
+        this->isSplitKernelHW_ = tilingData->dwTiling.isSplitKernelHW;
         this->CalBasicBlockCnt();
     }
 
@@ -226,6 +229,9 @@ protected:
         uint64_t maxMIter = Ceil(
             this->mCnt_ > 1 ? this->singleShapeM_ : this->mCoreTail_, this->dw_.ctx.tiling_->baseM);
         uint64_t maxNIter = Ceil(this->nCnt_ > 1 ? this->singleShapeN_ : nCoreTailAlign, this->dw_.ctx.tiling_->baseN);
+
+        uint8_t barrierTriggerCnt = 0;
+        constexpr uint8_t barrierThreshold = 14;
         for (uint64_t i = 0; i < maxMIter; i++) {
             for (uint64_t j = 0; j < maxNIter; j++) {
                 bool isCurIter = (i < this->dw_.ctx.mIter_) && (j < this->dw_.ctx.nIter_);
@@ -236,6 +242,15 @@ protected:
                     } else if (this->dw_.ctx.tiling_->cl0Pbuffer > 1) {
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
                     }
+                    if (!isCompute && ((++barrierTriggerCnt) % barrierThreshold == 0)) {
+                        //如果全是跳过,那么cube核没有实际逻辑,导致cube核CrossCoreSetFlag过快,
+                        //vector核来不及消费Flag，使得CrossCoreSetFlag内部的计数器溢出导致异常
+                        //根据文档,CrossCoreSetFlag的计数器最多设置15次,所以每隔14次触发一次Barrier
+                        //强制cube等待vector的notify,让两边同步
+                        PipeBarrier<PIPE_ALL>();
+                        barrierTriggerCnt = 0;
+                    }
+
                     this->CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
@@ -400,15 +415,21 @@ protected:
         }
     }
 
-    __aicore__ static inline void CalcReduceSegments(
+    __aicore__ inline void CalcReduceSegments(
         uint64_t nd,
         uint64_t ho,
         uint64_t wo,
         uint64_t& segmentsH,
         uint64_t& segmentsND)
     {
-        uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD, wo);
+        const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
         segmentsH = AscendC::Std::min(segmentsNDH, ho);
+        
+        // 对于SplitKernelHW分支，限制H轴切分的大小最大为256，使得padding不会超load3d的限制
+        if (unlikely(this->isSplitKernelHW_)) {
+            segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
+        }
+
         segmentsND = AscendC::Std::min(Ceil(segmentsNDH, segmentsH), nd);
     }
 };
