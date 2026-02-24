@@ -11,7 +11,7 @@
 /*!
  * \file scatter_elements_v2_transpose.h
  * \brief 完成transpose与cast功能
- * 正向transpose时:
+ * 正向transpose时:MODE=0
  * T: float U: float
  * T: int32_t U: int32_t
  * T: half U: float
@@ -20,6 +20,14 @@
  * T: int8 U: half
  * T: bool U: half
  * T: int64 U: int32
+ * 反向transpose时:MODE=1
+ * T: float U: float
+ * T: int32_t U: int32_t
+ * T: half U: float
+ * T: bf16 U: float
+ * T: uint8 U: half
+ * T: int8 U: half
+ * T: bool U: half
  */
 
 #ifndef SCATTER_ELEMENTS_TRANSPOSE_H
@@ -34,7 +42,7 @@ constexpr uint32_t CACHE_CAPACITY = 16384;
 constexpr uint32_t BYTE_ALIGNMENT = 32;
 constexpr uint32_t BASE_TILE_SIZE = 128;
 
-template <typename T, typename U>
+template <typename T, typename U, const uint32_t MODE>
 class ScatterElementsTranspose {
 public:
     __aicore__ inline ScatterElementsTranspose() {}
@@ -206,50 +214,64 @@ private:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
-        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rowSize),
-            static_cast<uint32_t>(colSize * sizeof(T)),
-            static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
-            dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            0
-        };
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
-            // T与U相同
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        if constexpr (MODE == 0) {
+            uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+            uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
+            uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
+            DataCopyExtParams copyParams{
+                static_cast<uint16_t>(rowSize),
+                static_cast<uint32_t>(colSize * sizeof(T)),
+                static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
+                dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+                0
+            };
+            if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
+                // T与U相同
+                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+                DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+            }
+            if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
+                        is_same<T, uint8_t>::value || is_same<T, int8_t>::value) {
+                // T->U
+                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+                auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+                DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+                this->PIPE_MTE2_S();
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+                this->PIPE_V_S();
+            }
+            if constexpr (is_same<T, bool>::value) {
+                // T->uint8->U
+                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+                auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+                DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+                this->PIPE_MTE2_S();
+                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
+                this->PIPE_V_S();
+            }
+            if constexpr (is_same<T, int64_t>::value) {
+                // T->U
+                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+                auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>();
+                DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+                this->PIPE_MTE2_S();
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+                this->PIPE_V_S();
+            }
+        } else {
+            uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
+            uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
+            uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
+            DataCopyExtParams copyParams{
+                static_cast<uint16_t>(rowSize),
+                static_cast<uint32_t>(colSize * sizeof(U)),
+                static_cast<uint32_t>(this->cols * sizeof(U) - colSize * sizeof(U)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
+                dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+                0
+            };
+            DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
+            DataCopyPad(this->srcUbLocal[0], this->dstGm[srcOffset], copyParams, padParams);
         }
-        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
-                      is_same<T, uint8_t>::value || is_same<T, int8_t>::value) {
-            // T->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            this->PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
-            this->PIPE_V_S();
-        }
-        if constexpr (is_same<T, bool>::value) {
-            // T->uint8->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            this->PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
-            this->PIPE_V_S();
-        }
-        if constexpr (is_same<T, int64_t>::value) {
-            // T->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>();
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            this->PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
-            this->PIPE_V_S();
-        }
-        
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize) {
@@ -267,17 +289,42 @@ private:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
-        uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
-        uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
-        DataCopyExtParams dstCopyParams{
-            static_cast<uint16_t>(colSize),
-            static_cast<uint32_t>(rowSize * sizeof(U)),
-            srcStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
-            0
-        };
-        DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
+        if constexpr (MODE == 0) {
+            uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
+            uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
+            uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
+            DataCopyExtParams dstCopyParams{
+                static_cast<uint16_t>(colSize),
+                static_cast<uint32_t>(rowSize * sizeof(U)),
+                srcStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+                static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+                0
+            };
+            DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
+        } else {
+            auto dstUbLocalT = this->dstUbLocal.template ReinterpretCast<T>();
+            if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
+                        is_same<T, uint8_t>::value || is_same<T, int8_t>::value) {
+                Cast(dstUbLocalT, this->dstUbLocal, RoundMode::CAST_NONE, CACHE_CAPACITY);
+                this->PIPE_V_S();
+            }
+            if constexpr (is_same<T, bool>::value) {
+                // todo: half需要先归1
+                this->PIPE_V_S();
+            }
+
+            uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+            uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
+            uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
+            DataCopyExtParams dstCopyParams{
+                static_cast<uint16_t>(colSize),
+                static_cast<uint32_t>(rowSize * sizeof(T)),
+                srcStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+                static_cast<uint32_t>(this->rows * sizeof(T) - rowSize * sizeof(T)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+                0
+            };
+            DataCopyPad(this->srcGm[dstOffset], dstUbLocalT, dstCopyParams);
+        }
     }
 
     __aicore__ inline void PIPE_V_S() {
