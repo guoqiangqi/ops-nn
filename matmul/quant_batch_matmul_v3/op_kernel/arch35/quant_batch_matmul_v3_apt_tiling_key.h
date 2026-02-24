@@ -59,7 +59,7 @@ ASCENDC_TPL_ARGS_DECL(
         TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS));
 
 ASCENDC_TPL_SEL(
-#if ((!defined(__CCE_AICORE__)) || (defined(ORIG_DTYPE_X2) && defined(DT_INT4) && ORIG_DTYPE_X2 == DT_INT4))
+#if ((!defined(__CCE_AICORE__)) || (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4))
     // INT4预处理kernel：ATRANS=0 (x1不支持转置), BTRANS={0,1}, KERNELTYPE=9
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
