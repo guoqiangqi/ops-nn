@@ -57,9 +57,15 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
     } else if (conv3DDWTemplateId == TPL_MN_STREAM_K) {
-        Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.Process();
+        // Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+        // op.Init(x, out_backprop, y, user1, &tilingData);
+        // op.Process();
+
+        if ASCEND_IS_AIC {
+            Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+            op.Init(x, out_backprop, y, user1, &tilingData);
+            op.Process();
+        }
     }
 }
 #endif  // CONV3D_BACKPROP_FILTER_V2_ARCH35_H
