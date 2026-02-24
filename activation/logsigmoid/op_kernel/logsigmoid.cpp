@@ -17,8 +17,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "atvoss/elewise/elewise_sch.h"
 #include "atvoss/util/dfx.h"
-#include "arch35/log_sigmoid_dag.h"
-#include "arch35/log_sigmoid_struct.h"
+#include "arch35/logsigmoid_dag.h"
+#include "arch35/logsigmoid_struct.h"
 
 using namespace AscendC;
 using namespace LogSigmoidOp;
