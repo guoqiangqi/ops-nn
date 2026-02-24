@@ -10,7 +10,16 @@
 
 /*!
  * \file scatter_elements_v2_transpose.h
- * \brief
+ * \brief 完成transpose与cast功能
+ * 正向transpose时:
+ * T: float U: float
+ * T: int32_t U: int32_t
+ * T: half U: float
+ * T: bf16 U: float
+ * T: uint8 U: half
+ * T: int8 U: half
+ * T: bool U: half
+ * T: int64 U: int32
  */
 
 #ifndef SCATTER_ELEMENTS_TRANSPOSE_H
@@ -20,6 +29,7 @@
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
+using namespace std;
 constexpr uint32_t CACHE_CAPACITY = 16384;
 constexpr uint32_t BYTE_ALIGNMENT = 32;
 constexpr uint32_t BASE_TILE_SIZE = 128;
@@ -65,7 +75,7 @@ private:
         batchCores = batchCores > 0 ? batchCores : 1;
         
         // 按列分核
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T); // todo: 可能向32对齐性能更好。
         uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
         uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
         // 重新划分，以让整块列数对齐
@@ -142,12 +152,12 @@ private:
         PipeBarrier<PIPE_V>();
         CreateVecIndex(offsetLocal, 0, taskRows);
         PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(int32_t)), taskRows);
+        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < taskCols; i++) {
             Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
             PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(int32_t)), taskRows);
+            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
             PipeBarrier<PIPE_V>();
         }
     }
@@ -212,7 +222,7 @@ private:
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         }
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
-                      is_same<T, uint8_t>::value || is_same<T, int8_t>::value || is_same<T, bool>::value) {
+                      is_same<T, uint8_t>::value || is_same<T, int8_t>::value) {
             // T->U
             DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
             auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
