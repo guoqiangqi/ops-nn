@@ -13,6 +13,7 @@
  * \brief
  */
 #include "conv2d_v2_base_tiling.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -68,11 +69,13 @@ void Conv2dBaseTiling::GetCachedTilingDataAux()
     cachedTilingData_.cinOffsetBlockInGM = tilingData_.conv2dApiTiling.get_cinOffsetBlockInGM();
     cachedTilingData_.coutOffsetBlock = tilingData_.conv2dApiTiling.get_coutOffsetBlock();
     cachedTilingData_.nL1DivBlockSize = tilingData_.conv2dApiTiling.get_nL1DivBlockSize();
-    cachedTilingData_.iterateMNOrder = tilingData_.conv2dApiTiling.get_iterateMNOrder();
-    cachedTilingData_.biasFullLoadFlag = tilingData_.conv2dApiTiling.get_biasFullLoadFlag();
-    cachedTilingData_.fixpParamsFullLoadFlag = tilingData_.conv2dApiTiling.get_fixpParamsFullLoadFlag();
-    cachedTilingData_.hf32Enable = tilingData_.conv2dApiTiling.get_hf32Enable();
-    cachedTilingData_.hf32TransMode = tilingData_.conv2dApiTiling.get_hf32TransMode();
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
+    cachedTilingData_.iterateMNOrder = static_cast<uint8_t>(flagsUnion.flags.iterateMNOrder);
+    cachedTilingData_.biasFullLoadFlag = static_cast<uint8_t>(flagsUnion.flags.biasFullLoadFlag);
+    cachedTilingData_.fixpParamsFullLoadFlag = static_cast<uint8_t>(flagsUnion.flags.fixpParamsFullLoadFlag);
+    cachedTilingData_.hf32Enable = static_cast<uint8_t>(flagsUnion.flags.hf32Enable);
+    cachedTilingData_.hf32TransMode = static_cast<uint8_t>(flagsUnion.flags.hf32TransMode);
     cachedTilingData_.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
     cachedTilingData_.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
     cachedTilingData_.nDim = tilingData_.conv2dRunInfo.get_nDim();
@@ -225,22 +228,26 @@ void Conv2dBaseTiling::TranslateCachedApiTilingPartTwo()
     tilingData_.conv2dApiTiling.set_padBottom(cacheInputArgs_.padBottom);
     tilingData_.conv2dApiTiling.set_padLeft(cacheInputArgs_.padLeft);
     tilingData_.conv2dApiTiling.set_padRight(cacheInputArgs_.padRight);
-    tilingData_.conv2dApiTiling.set_iterateMNOrder(cachedTilingData_.iterateMNOrder);
-    tilingData_.conv2dApiTiling.set_biasFullLoadFlag(cachedTilingData_.biasFullLoadFlag);
-    tilingData_.conv2dApiTiling.set_fixpParamsFullLoadFlag(cachedTilingData_.fixpParamsFullLoadFlag);
-    tilingData_.conv2dApiTiling.set_hf32Enable(cachedTilingData_.hf32Enable);
-    tilingData_.conv2dApiTiling.set_hf32TransMode(cachedTilingData_.hf32TransMode);
-    tilingData_.conv2dApiTiling.set_hasBias(cacheInputArgs_.biasFlag);
-    tilingData_.conv2dApiTiling.set_hasScale(static_cast<uint8_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag));
     tilingData_.conv2dApiTiling.set_offsetx(attrInfo_.offsetx);
-    tilingData_.conv2dApiTiling.set_roundMode(attrInfo_.roundMode);
-    tilingData_.conv2dApiTiling.set_dualOutput(fixpipeInfo_.dualOutput);
-    tilingData_.conv2dApiTiling.set_quantMode0(fixpipeInfo_.quantMode0);
-    tilingData_.conv2dApiTiling.set_reluMode0(fixpipeInfo_.reluMode0);
-    tilingData_.conv2dApiTiling.set_clipMode0(fixpipeInfo_.clipMode0);
-    tilingData_.conv2dApiTiling.set_quantMode1(fixpipeInfo_.quantMode1);
-    tilingData_.conv2dApiTiling.set_reluMode1(fixpipeInfo_.reluMode1);
-    tilingData_.conv2dApiTiling.set_clipMode1(fixpipeInfo_.clipMode1);
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = 0;
+    flagsUnion.flags.iterateMNOrder = static_cast<uint32_t>(cachedTilingData_.iterateMNOrder);
+    flagsUnion.flags.biasFullLoadFlag = static_cast<uint32_t>(cachedTilingData_.biasFullLoadFlag);
+    flagsUnion.flags.fixpParamsFullLoadFlag = static_cast<uint32_t>(cachedTilingData_.fixpParamsFullLoadFlag);
+    flagsUnion.flags.hf32Enable = static_cast<uint32_t>(cachedTilingData_.hf32Enable);
+    flagsUnion.flags.hf32TransMode = static_cast<uint32_t>(cachedTilingData_.hf32TransMode);
+    flagsUnion.flags.hasBias = static_cast<uint32_t>(cacheInputArgs_.biasFlag);
+    flagsUnion.flags.hasScale = static_cast<uint32_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag);
+    flagsUnion.flags.dualOutput = static_cast<uint32_t>(fixpipeInfo_.dualOutput);
+    flagsUnion.flags.quantMode0 = static_cast<uint32_t>(fixpipeInfo_.quantMode0);
+    flagsUnion.flags.reluMode0 = static_cast<uint32_t>(fixpipeInfo_.reluMode0);
+    flagsUnion.flags.clipMode0 = static_cast<uint32_t>(fixpipeInfo_.clipMode0);
+    flagsUnion.flags.quantMode1 = static_cast<uint32_t>(fixpipeInfo_.quantMode1);
+    flagsUnion.flags.reluMode1 = static_cast<uint32_t>(fixpipeInfo_.reluMode1);
+    flagsUnion.flags.clipMode1 = static_cast<uint32_t>(fixpipeInfo_.clipMode1);
+    flagsUnion.flags.roundMode = static_cast<uint32_t>(attrInfo_.roundMode);
+    flagsUnion.flags.reserved = 0;
+    tilingData_.conv2dApiTiling.set_flags(flagsUnion.value);
     tilingData_.conv2dApiTiling.set_innerBatch(cachedTilingData_.innerBatch);
 }
 

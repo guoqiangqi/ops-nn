@@ -13,6 +13,7 @@
  * \brief
  */
 #include "conv2d_v2_base_tiling.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -73,6 +74,8 @@ void Conv2dBaseTiling::PrintTilingInfo() const
 
 void Conv2dBaseTiling::PrintLibApiTilingDataPartOne(std::stringstream &ss)
 {
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
     ss << "singleCoreHo: " << tilingData_.conv2dApiTiling.get_singleCoreHo()
     << ", singleCoreWo: " << tilingData_.conv2dApiTiling.get_singleCoreWo()
     << ", singleCoreBatch: " << tilingData_.conv2dApiTiling.get_singleCoreBatch()
@@ -111,15 +114,15 @@ void Conv2dBaseTiling::PrintLibApiTilingDataPartOne(std::stringstream &ss)
     << ", singleCoreGroupOpt: " << tilingData_.conv2dApiTiling.get_singleCoreGroupOpt()
     << ", enlarge: " << tilingData_.conv2dApiTiling.get_enlarge()
     << ", bUbNStep: " << tilingData_.conv2dApiTiling.get_bUbNStep()
-    << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_iterateMNOrder())
-    << ", biasFullLoadFlag: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_biasFullLoadFlag())
-    << ", fixpParamsFullLoadFlag: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_fixpParamsFullLoadFlag())
-    << ", hf32Enable: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_hf32Enable())
-    << ", hf32TransMode: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_hf32TransMode())
-    << ", hasBias: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_hasBias())
-    << ", hasScale: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_hasScale())
+    << ", iterateMNOrder: " << static_cast<uint32_t>(flagsUnion.flags.iterateMNOrder)
+    << ", biasFullLoadFlag: " << static_cast<uint32_t>(flagsUnion.flags.biasFullLoadFlag)
+    << ", fixpParamsFullLoadFlag: " << static_cast<uint32_t>(flagsUnion.flags.fixpParamsFullLoadFlag)
+    << ", hf32Enable: " << static_cast<uint32_t>(flagsUnion.flags.hf32Enable)
+    << ", hf32TransMode: " << static_cast<uint32_t>(flagsUnion.flags.hf32TransMode)
+    << ", hasBias: " << static_cast<uint32_t>(flagsUnion.flags.hasBias)
+    << ", hasScale: " << static_cast<uint32_t>(flagsUnion.flags.hasScale)
     << ", offsetx: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_offsetx())
-    << ", roundMode: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_roundMode())
+    << ", roundMode: " << static_cast<uint32_t>(flagsUnion.flags.roundMode)
     << ", innerBatch: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_innerBatch());
 }
 
@@ -132,6 +135,8 @@ void Conv2dBaseTiling::PrintLibApiTilingData()
     */
     std::stringstream ss;
     PrintLibApiTilingDataPartOne(ss);
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
     std::stringstream ssPartTwo;
     ssPartTwo << "bUbKStep: " << tilingData_.conv2dApiTiling.get_bUbKStep()
     << ", orgHixWi: " << tilingData_.conv2dApiTiling.get_orgHixWi()
@@ -149,13 +154,13 @@ void Conv2dBaseTiling::PrintLibApiTilingData()
     << ", cinOffsetBlockInGM: " << tilingData_.conv2dApiTiling.get_cinOffsetBlockInGM()
     << ", coutOffsetBlock: " << tilingData_.conv2dApiTiling.get_coutOffsetBlock()
     << ", nL1DivBlockSize: " << tilingData_.conv2dApiTiling.get_nL1DivBlockSize()
-    << ", dualOutput: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_dualOutput())
-    << ", quantMode0: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_quantMode0())
-    << ", reluMode0: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_reluMode0())
-    << ", clipMode0: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_clipMode0())
-    << ", quantMode1: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_quantMode1())
-    << ", reluMode1: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_reluMode1())
-    << ", clipMode1: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_clipMode1())
+    << ", dualOutput: " << static_cast<uint32_t>(flagsUnion.flags.dualOutput)
+    << ", quantMode0: " << static_cast<uint32_t>(flagsUnion.flags.quantMode0)
+    << ", reluMode0: " << static_cast<uint32_t>(flagsUnion.flags.reluMode0)
+    << ", clipMode0: " << static_cast<uint32_t>(flagsUnion.flags.clipMode0)
+    << ", quantMode1: " << static_cast<uint32_t>(flagsUnion.flags.quantMode1)
+    << ", reluMode1: " << static_cast<uint32_t>(flagsUnion.flags.reluMode1)
+    << ", clipMode1: " << static_cast<uint32_t>(flagsUnion.flags.clipMode1)
     << ", khL1: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_khL1())
     << ", kwL1: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_kwL1())
     << ", khUb: " << static_cast<uint32_t>(tilingData_.conv2dApiTiling.get_khUb())

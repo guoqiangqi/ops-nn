@@ -14,6 +14,7 @@
  */
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
 #include "../../../op_kernel/arch35/conv2d_v2_tilingkey.h"
 
 namespace optiling {
@@ -179,12 +180,14 @@ void Conv2dBaseTiling::ReSetTilingKeyPara()
 
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
     tilingKeyPara_.fmpTiling = GetFmpTilingVal();
     tilingKeyPara_.weightTiling = GetWeightTilingVal();
     tilingKeyPara_.l1PingPong = GetL1PingPongVal();
     tilingKeyPara_.l0PingPong = GetL0PingPongVal();
     tilingKeyPara_.outputOrder = GetOutputOrderVal();
-    tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.conv2dApiTiling.get_iterateMNOrder());
+    tilingKeyPara_.iterOrder = static_cast<uint64_t>(flagsUnion.flags.iterateMNOrder);
     tilingKeyPara_.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
     tilingKeyPara_.enableSmallChannel = static_cast<uint64_t>(flagInfo_.enableC04Flag);
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();

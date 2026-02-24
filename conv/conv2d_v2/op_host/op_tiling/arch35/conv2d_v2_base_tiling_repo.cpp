@@ -14,6 +14,7 @@
  */
 #include "conv2d_v2_base_tiling.h"
 #include "runtime_kb_api.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
 #include <memory>
 
 
@@ -148,13 +149,17 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
     tilingData_.conv2dApiTiling.set_padBottom(convRepoTiling->padBottom);
     tilingData_.conv2dApiTiling.set_padLeft(convRepoTiling->padLeft);
     tilingData_.conv2dApiTiling.set_padRight(convRepoTiling->padRight);
-    tilingData_.conv2dApiTiling.set_iterateMNOrder(convRepoTiling->iterateMNOrder);
-    tilingData_.conv2dApiTiling.set_biasFullLoadFlag(convRepoTiling->biasFullLoadFlag);
-    tilingData_.conv2dApiTiling.set_fixpParamsFullLoadFlag(convRepoTiling->fixpParamsFullLoadFlag);
     tilingData_.conv2dApiTiling.set_offsetx(attrInfo_.offsetx);
-    tilingData_.conv2dApiTiling.set_hf32Enable(convRepoTiling->hf32Enable);
-    tilingData_.conv2dApiTiling.set_hf32TransMode(convRepoTiling->hf32TransMode);
-    tilingData_.conv2dApiTiling.set_roundMode(attrInfo_.roundMode);
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = 0;
+    flagsUnion.flags.iterateMNOrder = static_cast<uint32_t>(convRepoTiling->iterateMNOrder);
+    flagsUnion.flags.biasFullLoadFlag = static_cast<uint32_t>(convRepoTiling->biasFullLoadFlag);
+    flagsUnion.flags.fixpParamsFullLoadFlag = static_cast<uint32_t>(convRepoTiling->fixpParamsFullLoadFlag);
+    flagsUnion.flags.hf32Enable = static_cast<uint32_t>(convRepoTiling->hf32Enable);
+    flagsUnion.flags.hf32TransMode = static_cast<uint32_t>(convRepoTiling->hf32TransMode);
+    flagsUnion.flags.roundMode = static_cast<uint32_t>(attrInfo_.roundMode);
+    flagsUnion.flags.reserved = 0;
+    tilingData_.conv2dApiTiling.set_flags(flagsUnion.value);
     if (convRepoTiling->enlarge > 0) {
         tilingData_.conv2dApiTiling.set_enlarge(convRepoTiling->enlarge);
     } else {
@@ -209,8 +214,11 @@ void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2Tu
     tilingData_.conv2dApiTiling.set_cinBTailInCore(kBTail / kernelValueInKSize);
     tilingData_.conv2dApiTiling.set_nL1DivBlockSize(convRepoTiling->nBL1 / convOpsConstParams_.n0);
     tilingData_.conv2dApiTiling.set_aL1SpaceSize(CalcAL1SpaceSize(convRepoTiling));
-    tilingData_.conv2dApiTiling.set_hasBias(static_cast<uint8_t>(flagInfo_.hasBias));
-    tilingData_.conv2dApiTiling.set_hasScale(static_cast<uint8_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag));
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
+    flagsUnion.flags.hasBias = static_cast<uint32_t>(flagInfo_.hasBias);
+    flagsUnion.flags.hasScale = static_cast<uint32_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag);
+    tilingData_.conv2dApiTiling.set_flags(flagsUnion.value);
     uint64_t singleGroups = 0;
     uint64_t singleGroupOpt = 0;
     if (flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV) {
@@ -266,13 +274,16 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
 
 void Conv2dBaseTiling::SetFixpipeTiling()
 {
-    tilingData_.conv2dApiTiling.set_dualOutput(fixpipeInfo_.dualOutput);
-    tilingData_.conv2dApiTiling.set_quantMode0(fixpipeInfo_.quantMode0);
-    tilingData_.conv2dApiTiling.set_reluMode0(fixpipeInfo_.reluMode0);
-    tilingData_.conv2dApiTiling.set_clipMode0(fixpipeInfo_.clipMode0);
-    tilingData_.conv2dApiTiling.set_quantMode1(fixpipeInfo_.quantMode1);
-    tilingData_.conv2dApiTiling.set_reluMode1(fixpipeInfo_.reluMode1);
-    tilingData_.conv2dApiTiling.set_clipMode1(fixpipeInfo_.clipMode1);
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.value = tilingData_.conv2dApiTiling.get_flags();
+    flagsUnion.flags.dualOutput = static_cast<uint32_t>(fixpipeInfo_.dualOutput);
+    flagsUnion.flags.quantMode0 = static_cast<uint32_t>(fixpipeInfo_.quantMode0);
+    flagsUnion.flags.reluMode0 = static_cast<uint32_t>(fixpipeInfo_.reluMode0);
+    flagsUnion.flags.clipMode0 = static_cast<uint32_t>(fixpipeInfo_.clipMode0);
+    flagsUnion.flags.quantMode1 = static_cast<uint32_t>(fixpipeInfo_.quantMode1);
+    flagsUnion.flags.reluMode1 = static_cast<uint32_t>(fixpipeInfo_.reluMode1);
+    flagsUnion.flags.clipMode1 = static_cast<uint32_t>(fixpipeInfo_.clipMode1);
+    tilingData_.conv2dApiTiling.set_flags(flagsUnion.value);
 }
 
 void Conv2dBaseTiling::TranslateRunInfo(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling)
