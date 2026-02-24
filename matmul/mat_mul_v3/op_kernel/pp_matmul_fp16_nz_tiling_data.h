@@ -44,6 +44,28 @@ struct PpMatmulFp16NzTilingData {
     uint32_t swizzlDirect;
     uint32_t splitk;
 };
+
+struct alignas(8) PpMatmulTilingData
+{
+    uint32_t batch;
+    uint32_t m;
+    uint32_t k;
+    uint32_t n;
+    uint32_t m0;
+    uint32_t k0;
+    uint32_t n0;
+    uint32_t mLoop;
+    uint32_t kLoop;
+    uint32_t nLoop;
+    uint32_t coreLoop;
+    uint32_t swizzlCount;
+    uint32_t tilingKey;
+    uint32_t blockDim;
+    uint32_t swizzlDirect;
+    uint32_t splitk;
+    uint32_t enShuffleK;
+};
+#pragma pack(pop)
 #pragma pack(pop)
 
 #endif
