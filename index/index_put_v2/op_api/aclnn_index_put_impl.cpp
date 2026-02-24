@@ -873,34 +873,6 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
 }
 } // namespace
 
-
-static bool IndicesBroadcast(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
-{
-    for (int i = 0; i < static_cast<int>(allIndices.size()); i++) {
-        if (allIndices[i]->GetViewShape().GetDimNum() != 0 &&
-            allIndices[i]->GetViewShape().GetShapeSize() != 0) {  // Find first unscalar tensor
-            auto tensorShapeDim = allIndices[i]->GetViewShape().GetDimNum();
-            std::vector<int64_t> tensorShape(tensorShapeDim);
-            for (int j = 0; j < static_cast<int>(tensorShapeDim); j++) {
-                tensorShape[j] = allIndices[i]->GetViewShape().GetDim(j);
-            }
-            auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), tensorShapeDim);
-            auto dstDtype = allIndices[i]->GetDataType();  // sometimes indices dtypes are not same, need cast.
-            for (int j = 0; j < static_cast<int>(allIndices.size()); j++) {
-                if (allIndices[j]->GetDataType() != dstDtype) {
-                    allIndices[j] = l0op::Cast(allIndices[j], op::DataType::DT_INT32, executor);
-                    allIndices[j] = l0op::Cast(allIndices[j], dstDtype, executor);
-                }
-                if (!allIndices[j]->IsEmpty()) {  // scalar tensor need broadcast, empty tensor not
-                    allIndices[j] = l0op::BroadcastTo(allIndices[j], valueShapeBroad, executor);
-                }
-            }
-            break;
-        }
-    }
-    return true;
-}
-
 static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTensor* valuesCast,
                                           const aclTensorList* indices, const bool accumulate,
                                           const FVector<int64_t, 8> masks, int64_t masksNum, const bool isNonContiguous, 
