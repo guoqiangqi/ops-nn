@@ -17,7 +17,11 @@
 #define MATMUL_KERNEL_KERNEL_MATMUL_MIX_WITHOUT_QUE_H
 
 #define ASCENDC_CUBE_ONLY
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
@@ -243,9 +247,8 @@ public:
                         // Synchronize with aic
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
-                        epilogueOp({Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC);
-                        // Notify aic
-                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
+                        epilogueOp(
+                            {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC, (AIV_SYNC_AIC_FLAG + countId));
                     }
                 }
             }
