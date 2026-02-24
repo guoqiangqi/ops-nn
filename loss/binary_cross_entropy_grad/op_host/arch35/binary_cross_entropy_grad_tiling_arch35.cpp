@@ -15,7 +15,7 @@
 #include "binary_cross_entropy_grad_tiling_arch35.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
