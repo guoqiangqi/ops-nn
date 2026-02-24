@@ -31,7 +31,7 @@ static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t SHAPE_BUFFER_SIZE = 16;  // orig_input_shape 可能使用buffer 4*int32
+
 
 bool AvgPoolV2GradCommonNHWCTiling::IsCapable()
 {
@@ -115,11 +115,10 @@ void AvgPoolV2GradCommonNHWCTiling::DoBufferCalculate()
     int64_t ncPlaneAlignedSize = cOutputAligned * splitData.nOutputInner;
 
     splitData.inputGradBufferSize = ncPlaneAlignedSize * inputPlaneSizeHW * baseData.gradBytes + EXTRA_BUFFER_SIZE;
-    splitData.shapeBufferSize = SHAPE_BUFFER_SIZE;
 
     splitData.outputBufferSize = ncPlaneAlignedSize * outputPlaneSizeHW * FLOAT32_SIZE;
 
-    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.inputGradBufferSize + splitData.shapeBufferSize;
+    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.inputGradBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
@@ -458,7 +457,6 @@ void AvgPoolV2GradCommonNHWCTiling::PrintSplitData() const
 
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.inputGradBufferSize: " << splitData.inputGradBufferSize << std::endl;
-    info << "splitData.shapeBufferSize: " << splitData.shapeBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("AvgPoolV2GradNHWC", "%s", info.str().c_str());

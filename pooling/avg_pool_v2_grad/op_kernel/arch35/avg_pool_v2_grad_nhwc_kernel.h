@@ -368,12 +368,11 @@ __aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_m
 
     AscendC::MicroAPI::Arange(cIndexReg, cOffset);
 
-    uint32_t maskI32 = gradMaskCount;
-    AscendC::MicroAPI::MaskReg maskI32_ = AscendC::MicroAPI::UpdateMask<int32_t>(maskI32);
-
+    uint32_t gradMask = gradMaskCount;
+    AscendC::MicroAPI::MaskReg pregRes = AscendC::MicroAPI::UpdateMask<int32_t>(gradMask);
     GetContinuousInput(gradReg, gradAddr, gradOffset);
-    scatterStartIndex = hIndex * wOutputActual * cOutputAligned + wIndex * cOutputAligned;
-    AscendC::MicroAPI::Adds(scatterStartIndexReg, cIndexReg, scatterStartIndex, maskI32_);
+    scatterStartIndex = nOffset + hIndex * wOutputActual * cOutputAligned + wIndex * cOutputAligned;
+    AscendC::MicroAPI::Adds(scatterStartIndexReg, cIndexReg, scatterStartIndex, pregRes);
 
     for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
         int32_t hKernelOffset = hIdx * wOutputActual * cOutputAligned;
@@ -383,14 +382,10 @@ __aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_m
             if (wOutIndex >= wMax || wOutIndex < 0 || hOutIndex >= hMax || hOutIndex < 0) {
                 continue;
             }
-            uint32_t num1 = gradMaskCount;
-            AscendC::MicroAPI::MaskReg computeI32 = AscendC::MicroAPI::UpdateMask<int32_t>(num1);
 
-            int32_t scatterIndexOffsetTotal = nOffset + hKernelOffset + wIdx * cOutputAligned;
-            AscendC::MicroAPI::Adds(scatterIndexReg, scatterStartIndexReg, scatterIndexOffsetTotal, computeI32);
+            int32_t scatterIndexOffsetTotal = hKernelOffset + wIdx * cOutputAligned;
+            AscendC::MicroAPI::Adds(scatterIndexReg, scatterStartIndexReg, scatterIndexOffsetTotal, pregRes);
 
-            uint32_t gradMask = gradMaskCount;
-            AscendC::MicroAPI::MaskReg pregRes = AscendC::MicroAPI::UpdateMask<int32_t>(gradMask);
             GradientAcc(yAddr, gradReg, scatterIndexReg, divisorReg, pregRes);
         }
     }
@@ -461,16 +456,16 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                     AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
                     AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
                     AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                    T3 hIndex = hGradOffset * strideH - curHIndex;
+                    T3 wIndex = wGradOffset * strideW - curWIndex;
+                    if constexpr (IS_PAD == 1) {
+                        hIndex = hIndex - padH;
+                        wIndex = wIndex - padW;
+                    }
 
                     for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
                         uint32_t cOffset = cIdx * computeSizeFP32;
                         uint32_t gradOffset = ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;  // 当前grad的一维索引
-                        T3 hIndex = hGradOffset * strideH - curHIndex;
-                        T3 wIndex = wGradOffset * strideW - curWIndex;
-                        if constexpr (IS_PAD == 1) {
-                            hIndex = hIndex - padH;
-                            wIndex = wIndex - padW;
-                        }
 
                         GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                             divisorReg, outWStart, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
@@ -488,13 +483,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                         uint32_t cOffset = cRepeatimes * computeSizeFP32;
                         uint32_t gradOffset =
                             ((nIdx * hGradActual + hIdx) * wGradActual + wIdx) * cOutputAligned + cOffset;
-
-                        T3 hIndex = hGradOffset * strideH - curHIndex;
-                        T3 wIndex = wGradOffset * strideW - curWIndex;
-                        if constexpr (IS_PAD == 1) {
-                            hIndex = hIndex - padH;
-                            wIndex = wIndex - padW;
-                        }
 
                         GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                             divisorReg, outWStart, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
