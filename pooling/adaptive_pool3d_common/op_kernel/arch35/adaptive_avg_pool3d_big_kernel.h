@@ -61,14 +61,14 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI:
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<T>& dstReg,
+__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                      MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
 {
-    if constexpr (IsSameType<U, half>::value) {
+    if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> regfp16;
         MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__local_mem__ half*)srcAddr, offset);
         MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
-    } else if constexpr (IsSameType<U, bfloat16_t>::value) {
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> regBf16;
         MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr, offset);
         MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
@@ -78,7 +78,7 @@ __aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroA
 }
 
 template <typename T>
-__aicore__ inline void PadInfToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
+__aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
 {
     MicroAPI::RegTensor<T> vReg;
     MicroAPI::UnalignReg uReg;
@@ -294,27 +294,27 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* dstLocalAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
     
-    T minValue = T(0);
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(float); //一个vf需要的次数
+    U minValue = U(0);
+    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); //一个vf需要的次数
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount); //上取整，获取repeatCount的整数倍
     uint32_t totalNum = repeatTimes * repeatCount;
     uint32_t fillNum = totalNum - dataCount;
-    curOffset = curOffset - this->curNc_ * this->inDHW_; 
-    int64_t inHW = this->inHW_;
-    int64_t wInDim = this->tilingData_.wInDim;
-    int64_t curkHW = this->curkHW_;
-    int64_t curkW = this->curkW_;
+    // curOffset = curOffset - this->curNc_ * this->inDHW_; 
+    // int64_t inHW = this->inHW_;
+    // int64_t wInDim = this->tilingData_.wInDim;
+    // int64_t curkHW = this->curkHW_;
+    // int64_t curkW = this->curkW_;
 
     __VEC_SCOPE__
     {
-        PadInfToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue); //填充0
-        MicroAPI::RegTensor<T> vd0;
-        MicroAPI::RegTensor<T> res;
+        PadZeroToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue); //填充0
+        MicroAPI::RegTensor<U> vd0;
+        MicroAPI::RegTensor<U> res;
         MicroAPI::MaskReg maskRegAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::Duplicate(res, minValue);
         // copyin xLocal to reg, calc max reg and index
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(totalNum); //一次处理数量
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum); //一次处理数量
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
             LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
             MicroAPI::ReduceSum()
