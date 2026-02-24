@@ -42,6 +42,7 @@ const uint32_t BLOCK_LEN_FP16 = 16;
 struct AdaptiveMaxPool2dCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSizePlatForm = 0;
+    size_t sysWorkspaceSize = 0;
 };
 
 struct InputInfo {
@@ -126,8 +127,7 @@ protected:
 
 public:
     ge::DataType dtype = ge::DataType::DT_FLOAT;
-    uint64_t coreNum = 1;
-    uint64_t ubSize = 0;
+    size_t sysWorkspaceSize_ = 0;
     InputInfo input_;
     CalculateInfo calInfo_;
 };

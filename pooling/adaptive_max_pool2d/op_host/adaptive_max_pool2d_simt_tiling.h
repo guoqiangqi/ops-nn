@@ -60,6 +60,8 @@ protected:
     ge::graphStatus DoOpTiling() override;
     // 计算TilingKey
     uint64_t GetTilingKey() const;
+    // 分配workspace
+    ge::graphStatus GetWorkspaceSize() override;
     // 保存Tiling数据
     ge::graphStatus PostTiling() override;
     // tiling信息打屏
@@ -69,16 +71,8 @@ private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
     AdaptiveMaxPool2dTilingData tiling;
     InputSIMTInfo inputData;
-    int nDimPos = 0;
-    int cDimPos = 1;
-    int hDimPos = 2;
-    int wDimPos = 3;
-    int64_t outputDataCount = 0;
-};
-
-struct AdaMaxPool2dSimtCompileInfo{
-    uint64_t coreNum;
-    uint64_t ubSize;
+    uint64_t coreNum_ = 1;
+    uint64_t ubSize_ = 0;
 };
 
 }  // namespace optiling

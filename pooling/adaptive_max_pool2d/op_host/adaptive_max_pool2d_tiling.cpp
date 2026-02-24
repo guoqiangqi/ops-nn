@@ -60,6 +60,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetPlatformInfo()
     input_.coreNum = compileInfo->coreNum;
     input_.ubSizePlatForm = compileInfo->ubSizePlatForm;
     OP_CHECK_IF(input_.coreNum <= 0, OP_LOGE(context_, "GetPlatformInfo get corenum <= 0"), return ge::GRAPH_FAILED);
+    sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -91,7 +92,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
         input_.N < 1 || input_.C < 1 || input_.Hi < 1 || input_.Wi < 1,
         OP_LOGE(nodeName, "Invalid shape. Maybe empty tensor."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(input_.Hi * input_.Wi > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
-        OP_LOGE(nodeName, "no support for D*H*W of input greater than int32 max value"), return ge::GRAPH_FAILED);
+        OP_LOGE(nodeName, "no support for H*W of input greater than int32 max value"), return ge::GRAPH_FAILED);
 
     auto attrPtr = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
@@ -101,7 +102,6 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
         outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX, OP_LOGE(nodeName, "the size of outputsize only support 2"),
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
-    // 校验attr
     OP_CHECK_IF(
         outputSize[0] <= 0 || outputSize[1] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
@@ -113,8 +113,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
 ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    workspaces[0] = sysWorkspaceSize;
+    workspaces[0] = sysWorkspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -143,8 +142,10 @@ static ge::graphStatus TilingPrepare4AdaptiveMaxPool2d(gert::TilingParseContext*
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
 
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get corenum size"), return ge::GRAPH_FAILED);
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    compileInfo->sysWorkspaceSize = sysWorkspaceSize;
 
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get corenum size"), return ge::GRAPH_FAILED);
     OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size"), return ge::GRAPH_FAILED);
     OP_LOGD(context, "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
     OP_LOGD(context, "TilingPrepare4AdaptiveMaxPool2d end");
