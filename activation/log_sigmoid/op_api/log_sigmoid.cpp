@@ -12,7 +12,7 @@
  * \file logsigmoid.cpp
  * \brief
  */
-#include "logsigmoid.h"
+#include "log_sigmoid.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
