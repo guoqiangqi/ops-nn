@@ -31,8 +31,8 @@ extern "C" __global__ __aicore__ void mhc_sinkhorn(GM_ADDR h_res, GM_ADDR y, GM_
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe pipe;
     if (TILING_KEY_IS(TILING_KEY_DATA_NUM_FLOAT32_TENSOR)) {
-        SparseToDenseSimt<DTYPE_INDICES, DTYPE_Y, uint32_t, false> op(pipe, tilingData);
-        op.Init(indices, output_shape, values, default_value, y);
+        MhcSinkhorn op(pipe, tilingData);
+        op.Init(h_res, y, norm_out, sum_out, tiling);
         op.Process();
     } 
 }
