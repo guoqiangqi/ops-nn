@@ -659,7 +659,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetWorkspaceSize()
 
     if (context_->GetDeterministic() && blockTiling_.streamkType != NO_STREAMK_CALC) {
         uint64_t perCoreSize = static_cast<uint64_t>(blockTiling_.singleCoreM) *
-            static_cast<uint64_t>(blockTiling_.singleCoreN) * dtypeByte_;
+            static_cast<uint64_t>(blockTiling_.singleCoreN) * sizeof(int32_t);
         userWorkspaceSize = static_cast<size_t>(perCoreSize) * blockTiling_.usedCoreNum;
     } else if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
         // keep same transdata workspace behavior as base tiling

@@ -398,23 +398,11 @@ public:
             return;
         }
         if ASCEND_IS_AIV {
-            if constexpr (xFormat == FORMAT_NCDHW) {
-                this->InitTransdataBuffer();
-            } else {
-#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-                if (this->streamkType_ == NO_STREAMK_CALC) {
-                    return;
-                }
-#else
+            if constexpr (xFormat != FORMAT_NCDHW) {
                 return;
-#endif
             }
+            this->InitTransdataBuffer();
         }
-#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-        if (this->streamkType_ != NO_STREAMK_CALC) {
-            this->InitMixCoreBuffer();
-        }
-#endif
         CalBasicBlock();
         this->dw_.End();
     }
@@ -550,16 +538,29 @@ public:
             return;
         }
         if ASCEND_IS_AIV {
-            if constexpr (xFormat != FORMAT_NCDHW) {
+            if constexpr (xFormat == FORMAT_NCDHW) {
+                this->InitTransdataBuffer();
+            } else {
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+                if (this->streamkType_ == NO_STREAMK_CALC) {
+                    return;
+                }
+#else
                 return;
+#endif
             }
-            this->InitTransdataBuffer();
         }
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+        if (this->streamkType_ != NO_STREAMK_CALC) {
+            this->InitMixCoreBuffer();
+        }
+#endif
         CalBasicBlock();
         this->dw_.End();
     }
 
 protected:
+    static constexpr uint8_t SYNC_MODE0 = 0;
     static constexpr uint8_t SYNC_MODE2 = 2;
 
     __aicore__ inline void InitSplitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData)
@@ -845,13 +846,13 @@ protected:
             if ASCEND_IS_AIC {
                 // initialize workspace with current y (should be zero for tail block)
                 // TODO first
-                // InitStreamKWorkspaceFromY();
-                // PipeBarrier<PIPE_ALL>();
 
+                uint8_t enAtomic = 0;
                 for (uint64_t batchDoutIndex = 0; batchDoutIndex < batchDout; ++batchDoutIndex) {
                     batchIdx = batchDoutIndex / this->dout_;
                     doutIdx = batchDoutIndex - batchIdx * this->dout_;
                     this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, true);
+
                     this->ReCalDkCinSingleCoreShape(batchIdx, doutIdx, groupIdx, dkIdx);
                     if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
                         continue;
@@ -861,48 +862,48 @@ protected:
                     this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
                     this->dw_.SetSingleShape(mCoreUse, nCoreUseCur, kCoreUse, this->hoStartIdx_);
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+                    // TODO
+                    // CalcOffset 内部计算的判断了double buff
+                    this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
+                    while (this->dw_.Iterate()) {
+                        this->dw_.GetTensorC(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic, true);
+                        enAtomic = 1U;
+                    }
+                    this->dw_.ctx.isFirstIter_ = true;
+#else
                     this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-                    // this->dw_.IterateAll(this->workspaceGm_[this->offsetWorkspaceC_], 1);
+#endif
                 }
             }
 
             this->singleShapeK_ = savedSingleShapeK;
         }
 
-        // SyncAllCores();
-        // if (isParticipant) {
-        //     if ASCEND_IS_AIV {
-        //         uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
-        //         if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
-        //             ReduceStreamKToY(mCoreUse, nCoreUse, tailBlockIdx);
-        //         }
-        //     }
-        // }
-        // SyncAllCores();
-        // return;
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+        if ASCEND_IS_AIC {
+            CrossCoreSetFlag<SYNC_MODE0, PIPE_FIX>(this->SYNC_AIC_ONLY_ALL_FLAG);
+            CrossCoreWaitFlag<SYNC_MODE0, PIPE_FIX>(this->SYNC_AIC_ONLY_ALL_FLAG);
+        }
+
+        if (isParticipant) {
+            if ASCEND_IS_AIC {
+                CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(this->SYNC_AIC_AIV_FLAG);
+            }
+
+            if ASCEND_IS_AIV {
+                CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG);
+
+                uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
+                if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
+                    ReduceStreamKToY(mCoreUse, nCoreUse, tailBlockIdx);
+                }
+            }
+        }
+#endif
     }
 
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-    __aicore__ inline void InitStreamKWorkspaceFromY()
-    {
-        LocalTensor<yType> ubSrc = this->tmpBuf_.template Get<yType>();
-        uint64_t processed = 0;
-        while (processed < this->streamkWorkspaceSize_) {
-            uint64_t curSize = (this->streamkWorkspaceSize_ - processed) < this->dataSize_ ?
-                                   (this->streamkWorkspaceSize_ - processed) :
-                                   this->dataSize_;
-            DataCopy(ubSrc, this->yGm_[this->offsetC_ + processed], curSize);
-            DataCopy(this->workspaceGm_[this->offsetWorkspaceC_ + processed], ubSrc, curSize);
-            processed += curSize;
-        }
-    }
-
-    __aicore__ inline void SyncAllCores()
-    {
-        CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIC_FLAG);
-        CrossCoreWaitFlag(SYNC_AIC_FLAG);
-    }
-
     __aicore__ inline void ReduceStreamKToY(uint64_t mCoreUse, uint64_t nCoreUse, uint64_t tailBlockIdx)
     {
         if (mCoreUse == 0 || nCoreUse == 0) {
@@ -913,18 +914,33 @@ protected:
         LocalTensor<yType> ubSrc2 = ubSrc1[this->dataSize_];
         uint64_t processed = 0;
         uint64_t baseCore = tailBlockIdx * this->coreStreamK_;
+        TEventID eventIdMte2ToV = GetTPipePtr()->FetchEventID<HardEvent::MTE2_V>();
+        TEventID eventIdVToMte2 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE2>();
+
+        TEventID eventIdMte3ToMte2 = GetTPipePtr()->FetchEventID<HardEvent::MTE3_MTE2>();
+        TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
         while (processed < totalSize) {
             uint64_t curSize = (totalSize - processed) < this->dataSize_ ? (totalSize - processed) : this->dataSize_;
+            // 需要开pingpong？？
+
+            //  直接刷0？？
             DataCopy(ubSrc1, this->yGm_[this->offsetC_ + processed], curSize);
             for (uint32_t coreIdx = 0; coreIdx < this->coreStreamK_; ++coreIdx) {
                 uint64_t srcCore = baseCore + coreIdx;
                 uint64_t srcOffset = srcCore * this->streamkWorkspaceSize_ + processed;
                 DataCopy(ubSrc2, this->workspaceGm_[srcOffset], curSize);
-                PipeBarrier<PIPE_V>();
+                SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+                WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 Add<yType>(ubSrc1, ubSrc1, ubSrc2, curSize);
+                SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             }
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             DataCopy(this->yGm_[this->offsetC_ + processed], ubSrc1, curSize);
             processed += curSize;
+            SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         }
     }
 #endif
