@@ -10,7 +10,7 @@
 
 /*!
  * \file add_rms_norm_dynamic_mx_quant_regbase_common.h
- * \brief Common definitions, VF quantization for FP4/FP8, scale_alg 0/1
+ * \brief Common definitions, VF quantization for FP4/FP8, quant_alg 0/1
  */
 #ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_COMMON_H
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_COMMON_H
@@ -69,7 +69,7 @@ constexpr int16_t BF16_EXP_SHR_BITS = 7;
 constexpr uint16_t BF16_EXP_INVSUB = 0x7f00;
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
 
-// FP32-domain constants for scale_alg=1 (ceil exponent)
+// FP32-domain constants for quant_alg=1 (ceil exponent)
 constexpr int16_t SHR_NUM_FOR_FP32 = 23;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;
 constexpr uint32_t NUMBER_ZERO = 0x00000000;
@@ -105,6 +105,18 @@ constexpr CastTrait traitB32ToBf16Layout0NoSat = {
 
 constexpr CastTrait traitBf16ToFp4SatRint = {
     RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+
+// round_mode variants for FP4 Cast (bf16->fp4)
+constexpr CastTrait traitBf16ToFp4SatFloor = {
+    RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};
+
+constexpr CastTrait traitBf16ToFp4SatRound = {
+    RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+
+// round_mode enum values (matching tiling.h)
+constexpr int64_t ROUND_MODE_RINT = 0;
+constexpr int64_t ROUND_MODE_FLOOR = 1;
+constexpr int64_t ROUND_MODE_ROUND = 2;
 
 // ===================== Helper functions =====================
 
@@ -161,7 +173,7 @@ __aicore__ inline uint16_t GetExpLowerBound()
 // ===================== MX Quantization VF functions =====================
 
 // Step 1: Compute maxExp per MX block (32 elements)
-// scale_alg=0 path: extract exponents and find max
+// quant_alg=0 path: extract exponents and find max
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeMaxExp(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* maxExpOutAddr, uint32_t xElemNum,
@@ -206,7 +218,7 @@ __simd_vf__ inline void vfComputeMaxExp(
     DataCopyUnAlignPost(maxExpOutAddr, uReg, 0);
 }
 
-// Step 2: Compute mxScale (E8M0) and invScale (BF16) from maxExp - scale_alg=0 (floor-log2)
+// Step 2: Compute mxScale (E8M0) and invScale (BF16) from maxExp - quant_alg=0 (floor-log2)
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeScale(
     __ubuf__ uint16_t* maxExpInAddr, __ubuf__ uint16_t* mxScaleOutAddr,
@@ -263,6 +275,8 @@ __simd_vf__ inline void vfComputeScale(
 }
 
 // Step 3a: Quantize data for FP8 (identical to mxfp8_quant)
+// Note: Ascend950 vcvt f32->f8 only supports ROUND_R (rint).
+// round_mode for FP8 is validated and rejected at host tiling stage.
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeDataFP8(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* invScaleInAddr,
@@ -347,7 +361,7 @@ template <typename T, typename U>
 __simd_vf__ inline void vfComputeDataFP4(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* invScaleInAddr,
     __ubuf__ uint8_t* xQuantOutAddr, uint32_t xElemNum, uint16_t vfLoopNum,
-    uint32_t vlForT, uint32_t numVRegBlocks)
+    uint32_t vlForT, uint32_t numVRegBlocks, int64_t roundMode = ROUND_MODE_RINT)
 {
     RegTensor<uint16_t> invScale;
     RegTensor<float> invScaleFP32;
@@ -443,8 +457,14 @@ __simd_vf__ inline void vfComputeDataFP4(
         Or<uint16_t>((RegTensor<uint16_t>&)xBf16, (RegTensor<uint16_t>&)xBf16,
             (RegTensor<uint16_t>&)xBf16_1, maskAllB16);
 
-        // Cast BF16 -> fp4x2
-        Cast<U, bfloat16_t, traitBf16ToFp4SatRint>(xQuant, xBf16, maskAllB16);
+        // Cast BF16 -> fp4x2 with round_mode
+        if (roundMode == ROUND_MODE_FLOOR) {
+            Cast<U, bfloat16_t, traitBf16ToFp4SatFloor>(xQuant, xBf16, maskAllB16);
+        } else if (roundMode == ROUND_MODE_ROUND) {
+            Cast<U, bfloat16_t, traitBf16ToFp4SatRound>(xQuant, xBf16, maskAllB16);
+        } else {
+            Cast<U, bfloat16_t, traitBf16ToFp4SatRint>(xQuant, xBf16, maskAllB16);
+        }
 
         DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
             xQuantOutAddr, (RegTensor<uint8_t>&)xQuant, OUT_ELE_NUM_ONE_BLK, maskQB32);
@@ -459,7 +479,7 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* maxExpOutAddr, uint32_t xElemNum,
     uint16_t vfLoopNum, uint32_t vlForT, uint32_t numVRegBlocks)
 {
-    // For scale_alg=1, we need |x| max (absolute value max), not exponent max
+    // For quant_alg=1, we need |x| max (absolute value max), not exponent max
     RegTensor<T> x0, x1;
     RegTensor<uint16_t> abs0, abs1, maxAbs;
     RegTensor<uint16_t> absMask;
@@ -486,7 +506,7 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
     DataCopyUnAlignPost(maxExpOutAddr, uReg, 0);
 }
 
-// Compute scale for ceil exponent algorithm (scale_alg=1)
+// Compute scale for ceil exponent algorithm (quant_alg=1)
 // Works in FP32 domain: S = amax/dtype_max, E = ceil(log2(S)), scale = 2^E
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeScaleCeilAlg(

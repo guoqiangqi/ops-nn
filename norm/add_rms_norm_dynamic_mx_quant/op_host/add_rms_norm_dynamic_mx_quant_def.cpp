@@ -10,25 +10,30 @@
 
 /*!
  * \file add_rms_norm_dynamic_mx_quant_def.cpp
- * \brief Operator definition with 8 dtype combinations (2 input x 4 output).
+ * \brief Operator definition with 12 dtype combinations (3 input x 4 output).
  *
- * Input dtypes:  bf16, fp16
+ * Input dtypes:  bf16, fp16, fp32
  * Output dtypes: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2
  * Scale dtype:   fp8_e8m0 (always)
- * Attrs:         epsilon (Float), dst_type (Int), scale_alg (Int)
+ * Attrs:         epsilon (Float), dst_type (Int), quant_alg (Int), round_mode (String)
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
 
-// Input x1/x2/gamma dtype combinations: 8 entries (bf16 x4, fp16 x4)
+// Input x1/x2/gamma dtype combinations: 12 entries (bf16 x4, fp16 x4, fp32 x4)
 static const std::vector<ge::DataType> xDataType = {
     ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
 };
 
-// Output y dtype combinations: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2 x2
+// Output y dtype combinations: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2 x3
 static const std::vector<ge::DataType> yDataType = {
+    static_cast<ge::DataType>(40),  // DT_FLOAT4_E2M1
+    static_cast<ge::DataType>(41),  // DT_FLOAT4_E1M2
+    ge::DT_FLOAT8_E4M3FN,
+    ge::DT_FLOAT8_E5M2,
     static_cast<ge::DataType>(40),  // DT_FLOAT4_E2M1
     static_cast<ge::DataType>(41),  // DT_FLOAT4_E1M2
     ge::DT_FLOAT8_E4M3FN,
@@ -39,14 +44,16 @@ static const std::vector<ge::DataType> yDataType = {
     ge::DT_FLOAT8_E5M2
 };
 
-// Output y_scale dtype: always float8_e8m0
-static const std::vector<ge::DataType> yScaleDataType = {
+// Output mxscale dtype: always float8_e8m0
+static const std::vector<ge::DataType> mxscaleDataType = {
+    ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0
 };
 
 // Format: all ND
 static const std::vector<ge::Format> formatList = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
 };
@@ -57,41 +64,48 @@ public:
     {
         this->Input("x1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Input("x2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Input("gamma")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        this->Input("beta")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType({static_cast<ge::DataType>(40), static_cast<ge::DataType>(40)})  // DT_FLOAT4_E2M1 default
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y_scale")
+        this->Output("mxscale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(40);  // default: FP4_E2M1
-        this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);  // default: floor-log2
+        this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);  // default: floor-log2
+        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");  // "rint", "floor", "round"
 
         OpAICoreConfig config950;
         config950.Input("x1")
@@ -112,14 +126,20 @@ public:
             .Format(formatList)
             .UnknownShapeFormat(formatList)
             .AutoContiguous();
+        config950.Input("beta")
+            .ParamType(OPTIONAL)
+            .DataType(xDataType)
+            .Format(formatList)
+            .UnknownShapeFormat(formatList)
+            .AutoContiguous();
         config950.Output("y")
             .ParamType(REQUIRED)
             .DataType(yDataType)
             .Format(formatList)
             .UnknownShapeFormat(formatList);
-        config950.Output("y_scale")
+        config950.Output("mxscale")
             .ParamType(REQUIRED)
-            .DataType(yScaleDataType)
+            .DataType(mxscaleDataType)
             .Format(formatList)
             .UnknownShapeFormat(formatList);
         config950.Output("x")
