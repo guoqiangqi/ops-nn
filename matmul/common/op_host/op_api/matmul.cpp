@@ -183,7 +183,7 @@ const aclTensor* GemmV3Nd(
     auto gemmOut = const_cast<aclTensor*>(c);
     uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        GemmV3, OP_INPUT(x1, x2, c), OP_OUTPUT(gemmOut), OP_ATTR(1.0f, 1.0f, transposeX1, transposeX2, enableHf32),
+        GemmV3, OP_INPUT(x1, x2, c), OP_OUTPUT(gemmOut), OP_ATTR(transposeX1, transposeX2, 1.0f, 1.0f, enableHf32),
         OP_MODE(execMode));
 
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
