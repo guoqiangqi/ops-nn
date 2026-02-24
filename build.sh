@@ -13,9 +13,8 @@ RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph")
 
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62cm12a")
 declare -A SOC_TO_ARCH
-SOC_TO_ARCH=(["ascend031"]="3004" ["ascend035"]="3505" ["ascend310b"]="3002" ["ascend310p"]="2002"
-            ["ascend910_93"]="2201" ["ascend910b"]="2201" ["ascend950"]="3510" ["ascend910"]="1001"
-            ["kirinx90"]="2201" ["kirin9030"]="2201" ["mc62cm12a"]="5102")
+SOC_TO_ARCH=(["ascend310b"]="3002" ["ascend310p"]="2002" ["ascend910_93"]="2201" ["ascend910b"]="2201" 
+            ["ascend950"]="3510" ["ascend910"]="1001" ["mc62cm12a"]="5102")
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -1184,6 +1183,10 @@ build_single_example() {
   local command=""
 
   if [[ "${ENABLE_SIMULATOR}" == "TRUE" ]]; then
+    if [[ "${EXAMPLE_MODE}" == "graph" ]]; then
+      usage "run_example"
+      exit 1
+    fi
     # 根据soc设置仿真库路径
     if [[ -n $COMPUTE_UNIT_SHORT ]]; then
       IFS=';' read -ra unit <<<"$COMPUTE_UNIT_SHORT"
@@ -1191,9 +1194,21 @@ build_single_example() {
     else
       unit="ascend910b"
     fi
+    if [[ "${SOC_TO_ARCH[${unit}]}x" == "x" ]]; then
+      usage "run_example"
+      exit 1
+    fi
     SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/dav_${SOC_TO_ARCH[${unit}]}/lib"
-    export LD_LIBRARY_PATH=${SIMULATOR_PATH}:${LD_LIBRARY_PATH}
-    simulator_parameter="-L${SIMULATOR_PATH} -lruntime_camodel"
+    if [[ ! -f ${SIMULATOR_PATH}/libruntime_camodel.so || ! -f ${SIMULATOR_PATH}/libnpu_drv_camodel.so ]]; then
+      echo "[ERROR] ${SIMULATOR_PATH}/libruntime_camodel.so or ${SIMULATOR_PATH}/libnpu_drv_camodel.so not found."
+      exit 1
+    fi
+    rm -fr ${BUILD_PATH}/simulator
+    mkdir -p ${BUILD_PATH}/simulator
+    ln -sf ${SIMULATOR_PATH}/libruntime_camodel.so ${BUILD_PATH}/simulator/libruntime.so
+    ln -sf ${SIMULATOR_PATH}/libnpu_drv_camodel.so ${BUILD_PATH}/simulator/libascend_hal.so
+    echo "[INFO] Successfully linked simulator libraries: ${SIMULATOR_PATH}/libruntime_camodel.so, ${SIMULATOR_PATH}/libnpu_drv_camodel.so"
+    export LD_LIBRARY_PATH=${BUILD_PATH}/simulator:${SIMULATOR_PATH}:${LD_LIBRARY_PATH}
   fi
 
   if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
@@ -1204,18 +1219,16 @@ build_single_example() {
       export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
       export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
       export LD_LIBRARY_PATH=${CUST_LIBRARY_PATH}:${LD_LIBRARY_PATH}
-      local cust_path_param="-I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH}"
       if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
-        g++ ${file} ${cust_path_param} -lcust_opapi -lopapi_math -lascendcl -lnnopbase ${simulator_parameter} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
       else
-        g++ ${file} ${cust_path_param} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase ${simulator_parameter} -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
       fi
     elif [[ "${PKG_MODE}" == "" ]]; then
-      local path_param="-I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH}"
       if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ] || [ -f ${EAGER_LIBRARY_OPP_PATH}/libascendcl.so]; then
-        g++ ${file} ${path_param} -lopapi_nn -lopapi_math -lascendcl -lnnopbase ${simulator_parameter} -o test_aclnn_${example}
+        g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example}
       else
-        g++ ${file} ${path_param} -lopapi_nn -lopapi_math -lacl_rt -lnnopbase ${simulator_parameter} -o test_aclnn_${example}
+        g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example}
       fi
     else
       usage "run_example"
@@ -1224,7 +1237,7 @@ build_single_example() {
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
     g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${EXTERNAL_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} \
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
-                -lgraph -lge_runner -lgraph_base -lge_compiler ${simulator_parameter} -o test_geir_${example}
+                -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
   fi
   ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
 }

@@ -248,7 +248,7 @@
     - \$\{example_name\}（可选）：表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
     - \$\{vendor\_name\}（可选）：与构建的自定义算子包设置一致，默认名为custom。
     - \$\{soc_version\}（可选）：表示NPU型号。当设置为"ascend950"时会额外运行"arch35"目录下的示例文件。
-    - \$\{simulator\}（可选）：表示仿真模式。仿真模式下，会根据soc_version链接对应的仿真库。
+    - \$\{simulator\}（可选）：表示仿真模式，目前仅支持eager（aclnn调用）场景下使用。仿真模式下，会根据soc_version链接对应的仿真库。
 
     说明：\$\{mode\}为graph时，不指定\$\{pkg_mode\}和\$\{vendor\_name\}
 
@@ -262,7 +262,7 @@
     - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
     - \$\{mode\}：表示算子执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
     - \$\{soc_version\}（可选）：表示NPU型号。当设置为"ascend950"时会额外运行"arch35"目录下的示例文件。
-    - \$\{simulator\}（可选）：表示仿真模式。仿真模式下，会根据soc_version链接对应的仿真库。
+    - \$\{simulator\}（可选）：表示仿真模式，目前仅支持eager（aclnn调用）场景下使用。仿真模式下，会根据soc_version链接对应的仿真库。
 
 - 基于**ops-nn静态库**执行算子样例：
 
