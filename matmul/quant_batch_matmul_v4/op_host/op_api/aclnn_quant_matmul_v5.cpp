@@ -28,6 +28,7 @@
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
 
+using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
 using Ops::NN::IsTransposeLastTwoDims;
 namespace {
@@ -518,7 +519,7 @@ static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_
             return false;
         }
     }
-    if (yOffset != nullptr) {
+    if (yOffset != nullptr && !yOffset->IsEmpty()) {
         if (yOffset->GetViewShape().GetDim(0) != x2NDim) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yOffset shape must be [%ld], which is [%ld]", x2NDim,
                     yOffset->GetViewShape().GetDim(0));

@@ -306,7 +306,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_grad/README.md">logsoftmax_grad</a></td>
+    <td><a href="../../activation/log_softmax_grad/README.md">logsoftmax_grad</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -316,7 +316,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_v2/README.md">logsoftmax_v2</a></td>
+    <td><a href="../../activation/log_softmax_v2/README.md">logsoftmax_v2</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -2463,16 +2463,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/kv_rms_norm_rope_cache/README.md">kv_rms_norm_rope_cache</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。</td>
   </tr>
   <tr>
     <td>norm</td>
