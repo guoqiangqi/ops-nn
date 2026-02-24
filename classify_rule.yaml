@@ -112,6 +112,9 @@ ops-nn:
       - activation/ge_glu_v2/op_kernel/ge_glu_v2.cpp
       - index/index/op_kernel
       - index/index/op_host
+      - index/embedding/op_kernel/arch35/embedding_simt_two_dim.h
+ 	    - index/embedding/op_kernel/arch35/embedding_simt_no_contiguous.h
+ 	    - index/embedding/op_kernel/embedding.cpp
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_common.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_sum.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_mean.h
@@ -135,6 +138,7 @@ ops-nn:
       - index/embedding_bag/op_host/embedding_bag_def.cpp
       - pooling/adaptive_max_pool2d/op_kernel/adaptive_max_pool2d.cpp
       - pooling/adaptive_max_pool2d/op_kernel/arch35/adaptive_max_pool2d_simt.h
+      - index/embedding/op_host/embedding_def.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_small_pool.h
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_big_pool.h
