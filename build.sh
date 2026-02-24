@@ -23,7 +23,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
-  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "tiling_key="
+  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "bisheng_flags=" "tiling_key="
 )
 
 source "./install_deps.sh"
@@ -138,7 +138,7 @@ CANN_3RD_LIB_PATH="${BUILD_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
-
+  # --help解释说明
   if [[ -n "$specific_help" ]]; then
     case "$specific_help" in
       pkg)
@@ -158,6 +158,7 @@ usage() {
         echo "                           Set ascend third_party package install path, default ./third_party"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
+        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
@@ -165,8 +166,8 @@ usage() {
         echo "    bash build.sh --pkg --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
-        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_V3 --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-                                                                                                    L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
+        echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=add --bisheng_flags=ccec_g,oom"
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_V3 --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
         return
         ;;
       opkernel)
@@ -179,14 +180,15 @@ usage() {
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --no_force             Don't force dependency installation"
+        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-                                                                                                    L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
+        echo "    bash build.sh --opkernel --soc=ascend310p --ops=grid_sample --bisheng_flags=ccec_g,oom"
+        echo "    bash build.sh --opkernel --soc=ascend950 --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
         return
         ;;
       opkernel_aicpu)
@@ -197,11 +199,14 @@ usage() {
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
+        echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
+        echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=crop_and_resize --bisheng_flags=ccec_g,oom"
         return
         ;;
       test)
@@ -358,6 +363,7 @@ usage() {
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
+  echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
   echo "    --tiling_key Specify tiling key, like: --tiling_key=<TILING_KEY>, use ',' to separate different tiling key"
   echo "to be continued ..."
 }
@@ -454,18 +460,25 @@ check_param() {
     exit 1
   fi
 
+  if [ -n "$BISHENG_FLAGS" ]; then
+ 	  if [[ "$ENABLE_MSSANITIZER" == "TRUE" || "$ENABLE_OOM" == "TRUE" || "$ENABLE_DUMP_CCE" == "TRUE" ]]; then
+ 	    echo "[ERROR] --bisheng_flags= cannot be used with --mssanitizer, --oom, --dump_cce"
+ 	    exit 1
+ 	  fi
+ 	fi
+
   if [ -n "$TILING_KEY" ]; then
     if [[ -z "${COMPILED_OPS}" || "$COMPILED_OPS" == *","* ]]; then
- 	    echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
+      echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
       exit 1
- 	  fi
+    fi
     # 校验tiling key
     echo "正在校验tiling key..."
-    tiling_validator_script="${BASE_PATH}/scripts/tiling_key_validator/validate_tiling_keys.sh"
+    tiling_validator_script="${BASE_PATH}/scripts/kernel/binary_tilingKey_mapping/validate_tiling_keys.sh"
     if [ -f "$tiling_validator_script" ]; then
       bash "$tiling_validator_script" --ops="$COMPILED_OPS" --tiling_key="$TILING_KEY" --ops_dir="${BASE_PATH}"
       if [ $? -ne 0 ]; then
-        print_error "tiling key校验失败"
+        echo "[ERROR] tiling key校验失败"
         exit 1
       fi
     fi
@@ -593,7 +606,7 @@ make_clean_all() {
 }
 
 checkopts() {
-  THREAD_NUM=$(awk '/^processor/ {count++} END {print (count > 32) ? 32 : count}' /proc/cpuinfo)
+  THREAD_NUM=$(grep -c ^processor /proc/cpuinfo)
   VERBOSE=""
   BUILD_MODE=""
   COMPILED_OPS=""
@@ -1247,7 +1260,7 @@ build_example() {
 
   OLDIFS=$IFS
   IFS=$'\n'
-  {  
+  {
     files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental"))
   } || {
     files=()
@@ -1457,7 +1470,7 @@ main() {
     fi
   fi
   if [[ "x$TILING_KEY" != "x" ]]; then
- 	  CMAKE_ARGS="$CMAKE_ARGS -DTILING_KEY=${TILING_KEY}"
+ 	  	  CMAKE_ARGS="$CMAKE_ARGS -DTILING_KEY=${TILING_KEY}"
  	fi
 }
 
