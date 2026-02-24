@@ -20,6 +20,7 @@ namespace optiling {
 
 static constexpr int64_t SIMT_INNER_THRES = 128;
 static constexpr int64_t COL_TILING_THRES = 8 * 1024;
+static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TEN = 10;
 static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
 
@@ -40,6 +41,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->varShape[1] = varShape_[1];
     tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->tailBlockIndices = tailBlockIndices_;
+    tilingData_->isDeterminTemplate = isDeterminTemplate_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
     return;
@@ -48,13 +50,6 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
 ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 
 {
-    // if (isDeterminTemplate_) {
-    // // OP_CHECK_IF(ScatterAddDeterministicTiling() != ge::GRAPH_SUCCESS,
-    // //             OP_LOGE(opName, "ScatterAddDeterministicTiling fail."), return ge::GRAPH_FAILED);
-    // // // SetTilingData();
-    // // return ge::GRAPH_SUCCESS;
-    // }
-
     normBlockIndices_ = Ops::Base::CeilDiv(indicesNum_, totalCoreNum_);
     usedCoreNum_ = Ops::Base::CeilDiv(static_cast<int64_t>(indicesNum_), normBlockIndices_);
     tailBlockIndices_ = indicesNum_ - (usedCoreNum_ - 1) * normBlockIndices_;
@@ -72,15 +67,28 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
-{
+{ 
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    workspacesSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    if (isDeterminTemplate_) {
+        uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
+                                      usedCoreNum_ * DOUBLE * indicesDtypeSize_;
+        workspacesSize_ += userWorkspacesSize;
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "ScatterAddWithSortedSimtTiling simt PostTiling enter.");
+    auto workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workspacesSize_;
+
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
+
     return ge::GRAPH_SUCCESS;
 }
 
