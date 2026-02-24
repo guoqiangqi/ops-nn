@@ -19,6 +19,7 @@
 #include "conv_config.h"
 #include "conv_opt_group_impl.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_c04_impl.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_dma_impl.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_weight_ub_trans_impl.h"
@@ -455,7 +456,7 @@ __aicore__ inline void FreeL1Tensor(Intf *self)
     }
 
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTiling->biasFullLoadFlag) {
+        if (!CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
             self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
         }
 
