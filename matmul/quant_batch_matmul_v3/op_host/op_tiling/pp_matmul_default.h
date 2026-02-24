@@ -17,7 +17,7 @@
 
 #include "register/op_def_registry.h"
 #include "pp_matmul_info.h"
-#include "transpose_batch_mat_mul_tiling.h"
+
 
 namespace optiling {
 namespace pp_matmul {
