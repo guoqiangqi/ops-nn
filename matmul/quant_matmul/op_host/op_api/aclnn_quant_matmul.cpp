@@ -367,7 +367,7 @@ inline static aclnnStatus CheckParamsV2(
 }
 
 static const aclTensor* ProcessEmptyTensor(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* out, aclOpExecutor* executor)
+    const aclTensor* x1, [[maybe_unused]] const aclTensor* x2, const aclTensor* bias, const aclTensor* out, aclOpExecutor* executor)
 {
     // 获取shape信息
     op::Shape outShape = out->GetViewShape();
