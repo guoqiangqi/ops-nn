@@ -1,5 +1,40 @@
 # AddRmsNormDynamicMxQuant 算子设计
 
+## 实现约束（Important）
+
+在阅读本设计文档前，请先了解以下硬件和实现约束：
+
+### 平台约束
+- **仅支持 Ascend950**（ascend950 SoC，arch35 指令集）。不能在 ascend910b 上运行。
+- 编程范式为 **regbase**（MicroAPI 命令式编程），非传统 Pipeline 范式。
+
+### 数据类型约束
+- **输入 dtype**：bf16、fp16、fp32（x1/x2/gamma/beta 必须同 dtype）
+- **输出量化 dtype**：FP4_E2M1 (40)、FP4_E1M2 (41)、FP8_E4M3FN (36)、FP8_E5M2 (35)
+- **mxscale dtype**：始终为 FP8_E8M0 (37)
+- **输出 x（残差）dtype**：与输入 x1 相同
+
+### 量化算法约束
+- `quant_alg=0`（标准 MX floor-log2）：适用于 FP4 和 FP8 所有输出类型
+- `quant_alg=1`（ceil exponent）：**仅适用于 FP8**（E4M3FN / E5M2），FP4 + quant_alg=1 不合法
+
+### 舍入模式约束（round_mode）
+- **FP8 输出**：仅支持 `"rint"`。Ascend950 硬件 `vcvt f32→f8` 指令只支持 `ROUND_R`（最近偶数舍入）。Host 侧 tiling 阶段对 FP8 + 非 rint 直接报错拒绝。
+- **FP4 输出**：支持 `"rint"`（默认）、`"floor"`、`"round"` 三种模式。通过 `Cast<bf16→fp4>` 的不同 CastTrait 实现。
+
+### normOut 中间结果约束
+- **normOut 始终存储为 bf16**，无论输入 T 是什么类型。原因：VF 量化函数通过 `DIST_DINTLV_B16` 加载数据，要求 16-bit 格式。最终输出为 fp4/fp8，精度远低于 bf16，因此 bf16 中转不损失最终精度。
+
+### Shape 约束
+- **FP4 输出时 hidden_size 必须为偶数**：fp4x2 pack 格式每字节存 2 个值
+- **MX block size 固定为 32**：每 32 个元素共享一个 scale，不可配置
+- **beta（可选输入）**：与 gamma 同 shape、同 dtype。若提供，在 RMSNorm 后、量化前加到归一化结果上
+
+### 多核分发
+- 按行维度均分到 AIV 核（Ascend950 有 20 个 AIV 核），列方向不跨核
+
+---
+
 ## 1. 基本信息
 - 算子名: add_rms_norm_dynamic_mx_quant
 - 类名: AddRmsNormDynamicMxQuant
@@ -16,23 +51,23 @@
 ### 3.1 整体数据流
 
 ```
-输入: x1[batch..., H], x2[batch..., H], gamma[H]
-属性: epsilon, dst_type, scale_alg
+输入: x1[batch..., H], x2[batch..., H], gamma[H], beta[H](可选)
+属性: epsilon, dst_type, quant_alg, round_mode
 
 Step 1: 残差相加
     x = x1 + x2   (fp32 中间结果保留，T 类型写出到 xOut)
 
-Step 2: RMS 归一化
+Step 2: RMS 归一化 + Beta
     rms = sqrt(mean(x^2) + epsilon)
-    y_norm = gamma * x / rms   (结果为 T 类型)
+    y_norm = gamma * x / rms [+ beta]   (normOut 始终存为 bf16)
 
 Step 3: MX 量化
     对 y_norm 按 blocksize=32 分组:
-      - 计算每组的 scale（scale_alg=0: floor-log2; scale_alg=1: ceil exponent）
+      - 计算每组的 scale（quant_alg=0: floor-log2; quant_alg=1: ceil exponent）
       - 量化到目标类型（FP4 E2M1/E1M2 或 FP8 E4M3FN/E5M2）
-      - 写出 y（量化值）和 y_scale（FP8_E8M0 格式）
+      - 写出 y（量化值）和 mxscale（FP8_E8M0 格式）
 
-输出: y[batch..., H], y_scale[batch..., scale_dim], x[batch..., H]
+输出: y[batch..., H], mxscale[batch..., scale_dim], x[batch..., H]
 ```
 
 ### 3.2 Full-Load 路径（hidden_size 放入 UB）
@@ -40,14 +75,14 @@ Step 3: MX 量化
 整行一次性加载到 UB，单遍完成 Add + RmsNorm + MxQuant：
 
 ```
-CopyIn(x1, x2, gamma)
+CopyIn(x1, x2, gamma, [beta])
   -> VEC_SCOPE: x1+x2 -> xFp32(fp32), xOut(T)
   -> CopyOut(xOut)
   -> VEC_SCOPE: SquareReduceSum(xFp32) -> rstd
   -> VEC_SCOPE: CalculateRstd (Newton-Raphson 1/sqrt)
-  -> VEC_SCOPE: normOut = gamma * x * rstd
+  -> VEC_SCOPE: normOut = gamma * x * rstd [+ beta] -> bf16
   -> VF: vfComputeMaxExp / vfComputeScale / vfComputeData (MXFP8/MXFP4 量化)
-  -> CopyOut(y, yScale)
+  -> CopyOut(y, mxscale)
 ```
 
 ### 3.3 Recompute 路径（hidden_size 超过 UB）
@@ -66,12 +101,12 @@ Pass 1: 计算 sum(x^2)
 
 Pass 2: Normalize + Quantize
   for each column tile:
-    CopyIn(x1_tile, x2_tile, gamma_tile)
+    CopyIn(x1_tile, x2_tile, gamma_tile, [beta_tile])
     add_out = x1 + x2  (recompute)
     CopyOut(xOut_tile)
-    normOut = gamma * add_out * rstd
-    MxQuant(normOut) -> y_tile, yScale_tile
-    CopyOut(y_tile, yScale_tile)
+    normOut = gamma * add_out * rstd [+ beta] -> bf16
+    MxQuant(normOut) -> y_tile, mxscale_tile
+    CopyOut(y_tile, mxscale_tile)
 ```
 
 ## 4. 数值格式说明
@@ -106,7 +141,7 @@ Pass 2: Normalize + Quantize
 
 ### 4.3 量化算法推导
 
-#### 4.3.1 scale_alg=0（标准 MX floor-log2）
+#### 4.3.1 quant_alg=0（标准 MX floor-log2）
 
 **数学定义**：
 ```
@@ -116,7 +151,7 @@ Pass 2: Normalize + Quantize
   scale = 2^shared_exp
   invScale = 2^(-shared_exp) = 1/scale
   v_quant_i = Cast_to_dst(v_i * invScale)
-  y_scale = encode_e8m0(shared_exp)
+  mxscale = encode_e8m0(shared_exp)
 ```
 
 **位操作实现步骤（对应 VF 函数）**：
@@ -153,11 +188,11 @@ FP4 量化在 invScale 乘法后增加额外步骤：
 - 最终通过 `Cast<fp4x2_t, bfloat16_t>` 打包为 4-bit 对格式（每 byte 存 2 个 FP4 值）
 - FP4 输出的 y tensor 的字节数 = 元素数 / 2
 
-**FP4 的 y_scale shape 规则**：
+**FP4 的 mxscale shape 规则**：
 - FP4 时 scale shape 末尾追加维度 2：`[batch..., ceil(ceil(H/32)/2), 2]`
 - 这是因为 FP4 pack 后每 32 个输入元素产生 16 bytes，scale 按 32 元素分组但以 2-scale 为单位存储
 
-#### 4.3.2 scale_alg=1（Ceil exponent，仅 FP8）
+#### 4.3.2 quant_alg=1（Ceil exponent，仅 FP8）
 
 **数学定义**：
 ```
@@ -180,11 +215,11 @@ FP4 量化在 invScale 乘法后增加额外步骤：
 - 尾数非零则指数+1（ceil 操作）
 - 编码为 E8M0 格式并计算 invScale
 
-**约束**：scale_alg=1 仅适用于 FP8（E4M3FN/E5M2），不适用于 FP4。
+**约束**：quant_alg=1 仅适用于 FP8（E4M3FN/E5M2），不适用于 FP4。
 
 ### 4.4 端到端数值示例
 
-**示例：BF16 输入 [1.5, -3.0, 2.25, 0.5, ...] (32 元素), dst_type=E4M3FN, scale_alg=0**
+**示例：BF16 输入 [1.5, -3.0, 2.25, 0.5, ...] (32 元素), dst_type=E4M3FN, quant_alg=0**
 
 1. **输入 BF16 值**：1.5 = 0x3FC0, -3.0 = 0xC040, 2.25 = 0x4010, 0.5 = 0x3F00
 2. **提取指数**：And(0x3FC0, 0x7F80) = 0x3F80 (exp=127, 即 2^0)
@@ -219,7 +254,7 @@ FP4 量化在 invScale 乘法后增加额外步骤：
 
 ### 5.1 TilingKey 编码（12 个 key）
 
-| TilingKey | 模式 | 目标类型 | scale_alg | 说明 |
+| TilingKey | 模式 | 目标类型 | quant_alg | 说明 |
 |-----------|------|---------|-----------|------|
 | 1000 | full_load | FP4_E2M1 | 0 | FP4 仅支持 alg=0 |
 | 1001 | full_load | FP4_E1M2 | 0 | FP4 仅支持 alg=0 |
@@ -239,7 +274,7 @@ FP4 量化在 invScale 乘法后增加额外步骤：
 Tiling 端决策：
 1. 根据 UB 容量判断 full_load（1xxx）或 recompute（2xxx）
 2. 根据 `dst_type` 属性判断目标类型（+0/+1/+2/+3）
-3. 根据 `scale_alg` 属性判断缩放算法（FP8 时 +0 或 +2）
+3. 根据 `quant_alg` 属性判断缩放算法（FP8 时 +0 或 +2）
 
 注意：输入 dtype（BF16/FP16）不需要额外 TilingKey 区分，因为在 _apt.cpp 中通过 `DTYPE_X1` 编译时宏分发。
 
@@ -260,8 +295,10 @@ TILING_DATA_FIELD_DEF(uint64_t, scaleNumAlign);   // scaleNum 对齐到偶数
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);          // 1.0 / numCol
 TILING_DATA_FIELD_DEF(int64_t, dstType);          // 目标量化类型编码
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);         // scale 算法（0 或 1）
+TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // 量化算法（0=floor-log2, 1=ceil-exp）
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // 是否为 FP4 输出（影响 y 字节数和 scale shape）
+TILING_DATA_FIELD_DEF(int64_t, roundMode);        // 舍入模式（0=rint, 1=floor, 2=round）
+TILING_DATA_FIELD_DEF(uint64_t, hasBeta);         // 是否有可选 beta 输入
 END_TILING_DATA_DEF;
 ```
 
@@ -285,8 +322,10 @@ TILING_DATA_FIELD_DEF(uint64_t, scaleNumAlign);   // scaleNum 对齐到偶数
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);          // 1.0 / numN
 TILING_DATA_FIELD_DEF(int64_t, dstType);          // 目标量化类型编码
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);         // scale 算法
+TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // 量化算法
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // FP4 标记
+TILING_DATA_FIELD_DEF(int64_t, roundMode);        // 舍入模式
+TILING_DATA_FIELD_DEF(uint64_t, hasBeta);         // 是否有可选 beta 输入
 END_TILING_DATA_DEF;
 ```
 
@@ -305,7 +344,7 @@ Per-row cost (FP8) =
     numColAlign * sizeof(T) * 2 * 2     // x1 + x2 双缓冲
   + numColAlign * sizeof(T) * 2         // xOut 双缓冲
   + numColAlign * 1 * 2                 // y (FP8 1字节) 双缓冲
-  + yScaleBufSize * 2                   // yScale 双缓冲
+  + mxscaleBufSize * 2                   // mxscale 双缓冲
   + numColAlign * sizeof(float)         // fp32 中间
   + numColAlign * sizeof(T)             // normOut
   + sizeof(float)                       // rstd
@@ -314,13 +353,14 @@ Per-row cost (FP4) =
     numColAlign * sizeof(T) * 2 * 2     // x1 + x2 双缓冲
   + numColAlign * sizeof(T) * 2         // xOut 双缓冲
   + numColAlign / 2 * 2                 // y (FP4, 半字节pack) 双缓冲
-  + yScaleBufSize * 2                   // yScale 双缓冲
+  + mxscaleBufSize * 2                   // mxscale 双缓冲
   + numColAlign * sizeof(float)         // fp32 中间
   + numColAlign * sizeof(T)             // normOut
   + sizeof(float)                       // rstd
 
 Fixed cost =
     numColAlign * sizeof(T)             // gamma 单缓冲
+  + numColAlign * sizeof(T) (optional)  // beta 单缓冲（有 beta 时分配）
   + maxExpBufSize                       // maxExp
   + invScaleBufSize                     // invScale
   + binAddWorkSize                      // 二叉归约工作区
@@ -354,16 +394,16 @@ Fixed cost =
 
 注意：对于 FP4 输出，虽然每个元素只占 4 bit，但在存储层面 FP4 使用 `fp4x2` 打包格式（2 个 FP4 值打包到 1 byte），因此 **y 的 shape 报告为与 x1 相同**，但实际存储字节数为 x1 的一半。这与 dynamic_mx_quant 的行为一致。
 
-### 8.2 y_scale shape
+### 8.2 mxscale shape
 
 **FP8 输出**：
 ```
-y_scale.shape = x1.shape[:-1] + [ceil_align(ceil(hidden_size / 32), 2)]
+mxscale.shape = x1.shape[:-1] + [ceil_align(ceil(hidden_size / 32), 2)]
 ```
 
 **FP4 输出**：
 ```
-y_scale.shape = x1.shape[:-1] + [ceil(ceil(hidden_size / 32) / 2), 2]
+mxscale.shape = x1.shape[:-1] + [ceil(ceil(hidden_size / 32) / 2), 2]
 ```
 即末尾追加维度 2。这与 dynamic_mx_quant 的 mxscale shape 规则一致。
 
@@ -375,7 +415,7 @@ y_scale.shape = x1.shape[:-1] + [ceil(ceil(hidden_size / 32) / 2), 2]
 
 根据 `dst_type` 属性动态设置输出 dtype：
 - y: `dst_type` 对应的 FP4/FP8 类型
-- y_scale: 固定 `DT_FLOAT8_E8M0`
+- mxscale: 固定 `DT_FLOAT8_E8M0`
 - x: 与 x1 相同
 
 支持的 dst_type 值：
@@ -386,16 +426,16 @@ y_scale.shape = x1.shape[:-1] + [ceil(ceil(hidden_size / 32) / 2), 2]
 
 ## 9. Dtype 分发
 
-| 输入 dtype | 输出 dtype | scale_alg | TilingKey (full/recompute) | 说明 |
+| 输入 dtype | 输出 dtype | quant_alg | TilingKey (full/recompute) | 说明 |
 |-----------|-----------|-----------|---------------------------|------|
-| bf16/fp16 | FP4_E2M1 | 0 | 1000/2000 | 通过 DTYPE_X1 宏区分 bf16/fp16 |
-| bf16/fp16 | FP4_E1M2 | 0 | 1001/2001 | |
-| bf16/fp16 | FP8_E4M3FN | 0 | 1002/2002 | |
-| bf16/fp16 | FP8_E5M2 | 0 | 1003/2003 | |
-| bf16/fp16 | FP8_E4M3FN | 1 | 1004/2004 | |
-| bf16/fp16 | FP8_E5M2 | 1 | 1005/2005 | |
+| bf16/fp16/fp32 | FP4_E2M1 | 0 | 1000/2000 | 通过 DTYPE_X1 宏区分 |
+| bf16/fp16/fp32 | FP4_E1M2 | 0 | 1001/2001 | |
+| bf16/fp16/fp32 | FP8_E4M3FN | 0 | 1002/2002 | |
+| bf16/fp16/fp32 | FP8_E5M2 | 0 | 1003/2003 | |
+| bf16/fp16/fp32 | FP8_E4M3FN | 1 | 1004/2004 | |
+| bf16/fp16/fp32 | FP8_E5M2 | 1 | 1005/2005 | |
 
-输入 dtype 的 BF16/FP16 区分由编译时宏 `DTYPE_X1` 处理，不需要额外的 TilingKey。
+输入 dtype 的 BF16/FP16/FP32 区分由编译时宏 `DTYPE_X1` 处理，不需要额外的 TilingKey。
 
 ## 10. 内存估算
 
@@ -414,7 +454,7 @@ y_scale.shape = x1.shape[:-1] + [ceil(ceil(hidden_size / 32) / 2), 2]
 | gamma | 4096 * 2 = 8192 B | 单缓冲 |
 | xOut (双缓冲) | 16384 B | |
 | y (双缓冲) | 4096 * 1 * 2 = 8192 B | FP8, 1 byte/elem |
-| yScale (双缓冲) | ceil_align(128, 32) * 2 = 256 B | 128 scales, align to 32B |
+| mxscale (双缓冲) | ceil_align(128, 32) * 2 = 256 B | 128 scales, align to 32B |
 | fp32 中间 | 4096 * 4 = 16384 B | |
 | normOut | 4096 * 2 = 8192 B | BF16 |
 | maxExp | ceil_align(128*2, 32) = 256 B | uint16 |
@@ -442,8 +482,8 @@ _apt.cpp 中的 TilingKey 分发决定两个模板参数：
 
 ```cpp
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma,
-    GM_ADDR y, GM_ADDR y_scale, GM_ADDR x,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
+    GM_ADDR y, GM_ADDR mxscale, GM_ADDR x,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -451,19 +491,19 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
 
     // Full-Load FP4 paths
     if (TILING_KEY_IS(1000)) {
-        // full_load + FP4_E2M1 + alg=0
+        // full_load + FP4_E2M1 + quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(FullLoadTilingData, td, tiling);
         KernelFullLoad<DTYPE_X1, fp4x2_e2m1_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, y, y_scale, x, &td);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, &td);
         op.Process();
     } else if (TILING_KEY_IS(1001)) {
-        // full_load + FP4_E1M2 + alg=0
+        // full_load + FP4_E1M2 + quant_alg=0
         ...
     }
-    // Full-Load FP8 paths (alg=0)
+    // Full-Load FP8 paths (quant_alg=0)
     else if (TILING_KEY_IS(1002)) { ... KernelFullLoad<DTYPE_X1, fp8_e4m3fn_t, false> ... }
     else if (TILING_KEY_IS(1003)) { ... KernelFullLoad<DTYPE_X1, fp8_e5m2_t, false> ... }
-    // Full-Load FP8 paths (alg=1)
+    // Full-Load FP8 paths (quant_alg=1)
     else if (TILING_KEY_IS(1004)) { ... KernelFullLoad<DTYPE_X1, fp8_e4m3fn_t, true> ... }
     else if (TILING_KEY_IS(1005)) { ... KernelFullLoad<DTYPE_X1, fp8_e5m2_t, true> ... }
     // Recompute paths (same pattern with 2000-2005)
@@ -471,7 +511,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
 }
 ```
 
-第三个模板参数 `bool CeilExponent` 控制 scale_alg=1 路径。
+第三个模板参数 `bool CeilExponent` 控制 quant_alg=1 路径。
 
 ## 12. FP4 量化路径详解
 
@@ -505,9 +545,9 @@ FP4 在硬件中使用 `fp4x2_e2m1_t` 或 `fp4x2_e1m2_t` 类型，每个值占 4
 
 最终通过 `Cast<fp4x2_t, bfloat16_t>` 将 BF16 值量化并打包为 FP4 对。
 
-### 12.3 FP4 的 scale_alg 约束
+### 12.3 FP4 的 quant_alg 约束
 
-FP4 输出 **仅支持 scale_alg=0**（标准 MX floor-log2）。Tiling 端需验证此约束，scale_alg=1 仅对 FP8 类型可用。
+FP4 输出 **仅支持 quant_alg=0**（标准 MX floor-log2）。Tiling 端需验证此约束，quant_alg=1 仅对 FP8 类型可用。
 
 ### 12.4 FP4 的 expLowerBound
 
@@ -522,46 +562,52 @@ FP4 输出 **仅支持 scale_alg=0**（标准 MX floor-log2）。Tiling 端需�
 
 ### 13.1 Input/Output dtype 组合
 
-需要定义 **8 种 dtype 组合**（2 input dtype x 4 output dtype）：
+需要定义 **12 种 dtype 组合**（3 input dtype x 4 output dtype）：
 
 ```cpp
-// Input dtype list (8 entries, 每种 input dtype 对应 4 种 output)
+// Input dtype list (12 entries, 每种 input dtype 对应 4 种 output)
 static const std::vector<ge::DataType> xDataType = {
     ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
 };
 
 // Output y dtype list
 static const std::vector<ge::DataType> yDataType = {
-    ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
-    ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2
+    DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2,  // bf16
+    DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2,  // fp16
+    DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2   // fp32
 };
 
-// Output y_scale dtype: always E8M0
-static const std::vector<ge::DataType> yScaleDataType(8, ge::DT_FLOAT8_E8M0);
+// Output mxscale dtype: always E8M0
+static const std::vector<ge::DataType> mxscaleDataType(12, ge::DT_FLOAT8_E8M0);
 
 // Format: all ND
-static const std::vector<ge::Format> formatList(8, ge::FORMAT_ND);
+static const std::vector<ge::Format> formatList(12, ge::FORMAT_ND);
 ```
 
 ### 13.2 Attrs
 
 ```cpp
 this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
-this->Attr("dst_type").AttrType(OPTIONAL).Int(40);    // 40 = DT_FLOAT4_E2M1
-this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);    // 0 = 标准 MX
+this->Attr("dst_type").AttrType(OPTIONAL).Int(40);          // 40 = DT_FLOAT4_E2M1
+this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);          // 0 = floor-log2, 1 = ceil-exp
+this->Attr("round_mode").AttrType(OPTIONAL).String("rint"); // "rint", "floor", "round"
 ```
 
 Attr 顺序（用于 GetAttrPointer index）：
 - Index 0: epsilon (Float)
 - Index 1: dst_type (Int)
-- Index 2: scale_alg (Int)
+- Index 2: quant_alg (Int)
+- Index 3: round_mode (String)
 
 ### 13.3 AddConfig
 
 ```cpp
 OpAICoreConfig config950;
-// ... 8-entry dtype lists for inputs/outputs ...
+// ... 12-entry dtype lists for inputs/outputs (3 input dtype x 4 output dtype) ...
+// Input: x1, x2, gamma (required), beta (optional) — all use xDataType
+// Output: y (yDataType), mxscale (mxscaleDataType), x (xDataType)
 config950.DynamicCompileStaticFlag(true)
     .DynamicRankSupportFlag(true)
     .DynamicShapeSupportFlag(true)
@@ -576,7 +622,7 @@ ops-nn/norm/add_rms_norm_dynamic_mx_quant/
 ├── CMakeLists.txt                                          — 构建配置
 ├── op_host/
 │   ├── CMakeLists.txt                                      — Host 侧构建（add_modules_sources）
-│   ├── add_rms_norm_dynamic_mx_quant_def.cpp               — 算子定义（8 种 dtype 组合）
+│   ├── add_rms_norm_dynamic_mx_quant_def.cpp               — 算子定义（12 种 dtype 组合）
 │   ├── add_rms_norm_dynamic_mx_quant_infershape.cpp        — Shape/DataType 推导
 │   ├── add_rms_norm_dynamic_mx_quant_tiling.h              — TilingData 定义 + TilingKey 常量
 │   └── add_rms_norm_dynamic_mx_quant_tiling_arch35.cpp     — Tiling 策略实现
@@ -587,8 +633,14 @@ ops-nn/norm/add_rms_norm_dynamic_mx_quant/
 │       ├── add_rms_norm_dynamic_mx_quant_regbase_common.h  — 公共常量 + VF 量化函数
 │       ├── add_rms_norm_dynamic_mx_quant_regbase_full_load.h  — Full-load kernel
 │       └── add_rms_norm_dynamic_mx_quant_regbase_recompute.h  — Recompute kernel
-└── examples/
-    └── test_aclnn_add_rms_norm_dynamic_mx_quant.cpp        — aclnn 接口示例
+├── examples/
+│   └── test_aclnn_add_rms_norm_dynamic_mx_quant.cpp        — aclnn 接口示例
+└── doc/
+    ├── spec.json                                           — 需求规格
+    ├── design.md                                           — 设计文档（本文件）
+    ├── implementation.md                                   — 实现文档（Tiling + Kernel 详解）
+    ├── validation_report.md                                — 验证报告
+    └── precision_report.json                               — cannsim 精度测试结果
 ```
 
 ### 14.1 CMakeLists.txt（op_host/）
@@ -615,17 +667,17 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 - 多核按行均分策略
 
 **需扩展**：
-- TilingKey 从 4 个扩展到 12 个（增加 FP4 和 scale_alg 维度）
-- TilingData 增加 dstType、scaleAlg、isFp4 字段
+- TilingKey 从 4 个扩展到 12 个（增加 FP4 和 quant_alg 维度）
+- TilingData 增加 dstType、quantAlg、isFp4、roundMode、hasBeta 字段
 - InferShape 增加 FP4 的 scale shape 处理
-- _def.cpp 从 4 种 dtype 组合扩展到 8 种
+- _def.cpp 从 4 种 dtype 组合扩展到 12 种（3 输入 × 4 输出）
 
 ### 15.2 dynamic_mx_quant（量化参考）
 
 **复用模式**：
 - FP4 量化的 CalcElement 函数逻辑（E2M1/E1M2 的指数提取+舍入+还原）
 - FP4 pack 格式（fp4x2_e2m1_t / fp4x2_e1m2_t）
-- scale_alg=1 的 ceil exponent 算法（amax/dtype_max → ceil(log2) → 编码 E8M0）
+- quant_alg=1 的 ceil exponent 算法（amax/dtype_max → ceil(log2) → 编码 E8M0）
 - FP4 的 expLowerBound 常量（E2M1: 0x0100, E1M2: 0x0000）
 - ODD_SCALE 场景处理（FP4 scale 数量为奇数时需要 post 处理）
 
@@ -633,13 +685,16 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 - dynamic_mx_quant 是独立算子（只做量化），需将其量化逻辑内嵌到 Add+RmsNorm 流水线的 Step 3
 - dynamic_mx_quant 支持任意 axis 量化，本算子固定为尾轴（hidden_size 方向）
 - dynamic_mx_quant 的 TilingKey 编码方案（千/百/十/个位数）不复用，使用本算子自己的简化编码
-- scale_alg=1 的 VF 实现需从 dynamic_mx_quant_not_tail_axis_fp8.h 中提取核心逻辑
+- quant_alg=1 的 VF 实现需从 dynamic_mx_quant_not_tail_axis_fp8.h 中提取核心逻辑
 
 ## 16. 关键设计决策与约束
 
 1. **FP4 时 hidden_size 必须为偶数**：因为 fp4x2 pack 格式每 byte 存 2 个值
-2. **FP4 时 scale_alg 仅支持 0**：Tiling 端必须校验，scale_alg=1 + FP4 → 报错
-3. **blocksize 固定为 32**：MX 标准块大小，不可配置
-4. **FP4 的 ODD_SCALE 场景**：当 ceil(hidden_size/32) 为奇数时，FP4 的 scale 存储需要特殊处理（补齐到偶数）。本设计通过 scaleNumAlign = ceil_align(scaleNum, 2) 统一处理
-5. **VF 函数不在 DAG 白名单中**：量化的核心函数使用 `__simd_vf__` 而非 DAG 框架，这是正确的设计选择，因为 VF 函数提供了更细粒度的数据布局控制（de-interleave, pack, unalign 等）
-6. **Kernel 模板参数设计**：`KernelFullLoad<T, U, CeilExp>` 和 `KernelRecompute<T, U, CeilExp>` 使用三个模板参数，其中 CeilExp 是 bool 类型控制 scale_alg=1 路径
+2. **FP4 时 quant_alg 仅支持 0**：Tiling 端必须校验，quant_alg=1 + FP4 → 报错
+3. **FP8 时 round_mode 仅支持 rint**：Ascend950 硬件 vcvt f32→f8 仅支持 ROUND_R。Tiling 端校验，FP8 + 非 rint → 报错
+4. **blocksize 固定为 32**：MX 标准块大小，不可配置
+5. **normOut 始终存为 bf16**：无论输入 T 类型如何。VF 量化函数通过 DIST_DINTLV_B16 加载，要求 16-bit 数据。输出 fp4/fp8 精度远低于 bf16，不损失最终精度
+6. **FP4 的 ODD_SCALE 场景**：当 ceil(hidden_size/32) 为奇数时，FP4 的 scale 存储需要特殊处理（补齐到偶数）。本设计通过 scaleNumAlign = ceil_align(scaleNum, 2) 统一处理
+7. **VF 函数不在 DAG 白名单中**：量化的核心函数使用 `__simd_vf__` 而非 DAG 框架，这是正确的设计选择，因为 VF 函数提供了更细粒度的数据布局控制（de-interleave, pack, unalign 等）
+8. **Kernel 模板参数设计**：`KernelFullLoad<T, U, CeilExp>` 和 `KernelRecompute<T, U, CeilExp>` 使用三个模板参数，其中 CeilExp 是 bool 类型控制 quant_alg=1 路径
+9. **beta 在 fp32 精度下加到归一化结果上**：beta 在 normOut 存为 bf16 之前的 fp32 域相加，最大化精度
