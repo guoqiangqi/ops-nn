@@ -63,7 +63,7 @@ public:
             baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
             batchCores = this->cols / baseCols;
             extraCols = this->cols - batchCores * baseCols;
-            uint32_t coreId = -1;
+            uint32_t coreId = 0;
             // 处理每个batch
             for (uint32_t i = 0; i < this->batchSize; i++) {
                 // 处理每个batch的每个列块
@@ -146,7 +146,7 @@ private:
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 this->PIPE_MTE2_S();
-                this->DoTranspose(rowSize);
+                this->DoTranspose(BASE_TILE_SIZE);
                 this->PIPE_V_S();
                 // 存储当前块到全局内存
                 this->StoreDataToGm(dstOffset, rowSize, colSize);
@@ -173,8 +173,10 @@ private:
     __aicore__ inline void DoTranspose(uint32_t rowSize) {
         uint32_t leftRows = rowSize / 2;
         uint32_t rightRows = rowSize - leftRows;
-        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, leftRows * BASE_TILE_SIZE);
-        PipeBarrier<PIPE_V>();
+        if (leftRows > 0) {
+            Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, leftRows * BASE_TILE_SIZE);
+            PipeBarrier<PIPE_V>();
+        }
         if (rightRows > 0) {
             auto start = leftRows * BASE_TILE_SIZE;
             auto nums = rightRows * BASE_TILE_SIZE;
