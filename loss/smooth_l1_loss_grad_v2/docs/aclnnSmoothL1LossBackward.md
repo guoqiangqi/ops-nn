@@ -66,15 +66,15 @@ aclnnStatus aclnnSmoothL1LossBackward(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1279px"><colgroup>
-  <col style="width: 267px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1209px"><colgroup>
+  <col style="width: 217px">
   <col style="width: 87px">
-  <col style="width: 274px">
+  <col style="width: 224px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -91,7 +91,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">gradOutput（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">梯度反向输入，公式中的`SmoothL1Loss`。</td>
+      <td class="tg-0pky">梯度反向输入，公式中的SmoothL1Loss。</td>
       <td class="tg-0pky">shape需要与self和target满足broadcast关系。<br>数据类型与self、target的数据类型需满足数据类型推导规则。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -101,7 +101,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">输入张量，公式中的输入`x`。</td>
+      <td class="tg-0pky">输入张量，公式中的输入x。</td>
       <td class="tg-0pky">shape需要与gradOutput、target满足broadcast关系。<br>数据类型与gradOut、target的数据类型需满足数据类型推导规则。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">真实的标签，公式中的输入`y`。</td>
+      <td class="tg-0pky">真实的标签，公式中的输入y。</td>
       <td class="tg-0pky">shape需要与gradOutput、self满足broadcast关系。<br>数据类型与gradOut、target的数据类型需满足数据类型推导规则。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -121,8 +121,8 @@ aclnnStatus aclnnSmoothL1LossBackward(
     <tr>
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数`reduction`。</td>
-      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出的总和将除以输出中的元素数<br>-'sum'表示输出将被求和</td>
+      <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数reduction。</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -175,6 +175,7 @@ aclnnStatus aclnnSmoothL1LossBackward(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  第一段接口完成入参校验，出现以下场景时报错：
   </style>
   <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
   <col style="width: 269px">

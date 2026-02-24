@@ -73,15 +73,15 @@ aclnnStatus aclnnApplyAdamWV2(
 
 - **参数说明：**
 
-    <table style="undefined;table-layout: fixed; width: 1424px"><colgroup>
+    <table style="undefined;table-layout: fixed; width: 1345px"><colgroup>
     <col style="width: 232px">
     <col style="width: 125px">
-    <col style="width: 275px">
-    <col style="width: 289px">
+    <col style="width: 225px">
+    <col style="width: 200px">
     <col style="width: 227px">
     <col style="width: 120px">
-    <col style="width: 140px">
-    <col style="width: 145px">
+    <col style="width: 108px">
+    <col style="width: 108px">
     </colgroup>
     <thead>
       <tr>

@@ -44,30 +44,30 @@
 
 ```cpp
 aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
-  const aclTensor *self,
-  const aclTensor *target,
-  const aclTensor *weight,
-  int64_t          reduction,
-  int64_t          ignoreIndex,
-  aclTensor       *out,
-  aclTensor       *totalWeightOut,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weight,
+    int64_t          reduction,
+    int64_t          ignoreIndex,
+    aclTensor       *out,
+    aclTensor       *totalWeightOut,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnNLLLoss2d(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnNLLLoss2dGetWorkspaceSize
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1349px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1312px"><colgroup>
       <col style="width: 158px">
       <col style="width: 120px">
       <col style="width: 253px">
@@ -75,7 +75,7 @@ aclnnStatus aclnnNLLLoss2d(
       <col style="width: 218px">
       <col style="width: 110px">
       <col style="width: 102px">
-      <col style="width: 145px">
+      <col style="width: 108px">
       </colgroup>
       <thead>
         <tr>

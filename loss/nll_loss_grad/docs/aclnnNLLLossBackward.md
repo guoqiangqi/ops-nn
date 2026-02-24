@@ -50,24 +50,24 @@
 
 ```cpp
 aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(
-  const aclTensor *gradOutput,
-  const aclTensor *self,
-  const aclTensor *target,
-  const aclTensor *weight,
-  int64_t          reduction,
-  int64_t          ignoreIndex,
-  const aclTensor *totalWeight,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+    const aclTensor *gradOutput,
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weight,
+    int64_t          reduction,
+    int64_t          ignoreIndex,
+    const aclTensor *totalWeight,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnNLLLossBackward(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnNLLLossBackwardGetWorkspaceSize

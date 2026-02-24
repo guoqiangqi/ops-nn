@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：计算[aclnnL1Loss](../../lp_loss/docs/aclnnL1Loss.md)的反向传播。reduction指定损失函数的计算方式，支持 'none'、'mean'、'sum'。'none' 表示不应用减少，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
+  计算[aclnnL1Loss](../../lp_loss/docs/aclnnL1Loss.md)的反向传播。reduction指定损失函数的计算方式，支持 'none'、'mean'、'sum'。'none' 表示不应用减少，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
 
 ## 函数原型
 
@@ -45,15 +45,15 @@ aclnnStatus aclnnBinaryCrossEntropy(
 - **参数说明：**
   
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1279px"><colgroup>
-  <col style="width: 267px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1249px"><colgroup>
+  <col style="width: 207px">
   <col style="width: 87px">
   <col style="width: 274px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -143,49 +143,50 @@ aclnnStatus aclnnBinaryCrossEntropy(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
-  <col style="width: 269px">
-  <col style="width: 90px">
-  <col style="width: 632px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th class="tg-0pky">返回值</th>
-      <th class="tg-0pky">错误码</th>
-      <th class="tg-0pky">描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">传入的gradOutput、self、target和out是空指针。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="7">161002</td>
-      <td class="tg-0pky">self、gradOutput、target的数据类型不满足数据类型推导规则。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">gradOutput、target、self做数据类型推导后的结果不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">gradOutput、self和target的shape无法做broadcast。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">gradOutput、self和target的shape超过8维。</td>
-    </tr>
-    <tr>
-      <td class="tg-0lax">gradOutput、self和target做broadcast后的shape与gradInput不一致。</td>
-    </tr>
-    <tr>
-      <td class="tg-0lax">reduction值不在0~2范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0lax">计算结果无法cast到gradInput的dtype。</td>
-    </tr>
-  </tbody>
-  </table>
+  第一段接口完成入参校验，出现以下场景时报错：
+    </style>
+    <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
+    <col style="width: 269px">
+    <col style="width: 90px">
+    <col style="width: 632px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="tg-0pky">返回值</th>
+        <th class="tg-0pky">错误码</th>
+        <th class="tg-0pky">描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td class="tg-0pky">161001</td>
+        <td class="tg-0pky">传入的gradOutput、self、target和out是空指针。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="7">161002</td>
+        <td class="tg-0pky">self、gradOutput、target的数据类型不满足数据类型推导规则。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">gradOutput、target、self做数据类型推导后的结果不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">gradOutput、self和target的shape无法做broadcast。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">gradOutput、self和target的shape超过8维。</td>
+      </tr>
+      <tr>
+        <td class="tg-0lax">gradOutput、self和target做broadcast后的shape与gradInput不一致。</td>
+      </tr>
+      <tr>
+        <td class="tg-0lax">reduction值不在0~2范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0lax">计算结果无法cast到gradInput的dtype。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnL1LossBackward
 

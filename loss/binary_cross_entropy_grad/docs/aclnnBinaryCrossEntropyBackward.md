@@ -49,22 +49,22 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
- const aclTensor *gradOutput, 
- const aclTensor *self,
- const aclTensor *target,
- const aclTensor *weightOptional,
- int64_t          reduction,
- aclTensor       *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *gradOutput, 
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    int64_t          reduction,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyBackward(
- void             *workspace,
- uint64_t          workspaceSize,
- aclOpExecutor    *executor,
- const aclrtStream stream)
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
+    const aclrtStream stream)
 ```
 ## aclnnBinaryCrossEntropyBackwardGetWorkspaceSize
 

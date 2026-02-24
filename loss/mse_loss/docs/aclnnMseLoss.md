@@ -15,19 +15,17 @@
 
 ## 功能说明
 
-- 接口功能：计算输入x和目标y中每个元素之间的均方误差。
+计算输入x和目标y中每个元素之间的均方误差。
 
-- 计算公式：
-
-
-  当`reduction`为`none`时：
+计算公式：
+  - 当`reduction`为`none`时：
 
 $$
   \ell(x, y) = L = \{l_1,\dots,l_N\}^\top, \quad
   l_n = \left( x_n - y_n \right)^2,
 $$
 
-  其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`none`, 那么：
+  - 其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`none`, 那么：
 
 $$
   \ell(x, y) =
@@ -64,15 +62,15 @@ aclnnStatus aclnnMseLoss(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1235px"><colgroup>
+  <table class="tg" style="undefined;table-layout: fixed; width: 1265px"><colgroup>
   <col style="width: 194px">
   <col style="width: 87px">
   <col style="width: 303px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -110,7 +108,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数reduction。</td>
-      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出的总和将除以输出中的元素数<br>-'sum'表示输出将被求和</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -153,46 +151,47 @@ aclnnStatus aclnnMseLoss(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
-  <col style="width: 269px">
-  <col style="width: 90px">
-  <col style="width: 632px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th class="tg-0pky">返回值</th>
-      <th class="tg-0pky">错误码</th>
-      <th class="tg-0pky">描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">传入的self、target或out是空指针时。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
-      <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">self和target的shape无法做broadcast。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">self或target的shape超过8维。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">reduction值不在0~2范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">当reduction的值为1或2时，out的维度大于0。</td>
-    </tr>
-  </tbody>
-  </table>
+  第一段接口完成入参校验，出现以下场景时报错：
+    </style>
+    <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
+    <col style="width: 269px">
+    <col style="width: 90px">
+    <col style="width: 632px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="tg-0pky">返回值</th>
+        <th class="tg-0pky">错误码</th>
+        <th class="tg-0pky">描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td class="tg-0pky">161001</td>
+        <td class="tg-0pky">传入的self、target或out是空指针时。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="6">161002</td>
+        <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">self和target的shape无法做broadcast。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">self或target的shape超过8维。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">reduction值不在0~2范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">当reduction的值为1或2时，out的维度大于0。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnMseLoss
 

@@ -52,28 +52,28 @@
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGetWorkspaceSize(
- const aclTensor *input,
- const aclTensor *target,
- const aclTensor *weightOptional,
- char            *reductionOptional,
- int64_t          ignoreIndex,
- double           labelSmoothing,
- double           lseSquareScaleForZloss,
- bool             returnZloss,
- const aclTensor *lossOut,
- const aclTensor *logProbOut,
- const aclTensor *zlossOut,
- const aclTensor *lseForZlossOut,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *input,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    char            *reductionOptional,
+    int64_t          ignoreIndex,
+    double           labelSmoothing,
+    double           lseSquareScaleForZloss,
+    bool             returnZloss,
+    const aclTensor *lossOut,
+    const aclTensor *logProbOut,
+    const aclTensor *zlossOut,
+    const aclTensor *lseForZlossOut,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLoss(
- void          *workspace,
- uint64_t       workspaceSize,
- aclOpExecutor *executor,
- aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnCrossEntropyLossGetWorkspaceSize

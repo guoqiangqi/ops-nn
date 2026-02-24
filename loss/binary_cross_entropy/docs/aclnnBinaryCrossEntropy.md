@@ -49,7 +49,8 @@ aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnBinaryCrossEntropy(void *workspace,
+aclnnStatus aclnnBinaryCrossEntropy(
+  void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
   aclrtStream    stream)

@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：进行[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) api的结果的反向计算。
+  进行[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) api的结果的反向计算。
 
 ## 函数原型
 
@@ -27,19 +27,19 @@ aclnnStatus aclnnKlDivBackwardGetWorkspaceSize(
     const aclTensor* gradOutput,
     const aclTensor* self,
     const aclTensor* target,
-    int64_t reduction,
-    bool logTarget,
-    aclTensor* out,
-    uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+    int64_t          reduction,
+    bool             logTarget,
+    aclTensor*       out,
+    uint64_t*        workspaceSize,
+    aclOpExecutor**  executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnKlDivBackward(
-    void* workspace,
-    uint64_t workspaceSize,
+    void*          workspace,
+    uint64_t       workspaceSize,
     aclOpExecutor* executor,
-    aclrtStream stream)
+    aclrtStream    stream)
 ```
 
 ## aclnnKlDivBackwardGetWorkspaceSize
@@ -47,15 +47,15 @@ aclnnStatus aclnnKlDivBackward(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1279px"><colgroup>
-  <col style="width: 267px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1247px"><colgroup>
+  <col style="width: 205px">
   <col style="width: 87px">
   <col style="width: 274px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -82,7 +82,7 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">输入张量</td>
+      <td class="tg-0pky">输入张量。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -92,7 +92,7 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">真实的标签</td>
+      <td class="tg-0pky">真实的标签。</td>
       <td class="tg-0pky">shape需要与self满足broadcast关系。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减。</td>
-      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出的总和将除以输出中的元素数<br>-'sum'表示输出将被求和<br>-‘batchmean’表示输出的总和将除以batch的个数</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)|3(batchmean)。<br>'none'表示不应用缩减。<br>'mean'表示输出的总和将除以输出中的元素数。<br>'sum'表示输出将被求和。<br>'batchmean'表示输出的总和将除以batch的个数。</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnKlDivBackward(
     <tr>
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">输出的损失</td>
+      <td class="tg-0pky">输出的损失。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">与self保持一致</td>
       <td class="tg-0pky">ND</td>
@@ -155,6 +155,8 @@ aclnnStatus aclnnKlDivBackward(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  第一段接口完成入参校验，出现以下场景时报错：
+  
   </style>
   <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
   <col style="width: 269px">

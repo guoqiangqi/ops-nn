@@ -22,38 +22,38 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
- const aclTensor *gradOutput,
- const aclTensor *self,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *posWeightOptional,
- int64_t          reduction,
- aclTensor       *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *gradOutput,
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *posWeightOptional,
+    int64_t          reduction,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
- void             *workspace,
- uint64_t          workspaceSize,
- aclOpExecutor    *executor,
- const aclrtStream stream)
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
+    const aclrtStream stream)
 ```
 
 ## aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-    <table style="undefined;table-layout: fixed; width: 1290px"><colgroup>
+    <table style="undefined;table-layout: fixed; width: 1200px"><colgroup>
     <col style="width: 183px">
     <col style="width: 120px">
-    <col style="width: 293px">
+    <col style="width: 240px">
     <col style="width: 192px">
     <col style="width: 152px">
     <col style="width: 101px">
     <col style="width: 104px">
-    <col style="width: 145px">
+    <col style="width: 108px">
     </colgroup>
     <thead>
       <tr>

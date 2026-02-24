@@ -54,37 +54,37 @@
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(
- const aclTensor *self,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *posWeightOptional,
- int64_t          reduction,
- aclTensor       *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *posWeightOptional,
+    int64_t          reduction,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogits(
- void             *workspace,
- uint64_t          workspaceSize,
- aclOpExecutor    *executor,
- const aclrtStream stream)
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
+    const aclrtStream stream)
 ```
 
 ## aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize
 
 - **参数说明：**
 
-   <table style="undefined;table-layout: fixed; width: 1290px"><colgroup>
+   <table style="undefined;table-layout: fixed; width: 1193px"><colgroup>
     <col style="width: 183px">
     <col style="width: 120px">
-    <col style="width: 263px">
+    <col style="width: 203px">
     <col style="width: 222px">
     <col style="width: 152px">
     <col style="width: 101px">
     <col style="width: 104px">
-    <col style="width: 145px">
+    <col style="width: 108px">
     </colgroup>
     <thead>
       <tr>

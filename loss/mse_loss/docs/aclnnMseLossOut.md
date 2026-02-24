@@ -63,15 +63,15 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1235px"><colgroup>
+  <table class="tg" style="undefined;table-layout: fixed; width: 1165px"><colgroup>
   <col style="width: 194px">
   <col style="width: 87px">
-  <col style="width: 303px">
+  <col style="width: 203px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -88,8 +88,8 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
     <tr>
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">公式中的输入`x`。</td>
-      <td class="tg-0pky">shape需要与target满足&lt;a href="../../../docs/zh/context/broadcast关系.md" target="_blank"&gt;broadcast关系&lt;/a&gt;。<br>数据类型与target的数据类型满足数据类型推导规则（参见&lt;a href="../../../docs/zh/context/互转换关系.md" target="_blank"&gt;互转换关系&lt;/a&gt;）。</td>
+      <td class="tg-0pky">公式中的输入x。</td>
+      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -98,8 +98,8 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
     <tr>
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">公式中的输入`y`。</td>
-      <td class="tg-0pky">shape需要与self满足&lt;a href="../../../docs/zh/context/broadcast关系.md" target="_blank"&gt;broadcast关系&lt;/a&gt;。<br>数据类型与self满足数据类型推导规则（参见&lt;a href="../../../docs/zh/context/互转换关系.md" target="_blank"&gt;互转换关系&lt;/a&gt;）。</td>
+      <td class="tg-0pky">公式中的输入y。</td>
+      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数reduction。</td>
-      <td class="tg-0pky">支持0('none')|1('mean')|2('sum')。<br>-'none'表示不应用缩减<br>-'mean'表示输出的总和将除以输出中的元素数<br>-'sum'表示输出将被求和</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">公式中的输出ℓ(x,y)。</td>
-      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见&lt;a href="../../../docs/zh/context/互转换关系.md" target="_blank"&gt;互转换关系&lt;/a&gt;）。<br>当reduction的值为0时，out的shape与self和target&lt;a href="../../../docs/zh/context/broadcast关系.md" target="_blank"&gt;broadcast&lt;/a&gt;后的shape一致；当reduction的值不为0时，out的shape支持0维。</td>
+      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>后的shape一致；当reduction的值不为0时，out的shape支持0维。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">1-8</td>
@@ -152,46 +152,47 @@ aclnnStatus aclnnLaclnnMseLossOut1Loss(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
-  <col style="width: 269px">
-  <col style="width: 90px">
-  <col style="width: 632px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th class="tg-0pky">返回值</th>
-      <th class="tg-0pky">错误码</th>
-      <th class="tg-0pky">描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">传入的self、target或out是空指针时。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
-      <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">self和target的shape无法做broadcast。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">self或target的shape超过8维。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">reduction值不在0~2范围之内。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。</td>
-    </tr>
-    <tr>
-      <td class="tg-0pky">当reduction的值为1或2时，out的维度大于0。</td>
-    </tr>
-  </tbody>
-  </table>
+  第一段接口完成入参校验，出现以下场景时报错：
+    </style>
+    <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
+    <col style="width: 269px">
+    <col style="width: 90px">
+    <col style="width: 632px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="tg-0pky">返回值</th>
+        <th class="tg-0pky">错误码</th>
+        <th class="tg-0pky">描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td class="tg-0pky">161001</td>
+        <td class="tg-0pky">传入的self、target或out是空指针时。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="6">161002</td>
+        <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">self和target的shape无法做broadcast。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">self或target的shape超过8维。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">reduction值不在0~2范围之内。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">当reduction的值为0时，self和target做broadcast后的shape与out的shape不一致。</td>
+      </tr>
+      <tr>
+        <td class="tg-0pky">当reduction的值为1或2时，out的维度大于0。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnMseLossOut
 

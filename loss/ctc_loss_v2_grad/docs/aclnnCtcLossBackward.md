@@ -23,26 +23,26 @@
 
 ```Cpp
 aclnnStatus aclnnCtcLossBackwardGetWorkspaceSize(
- const aclTensor*     gradOut,
- const aclTensor*     logProbs,
- const aclTensor*     targets,
- const aclIntArray*   inputLengths,
- const aclIntArray*   targetLengths,
- const aclTensor*     negLogLikelihood,
- const aclTensor*     logAlpha,
- int64_t              blank,
- bool                 zeroInfinity,
- aclTensor*           out,
- uint64_t*            workspaceSize,
- aclOpExecutor**      executor)
+    const aclTensor*     gradOut,
+    const aclTensor*     logProbs,
+    const aclTensor*     targets,
+    const aclIntArray*   inputLengths,
+    const aclIntArray*   targetLengths,
+    const aclTensor*     negLogLikelihood,
+    const aclTensor*     logAlpha,
+    int64_t              blank,
+    bool                 zeroInfinity,
+    aclTensor*           out,
+    uint64_t*            workspaceSize,
+    aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnCtcLossBackward(
- void*          workspace,
- uint64_t       workspaceSize,
- aclOpExecutor* executor,
- aclrtStream    stream)
+    void*          workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnCtcLossBackwardGetWorkspaceSize

@@ -57,30 +57,30 @@
 
 ```Cpp
 aclnnStatus aclnnApplyAdamWGetWorkspaceSize(
-  aclTensor*       varRef, 
-  aclTensor*       mRef, 
-  aclTensor*       vRef,
-  const aclTensor* beta1Power, 
-  const aclTensor* beta2Power, 
-  const aclTensor* lr,
-  const aclTensor* weightDecay, 
-  const aclTensor* beta1, 
-  const aclTensor* beta2,
-  const aclTensor* eps, 
-  const aclTensor* grad, 
-  const aclTensor* maxGradNormOptional,
-  bool             amsgrad, 
-  bool             maximize,
-  uint64_t*        workspaceSize, 
-  aclOpExecutor**  executor)
+    aclTensor*       varRef, 
+    aclTensor*       mRef, 
+    aclTensor*       vRef,
+    const aclTensor* beta1Power, 
+    const aclTensor* beta2Power, 
+    const aclTensor* lr,
+    const aclTensor* weightDecay, 
+    const aclTensor* beta1, 
+    const aclTensor* beta2,
+    const aclTensor* eps, 
+    const aclTensor* grad, 
+    const aclTensor* maxGradNormOptional,
+    bool             amsgrad, 
+    bool             maximize,
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnApplyAdamW(
-  void            *workspace,
-  uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
-  aclrtStream      stream)
+    void            *workspace,
+    uint64_t         workspaceSize,
+    aclOpExecutor   *executor,
+    aclrtStream      stream)
 ```
 
 ## aclnnApplyAdamWGetWorkspaceSize
@@ -88,15 +88,15 @@ aclnnStatus aclnnApplyAdamW(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1105px"><colgroup>
+  <table class="tg" style="undefined;table-layout: fixed; width: 1155px"><colgroup>
   <col style="width: 267px">
   <col style="width: 87px">
   <col style="width: 201px">
   <col style="width: 153px">
-  <col style="width: 118px">
+  <col style="width: 138px">
   <col style="width: 93px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>

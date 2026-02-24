@@ -115,27 +115,27 @@
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGradGetWorkspaceSize(
- const aclTensor *gradLoss,
- const aclTensor *logProb,
- const aclTensor *target,
- const aclTensor *weightOptional,
- const aclTensor *gradZlossOptional,
- const aclTensor *lseForZlossOptional,
- char            *reductionOptional,
- int64_t          ignoreIndex,
- double           labelSmoothing,
- double           lseSquareScaleForZloss,
- const aclTensor *out,
- uint64_t        *workspaceSize,
- aclOpExecutor  **executor)
+    const aclTensor *gradLoss,
+    const aclTensor *logProb,
+    const aclTensor *target,
+    const aclTensor *weightOptional,
+    const aclTensor *gradZlossOptional,
+    const aclTensor *lseForZlossOptional,
+    char            *reductionOptional,
+    int64_t          ignoreIndex,
+    double           labelSmoothing,
+    double           lseSquareScaleForZloss,
+    const aclTensor *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGrad(
- void          *workspace,
- uint64_t       workspaceSize,
- aclOpExecutor *executor,
- aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnCrossEntropyLossGradGetWorkspaceSize

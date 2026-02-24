@@ -23,39 +23,39 @@
 
 ```cpp
 aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
-  const aclTensor *gradOutput,
-  const aclTensor *self,
-  const aclTensor *target,
-  const aclTensor *weight,
-  int64_t          reduction,
-  int64_t          ignoreIndex,
-  aclTensor       *totalWeight,
-  aclTensor       *out,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+    const aclTensor *gradOutput,
+    const aclTensor *self,
+    const aclTensor *target,
+    const aclTensor *weight,
+    int64_t          reduction,
+    int64_t          ignoreIndex,
+    aclTensor       *totalWeight,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnNLLLoss2dBackward(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream)
 ```
 
 ## aclnnNLLLoss2dBackwardGetWorkspaceSize
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1349px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1262px"><colgroup>
       <col style="width: 158px">
       <col style="width: 120px">
-      <col style="width: 253px">
+      <col style="width: 203px">
       <col style="width: 283px">
       <col style="width: 218px">
       <col style="width: 110px">
       <col style="width: 102px">
-      <col style="width: 145px">
+      <col style="width: 108px">
       </colgroup>
       <thead>
         <tr>

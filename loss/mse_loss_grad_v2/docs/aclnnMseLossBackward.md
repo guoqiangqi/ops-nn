@@ -58,15 +58,15 @@ aclnnStatus aclnnMseLossBackward(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1279px"><colgroup>
-  <col style="width: 267px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1259px"><colgroup>
+  <col style="width: 217px">
   <col style="width: 87px">
   <col style="width: 274px">
   <col style="width: 234px">
   <col style="width: 118px">
   <col style="width: 113px">
-  <col style="width: 88px">
-  <col style="width: 98px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -156,6 +156,7 @@ aclnnStatus aclnnMseLossBackward(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  第一段接口完成入参校验，出现以下场景时报错：
   </style>
   <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
   <col style="width: 269px">

@@ -103,15 +103,15 @@ aclnnStatus aclnnApplyFusedEmaAdam(
 
 - **参数说明：**
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1208px"><colgroup>
-  <col style="width: 271px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1137px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 88px">
   <col style="width: 289px">
   <col style="width: 156px">
   <col style="width: 120px">
   <col style="width: 95px">
-  <col style="width: 89px">
-  <col style="width: 100px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
