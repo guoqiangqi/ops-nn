@@ -208,7 +208,7 @@ int main()
         std::strncpy(roundMode, envRoundMode, sizeof(roundMode) - 1);
         roundMode[sizeof(roundMode) - 1] = '\0';
     }
-    // TEST_DST_TYPE: 36=FP8_E4M3FN, 37=FP8_E5M2, 40=FP4_E2M1, 41=FP4_E1M2
+    // TEST_DST_TYPE: 35=FP8_E5M2, 36=FP8_E4M3FN, 40=FP4_E2M1, 41=FP4_E1M2
     const char* envDstType = std::getenv("TEST_DST_TYPE");
     if (envDstType) dstType = std::atol(envDstType);
     bool isFp4 = (dstType == 40 || dstType == 41);  // ACL_FLOAT4_E2M1 or ACL_FLOAT4_E1M2
