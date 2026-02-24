@@ -184,31 +184,31 @@
 
     - **自定义算子包**
 
-    自定义算子包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+        自定义算子包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
 
-    ```bash
-    bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}] --cann_3rd_lib_path=${cann_3rd_lib_path}
-    # 以QuantBatchMatmulV3算子编译为例
-    # bash build.sh --pkg --soc=ascend910b --ops=quant_batch_matmul_v3 --cann_3rd_lib_path=/path/cann_3rd_lib_path
-    ```
+        ```bash
+        bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}] --cann_3rd_lib_path=${cann_3rd_lib_path}
+        # 以TransposeBatchMatMul算子编译为例
+        # bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --cann_3rd_lib_path=/path/cann_3rd_lib_path
+        ```
 
     - **ops-nn整包**
 
-    ops-nn整包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+        ops-nn整包编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
 
-    ```bash
-    bash build.sh --pkg [--jit] --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
-    # bash build.sh --pkg --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
-    ```
+        ```bash
+        bash build.sh --pkg [--jit] --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
+        # bash build.sh --pkg --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
+        ```
 
     - **ops-nn静态库**
 
-    ops-nn静态库编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
+        ops-nn静态库编译时，需增加--cann\_3rd\_lib\_path选项并指定第三方软件路径，编译命令如下：
 
-    ```bash
-    bash build.sh --pkg --static --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
-    # bash build.sh --pkg --static --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
-    ```
+        ```bash
+        bash build.sh --pkg --static --soc=${soc_version} --cann_3rd_lib_path=${cann_3rd_lib_path}
+        # bash build.sh --pkg --static --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
+        ```
 
 ## 本地验证
 
