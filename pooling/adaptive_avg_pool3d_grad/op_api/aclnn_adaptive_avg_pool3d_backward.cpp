@@ -313,9 +313,21 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     return ACLNN_SUCCESS;
 }
 
+
+static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
+    const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
+{
+    std::cout << "wyh-debug: Do950CommonAdaptiveAvgPool3dBackward\n";
+    auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
+    CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout << "wyh-debug: 进入SelectAdaptiveAvgPool3dBackward函数\n";
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
@@ -324,6 +336,10 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     if (dValue == 1 && hValue == 1 && wValue == 1) {
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        std::cout << "wyh-debug 进入ASCEND950\n";
+        return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
+    } 
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
 
@@ -355,7 +371,14 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    op::Shape outShape = gradOutput->GetViewShape();
 
+    op::Shape selfShape = self->GetViewShape();
+    size_t dimNum = selfShape.GetDimNum();
+    std::cout << "wyh-debug shape\n";
+    OP_LOGI("aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)", 
+        outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3), outShape.GetDim(DIM_4),
+        selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3), selfShape.GetDim(DIM_4));
     auto rets = SelectAdaptiveAvgPool3dBackward(gradOutputContiguous, selfContiguous, out, uniqueExecutor.get());
     CHECK_RET(rets == ACLNN_SUCCESS, rets);
 
