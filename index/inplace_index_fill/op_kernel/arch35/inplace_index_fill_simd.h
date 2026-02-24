@@ -133,7 +133,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         copyInIndicesCount_ = tilingData_.indicesUbFactor;
         
         // 设置初值
-        indicesOffsetBase_ = -tillingData_.indicesUbFactor-1;
+        indicesOffsetBase_ = -tilingData_.indicesUbFactor-1;
         indicesLocal_ = indicesBuf_.Get<INDICES_T>();
         for (int64_t idx = start_; idx < end_; idx++) {
             int64_t pIdx = idx / tilingData_.m;
