@@ -357,14 +357,8 @@ void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
 
 void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
 {
-    // set extendConv2d fixpipe mode to tilingdata
-    tiling.set_quantMode0(shapeInfo.quantMode0);
-    tiling.set_reluMode0(shapeInfo.reluMode0);
-    tiling.set_clipMode0(shapeInfo.clipMode0);
-    tiling.set_quantMode1(shapeInfo.quantMode1);
-    tiling.set_reluMode1(shapeInfo.reluMode1);
-    tiling.set_clipMode1(shapeInfo.clipMode1);
-    tiling.set_dualOutput(shapeInfo.dualOutput);
+    // fixpipe-related fields are packed into `flags` in SetTilingData.
+    (void)tiling;
 }
 
 void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
@@ -456,7 +450,7 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
     }
 
     tiling.set_offsetx(attrInfo.offsetx);
-    tiling.set_roundMode(attrInfo.roundMode);
+    // roundMode is packed into `flags` in SetTilingData.
 
     // Pre-compute Load3D config1 register base (everything except channelSize)
     // Use struct field assignment instead of bitwise operations
