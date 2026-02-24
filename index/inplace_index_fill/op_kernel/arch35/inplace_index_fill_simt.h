@@ -28,6 +28,7 @@ constexpr uint32_t THREAD_NUM = 1024;
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 class InplaceIndexFillSimtImpl {
 public:
+    __aicore__ inline InplaceIndexFillSimtImpl(const InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData):tilingData_(tilingData) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value);
     __aicore__ inline void Process();
 
@@ -90,6 +91,11 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
 
     COM_T usedCoreNum = tilingData_->usedCoreNum;
     COM_T blockIdx = GetBlockIdx();
+
+    // 执行打印，判断kernel侧传入数据是否正确
+    COM_T p = tilingData_->p;
+    AscendC::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n p = %d,\n n = %d,\n q = %d\n", p, n, q);
+
     // 执行inplace_index_fill核心逻辑
     if (blockIdx == usedCoreNum - 1) {
         perBlockData = tilingData_->tailBlockData;
