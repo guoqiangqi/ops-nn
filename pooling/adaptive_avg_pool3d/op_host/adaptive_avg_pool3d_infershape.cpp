@@ -16,15 +16,24 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
+#include "platform/platform_info.h"
+#include <string>
+
 using namespace ge;
+using namespace std;
 
 namespace {
 constexpr size_t X_INDEX = 0;
 constexpr size_t Y_INDEX = 0;
 constexpr size_t OUTPUT_SIZE_INDEX = 0;
+constexpr size_t DATA_FORTMAT_INDEX = 1;
 
-constexpr size_t X_DIMS = 5;
+constexpr size_t X_DIMS_4 = 4;
+constexpr size_t X_DIMS_5 = 5;
+constexpr size_t NUM_TWO = 2;
+constexpr size_t NUM_ONE = 1;
 constexpr size_t OUTPUT_SIZE_DIMS = 3;
+
 } // namespace
 
 namespace ops {
@@ -44,25 +53,74 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         Ops::Base::SetUnknownRank(*y_shape);
         return ge::GRAPH_SUCCESS;
     }
-
     size_t input_dim_num = x_shape->GetDimNum();
-    OP_CHECK_IF(
-        input_dim_num != X_DIMS,
-        OP_LOGE(context, "The dims of x not equal 5."), return GRAPH_FAILED);
-    y_shape->SetDimNum(input_dim_num);
-
     size_t output_size_len = output_size_ptr->GetSize();
+
+    OP_LOGD(context->GetNodeName(), "Begin to do AdaptiveAvgPool3dInferShape");
+    fe::PlatformInfo platform_info;
+    fe::OptionalInfo optional_info;
     OP_CHECK_IF(
-        output_size_len != OUTPUT_SIZE_DIMS,
-        OP_LOGE(context, "The size of output_size not equal 3."),
-        return GRAPH_FAILED);
+        (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+         ge::GRAPH_SUCCESS),
+        OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "soc version is %s", platform_info.str_info.short_soc_version.c_str());
 
-    y_shape->SetDim(0, x_shape->GetDim(0));
-    for (size_t i = 0; i < output_size_len; ++i) {
-        y_shape->SetDim(i + 1, output_size[i]);
+    if (platform_info.str_info.short_soc_version == "Ascend950") {
+        OP_CHECK_IF(input_dim_num != X_DIMS_4 && input_dim_num != X_DIMS_5,
+                OP_LOGE(context, "The dims of x must be 4 or 5, but got %zu.", input_dim_num),
+                    return GRAPH_FAILED);
+        OP_CHECK_IF(
+            output_size_len != OUTPUT_SIZE_DIMS,
+            OP_LOGE(context, "The size of output_size not equal 3."),
+            return GRAPH_FAILED);
+        y_shape->SetDimNum(input_dim_num);
+
+        auto attrs = context->GetAttrs();
+        OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+        
+        const string *sPtr = attrs->GetAttrPointer<std::string>(1DATA_FORTMAT_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
+
+        const string data_format = *sPtr;
+        size_t s_idx = 0; 
+        if (data_format == "NCDHW") {
+            // NCDHW --> 2,CDHW-->1
+            s_idx = (input_dim_num == 5) ? NUM_TWO : NUM_ONE;
+        } else { 
+            // NDHWC -> 1, DHWC-->0
+            s_idx = (input_dim_num == 5) ? NUM_ONE : 0;
+        }
+        int64_t target_d = output_size[0];
+        int64_t target_h = output_size[1];
+        int64_t target_w = output_size[2];
+        for (size_t i = 0; i < input_dim_num; ++i) {
+            if (i == s_idx) {
+                y_shape->SetDim(i, target_d);
+            } else if (i == s_idx + NUM_ONE) {
+                y_shape->SetDim(i, target_h);
+            } else if (i == s_idx + NUM_TWO) {
+                y_shape->SetDim(i, target_w);
+            } else {
+                y_shape->SetDim(i, x_shape->GetDim(i));
+            }
+        }
+    }else {
+        OP_CHECK_IF(
+            input_dim_num != X_DIMS_5,
+            OP_LOGE(context, "The dims of x not equal 5."), return GRAPH_FAILED);
+        y_shape->SetDimNum(input_dim_num);
+        OP_CHECK_IF(
+            output_size_len != OUTPUT_SIZE_DIMS,
+            OP_LOGE(context, "The size of output_size not equal 3."),
+            return GRAPH_FAILED);
+
+        y_shape->SetDim(0, x_shape->GetDim(0));
+        for (size_t i = 0; i < output_size_len; ++i) {
+            y_shape->SetDim(i + 1, output_size[i]);
+        }
+        y_shape->SetDim(output_size_len + 1, x_shape->GetDim(output_size_len + 1));
     }
-    y_shape->SetDim(output_size_len + 1, x_shape->GetDim(output_size_len + 1));
-
+    
     return GRAPH_SUCCESS;
 }
 
