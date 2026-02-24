@@ -22,6 +22,7 @@ struct ScatterAddWithSortedSimtTilingData
     int64_t varShape[2];
     int64_t normBlockIndices;
     int64_t tailBlockIndices;
+    int64_t isDeterminTemplate;
     int64_t usedCoreNum;
 };
 struct ScatterAddWithSortedSimdTilingData 
