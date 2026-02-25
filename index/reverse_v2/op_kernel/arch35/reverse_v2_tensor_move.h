@@ -24,7 +24,7 @@
 
 #include "kernel_operator.h"
 
-namespace ReverseV2TensorMove {
+namespace ReverseV2 {
 using namespace AscendC;
 
 constexpr int64_t DB_BUFFER = 2;

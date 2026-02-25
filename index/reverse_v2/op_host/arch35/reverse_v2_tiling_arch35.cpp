@@ -23,7 +23,6 @@
 #include "tiling/tiling_api.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
-#include "common/runtime2_util.h"
 #include "reverse_v2_tiling.h"
 #include "platform/platform_info.h"
 
@@ -632,6 +631,7 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
     workspaces[0] = WORKSPACE_SIZE;
 
     PrintTilingData4ReverseV2(context, tilingData);
+    OP_LOGD(context->GetNodeName(), "ReverseV2ToTensorMoveTilingForAscendC running END ops-nn cang.");
     return ge::GRAPH_SUCCESS;
 }
 
