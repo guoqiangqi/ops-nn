@@ -17,7 +17,8 @@
  *   Outputs: y [2, 128] fp8_e4m3fn, mxscale [2, 4] fp8_e8m0, x [2, 128] bf16
  *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), quant_alg=0, round_mode="rint"
  *
- * Env vars: TEST_ROWS, TEST_COLS, TEST_BETA=1 (enable beta), TEST_ROUND_MODE
+ * Env vars: TEST_ROWS, TEST_COLS, TEST_BETA=1 (enable beta), TEST_ROUND_MODE,
+ *           TEST_INPUT_DTYPE=bf16|fp16 (default: bf16)
  *
  * Generates deterministic input data from fp32 random seed, saves all
  * input/output tensors to binary files for golden reference comparison.
@@ -45,6 +46,7 @@
 #define LOG_PRINT(message, ...)         \
     do {                                \
         printf(message, ##__VA_ARGS__); \
+        fflush(stdout);                 \
     } while (0)
 
 // ---------------------------------------------------------------------------
@@ -84,6 +86,59 @@ static uint16_t Float32ToBf16(float v)
     uint32_t rounding_bias = (bits >> 16) & 1;  // bit 16 (LSB of bf16 mantissa)
     bits += 0x7FFF + rounding_bias;
     return static_cast<uint16_t>(bits >> 16);
+}
+
+// ---------------------------------------------------------------------------
+// fp32 -> fp16 conversion helper (IEEE 754 round-to-nearest-even)
+// ---------------------------------------------------------------------------
+static uint16_t Float32ToFp16(float v)
+{
+    uint32_t bits;
+    std::memcpy(&bits, &v, sizeof(bits));
+
+    uint32_t sign = (bits >> 31) & 1;
+    int32_t  exp  = static_cast<int32_t>((bits >> 23) & 0xFF) - 127;
+    uint32_t mant = bits & 0x7FFFFF;
+
+    uint16_t result;
+    if (exp > 15) {
+        // overflow -> infinity
+        result = static_cast<uint16_t>((sign << 15) | 0x7C00);
+    } else if (exp < -24) {
+        // underflow -> zero
+        result = static_cast<uint16_t>(sign << 15);
+    } else if (exp < -14) {
+        // subnormal fp16
+        mant |= 0x800000;  // implicit leading 1
+        int shift = -exp - 14 + 13;  // total right shift for fp16 subnormal
+        uint32_t rounded = mant >> shift;
+        // round-to-nearest-even
+        uint32_t trail = mant & ((1u << shift) - 1);
+        uint32_t half  = 1u << (shift - 1);
+        if (trail > half || (trail == half && (rounded & 1))) {
+            rounded++;
+        }
+        result = static_cast<uint16_t>((sign << 15) | rounded);
+    } else {
+        // normal fp16
+        uint32_t fp16Exp = static_cast<uint32_t>(exp + 15);
+        uint32_t fp16Mant = mant >> 13;
+        // round-to-nearest-even
+        uint32_t trail = mant & 0x1FFF;
+        if (trail > 0x1000 || (trail == 0x1000 && (fp16Mant & 1))) {
+            fp16Mant++;
+            if (fp16Mant >= 0x400) {
+                fp16Mant = 0;
+                fp16Exp++;
+            }
+        }
+        if (fp16Exp >= 0x1F) {
+            result = static_cast<uint16_t>((sign << 15) | 0x7C00);
+        } else {
+            result = static_cast<uint16_t>((sign << 15) | (fp16Exp << 10) | fp16Mant);
+        }
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +238,16 @@ int main()
     scaleDim = ((scaleDim + 1) / 2) * 2;
 
     LOG_PRINT("Test shape: [%ld, %ld], scaleDim=%ld\n", numRows, numCols, scaleDim);
+    fflush(stdout);
+
+    // Debug: print critical environment variables
+    const char* envVars[] = {"ASCEND_HOME_PATH", "ASCEND_OPP_PATH", "ASCEND_CUSTOM_OPP_PATH",
+                              "ASCEND_TOOLKIT_HOME", "LD_LIBRARY_PATH", nullptr};
+    for (int i = 0; envVars[i]; i++) {
+        const char* val = std::getenv(envVars[i]);
+        LOG_PRINT("ENV %s=%s\n", envVars[i], val ? val : "(null)");
+    }
+    fflush(stdout);
 
     std::vector<int64_t> xShape     = {numRows, numCols};
     std::vector<int64_t> gammaShape = {numCols};
@@ -212,6 +277,17 @@ int main()
     const char* envDstType = std::getenv("TEST_DST_TYPE");
     if (envDstType) dstType = std::atol(envDstType);
     bool isFp4 = (dstType == 40 || dstType == 41);  // ACL_FLOAT4_E2M1 or ACL_FLOAT4_E1M2
+
+    // TEST_INPUT_DTYPE: "bf16" (default) or "fp16"
+    bool useFp16Input = false;
+    aclDataType inputAclType = aclDataType::ACL_BF16;
+    const char* envInputDtype = std::getenv("TEST_INPUT_DTYPE");
+    if (envInputDtype && std::string(envInputDtype) == "fp16") {
+        useFp16Input = true;
+        inputAclType = aclDataType::ACL_FLOAT16;
+    }
+    LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, quant_alg=%ld, round_mode=%s\n",
+              dstType, useFp16Input ? "fp16" : "bf16", quantAlg, roundMode);
 
     int64_t xShapeSize     = GetShapeSize(xShape);
     int64_t gammaShapeSize = GetShapeSize(gammaShape);
@@ -252,34 +328,36 @@ int main()
         SaveBinaryFile("input_beta_fp32.bin", betaFp32.data(), betaFp32.size() * sizeof(float));
     }
 
-    // Convert fp32 -> bf16 (stored as uint16_t)
-    std::vector<uint16_t> x1Bf16(xShapeSize);
-    std::vector<uint16_t> x2Bf16(xShapeSize);
-    std::vector<uint16_t> gammaBf16(gammaShapeSize);
+    // Convert fp32 -> bf16 or fp16 (stored as uint16_t)
+    auto ConvertFn = useFp16Input ? Float32ToFp16 : Float32ToBf16;
+
+    std::vector<uint16_t> x1Half(xShapeSize);
+    std::vector<uint16_t> x2Half(xShapeSize);
+    std::vector<uint16_t> gammaHalf(gammaShapeSize);
 
     for (int64_t i = 0; i < xShapeSize; i++) {
-        x1Bf16[i] = Float32ToBf16(x1Fp32[i]);
+        x1Half[i] = ConvertFn(x1Fp32[i]);
     }
     for (int64_t i = 0; i < xShapeSize; i++) {
-        x2Bf16[i] = Float32ToBf16(x2Fp32[i]);
+        x2Half[i] = ConvertFn(x2Fp32[i]);
     }
     for (int64_t i = 0; i < gammaShapeSize; i++) {
-        gammaBf16[i] = Float32ToBf16(gammaFp32[i]);
+        gammaHalf[i] = ConvertFn(gammaFp32[i]);
     }
 
-    std::vector<uint16_t> betaBf16(gammaShapeSize);
+    std::vector<uint16_t> betaHalf(gammaShapeSize);
     if (useBeta) {
         for (int64_t i = 0; i < gammaShapeSize; i++) {
-            betaBf16[i] = Float32ToBf16(betaFp32[i]);
+            betaHalf[i] = ConvertFn(betaFp32[i]);
         }
     }
 
-    // Save bf16 input data (the actual data sent to device)
-    SaveBinaryFile("input_x1.bin", x1Bf16.data(), x1Bf16.size() * sizeof(uint16_t));
-    SaveBinaryFile("input_x2.bin", x2Bf16.data(), x2Bf16.size() * sizeof(uint16_t));
-    SaveBinaryFile("input_gamma.bin", gammaBf16.data(), gammaBf16.size() * sizeof(uint16_t));
+    // Save converted input data (the actual data sent to device)
+    SaveBinaryFile("input_x1.bin", x1Half.data(), x1Half.size() * sizeof(uint16_t));
+    SaveBinaryFile("input_x2.bin", x2Half.data(), x2Half.size() * sizeof(uint16_t));
+    SaveBinaryFile("input_gamma.bin", gammaHalf.data(), gammaHalf.size() * sizeof(uint16_t));
     if (useBeta) {
-        SaveBinaryFile("input_beta.bin", betaBf16.data(), betaBf16.size() * sizeof(uint16_t));
+        SaveBinaryFile("input_beta.bin", betaHalf.data(), betaHalf.size() * sizeof(uint16_t));
     }
 
     // -----------------------------------------------------------------------
@@ -292,19 +370,19 @@ int main()
     aclTensor* x2Tensor    = nullptr;
     aclTensor* gammaTensor = nullptr;
 
-    ret = CreateAclTensor(x1Bf16, xShape, &x1DeviceAddr, aclDataType::ACL_BF16, &x1Tensor);
+    ret = CreateAclTensor(x1Half, xShape, &x1DeviceAddr, inputAclType, &x1Tensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(x2Bf16, xShape, &x2DeviceAddr, aclDataType::ACL_BF16, &x2Tensor);
+    ret = CreateAclTensor(x2Half, xShape, &x2DeviceAddr, inputAclType, &x2Tensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(gammaBf16, gammaShape, &gammaDeviceAddr, aclDataType::ACL_BF16, &gammaTensor);
+    ret = CreateAclTensor(gammaHalf, gammaShape, &gammaDeviceAddr, inputAclType, &gammaTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     void* betaDeviceAddr = nullptr;
     aclTensor* betaTensor = nullptr;
     if (useBeta) {
-        ret = CreateAclTensor(betaBf16, betaShape, &betaDeviceAddr, aclDataType::ACL_BF16, &betaTensor);
+        ret = CreateAclTensor(betaHalf, betaShape, &betaDeviceAddr, inputAclType, &betaTensor);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
 
@@ -329,9 +407,8 @@ int main()
                                 aclDataType::ACL_FLOAT8_E8M0, &mxscaleTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // x_out: bf16 [2, 128], 2 bytes per element
-    ret = CreateOutputAclTensor(xOutShape, 2, &xOutDeviceAddr,
-                                aclDataType::ACL_BF16, &xOutTensor);
+    // x_out: same dtype as input (bf16 or fp16), 2 bytes per element
+    ret = CreateOutputAclTensor(xOutShape, 2, &xOutDeviceAddr, inputAclType, &xOutTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // -----------------------------------------------------------------------
@@ -341,8 +418,8 @@ int main()
     aclOpExecutor* executor = nullptr;
 
     ret = aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
-        x1Tensor, x2Tensor, gammaTensor,
-        epsilon, dstType, quantAlg,
+        x1Tensor, x2Tensor, gammaTensor, betaTensor,
+        epsilon, dstType, quantAlg, roundMode,
         yTensor, mxscaleTensor, xOutTensor,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
@@ -418,9 +495,26 @@ int main()
         LOG_PRINT("  mxscale[%ld] = 0x%02X\n", i, mxscaleHostData[i]);
     }
 
-    LOG_PRINT("\n--- x_out (bf16, raw hex) first 16 elements ---\n");
+    LOG_PRINT("\n--- x_out (%s, raw hex) first 16 elements ---\n", useFp16Input ? "fp16" : "bf16");
     for (int i = 0; i < 16 && i < xOutNumElem; i++) {
         LOG_PRINT("  x_out[%d] = 0x%04X\n", i, xOutHostData[i]);
+    }
+
+    // Save test metadata for golden comparison
+    {
+        FILE* fp = fopen("test_meta.txt", "w");
+        if (fp) {
+            fprintf(fp, "rows=%ld\n", numRows);
+            fprintf(fp, "cols=%ld\n", numCols);
+            fprintf(fp, "scale_dim=%ld\n", scaleDim);
+            fprintf(fp, "dst_type=%ld\n", dstType);
+            fprintf(fp, "input_dtype=%s\n", useFp16Input ? "fp16" : "bf16");
+            fprintf(fp, "quant_alg=%ld\n", quantAlg);
+            fprintf(fp, "round_mode=%s\n", roundMode);
+            fprintf(fp, "use_beta=%d\n", useBeta ? 1 : 0);
+            fclose(fp);
+            LOG_PRINT("\nSaved test_meta.txt\n");
+        }
     }
 
     // -----------------------------------------------------------------------
