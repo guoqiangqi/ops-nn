@@ -50,10 +50,7 @@ constexpr uint64_t shapeInputWhiteList[][3] = {
     {1, 3072, 11264},
     {3072, 3072, 11264},
 
-    {256, 2560, 1536},
-    {1, 128, 128},
-    {2, 64, 64},
-    {1, 16, 64},
+    {256, 2560, 1536}
 };
 
 static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP =
