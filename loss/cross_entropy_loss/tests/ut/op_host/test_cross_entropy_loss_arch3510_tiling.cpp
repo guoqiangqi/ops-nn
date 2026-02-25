@@ -50,7 +50,7 @@ static void InitPlatForm(
     map<string, string>& intrinsics, map<string, string>& socVersion)
 {
     string hardwareInfo = R"({
-        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64, "socVersion": "Ascend950}
+        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
     GetPlatFormInfos(hardwareInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
 
