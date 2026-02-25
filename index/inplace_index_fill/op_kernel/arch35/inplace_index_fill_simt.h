@@ -70,7 +70,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
             continue;
         }
         COM_T offset = pIdx * n * q + nIdx * q + qIdx;
+        // AscendC::Simt::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n x[offset]0 = %f;\n", x[offset]);
         x[offset] = fillValue;
+        // AscendC::Simt::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n x[offset]1 = %f;\n fillValue = %f;\n", x[offset], fillValue); 
     }
 }
 // 主函数
@@ -94,7 +96,7 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
 
     // 执行打印，判断kernel侧传入数据是否正确
     COM_T p = tilingData_->p;
-    AscendC::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n p = %d,\n n = %d,\n q = %d\n", p, n, q);
+    AscendC::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n p = %d;\n n = %d;\n q = %d;\n perBlockData = %d;\n usedCoreNum = %d;\n blockIdx = %d;\n", p, n, q, perBlockData, usedCoreNum, blockIdx);
 
     // 执行inplace_index_fill核心逻辑
     if (blockIdx == usedCoreNum - 1) {
