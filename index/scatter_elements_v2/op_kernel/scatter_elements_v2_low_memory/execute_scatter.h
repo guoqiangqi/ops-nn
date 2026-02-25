@@ -34,8 +34,12 @@ public:
         this->workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(workspace));
         
         this->batchSize = tilingData->batchSize;
-        this->rows = tilingData->rows;
-        this->cols = tilingData->cols;
+        this->xDim0 = tilingData->xDim0;
+        this->xDim1 = tilingData->xDim1;
+        this->indicesDim0 = tilingData->indicesDim0;
+        this->indicesDim1 = tilingData->indicesDim1;
+        this->updatesDim0 = tilingData->updatesDim0;
+        this->updatesDim1 = tilingData->updatesDim1;
         this->modeFlag = tilingData->modeFlag;
         this->coreNums = tilingData->coreNums;
         this->dim = tilingData->dim;
@@ -59,7 +63,16 @@ public:
         
     }
 
-    
+    __aicore__ inline void ProcessLastDim() {
+        // batchSize = 1
+        ScatterElementsMteBase<T, U> scatterElementsMteBase;
+        scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+        scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
+        scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+        scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+        scatterElementsMteBase.SetCoreNums(this->coreNums);
+        scatterElementsMteBase.Process();
+    }
 
 private:
     GlobalTensor<T> xGm;
@@ -67,8 +80,12 @@ private:
     GlobalTensor<U> indicesGm;
     GlobalTensor<uint8_t> workspaceGm;
     uint32_t batchSize;
-    uint32_t rows;
-    uint32_t cols;
+    uint64_t xDim0 = 0; // x.shape[0]
+    uint64_t xDim1 = 0; // x.shape[1]
+    uint64_t indicesDim0 = 0; // indices.shape[0]
+    uint64_t indicesDim1 = 0; // indices.shape[1]
+    uint64_t updatesDim0 = 0; // updates.shape[0]
+    uint64_t updatesDim1 = 0; // updates.shape[1]
     uint32_t modeFlag; // 0: scatter, 1: scatter_add
     uint32_t coreNums;
     uint32_t dim; // 1: 中间轴scatter 2: 最后轴scatter
