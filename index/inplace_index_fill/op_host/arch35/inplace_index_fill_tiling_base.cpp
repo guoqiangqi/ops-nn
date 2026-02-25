@@ -15,11 +15,8 @@
  */
 
 #include "inplace_index_fill_tiling_base.h"
-#include "inplace_index_fill_tiling_simt.h"
 #include "log/log.h"
 #include "tiling_base/tiling_templates_registry.h"
-
-// #include "util/math_util.h"
 
 namespace optiling {
 // 定义一个宏，简化错误处理
@@ -30,7 +27,7 @@ namespace optiling {
         }                                  \
     } while (0)
 
-// x value y 数据类型相同，在aclnn处理value数据类型，与x对齐
+// x value数据类型相同，在aclnn处理value数据类型，与x对齐
 static const std::set<ge::DataType> X_SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_FLOAT16, ge::DT_BF16,
                                                        ge::DT_INT8,  ge::DT_UINT8,  ge::DT_INT16,   ge::DT_INT32,
                                                        ge::DT_INT64, ge::DT_BOOL};
@@ -122,10 +119,11 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
     // dim处理
     auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
-    // dim越界判定
-    OP_CHECK_IF(curDim >= xDim, 
-                OP_LOGE(context_->GetNodeName(), "The dim value is out of bounds: dim is %d, range is [0, %d).", curDim, xDim), 
-                return ge::GRAPH_FAILED);
+    // 上述已进行dim范围判断，负值处理后无需额外判断
+    // // dim越界判定
+    // OP_CHECK_IF(curDim >= xDim, 
+    //             OP_LOGE(context_->GetNodeName(), "The dim value is out of bounds: dim is %d, range is [0, %d).", curDim, xDim), 
+    //             return ge::GRAPH_FAILED);
     inputData.dim = curDim;
     inputData.N = xShape.GetDim(curDim);
     CalculatePQ(xShape, curDim, xDim, inputData);
