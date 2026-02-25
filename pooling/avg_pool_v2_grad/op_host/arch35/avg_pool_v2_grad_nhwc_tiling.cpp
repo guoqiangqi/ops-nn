@@ -527,7 +527,7 @@ ge::graphStatus AvgPoolV2GradCommonNHWCTiling::DoLibApiTiling()
 
 ge::graphStatus AvgPoolV2GradCommonNHWCTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;
+    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;  // todo:确定16MB是否使用
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
