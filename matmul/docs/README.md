@@ -11,17 +11,10 @@
 │   	└── tiling.md	   		# 算子tiling实现介绍
 │   ├── get_started			# 开发者入门教程
 │   	├── code_organization.md	# 算子实现代码结构介绍
-│   	├── overview.md	   		# 矩阵乘法介绍
-│   	└── quick_run.md	   	# matmul算子实现及调优示例
+│   	└── overview.md	   		# 矩阵乘法介绍
 │   ├── templates			# matmul算子模板文档
-│   	├── batch_mat_mul_v3	   	# batch_mat_mul_v3算子模板
-│   		├── common.md	   	# batch_mat_mul_v3算子common模板介绍
-│   		└── ...
-│   	├── mat_mul_v3	   	   	# mat_mul_v3算子模板
+│   	└── mat_mul_v3	   	   	# mat_mul_v3算子模板
 │   		├── base.md	   	# mat_mul_v3算子/base模板介绍
-│   		└── ...
-│   	└── quant_batch_matmul	   	# quant_batch_matmul算子模板
-│   		├── msd.md	   	# quant_batch_matmul算子/msd模板介绍
 │   		└── ...
 └── README
 ```
