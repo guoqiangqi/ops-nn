@@ -39,7 +39,7 @@ private:
     GlobalTensor<X_T> yGm_;
     TBuf<QuePosition::VECCALC> idsBuf_;
 
-    const  EmbeddingNoContiguousTilingData* tilingData_ = nullptr;
+    const EmbeddingNoContiguousTilingData* tilingData_ = nullptr;
     TPipe* pipe_ = nullptr;
     COM_T currentCoreElements_ = 0;
     COM_T curIndicesNum_ = 0;
@@ -55,11 +55,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
     COM_T xDim0Stride, COM_T xDim1Stride)
 {
     for (COM_T index = static_cast<COM_T>(Simt::GetThreadIdx()); index < curIndicesNum;
-        index += static_cast<COM_T>(Simt::GetThreadNum())) {
+         index += static_cast<COM_T>(Simt::GetThreadNum())) {
         COM_T idsIndex = indicesBase + index;
         // get indices dim0 dim1 index
         COM_T dim0Idx = Simt::UintDiv(idsIndex, m1, shift1);
         COM_T dim1Idx = idsIndex - dim0Idx * indicesDim1Size;
+
         COM_T indicesIdx = dim0Idx * indicesDim0Stride + dim1Idx * indicesDim1Stride;
         indicesUb[index] = indicesGm[indicesIdx];
     }
@@ -67,7 +68,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
     AscendC::Simt::ThreadBarrier();
 
     for (COM_T index = static_cast<COM_T>(Simt::GetThreadIdx()); index < currentCoreElements;
-        index += static_cast<COM_T>(Simt::GetThreadNum())) {
+         index += static_cast<COM_T>(Simt::GetThreadNum())) {
         COM_T yIndex = yIndexBase + index;
         // get x dim0 dim1 index
         COM_T gatherIdx = Simt::UintDiv(yIndex, m0, shift0);
@@ -100,7 +101,7 @@ template <typename X_T, typename INDICES_T, typename COM_T>
 __aicore__ inline void EmbeddingKernelNoContiguous<X_T, INDICES_T, COM_T>::Process()
 {
     if (GetBlockIdx() >= tilingData_->needCoreNum) {
-       return;
+        return;
     }
     COM_T m0{1};
     COM_T shift0{1};
@@ -110,7 +111,7 @@ __aicore__ inline void EmbeddingKernelNoContiguous<X_T, INDICES_T, COM_T>::Proce
     GetUintDivMagicAndShift(m0, shift0, static_cast<COM_T>(tilingData_->innerSize));
     GetUintDivMagicAndShift(m1, shift1, static_cast<COM_T>(tilingData_->indicesDim1Size));
     LocalTensor<INDICES_T> idsLocal = idsBuf_.Get<INDICES_T>();
- 	 
+
     AscendC::Simt::VF_CALL<ComputeSimt<X_T, INDICES_T, COM_T>>(
         Simt::Dim3(tilingData_->threadNum), (__gm__ X_T*)(xGm_.GetPhyAddr()),
         (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__ubuf__ INDICES_T*)(idsLocal.GetPhyAddr()),
