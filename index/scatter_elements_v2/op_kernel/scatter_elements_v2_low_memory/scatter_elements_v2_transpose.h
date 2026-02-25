@@ -28,6 +28,7 @@
  * T: uint8 U: half
  * T: int8 U: half
  * T: bool U: half
+ * todo: 未考虑rows是这块的rows。行与行之间有间隔。
  */
 
 #ifndef SCATTER_ELEMENTS_TRANSPOSE_H

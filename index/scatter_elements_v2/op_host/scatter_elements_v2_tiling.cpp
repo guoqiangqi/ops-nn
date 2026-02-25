@@ -226,7 +226,6 @@ public:
 private:
     ScatterElementsV2TilingData tilingData;
     gert::TilingContext* tilingContext = nullptr;
-    int32_t needTranspose = 1;
     int32_t mode = 0;
     int32_t updatesIsScalar = 0;
     uint64_t xDim0 = 1;
@@ -235,6 +234,8 @@ private:
     uint64_t indicesDim1 = 1;
     uint64_t updatesDim0 = 1;
     uint64_t updatesDim1 = 1;
+    uint64_t batchSize = 1;
+    uint64_t realDim = 0;
     uint32_t tilingKey = 0;
     uint64_t usedCoreNum = 0;
     uint64_t eachNum = 1;
@@ -352,7 +353,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    uint32_t realDim = 0;
     if (*dim < 0) {
         realDim = *dim + inputDimNum;
     } else {
@@ -561,7 +561,7 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "max_ub: %lu.", max_ub);
 }
 
-bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t realDim, size_t inputDimNum) const {
+bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t inputDimNum) const {
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
@@ -570,12 +570,9 @@ bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t realDim, size_t inputDimN
         updatesShape = indicesShape;
     }
 
-    size_t tasks = 1;
-    // 二维首轴
-    if (realDim == 0 && inputDimNum == TWO_DIM) {
-        tasks *= indicesShape.GetDim(1);
-    }
-    // 多维首轴 要求后面维度完全相同
+    // 二维首轴完全支持
+    
+    // 多维首轴 要求后面维度完全相同，二维不要求尾轴相同
     if (realDim == 0 && inputDimNum != TWO_DIM) {
         for (size_t i = 1; i < inputDimNum; i++) {
             auto varDimValue = inputShape.GetDim(i);
@@ -585,12 +582,10 @@ bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t realDim, size_t inputDimN
                 OP_LOGD("ScatterElementsV2", "Low memory when realDim = 0, only support var、indices、updates dim equal.");
                 return false;
             }
-            tasks *= indicesDimValue;
         }
     }
     // 尾轴 要求前面维度除了第一维度外完全相同
     if (realDim == inputDimNum - 1) {
-        tasks *= indicesShape.GetDim(0);
         for (size_t i = 1; i < inputDimNum - 1; i++) {
             auto varDimValue = inputShape.GetDim(i);
             auto indicesDimValue = indicesShape.GetDim(i);
@@ -599,22 +594,33 @@ bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t realDim, size_t inputDimN
                 OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support var、indices、updates dim equal.");
                 return false;
             }
-            tasks *= indicesDimValue;
         }
     }
-    if (inputShape.GetDim(realDim) > NO_TRANSPOSE_DIM_MAX) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support var dim value in axis <= 256.");
-        return false;
+    // 中轴，要求后面维度完全相同，前面维度除第一维外相同
+    if (inputDimNum > TWO_DIM && realDim > 0 && realDim < inputDimNum - 1) {
+        // 检测[1, realDim)区间上的维度是否相同
+        for (size_t i = 1; i < realDim; i++) {
+            auto varDimValue = inputShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(varDimValue == indicesDimValue && varDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2", "Low memory when realDim is middle axis, only support var、indices、updates dim equal in [1, realDim) range.");
+                return false;
+            }
+        }
+        
+        // 检测[realDim+1, inputDimNum)区间上的维度是否相同
+        for (size_t i = realDim + 1; i < inputDimNum; i++) {
+            auto varDimValue = inputShape.GetDim(i);
+            auto indicesDimValue = indicesShape.GetDim(i);
+            auto updatesDimValue = updatesShape.GetDim(i);
+            if (!(varDimValue == indicesDimValue && varDimValue == updatesDimValue)) {
+                OP_LOGD("ScatterElementsV2", "Low memory when realDim is middle axis, only support var、indices、updates dim equal in [realDim+1, inputDimNum) range.");
+                return false;
+            }
+        }
     }
 
-    if (tasks < NO_TRANSPOSE_TASKS_MIN) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support var tasks >= 768.");
-        return false;
-    }
-    if (indicesShape.GetDim(realDim) != updatesShape.GetDim(realDim)) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support indices and updates dim value equal in axis");
-        return false;
-    }
     return true;
 }
 
@@ -626,10 +632,7 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
 
     auto attrs = tilingContext->GetAttrs();
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
-    if (inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support var float or bool.");
-        return false;
-    }
+    // 支持所有数据类型
 
     const int* dim = (attrs->GetAttrPointer<int>(0));
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
@@ -639,14 +642,10 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto inputDimNum = inputShape.GetDimNum();
-    uint32_t realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    if (updatesShape.GetDimNum() == indicesShape.GetDimNum() && strcmp(reduce, "none") == 0 && 
-        realDim == inputDimNum - 1 && inputDtype == ge::DT_FLOAT) {
-        OP_LOGD("ScatterElementsV2 when reduce=none, axis=-1 and fp32 will use original.");
-        return false;
-    }
+    realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
+    // 尾轴场景统一走新分支
 
-    if ((updatesShape.GetDimNum() == 1 && updatesShape.GetDim(0) == 1) || updatesShape.GetDimNum() == 0) {
+    if (updatesShape.GetDimNum() == 0) {
         OP_LOGD("ScatterElementsV2", "updates is scalar Tensor.");
         updatesShape = indicesShape;
     }
@@ -658,16 +657,14 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
         OP_LOGD("ScatterElementsV2", "Low memory not reduce=mul.");
         return false;
     }
-    if (realDim != 0 && realDim != inputDimNum - 1) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support axis in first dim or last dim.");
-        return false;
-    }
-    return CacheOpShapeCheck(realDim, inputDimNum);
+    // 支持dim任意维度
+    return CacheOpShapeCheck(inputDimNum);
 }
 
 ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     ScatterElementsV2TilingData tiling;
-    tiling.set_needTranspose(needTranspose);
+    tiling.set_batchSize(batchSize);
+    tiling.set_realDim(realDim);
     tiling.set_mode(mode);
     tiling.set_coreNums(usedCoreNum);
     tiling.set_updatesIsScalar(updatesIsScalar);
@@ -677,7 +674,8 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     tiling.set_indicesDim1(indicesDim1);
     tiling.set_updatesDim0(updatesDim0);
     tiling.set_updatesDim1(updatesDim1);
-    OP_LOGD(tilingContext, "needTranspose: %d.", needTranspose);
+    OP_LOGD(tilingContext, "batchSize: %lu.", batchSize);
+    OP_LOGD(tilingContext, "realDim: %lu.", realDim);
     OP_LOGD(tilingContext, "mode: %d.", mode);
     OP_LOGD(tilingContext, "coreNums: %d.", usedCoreNum);
     OP_LOGD(tilingContext, "updatesIsScalar: %d.", updatesIsScalar);
@@ -690,7 +688,24 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t *currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkSpace[0] = workspaceSize;
+    auto sizeOfVar = 4;
+    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+    if (ge::DT_INT8 == inputDtype || ge::DT_UINT8 == inputDtype || ge::DT_BOOL == inputDtype) {
+        sizeOfVar = 2;
+    }
+
+    if (batchSize == 1 && realDim == 1) { // 首轴需要转置
+        auto targetParts = indicesDim1 / usedCoreNum; // 一份coreNum，可切成多少份
+        targetParts = targetParts > 0 ? targetParts : 1;
+        targetParts = targetParts > 5 ? 5 : targetParts;
+        auto partSize = indicesDim1 / targetParts; // 每个part的大小
+        workspaceSize += partSize * xDim0 * sizeOfVar + partSize * indicesDim0 * sizeof(int32_t) + partSize * indicesDim0 * sizeOfVar; // var额外内存、索引额外内存、updates额外内存
+    }
+
+    if (batchSize > 1 && realDim == 1) { // 中轴需要转置
+        workspaceSize += xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) + updatesDim0 * updatesDim1 * sizeOfVar; // var额外内存、索引额外内存、updates额外内存
+    }
+
     tilingContext->SetBlockDim(usedCoreNum);
     tilingContext->SetTilingKey(0);
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
@@ -719,14 +734,12 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
         updatesIsScalar = 0;
     }
     auto inputDimNum = inputShape.GetDimNum();
-    uint32_t realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    if (realDim == 0) {
-        needTranspose = 1;
-    } else {
-        needTranspose = 0;
-    }
+    realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
 
     if (realDim == 0) {
+        // 首轴场景
+        batchSize = 1;
+        realDim = 1;
         xDim0 = inputShape.GetDim(0);
         indicesDim0 = indicesShape.GetDim(0);
         updatesDim0 = updatesShape.GetDim(0);
@@ -735,7 +748,24 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
             indicesDim1 *= indicesShape.GetDim(i);
             updatesDim1 *= updatesShape.GetDim(i);
         }
+    } else if (realDim > 0 && realDim < inputDimNum - 1) {
+        // 中轴场景，输入大于二维
+        for (size_t i = 0; i < realDim; i++) {
+            batchSize *= indicesShape.GetDim(i);
+        }
+        xDim0 = inputShape.GetDim(realDim);
+        indicesDim0 = indicesShape.GetDim(realDim);
+        updatesDim0 = updatesShape.GetDim(realDim);
+        for (size_t i = realDim + 1; i < inputDimNum; i++) {
+            xDim1 *= inputShape.GetDim(i);
+            indicesDim1 *= indicesShape.GetDim(i);
+            updatesDim1 *= updatesShape.GetDim(i);
+        }
+        realDim = 1;
     } else {
+        // 尾轴场景
+        batchSize = 1;
+        realDim = 2;
         xDim1 = inputShape.GetDim(inputDimNum - 1);
         indicesDim1 = indicesShape.GetDim(inputDimNum - 1);
         updatesDim1 = updatesShape.GetDim(inputDimNum - 1);
