@@ -31,6 +31,9 @@ constexpr uint32_t THREAD_NUM = 512;
 constexpr uint8_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE>
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q);
+
+template <typename T, typename INDEX_TYPE>
 class IndexFillSimtImpl {
 public:
     __aicore__ inline IndexFillSimtImpl(const IndexFillSimtTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
@@ -133,6 +136,39 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
 {
     // 将x复制搬运到y上
     CopyTensor();
+
+    // 同步等待
+    SyncAll();
+
+    // 执行index_fill核心逻辑
+    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
+        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, tilingData_->indices_num, tilingData_->p, tilingData_->n, tilingData_->q);
+}
+
+template <typename T, typename INDEX_TYPE>
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q)
+{
+    uint64_t threadIdx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+    uint64_t threadNum = static_cast<uint64_t>(Simt::GetBlockNum() * Simt::GetThreadNum());
+    uint64_t totalNum = static_cast<uint64_t>(indices_num * p * q);
+
+    uint64_t slice_size = p * q;
+    uint64_t shift = 0;
+    uint64_t magic = 0;
+    GetUintDivMagicAndShift(magic, shift, slice_size);
+
+    uint64_t shift_q = 0;
+    uint64_t magic_q = 0;
+    GetUintDivMagicAndShift(magic_q, shift_q, static_cast<uint64_t>(q));
+    for (uint64_t i = threadIdx; i < totalNum; i += threadNum) {
+        uint64_t sliceId = Simt::UintDiv(i, magic, shift);
+        uint64_t innerId = i - (sliceId * slice_size);
+        uint64_t nIdx = indices[sliceId];
+        uint64_t pIdx = Simt::UintDiv(innerId, magic_q, shift_q);
+        uint64_t qOffset =  innerId - (pIdx * q);
+        uint64_t offset = pIdx * n * q + nIdx * q + qOffset;
+        y[offset] = value;
+    }
 }
 
 } // namespace IndexFillNS
