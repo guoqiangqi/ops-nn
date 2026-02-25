@@ -40,21 +40,6 @@ using namespace Ops::NN;
 using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
 
-#define DEPRECATED_API_WARN_ONCE(isHaveDeprecated, oldApiName, newApiName)               \
-    do {                                                                                 \
-        static bool isFirstWarn = true;                                                  \
-        if (isFirstWarn){                                                                \
-            if((isHaveDeprecated)){                                                        \
-                OP_LOGW("%s is deprecated, use %s instead", (oldApiName), (newApiName)); \
-            } else {                                                                     \
-                OP_LOGW("%s is scheduled to be deprecated in December 2026, "                                                                                    \
-                            "and will be replaced by the %s. "                                                                                                   \
-                            "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", (oldApiName), (newApiName)); \
-            }                                                                            \
-            isFirstWarn = false;                                                         \
-        }                                                                                \
-    } while(0)
-
 namespace {
 static const int64_t SPLIT_K_MULTI = 8;
 static const int64_t MKN_MAX = 8000000000;
