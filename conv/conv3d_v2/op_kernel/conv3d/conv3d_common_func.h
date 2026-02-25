@@ -16,6 +16,7 @@
 #ifndef CONV3D_COMMON_FUNC_H
 #define CONV3D_COMMON_FUNC_H
 
+
 #include "conv3d_common_init_func.h"
 #include "conv3d_common_set_func.h"
 #include "quant_conv3d_common_func.h"
