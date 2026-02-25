@@ -24,14 +24,13 @@ using namespace optiling::matmul_v3_advanced;
 // ------------------------------ CalL1Tiling -------------------------------------------//
 void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
 {
-    uint64_t totalL1Size = availableL1Size;
     uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
-    runInfo.depthA1 = totalL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
-    runInfo.depthB1 = totalL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
+    runInfo.depthA1 = availableL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
+    runInfo.depthB1 = availableL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
 
     uint64_t depthASize = runInfo.depthA1 * runInfo.baseM * runInfo.baseK * args.aDtypeSize;
     uint64_t depthBSize = runInfo.depthB1 * runInfo.baseN * runInfo.baseK * args.bDtypeSize;
-    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
+    if (depthASize + depthBSize > availableL1Size - reserveBTSize) {
         if (runInfo.baseM <= runInfo.baseN) {
             runInfo.depthA1 = std::max(runInfo.depthA1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
         } else {
@@ -61,7 +60,7 @@ void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, cons
     return;
 }
 
-void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, uint64_t availableL1Size)
+void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
 {
     runInfo.stepM = 1UL;
     runInfo.stepN = 1UL;
