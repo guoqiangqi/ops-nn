@@ -319,7 +319,60 @@ static ge::graphStatus Tiling4ReverseV2(gert::TilingContext* context) {
   // get compile info
   const ReverseV2CompileInfo* compile_info = static_cast<const ReverseV2CompileInfo*>(context->GetCompileInfo());
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-  return ReverseV2TilingForAscendC(context);
+  if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+    return ReverseV2TilingForAscendC(context);
+  }
+  OP_LOGD(context->GetNodeName(), "begin to do Tiling4ReverseV2.");
+  auto runtime_x_shape_ptr = context->GetInputShape(0);
+  OP_CHECK_NULL_WITH_CONTEXT(context, runtime_x_shape_ptr);
+  const gert::Shape& x_shape = Ops::NN::OpTiling::EnsureNotScalar(runtime_x_shape_ptr->GetStorageShape());
+
+  OP_LOGD(context->GetNodeName(), "will do GetAxisToReverseRunInfo.");
+  ReverseRunInfo run_info;
+  run_info.Init();
+  constexpr size_t input_axis = 1;
+  OP_CHECK_IF(!GetAxisToReverseRunInfo(context, x_shape, input_axis, run_info),
+                  OP_LOGE(context->GetNodeName(), "do GetAxisToReverseRunInfo failed."),
+                  return ge::GRAPH_FAILED);
+  OP_LOGD(context->GetNodeName(), "after GetAxisToReverseRunInfo, run info: %s.",
+          run_info.OriginInfoToString().c_str());
+  OP_CHECK_IF(
+      run_info.shape_size == 0,
+      OP_LOGE(context->GetNodeName(), "reverse donot support empty tensor, shape is %s.",
+                                      Ops::Base::ToString(x_shape).c_str()),
+      return ge::GRAPH_FAILED);
+
+  run_info.reverse_shape[run_info.real_shape_size] = compile_info->dtype_rate;
+  run_info.shape_size = run_info.shape_size * compile_info->dtype_rate;
+  run_info.real_shape_size += 1;
+  OP_LOGD(context->GetNodeName(), "after add dtype_rate, run info: %s.", run_info.OriginInfoToString().c_str());
+
+  // do merge to reverse
+  OP_LOGD(context->GetNodeName(), "will do MergedAxes.");
+  MergedAxes(run_info);
+  OP_LOGD(context->GetNodeName(), "after MergedAxes, run info: %s.", run_info.MergeInfoToString().c_str());
+
+  OP_LOGD(context->GetNodeName(), "will to do SplitAxes.");
+  SplitAxes(compile_info, run_info);
+  OP_LOGD(context->GetNodeName(), "after SplitAxes, run info: %s.", run_info.MergeInfoToString().c_str());
+
+  ResizeV2TilingData* tiling_data_ptr = context->GetTilingData<ResizeV2TilingData>();
+  OP_CHECK_NULL_WITH_CONTEXT(context, tiling_data_ptr);
+  tiling_data_ptr->Init();
+
+  ReverseInnerCutInfo inner_cut_info{0, 0, 0};
+  inner_cut_info.inner_max_count = CalcTilingKey(run_info, compile_info, tiling_data_ptr);
+
+  DoInnerCut(run_info, tiling_data_ptr->tiling_key, inner_cut_info);
+
+  SetTilingData(run_info, compile_info, inner_cut_info, tiling_data_ptr);
+
+  OP_LOGD(context->GetNodeName(), "get tiling info: %s.", tiling_data_ptr->ToString().c_str());
+  // set block dim
+  context->SetBlockDim(compile_info->core_num);
+  OP_LOGD(context->GetNodeName(), "end to do Tiling4ReverseV2.");
+
+  return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingPrepareReverseV2ForAscendC(gert::TilingParseContext *context)
