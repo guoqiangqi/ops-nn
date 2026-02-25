@@ -34,7 +34,7 @@
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
-static constexpr uint64_t IN_EMPTY_TENSOR_PRIORITY = 8000;
+static constexpr uint64_t IN_REDUCE_EMPTY_PRIORITY = 5000;
 static constexpr uint64_t IN_AR_FULL_REDUCE_PRIORITY = 9000;
 static constexpr uint64_t IN_AR_WELFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
@@ -83,7 +83,7 @@ protected:
     ge::graphStatus CheckXYShapeValid();
     ge::graphStatus CheckGammaBettaShapeValid();
     ge::graphStatus CheckMeanVarianceShapeValid();
-    ge::graphStatus CheckShapeAllNotNegtive(gert::Shape& shape);
+    ge::graphStatus CheckShapeAllNotNegative(gert::Shape& shape);
 protected:
     int64_t a1;
     int64_t a0;
@@ -107,6 +107,23 @@ protected:
     gert::Shape xStorageShape;
 };
 
+class InstanceNormReduceEmptyTiling : public InstanceNormRegbaseTilingBase {
+public:
+    explicit InstanceNormReduceEmptyTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
+    {}
+    ~InstanceNormReduceEmptyTiling() override = default;
+    void Reset(gert::TilingContext* context) override;
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling();
+    ge::graphStatus PostTiling() override;
+    bool IsValidwelfordTileLength(int64_t welfordTileLength);
+    int64_t GammaBetaTypeSize = 1;
+private:
+    InstanceNormReduceEmptyTilingData td_;
+};
 
 class InstanceNormARFullReduceTiling : public InstanceNormRegbaseTilingBase {
 public:
