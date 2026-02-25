@@ -18,6 +18,7 @@
 #include <numeric>
 #include <unistd.h>
 #include <type_traits>
+#include "../../../op_kernel/arch35/max_pool_with_argmax_struct_common.h"
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
