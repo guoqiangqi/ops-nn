@@ -40,6 +40,17 @@ using namespace Ops::NN;
 using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
 
+#define DEPRECATED_API_WARN_ONCE(oldApiName, newApiName)     \
+    do {                                                     \
+        static bool isFirstWarn = true;                      \
+        if (isFirstWarn) {                                   \
+            OP_LOGW("%s is scheduled to be deprecated in December 2026, "                                                                                    \
+                        "and will be replaced by the %s. "                                                                                                   \
+                        "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", (oldApiName), (newApiName)); \
+            isFirstWarn = false;                             \
+        }                                                    \
+    } while(0)
+
 namespace {
 static const int64_t SPLIT_K_MULTI = 8;
 static const int64_t MKN_MAX = 8000000000;
@@ -1646,16 +1657,6 @@ const aclTensor* ExecGemmV3Op(
     CHECK_RET(castOut != nullptr, nullptr);
 
     return castOut;
-}
-
-void FirstPrint(bool& isFirstToPrint, const char* oldInterfaceName, const char* newInterfaceName)
-{
-    if (isFirstToPrint) {
-        OP_LOGW("%s is scheduled to be deprecated in December 2026, "
-                    "and will be replaced by the %s. "
-                    "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.", oldInterfaceName, newInterfaceName);
-        isFirstToPrint = false;
-    }
 }
 
 bool IsInputSupportFp32() {
