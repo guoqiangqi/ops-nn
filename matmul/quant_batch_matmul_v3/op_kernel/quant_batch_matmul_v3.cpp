@@ -37,15 +37,18 @@
 #define __aicore__ [aicore]
 #endif
 #include "kernel_operator.h"
-#include "utils/kernel/common.h"
+// #include "utils/kernel/common.h"
+#include "../transpose_batch_mat_mul/utils/common.h"
 #include "utils/kernel/mem.h"
-#include "utils/kernel/iterator.h"
+// #include "utils/kernel/iterator.h"
+#include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "utils/kernel/mma.h"
-#include "utils/kernel/utils.h"
+// #include "utils/kernel/utils.h"
+#include "../transpose_batch_mat_mul/utils/utils.h"
 #include "utils/kernel/simd.h"
 
 #define __force_inline__ inline __attribute__((always_inline))
-
+using namespace PpMatMulNS;
 namespace {
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN_INT8 = 32768;
 constexpr uint32_t BLOCK_SIZE_16 = 16;
@@ -102,7 +105,7 @@ public:
 
     __aicore__ __force_inline__ void Init(__gm__ uint8_t *__restrict__ A, __gm__ uint8_t *__restrict__ B,
                                           __gm__ uint8_t *__restrict__ bias, __gm__ uint8_t *__restrict__ scale,
-                                          __gm__ uint8_t *__restrict__ C, PpMatmulTilingData *tiling_data)
+                                          __gm__ uint8_t *__restrict__ C, PpMatmulTilingDataQuant *tiling_data)
     {
         gm_a.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(A));
         gm_b.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(B));
@@ -694,7 +697,7 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     }
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
     GET_TILING_DATA(tilingData, tiling);
-    // GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tiling);
+    // GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingDataQuant, tilingData, tiling);
     SetPadding<uint64_t>((uint64_t)0x0);
     // SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
     SetAtomicnone();

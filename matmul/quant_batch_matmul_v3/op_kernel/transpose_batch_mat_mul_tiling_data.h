@@ -36,7 +36,7 @@ struct alignas(8) TBMMTilingData{
 
 // #pragma pack(push, 8)
 // // 8 means 8 bytes aligned
-// struct alignas(8) PpMatmulTilingData
+// struct alignas(8) PpMatmulTilingDataQuant
 // {
 //     uint32_t batch;
 //     uint32_t m;
