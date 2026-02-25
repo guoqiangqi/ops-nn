@@ -255,8 +255,6 @@ template <typename T>
 __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
                                         LocalTensor<float> &xSquared, int64_t calCount)
 {
-
-#if __CCE_AICORE__ == 330
     Muls(tempRes, castFp32, ERF_SQRT_TWO_REC, calCount);
     PiperBarrier<PIPE_V>();
 
@@ -275,8 +273,12 @@ __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32
     // x * gelu
     Mul(castFp32, castFp32, tempRes, calCount);
     PipeBarrier<PIPE_V>();
-
+}
 #else
+template <typename T>
+__aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
+                                        LocalTensor<float> &xSquared, int64_t calCount)
+{
     Maxs(castFp32, castFp32, ERF_MAX, calCount);
     PipeBarrier<PIPE_V>();
     Mins(tempRes, castFp32, ERF_MIN, calCount);
@@ -328,7 +330,6 @@ __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32
 
     Div(castFp32, castFp32, tempRes, calCount);
     PipeBarrier<PIPE_V>();
-#endif
 }
 #endif
 
