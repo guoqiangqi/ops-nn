@@ -60,8 +60,8 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false);
-            // .ExtendCfgInfo("opFile.value", "adaptive_avg_pool3d_apt")
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "adaptive_avg_pool3d_apt");
 
         this->AICore().AddConfig("ascend950", aicore_config_950);
         this->AICore().AddConfig("ascend310p", ascend310p_config);
