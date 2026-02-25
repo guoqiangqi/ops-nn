@@ -13,6 +13,7 @@
  * \brief
  */
 #include "op_util.h"
+#include "log/log.h"
 #include "infershape_broadcast_util.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
