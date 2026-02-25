@@ -111,7 +111,7 @@ static void DoCELossGradRegbaseNoWeightTilingCase(std::initializer_list<int64_t>
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -137,10 +137,10 @@ static void DoCELossGradRegbaseNoWeightTilingCase(std::initializer_list<int64_t>
                       .NodeInputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, targetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>(reduction)},
-                                  {"ignore_index", ge::AnyValue::CreateFrom<int64_t>(ignore)},
-                                  {"label_smoothing", ge::AnyValue::CreateFrom<float>(labelSmooth)},
-                                  {"lse_square_scale_for_zloss", ge::AnyValue::CreateFrom<float>(0.0)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)},
+                                  {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(ignore)},
+                                  {"label_smoothing", Ops::NN::AnyValue::CreateFrom<float>(labelSmooth)},
+                                  {"lse_square_scale_for_zloss", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -197,7 +197,7 @@ static void DoCELossGradRegbaseHasWeightTilingCase(std::initializer_list<int64_t
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -225,10 +225,10 @@ static void DoCELossGradRegbaseHasWeightTilingCase(std::initializer_list<int64_t
                       .NodeInputTd(2, targetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>(reduction)},
-                                  {"ignore_index", ge::AnyValue::CreateFrom<int64_t>(ignore)},
-                                  {"label_smoothing", ge::AnyValue::CreateFrom<float>(labelSmooth)},
-                                  {"lse_square_scale_for_zloss", ge::AnyValue::CreateFrom<float>(0.0)}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)},
+                                  {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(ignore)},
+                                  {"label_smoothing", Ops::NN::AnyValue::CreateFrom<float>(labelSmooth)},
+                                  {"lse_square_scale_for_zloss", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
