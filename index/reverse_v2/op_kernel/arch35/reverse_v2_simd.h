@@ -25,8 +25,8 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "platform/platform_info.h"
-#include "util/math_util.h"
-#include "util/platform_util.h"
+#include "op_kernel/math_util.h"
+#include "op_kernel/platform_util.h"
 
 namespace ReverseV2
 {
@@ -87,6 +87,7 @@ private:
 __aicore__ inline void ReverseV2Simd::Init(GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData,
                                            TPipe* pipe)
 {
+    printf("===========ReverseV2Simd========");
     pipe_ = pipe;
     tilingData_ = tilingData;
     xGm_.SetGlobalBuffer((__gm__ int8_t*)x);

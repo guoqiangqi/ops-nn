@@ -22,7 +22,6 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_REVERSE_H_
 
 #include <nlohmann/json.hpp>
-#include "common/runtime2_util.h"
 
 #define OPS_CHECK_NULL_WITH_CONTEXT_RET(context, ptr, ret)                                       \
 if ((ptr) == nullptr) {                                                                        \
