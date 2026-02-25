@@ -75,7 +75,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
     auto xShape = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
     xStorageShape = xShape->GetStorageShape();
-    if (CheckShapeAllPositive(xStorageShape) != ge::GRAPH_SUCCESS) {
+    if (CheckShapeAllNotNegative(xStorageShape) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context_->GetNodeName(), "Not supported shape info.");
         return ge::GRAPH_FAILED;
     }
@@ -128,6 +128,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Not supported format.");
         return ge::GRAPH_FAILED;
     }
+    OP_CHECK_IF(a1 <= 0 || a0 <= 0, 
+        OP_LOGE(context_->GetNodeName(),"Input dims N (=%ld) and C (=%ld) must be positive (>0).", a1, a0),
+        return ge::GRAPH_FAILED);
 
     if (CheckDtypeValid() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context_->GetNodeName(), "Not supported datatype info.");
@@ -350,13 +353,13 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InstanceNormRegbaseTilingBase::CheckShapeAllPositive(gert::Shape& shape)
+ge::graphStatus InstanceNormRegbaseTilingBase::CheckShapeAllNotNegative(gert::Shape& shape)
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(
-            shape.GetDim(i) <= 0,
+            shape.GetDim(i) < 0,
             OP_LOGE(
-                context_->GetNodeName(), "Dim %lu of input expect be positive, but actual %ld.", i, shape.GetDim(i)),
+                context_->GetNodeName(), "Dim %lu of input expect be not negative, but actual %ld.", i, shape.GetDim(i)),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
