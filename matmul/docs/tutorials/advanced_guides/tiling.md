@@ -12,9 +12,7 @@ Tiling Key是一个算子内为了区分不同的实现而将kernel代码进行�
 
 ## Tiling Data
 
-Tiling Data中包含了切分算法的相关参数，如数据维度、每次搬运的块大小、总共循环多少次等信息，以C++结构体的方式定义、访问和修改。
-
-## 关键Tiling参数介绍
+Tiling Data中包含了切分算法的相关参数，如数据维度、每次搬运的块大小、总共循环多少次等信息，以C++结构体的方式定义、访问和修改。以下列出了matmul计算过程中的关键Tiling参数、数据类型及其含义说明，完整的Tiling data信息可参阅[Tiling结构体说明文档](https://developer.huawei.com/consumer/cn/doc/hiai-References/cannkit-tcubetiling-structure-0000002123077278)。
 
 | 参数名称                              | 数据类型 | 说明                                                         |
 | ------------------------------------- | -------- | ------------------------------------------------------------ |
@@ -26,11 +24,9 @@ Tiling Data中包含了切分算法的相关参数，如数据维度、每次搬
 | stepM, stepN                          | int      | stepM表示左矩阵在A1中缓存的bufferM方向上baseM的倍数，stepN表示右矩阵在B1中缓存的bufferN方向上baseN的倍数，取值大于0 |
 | iterateOrder                          | int      | 一次Iterate会计算出[baseM, baseN]大小的C矩阵分片，Iterate完成后，Matmul会自动偏移下一次Iterate输出的C矩阵位置，iterateOrder表示自动偏移的顺序：0表示先往M轴方向偏移再往N轴方向偏移、1表示先往N轴方向偏移再往M轴方向偏移 |
 
-
-
 ## 单核Tiling接口
 
-单核的Matmul tiling会将用户设置的singleM、singleN、singleK切分为多份baseM、baseN、baseK供MatmulAPI计算。 
+单核的Matmul tiling会将用户设置的singleM、singleN、singleK切分为多份baseM、baseN、baseK供MatmulAPI计算。
 
 Matmu API在取矩阵数据和写数据时，需要感知到原始矩阵的内存排布，所以需要设置OrgShape，但实际参与Matmul计算的shape可以是原始shape中的一部分，所以需要设置singleM,singleN, singleK。
 
@@ -44,3 +40,22 @@ Matmu API在取矩阵数据和写数据时，需要感知到原始矩阵的内�
 
 用户可以根据业务需要，限制部分singleCore shape的部分维度的大小，比如使用SetSingleShape限制singleCoreM的大小，如不设置或设置singleCoreN为-1，则singleCoreN会默认取值为singleN的大小
 
+## Tiling实现基本流程
+
+Tiling实现开发的流程图如下。
+
+![image](https://wiki.huawei.com/vision-file-storage/api/file/download/upload-v2/WIKI202601239915347/37820544/67b28c9b3af44c80b96ad1d62f4e3525.jpg)
+
+下面介绍matmul类算子的通用Tiling流程，其中部分流程以mat_mul_v3算子为例。
+
+1. 首先完成算子TilingData的设计定义。目前，Matmul类算子常用的TilingData已有统一封装，包含了Tiling基本参数、L2cache切分参数、运行时参数等信息，可参考`matmul/mat_mul_v3/op_kernel/mat_mul_v3_tiling_data.h`。
+2. 注册算子TilingFunc，该步需要定义实现matmul算子的tiling实现入口函数，包含`XXXTilingFunc`和`TilingPrepareForXXX`两个函数，由定义宏IMPL_OP_OPTILING进行注册。
+   
+   ```c++
+   // matmul/mat_mul_v3/op_host/op_tiling/mat_mul_v3_tiling.cpp
+   IMPL_OP_OPTILING(MatMulV3)
+       .Tiling(MatmulV3TilingFunc)
+       .TilingParse<MatmulV3CompileInfo>(TilingPrepareForMatmulV3)
+       .GenSimplifiedKey(GenSimplifiedKey);
+   ```
+3. 实现算子Tiling函数。目前，Matmul类算子统一使用执行Tiling流程的TilingBaseClass基类实现整个Tiling流程，其提供DoTiling入口函数，通过补充该入口函数中调用的各个执行函数完成算子Tiling的自定义实现。Tiling流程大致可分为**获取平台和算子参数信息**、**检查Tiling是否支持**、**实现Tiling通路算法**、**设置TilingKey**、**设置Workspace大小**和**Tiling后处理**等几个步骤。DoTiling入口函数可参考`common/inc/tiling_base/tiling_base.h`，mat_mul_v3算子base模板的tiling实现可参考`matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp`。
