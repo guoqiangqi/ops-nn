@@ -20,7 +20,6 @@
 #include <type_traits>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "max_pool_with_argmax_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>
