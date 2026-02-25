@@ -1,15 +1,15 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
- * \file ada_layer_norm_grad_determinstic_compute.h
+ * \file ADA_LAYER_NORM_GRAD_determinstic_compute.h
  * \brief
  */
 
@@ -27,11 +27,12 @@ static constexpr int64_t UB_SIZE = 180 * 1024 + 2 * DOUBLE_BUFFER * COL_TEMPLATE
 static constexpr int64_t FLOAT_ALIGN = 8;
 static constexpr int64_t MAX_REPEAT_TIMES = 255;
 
+template <typename T>
 class AdaLayerNormGradDeterminsticCompute {
 public:
     __aicore__ inline AdaLayerNormGradDeterminsticCompute(){};
     __aicore__ inline void initBuffer(
-        TPipe& pipe, GlobalTensor<float>& pdGammaOutTensorGM, GlobalTensor<float>& pdBetaOutTensorGM,
+        TPipe& pipe, GlobalTensor<T>& pdGammaOutTensorGM, GlobalTensor<T>& pdBetaOutTensorGM,
         GlobalTensor<float>& workspaceGM, int64_t workspaceNum)
     {
         pipe_ = pipe;
@@ -151,19 +152,29 @@ public:
 
     __aicore__ inline void copyOut(int64_t colIndex, int64_t colSize)
     {
+        if constexpr (!IsSameType<T, float>::value) {
+            Cast(
+                buffer2_.ReinterpretCast<T>(), buffer2_, RoundMode::CAST_NONE, colSize);
+            PipeBarrier<PIPE_V>();
+            Cast(
+                buffer4_.ReinterpretCast<T>(), buffer4_, RoundMode::CAST_NONE, colSize);
+            PipeBarrier<PIPE_V>();
+        }
         DataCopyParams intriParams;
         intriParams.blockCount = 1;
-        intriParams.blockLen = colSize * sizeof(float);
+        intriParams.blockLen = colSize * sizeof(T);
         intriParams.srcStride = 0;
         intriParams.dstStride = 0;
+
         TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
         SetFlag<HardEvent::V_MTE3>(eventID);
         WaitFlag<HardEvent::V_MTE3>(eventID);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(eventID);
         int64_t offset = colIndex * COL_TEMPLATE;
-        DataCopyPad(pdGammaOutTensorGM_[offset], buffer2_, intriParams);
-        DataCopyPad(pdBetaOutTensorGM_[offset], buffer4_, intriParams);
+        DataCopyPad(pdGammaOutTensorGM_[offset], buffer2_.ReinterpretCast<T>(), intriParams);
+        DataCopyPad(pdBetaOutTensorGM_[offset], buffer4_.ReinterpretCast<T>(), intriParams);
     }
+
 
 private:
     TPipe pipe_;
@@ -176,8 +187,8 @@ private:
     LocalTensor<float> buffer3_;
     LocalTensor<float> buffer4_;
 
-    GlobalTensor<float> pdGammaOutTensorGM_;
-    GlobalTensor<float> pdBetaOutTensorGM_;
+    GlobalTensor<T> pdGammaOutTensorGM_;
+    GlobalTensor<T> pdBetaOutTensorGM_;
     GlobalTensor<float> workspaceGM_;
 
     int64_t workspaceNum_;

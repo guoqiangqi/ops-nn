@@ -78,29 +78,31 @@ REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad, AdaLayerNormGradTilingData)
 // REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_315, AdaLayerNormGradTilingDataTranspose)
 
 // AdaLayerNormGradTilingDataWorkspace
-// BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataWorkspace)
-// TILING_DATA_FIELD_DEF(int64_t, row);
-// TILING_DATA_FIELD_DEF(int64_t, col);
-// TILING_DATA_FIELD_DEF(int64_t, blockNum);
-// TILING_DATA_FIELD_DEF(int64_t, blockFormer);
-// TILING_DATA_FIELD_DEF(int64_t, blockTail);
-// TILING_DATA_FIELD_DEF(int64_t, ubLoop);
-// TILING_DATA_FIELD_DEF(int64_t, ubFormer);
-// TILING_DATA_FIELD_DEF(int64_t, ubTail);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignM);
-// TILING_DATA_FIELD_DEF(int64_t, colAlignV);
-// END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataWorkspace)
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, seq);
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, ubLoop);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubTail);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+END_TILING_DATA_DEF;
 
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataWorkspace)
-// REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataWorkspace)
 
 // AdaLayerNormGradTilingDataSingleRead
 // BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataSingleRead)
@@ -389,22 +391,22 @@ protected:
     int64_t GetCacheID(const int64_t idx);
 };
 
-// class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
-// {
-// public:
-//     explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-//     {
-//     }
-//     ~AdaLayerNormGradWorkspaceTiling() override = default;
-//     AdaLayerNormGradTilingDataWorkspace td_;
+class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradWorkspaceTiling() override = default;
+    AdaLayerNormGradTilingDataWorkspace td_;
 
-// protected:
-//     bool IsCapable() override;
-//     ge::graphStatus DoOpTiling() override;
-//     ge::graphStatus GetWorkspaceSize() override;
-//     ge::graphStatus PostTiling() override;
-//     uint64_t GetTilingKey() const override;
-// };
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+};
 
 // class AdaLayerNormGradSingleReadTiling : public AdaLayerNormGradTilingBase
 // {

@@ -55,8 +55,8 @@ public:
         int64_t wsLenPerBlock = tilingData->colAlignV * COMMON_CONSTANT_TWO;//workspace_per_block
 
         //分配四个参数的梯度GM空间
-        pdGammaOutTensorGM.SetGlobalBuffer((__gm__ float*)pdGamma, tilingData->col);
-        pdBetaOutTensorGM.SetGlobalBuffer((__gm__ float*)pdBeta, tilingData->col);
+        pdGammaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdGamma, tilingData->col);
+        pdBetaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdBeta, tilingData->col);
         //新增输出
         pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale, tilingData->batch * tilingData->col);
         pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift, tilingData->batch * tilingData->col);
@@ -82,8 +82,8 @@ public:
             // clear pdGamma/pdBeta outputs
             if constexpr (!isDeterministic) {
                 if (GetBlockIdx() == 0) {
-                    InitOutput<float>(pdGammaOutTensorGM, tilingData->col, 0.0);
-                    InitOutput<float>(pdBetaOutTensorGM, tilingData->col, 0.0);
+                    InitOutput<U>(pdGammaOutTensorGM, tilingData->col, 0.0);
+                    InitOutput<U>(pdBetaOutTensorGM, tilingData->col, 0.0);
                 }
                 CrossCoreSetFlag<0x0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL);
             }
@@ -594,9 +594,19 @@ __aicore__ inline void CopyOutPhase1Deterministic(const AdaLayerNormGradTilingDa
 
 __aicore__ inline void CopyOutPhase2(const AdaLayerNormGradTilingDataCommon* tilingData)
     {
+        if constexpr (!IsSameType<U, float>::value) {
+            PipeBarrier<PIPE_V>();
+            CastToB16(buffer9_, buffer11_, 1, tilingData);
+            PipeBarrier<PIPE_V>();
+            CastToB16(buffer10_, buffer11_, 1, tilingData);
+        }
+        event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(event);
+        WaitFlag<HardEvent::V_MTE3>(event);
+
         DataCopyParams intriParams;
         intriParams.blockCount = 1;
-        intriParams.blockLen = tilingData->col * sizeof(float);
+        intriParams.blockLen = tilingData->col * sizeof(U);
         intriParams.srcStride = 0;
         intriParams.dstStride = 0;
         SetAtomicAdd<float>();
@@ -604,13 +614,13 @@ __aicore__ inline void CopyOutPhase2(const AdaLayerNormGradTilingDataCommon* til
         // copy_out reduce_1 from buffer9_ to pdGamma and do atomic
         queue9_.EnQue(buffer9_);
         buffer9_ = queue9_.DeQue<float>();
-        DataCopyPad(pdGammaOutTensorGM, buffer9_, intriParams);
+        DataCopyPad(pdGammaOutTensorGM, buffer9_.ReinterpretCast<U>(), intriParams);
         queue9_.FreeTensor(buffer9_);
 
         // copy_out reduce_1 from buffer9_ to pdBeta and do atomic
         queue10_.EnQue(buffer10_);
         buffer10_ = queue10_.DeQue<float>();
-        DataCopyPad(pdBetaOutTensorGM, buffer10_, intriParams);
+        DataCopyPad(pdBetaOutTensorGM, buffer10_.ReinterpretCast<U>(), intriParams);
         queue10_.FreeTensor(buffer10_);
         SetAtomicNone();
     }
@@ -643,7 +653,7 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         PipeBarrier<PIPE_ALL>();
         pipe.Reset();
         SyncAll();
-        AdaLayerNormGradDeterminsticCompute op;
+        AdaLayerNormGradDeterminsticCompute<U> op;
         
         op.initBuffer(pipe, pdGammaOutTensorGM, pdBetaOutTensorGM, workspaceGMOri, COMMON_CONSTANT_TWO);
         
@@ -1052,8 +1062,8 @@ private:
     GlobalTensor<U> betaInTensorGM_;
 
     GlobalTensor<T> pdXOutTensorGM_;
-    GlobalTensor<float> pdGammaOutTensorGM;
-    GlobalTensor<float> pdBetaOutTensorGM;
+    GlobalTensor<U> pdGammaOutTensorGM;
+    GlobalTensor<U> pdBetaOutTensorGM;
     GlobalTensor<T> pdScaleOutTensorGM;
     GlobalTensor<T> pdShiftOutTensorGM;
     GlobalTensor<float> workspaceGM;
