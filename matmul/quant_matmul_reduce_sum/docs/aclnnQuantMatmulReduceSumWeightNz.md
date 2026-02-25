@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：完成量化的分组矩阵计算，然后所有组的矩阵计算结果相加后输出
+- 接口功能：完成量化的分组矩阵计算，然后所有组的矩阵计算结果相加后输出。
 
 - 计算公式：
 
@@ -84,19 +84,17 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
   </thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的x1。</td>
-      <td>
-        <ul><li>不支持空Tensor。</li>
-      </td>
+      <td>不支持空Tensor。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>(batch, m, k)</td>
-      <td>x</td>
+      <td>-</td>
     </tr>
     <tr>
-      <td>x2</td>
+      <td>x2（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的x2。</td>
       <td>
@@ -107,10 +105,10 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>INT8</td>
       <td>NZ</td>
       <td>5维</td>
-      <td>x</td>
+      <td>-</td>
     </tr>
     <tr>
-      <td>x1Scale</td>
+      <td>x1Scale（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的x1Scale。</td>
       <td>
@@ -123,7 +121,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2Scale</td>
+      <td>x2Scale（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的x2Scale。</td>
       <td>
@@ -136,7 +134,17 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>√</td>
     </tr>
     <tr>
-      <td>yScale</td>
+      <td>yScale（aclTensor*）</td>
+      <td>输入</td>
+      <td>预留参数，当前版本不支持。</td>
+      <td>需要传入nullptr。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>x1Offset（aclTensor*）</td>
       <td>输入</td>
       <td>预留参数，当前版本不支持。</td>
       <td><ul><li>需要传入nullptr。</li></td>
@@ -146,97 +154,87 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>-</td>
     </tr>
     <tr>
-      <td>x1Offset</td>
+      <td>x2Offset（aclTensor*）</td>
       <td>输入</td>
       <td>预留参数，当前版本不支持。</td>
-      <td><ul><li>需要传入nullptr。</li></td>
+      <td>需要传入nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>x2Offset</td>
+      <td>yOffset（aclTensor*）</td>
       <td>输入</td>
       <td>预留参数，当前版本不支持。</td>
-      <td><ul><li>需要传入nullptr。</li></td>
+      <td>需要传入nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>yOffset</td>
+      <td>bias（aclTensor*）</td>
       <td>输入</td>
       <td>预留参数，当前版本不支持。</td>
-      <td><ul><li>需要传入nullptr。</li></td>
+      <td>需要传入nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>bias</td>
-      <td>输入</td>
-      <td>预留参数，当前版本不支持。</td>
-      <td><ul><li>需要传入nullptr。</li></td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>transposeX1</td>
+      <td>transposeX1（bool）</td>
       <td>输入</td>
       <td>x1的输入shape是否包含transpose。</td>
-      <td><ul><li>当前版本仅支持false，表示x1的输入shape意义不变。</li></td>
+      <td>当前版本仅支持false，表示x1的输入shape意义不变。</td>
       <td>bool</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>transposeX2</td>
+      <td>transposeX2（bool）</td>
       <td>输入</td>
       <td>x2的输入shape是否包含transpose。</td>
-      <td><ul><li>当前版本仅支持false，表示x2的输入shape意义不变</li></td>
+      <td>当前版本仅支持false，表示x2的输入shape意义不变</td>
       <td>bool</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>groupSize</td>
+      <td>groupSize（int64_t）</td>
       <td>输入</td>
       <td>预留参数，当前版本不支持。</td>
-      <td><ul><li>需要传入0。</li></td>
-      <td>INT64</td>
+      <td>需要传入0。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>dims</td>
+      <td>dims（aclIntArray *）</td>
       <td>输入</td>
       <td>指定reduce维度。</td>
-      <td><ul><li>当前版本仅支持填[0]，表示在第0维（batch维）做ReduceSum。</li></td>
+      <td>当前版本仅支持填[0]，表示在第0维（batch维）做ReduceSum。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>keepDims</td>
+      <td>keepDims（bool）</td>
       <td>输入</td>
       <td>是否在输出张量中保留输入张量的维度。</td>
-      <td><ul><li>当前版本仅支持false。</li></td>
-      <td>bool</td>
+      <td>当前版本仅支持false。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
       <td>-</td>
@@ -246,7 +244,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -256,7 +254,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程</td>
       <td>-</td>
@@ -351,7 +349,7 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNz(
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulReduceSumWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnQuantMatmulReduceSumWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 
 ## 调用示例
