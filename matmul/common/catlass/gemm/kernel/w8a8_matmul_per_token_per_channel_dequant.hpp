@@ -206,11 +206,8 @@ public:
         gmB.SetGlobalBuffer(params.ptrB);
         AscendC::GlobalTensor<ElementC> gmC;
 
-        // cce::printf("cce printf here. w8a8 kernel.\n");
-
         #if defined(ENABLE_ASCENDC_DUMP)
             AscendC::InitDump(false, params.ptrDump, ALL_DUMPSIZE);
-            // cce::printf("DumpTensor here\n");
             AscendC::DumpTensor(gmA, 1, 32);
             AscendC::DumpTensor(gmB, 2, 32);
             AscendC::DumpTensor(gmC, 3, 32);
@@ -240,7 +237,6 @@ public:
         // Loop through the matmul of each groupIdx
         for (uint32_t loopIdx = coreIdx; loopIdx < coreLoops; loopIdx += coreNum) {
             // Compute block location
-            // cce::printf("loopIdx.\n");
             GemmCoord blockCoord = blockScheduler.GetBlockCoord(loopIdx);
             GemmCoord actualBlockShape = blockScheduler.GetActualBlockShape(blockCoord);
 
@@ -282,13 +278,6 @@ public:
                 );
                 callbackAfterFixpipe();
             }
-            // #if defined(ENABLE_ASCENDC_DUMP)
-            //     AscendC::InitDump(false, params.ptrDump, ALL_DUMPSIZE);
-            //     cce::printf("DumpTensor in Loop");
-            //     AscendC::DumpTensor(gmA, 4, 32);
-            //     AscendC::DumpTensor(gmB, 5, 32);
-            //     AscendC::DumpTensor(gmC, 6, 32);
-            // #endif
 
             stageId = (stageId + 1 < WORKSPACE_STAGES) ? (stageId + 1) : 0;
         }
