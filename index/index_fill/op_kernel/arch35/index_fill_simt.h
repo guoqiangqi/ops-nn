@@ -1,18 +1,13 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License")
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file index_fill_simt.h
  * \brief
@@ -30,10 +25,11 @@ using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
 constexpr uint8_t DB_BUFFER = 2;
 
-template <typename T, typename INDEX_TYPE>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q);
+template <typename T, typename INDEX_TYPE, typename COM_T>
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+     COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q);
 
-template <typename T, typename INDEX_TYPE>
+template <typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimtImpl {
 public:
     __aicore__ inline IndexFillSimtImpl(const IndexFillSimtTilingData* __restrict tilingData, TPipe *pipe): pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum()) {
@@ -61,8 +57,8 @@ private:
     T fillValue;
 };
 
-template <typename T, typename INDEX_TYPE>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
     AscendC::printf("------------------------index_fill_init---------");
     if (blockIdx_ < tilingData_->front_core_num) {
@@ -79,8 +75,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR
     pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->block_size * sizeof(T));
 }
 
-template <typename T, typename INDEX_TYPE>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyIn(int64_t offset, int64_t dataLen)
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyIn(int64_t offset, int64_t dataLen)
 {
   DataCopyExtParams inParams = {
     static_cast<uint16_t>(1),
@@ -95,8 +91,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyIn(int64_t offset, 
   dataQueue_.EnQue(xLocal);
 }
 
-template <typename T, typename INDEX_TYPE>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyOut(int64_t offset, int64_t dataLen)
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyOut(int64_t offset, int64_t dataLen)
 {
   DataCopyExtParams outParams = {
     static_cast<uint16_t>(1),
@@ -110,8 +106,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyOut(int64_t offset,
   dataQueue_.FreeTensor(yLocal);
 }
 
-template <typename T, typename INDEX_TYPE>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyTensor()
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
 {
     int64_t loopSize = blockIdx_ < tilingData_->front_core_num ? tilingData_->loops_per_front_core : tilingData_->loops_per_tail_core;
     int64_t offset = 0;
@@ -131,8 +127,8 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::CopyTensor()
     CopyOut(offset, dataLen);
 }
 
-template <typename T, typename INDEX_TYPE>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
+template <typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process()
 {
     // 将x复制搬运到y上
     CopyTensor();
@@ -140,33 +136,43 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE>::Process()
     // 同步等待
     SyncAll();
 
-    // 执行index_fill核心逻辑
-    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
-        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, tilingData_->indices_num, tilingData_->p, tilingData_->n, tilingData_->q);
-}
+    COM_T p = static_cast<COM_T>(tilingData_->p);
+    COM_T q = static_cast<COM_T>(tilingData_->q);
+    COM_T n = static_cast<COM_T>(tilingData_->n);
+    COM_T process_num = static_cast<COM_T>(tilingData_->indices_num * p * q);
 
-template <typename T, typename INDEX_TYPE>
- __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, int64_t indices_num, int64_t p, int64_t n, int64_t q)
-{
-    uint64_t threadIdx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-    uint64_t threadNum = static_cast<uint64_t>(Simt::GetBlockNum() * Simt::GetThreadNum());
-    uint64_t totalNum = static_cast<uint64_t>(indices_num * p * q);
-
-    uint64_t slice_size = p * q;
-    uint64_t shift = 0;
-    uint64_t magic = 0;
+    COM_T slice_size = static_cast<COM_T>(p * q);
+    COM_T shift = 0;
+    COM_T magic = 0;
     GetUintDivMagicAndShift(magic, shift, slice_size);
 
-    uint64_t shift_q = 0;
-    uint64_t magic_q = 0;
-    GetUintDivMagicAndShift(magic_q, shift_q, static_cast<uint64_t>(q));
-    for (uint64_t i = threadIdx; i < totalNum; i += threadNum) {
-        uint64_t sliceId = Simt::UintDiv(i, magic, shift);
-        uint64_t innerId = i - (sliceId * slice_size);
-        uint64_t nIdx = indices[sliceId];
-        uint64_t pIdx = Simt::UintDiv(innerId, magic_q, shift_q);
-        uint64_t qOffset =  innerId - (pIdx * q);
-        uint64_t offset = pIdx * n * q + nIdx * q + qOffset;
+    COM_T shift_q = 0;
+    COM_T magic_q = 0;
+    GetUintDivMagicAndShift(magic_q, shift_q, q);
+
+    // 执行index_fill核心逻辑
+    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
+        (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
+}
+
+template <typename T, typename INDEX_TYPE, typename COM_T>
+ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimtCompute(__gm__ T* y, __gm__ INDEX_TYPE* indices, T value, COM_T total_num, COM_T p, COM_T n, COM_T q, 
+    COM_T slice_size, COM_T shift, COM_T magic, COM_T shift_q, COM_T magic_q)
+{
+    COM_T threadIdx = static_cast<COM_T>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+    COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
+
+    for (COM_T i = threadIdx; i < total_num; i += threadNum) {
+        COM_T sliceId = Simt::UintDiv(i, magic, shift);
+        COM_T innerId = i - (sliceId * slice_size);
+        COM_T nIdx = indices[sliceId];
+        nIdx = nIdx >= 0 ? nIdx : nIdx + n;
+        if (nIdx < 0 && nIdx >= n) {
+            continue;
+        }
+        COM_T pIdx = Simt::UintDiv(innerId, magic_q, shift_q);
+        COM_T qOffset =  innerId - (pIdx * q);
+        COM_T offset = pIdx * n * q + nIdx * q + qOffset;
         y[offset] = value;
     }
 }
