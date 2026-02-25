@@ -34,6 +34,7 @@
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
+static constexpr uint64_t IN_EMPTY_TENSOR_PRIORITY = 8000;
 static constexpr uint64_t IN_AR_FULL_REDUCE_PRIORITY = 9000;
 static constexpr uint64_t IN_AR_WELFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
@@ -82,7 +83,7 @@ protected:
     ge::graphStatus CheckXYShapeValid();
     ge::graphStatus CheckGammaBettaShapeValid();
     ge::graphStatus CheckMeanVarianceShapeValid();
-    ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
+    ge::graphStatus CheckShapeAllNotNegtive(gert::Shape& shape);
 protected:
     int64_t a1;
     int64_t a0;
