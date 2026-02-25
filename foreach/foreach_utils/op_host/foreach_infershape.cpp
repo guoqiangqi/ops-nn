@@ -71,14 +71,14 @@ static ge::graphStatus InferDataType4ForeachCommon(gert::InferDataTypeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShape4ForeachInplace(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4ForeachInplace(const gert::InferShapeContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
 
-static ge::graphStatus InferDataType4ForeachInplace(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4ForeachInplace(const gert::InferDataTypeContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
