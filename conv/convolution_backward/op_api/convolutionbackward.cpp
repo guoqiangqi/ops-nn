@@ -150,6 +150,70 @@ const vector<vector<int64_t>> CONV2D_BACKPROP_FILTER_V3_WHITE_LIST =
   }
 };
 
+const vector<vector<int64_t>> CONV2D_BACKPROP_FILTER_DETERMINISTIC_WHITE_LIST =
+{
+  {
+    DataType::DT_BF16,     // input data type
+    2, 2304, 4098, 1,      // input shape
+    2304, 1, 3, 1,         // filter shape
+    2, 2304, 4096, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    2304                   // groups
+  },
+  {
+    DataType::DT_BF16,     // input data type
+    2, 512, 1026, 1,      // input shape
+    512, 1, 3, 1,         // filter shape
+    2, 512, 1024, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    512                   // groups
+  },
+  {
+    DataType::DT_BF16,     // input data type
+    2, 384, 1026, 1,      // input shape
+    384, 1, 3, 1,         // filter shape
+    2, 384, 1024, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    384                   // groups
+  },
+  {
+    DataType::DT_FLOAT16,     // input data type
+    2, 2304, 4098, 1,      // input shape
+    2304, 1, 3, 1,         // filter shape
+    2, 2304, 4096, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    2304                   // groups
+  },
+  {
+    DataType::DT_FLOAT16,     // input data type
+    2, 512, 1026, 1,      // input shape
+    512, 1, 3, 1,         // filter shape
+    2, 512, 1024, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    512                   // groups
+  },
+  {
+    DataType::DT_FLOAT16,     // input data type
+    2, 384, 1026, 1,      // input shape
+    384, 1, 3, 1,         // filter shape
+    2, 384, 1024, 1,      // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    384                   // groups
+  }
+};
+
 const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
 {
   // ID_2
@@ -1255,6 +1319,16 @@ bool IsConv2DBackpropInputToCastCase(const ConvBackpropParams &params) {
 bool IsConv2DBpFilterTo3Dcase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
+
+  int64_t deterministicValue = 0;
+  rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+  if (retRts != RT_ERROR_NONE) {
+    deterministicValue = 0;
+  }
+  if (static_cast<bool>(deterministicValue) && 
+      IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_DETERMINISTIC_WHITE_LIST)) {
+    return true;
+  }
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_V3_WHITE_LIST);
 }
 
@@ -1903,29 +1977,40 @@ const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTenso
 OP_TYPE_REGISTER(Conv3DBackpropInput);
 OP_TYPE_REGISTER(Conv3DBackpropInputV2);
 
-static bool CheckN2HAttrAvailable(aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad6) {
-    if (stride5->Size() == CONV3D_DIM) {
-        auto strideData = stride5->GetData();
-        auto strideD = strideData[D_DIM_NCDHW_INDEX];
-        auto strideH = strideData[H_DIM_NCDHW_INDEX];
-        auto strideW = strideData[W_DIM_NCDHW_INDEX];
-        if (strideD != 1 || strideH != 1 || strideW < 1 || strideW > STRIDE_TRANSPOSE_N2H_RULE_MAX) {
-            return false;
-        }
-    }
-    auto padData = pad6->GetData();
-    for (uint64_t i = 0; i < pad6->Size(); i++) {
-        if (padData[i] != 0) {
-            return false;
-        }
-    }
-    auto dilationData = dilation5->GetData();
-    for (uint64_t i = 0; i < dilation5->Size(); i++) {
-        if (dilationData[i] != 1) {
-            return false;
-        }
-    }
-    return true;
+static bool CheckN2HAttrAvailable(const aclIntArray *stride5, aclIntArray *dilation5, aclIntArray *pad6) {
+  if (stride5 == nullptr) {
+    return false;
+  }
+  if (stride5->Size() == CONV3D_DIM) {
+      auto strideData = stride5->GetData();
+      auto strideD = strideData[D_DIM_NCDHW_INDEX];
+      auto strideH = strideData[H_DIM_NCDHW_INDEX];
+      auto strideW = strideData[W_DIM_NCDHW_INDEX];
+      if (strideD != 1 || strideH != 1 || strideW < 1 || strideW > STRIDE_TRANSPOSE_N2H_RULE_MAX) {
+          return false;
+      }
+  }
+
+  if (pad6 == nullptr) {
+    return false;
+  }
+  auto padData = pad6->GetData();
+  for (uint64_t i = 0; i < pad6->Size(); i++) {
+      if (padData[i] != 0) {
+          return false;
+      }
+  }
+
+  if (dilation5 == nullptr) {
+    return false;
+  }
+  auto dilationData = dilation5->GetData();
+  for (uint64_t i = 0; i < dilation5->Size(); i++) {
+      if (dilationData[i] != 1) {
+          return false;
+      }
+  }
+  return true;
 }
 
 static bool CheckN2HAttrCriteria(int64_t wi, int64_t cin) {
@@ -2039,7 +2124,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
 
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
   bool useV2Flag = IsConv3DBackpropInputV2(params);
-  if (useV2Flag && !useHf32Flag && weight->GetDataType() != DataType::DT_FLOAT && (!Ops::NN::AclnnUtil::IsRegbase())) {
+  if (useV2Flag && useHf32Flag == 0x0 && weight->GetDataType() != DataType::DT_FLOAT && (!Ops::NN::AclnnUtil::IsRegbase())) {
     output->SetStorageFormat(op::Format::FORMAT_NCDHW);
   }
   auto inputSize = GetOutputSize(input, executor);

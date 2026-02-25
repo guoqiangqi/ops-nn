@@ -290,7 +290,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
       }
       if (wScaleDimNum > static_cast<size_t>(1)) {
         if (hasGroupIndex_) {
-          OP_CHECK_IF((wScaleShape.GetDim(0) != groupIndexShape_.GetDim(0)) && (wScaleShape[wScaleDimNum - 1] != xShape_.GetDim(xDimNum_ - 1)),
+          OP_CHECK_IF(!(wScaleShape.GetDim(0) == groupIndexShape_.GetDim(0) && wScaleShape[wScaleDimNum - 1] == xShape_.GetDim(xDimNum_ - 1)),
             OP_LOGE(context_->GetNodeName(),
                                             "weight_scale shape[0] must be equal to group_index shape[0], and shape[-1] must be equal to x shape[-1] "
                                             "when group_index exists, please check."),
@@ -382,6 +382,9 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
             return ge::GRAPH_FAILED);
       // 当biasDimNum=1时
       if (biasDimNum == static_cast<size_t>(1)) {
+        OP_CHECK_IF(hasGroupIndex_ == true,
+                    OP_LOGE(context_->GetNodeName(), "group_index should be none when bias dimension == 1, please check."),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(biasShape.GetDim(0) != xShape_.GetDim(xDimNum_ - 1), 
             OP_LOGE(context_->GetNodeName(), "the last dimension of bias: %ld should be equal to the last dimension of x: %ld currently, please check.", biasShape.GetDim(0), xShape_.GetDim(xDimNum_ - 1)),
             return ge::GRAPH_FAILED);
@@ -394,11 +397,11 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
             return ge::GRAPH_FAILED);
           if (hasGroupIndex_) {
             OP_CHECK_IF(biasShape.GetDim(0) != groupNum_,
-                OP_LOGE(context_->GetNodeName(), "when the dimension of bias is 2, the first dimension of bias: %ld should be equal to groupNum when group_index exists, please check.", biasShape.GetDim(0)),
+                OP_LOGE(context_->GetNodeName(), "when the dimension of bias is 2, the first dimension of bias should be equal to groupNum when group_index exists, but %ld currently, please check.", biasShape.GetDim(0)),
                 return ge::GRAPH_FAILED);
           } else {
             OP_CHECK_IF(biasShape.GetDim(0) != 1,
-                OP_LOGE(context_->GetNodeName(), "when the dimension of bias is 2, the first dimension of bias: %ld should be 1 when group_index not exists, please check.", biasShape.GetDim(0)),
+                OP_LOGE(context_->GetNodeName(), "when the dimension of bias is 2, the first dimension of bias should be 1 when group_index not exists, but %ld currently, please check.", biasShape.GetDim(0)),
                 return ge::GRAPH_FAILED);
           }
       }
@@ -642,7 +645,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
   clampLimit_ = (attrClampLimit == nullptr) ? 7.0 : *attrClampLimit;
   OP_CHECK_IF(!(std::isfinite(clampLimit_) && clampLimit_ > 0.0), 
               OP_LOGE(context_->GetNodeName(),
-              "attr clampLimit_ should be positive finite but current is %f, please check.", clampLimit_),
+              "attr clamp_limit should be positive finite but current is %f, please check.", clampLimit_),
               return ge::GRAPH_FAILED);
   auto* attrGluAlpha = attrs->GetAttrPointer<float>(ATTR_GLU_ALPHA_INDEX);
   gluAlpha_ = (attrGluAlpha == nullptr) ? 1.702 : *attrGluAlpha;
@@ -1165,7 +1168,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::DoOpTiling()
 {
   DoBlockSplit();
   if (!DoUbSplit()) {
-    OP_LOGE(context_->GetNodeName(), "UB size cannot load two last dim, return failed.");
+    OP_LOGE(context_->GetNodeName(), "UB size cannot load last dim of input x, return failed.");
     return ge::GRAPH_FAILED;
   }
   int64_t ubLoopOfFormerBlock0 = (blockFormer0_ + ubFormer0_ - 1) / ubFormer0_;

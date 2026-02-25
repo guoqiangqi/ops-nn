@@ -67,7 +67,7 @@ ge::graphStatus NLLLossGradSimtTiling::GetShapeAttrsInfo()
         return attrStatus;
     }
 
-    OP_LOGD("NLLLossGrad Simt", "ignoreIndex: %u", static_cast<uint32_t>(tilingData_.get_ignoreIdx()));
+    OP_LOGD("NLLLossGrad Simt", "ignoreIndex: %ld", tilingData_.get_ignoreIdx());
     OP_LOGD("NLLLossGrad Simt", "batchNum_: %lu", batchNum_);
     OP_LOGD("NLLLossGrad Simt", "classNum: %lu", tilingData_.get_classNum());
     OP_LOGD("NLLLossGrad Simt", "height_: %lu", height_);
@@ -128,7 +128,7 @@ ge::graphStatus NLLLossGradSimtTiling::ProcessAttributesInfo() {
         return ge::GRAPH_FAILED;
     }
 
-    auto* ignoreIndex = attrs->GetAttrPointer<int32_t>(1);
+    auto* ignoreIndex = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, ignoreIndex);
     tilingData_.set_ignoreIdx(*ignoreIndex);
     return ge::GRAPH_SUCCESS;
