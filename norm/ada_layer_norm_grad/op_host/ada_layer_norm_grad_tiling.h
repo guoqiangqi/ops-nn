@@ -132,6 +132,8 @@ REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad, AdaLayerNormGradTilingData)
 
 // AdaLayerNormGradTilingDataCommon
 BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataCommon)
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, seq);
 TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
 TILING_DATA_FIELD_DEF(int64_t, colAlignM);
@@ -148,7 +150,12 @@ TILING_DATA_FIELD_DEF(int64_t, wholeBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, lastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, nlastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, lastBrcbBufferBytes);
+TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferBytes);//每个block计算batch数的scale行
+TILING_DATA_FIELD_DEF(int64_t, blockTailScaleBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, wholeBufferElemNums);
+TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferElemNums);
+TILING_DATA_FIELD_DEF(int64_t, blockTailScaleBufferElemNums);
+
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_401, AdaLayerNormGradTilingDataCommon)
@@ -324,6 +331,8 @@ struct ParamsAdaLayerNormGrad {
     uint64_t ubSizePlatForm = 0;
     int64_t blockSize = 0;
     int64_t vlFp32 = 0;
+    uint64_t batchSize = 1;
+    uint64_t seqSize = 1;
     uint64_t colSize = 1;
     uint64_t rowSize = 1;
     uint64_t colAlign = 1;
@@ -461,6 +470,8 @@ protected:
     int64_t CalculateUbFormer();
 
 private:
+    int64_t batch_{-1};
+    int64_t seq_{-1};
     int64_t row_{-1};
     int64_t col_{-1};
     // for vector

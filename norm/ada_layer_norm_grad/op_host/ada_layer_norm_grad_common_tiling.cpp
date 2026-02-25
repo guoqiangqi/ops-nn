@@ -21,9 +21,10 @@ static const int64_t COMMON_LNG_B32_DTYPE_SIZE = 4;
 static const int64_t COMMON_LNG_B16_ALIGN_FACTOR = 16;
 static const int64_t COMMON_LNG_B32_ALIGN_FACTOR = 8;
 static const int64_t COMMON_LNG_WHOLE_BUFFER_NUM = 4;
-static const int64_t COMMON_LNG_NLAST_R_BUFFER_NUM = 6;
-static const int64_t COMMON_LNG_LAST_R_BUFFER_NUM = 1;
+static const int64_t COMMON_LNG_NLAST_R_BUFFER_NUM = 4;
+static const int64_t COMMON_LNG_LAST_R_BUFFER_NUM = 2;
 static const int64_t COMMON_LNG_BRCB_ALIGN_FACTOR = 8;
+static const int64_t COMMON_LNG_SCALE_BUFFER_NUM = 3;
 static const int64_t COMMON_LNG_WORKSPACE_NUM = 2;
 static const size_t COMMON_LNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 static const int64_t COMMON_LNG_MAX_COL = 768;
@@ -58,7 +59,9 @@ uint64_t AdaLayerNormGradCommonTiling::GetTilingKey() const//生成tiling_Key，
 }
 
 ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
-{
+{   
+    batch_ = static_cast<int64_t>(commonParams.batchSize);
+    seq_ = static_cast<int64_t>(commonParams.seqSize);
     row_ = static_cast<int64_t>(commonParams.rowSize);
     col_ = static_cast<int64_t>(commonParams.colSize);
     colAlignV_ = CommonCeilDiv(col_, COMMON_LNG_B32_ALIGN_FACTOR) * COMMON_LNG_B32_ALIGN_FACTOR;
@@ -68,18 +71,28 @@ ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
         colAlignM_ = CommonCeilDiv(col_, COMMON_LNG_B16_ALIGN_FACTOR) * COMMON_LNG_B16_ALIGN_FACTOR;//float16使用16对齐
     }
 
+    td_.set_batch(batch_);
+    td_.set_seq(seq_);
     td_.set_row(row_);
     td_.set_col(col_);
     td_.set_colAlignV(colAlignV_);
     td_.set_colAlignM(colAlignM_);
     // calculate block tiling, row split block
-    int64_t blockFormer = CommonCeilDiv(row_, static_cast<int64_t>(commonParams.coreNum));//每个核心的处理行数
-    int64_t blockNum = CommonCeilDiv(row_, blockFormer);//规避row数<核数情况
-    int64_t blockTail = row_ - (blockNum - 1) * blockFormer;//处理尾块边界
-    td_.set_blockFormer(blockFormer);
+    int64_t blockFormer = CommonCeilDiv(batch_, static_cast<int64_t>(commonParams.coreNum));//每个核心的处理batch数
+    int64_t blockNum = CommonCeilDiv(batch_, blockFormer);//规避batch数<核数情况
+    int64_t blockTail = batch_ - (blockNum - 1) * blockFormer;//处理尾块边界
+    td_.set_blockFormer(blockFormer * seq_);//每个核心处理的行数
     td_.set_blockNum(blockNum);
-    td_.set_blockTail(blockTail);
+    td_.set_blockTail(blockTail * seq_);
     td_.set_nlastRBufferBytes(colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE);//分配列空间，存储尺寸为（1，colAlignM（float））
+    
+    int64_t blockFormerScaleBufferBytes_ =  blockFormer * colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE;
+    int64_t blockTailScaleBufferBytes_ =  blockTail * colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE;
+    td_.set_blockFormerScaleBufferBytes(blockFormerScaleBufferBytes_);
+    td_.set_blockFormerScaleBufferElemNums(blockFormer * colAlignM_);//FormerBlock涉及batch总数
+    td_.set_blockTailScaleBufferBytes(blockTailScaleBufferBytes_);
+    td_.set_blockTailScaleBufferElemNums(blockTail * colAlignM_);
+
     // calculate ub tiling, row split ub
     int64_t ubFormer = CalculateUbFormer();//计算UB块大小（一次能处理的最大行数）
     OP_CHECK_IF(//验证UB分块有效性
@@ -90,21 +103,23 @@ ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
             "in common tiling, please check",
             ubFormer),
         return ge::GRAPH_FAILED);
-    int64_t ubLoopOfFormerBlock = Ops::Base::CeilDiv(blockFormer, ubFormer);//除尾块block的UBFormer循环次数
-    int64_t ubLoopOfTailBlock = Ops::Base::CeilDiv(blockTail, ubFormer);//尾块的UBFormer循环次数
+    int64_t ubLoopOfFormerBlock = Ops::Base::CeilDiv(blockFormer * seq_, ubFormer);//除尾块block的UBFormer循环次数
+    int64_t ubLoopOfTailBlock = Ops::Base::CeilDiv(blockTail * seq_, ubFormer);//尾块的UBFormer循环次数
     td_.set_ubFormer(ubFormer);
     td_.set_ubLoopOfFormerBlock(ubLoopOfFormerBlock);
     td_.set_ubLoopOfTailBlock(ubLoopOfTailBlock);
-    td_.set_ubTailOfFormerBlock(blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer);//前驱块UB最后一次循环处理的行数
-    td_.set_ubTailOfTailBlock(blockTail - (ubLoopOfTailBlock - 1) * ubFormer);//尾块最后一次循环处理的行数
+    td_.set_ubTailOfFormerBlock(blockFormer * seq_ - (ubLoopOfFormerBlock - 1) * ubFormer);//前驱块UB最后一次循环处理的行数
+    td_.set_ubTailOfTailBlock(blockTail * seq_ - (ubLoopOfTailBlock - 1) * ubFormer);//尾块最后一次循环处理的行数
     td_.set_wholeBufferElemNums(colAlignM_ * ubFormer);//缓冲区元素数量
+
+    
 
     return ge::GRAPH_SUCCESS;
 }
 
 int64_t AdaLayerNormGradCommonTiling::CalculateUbFormer()
 {
-    int64_t maxUBSize = commonParams.ubSizePlatForm - td_.get_nlastRBufferBytes() * COMMON_LNG_NLAST_R_BUFFER_NUM;//除缓冲区外的内存
+    int64_t maxUBSize = commonParams.ubSizePlatForm - td_.get_nlastRBufferBytes() * COMMON_LNG_NLAST_R_BUFFER_NUM  - td_.get_blockFormerScaleBufferBytes() * COMMON_LNG_SCALE_BUFFER_NUM - 1024;//除缓冲区外的内存
     int64_t coff = colAlignM_ * COMMON_LNG_B32_DTYPE_SIZE * COMMON_LNG_WHOLE_BUFFER_NUM +
                    COMMON_LNG_B32_DTYPE_SIZE * COMMON_LNG_LAST_R_BUFFER_NUM + COMMON_LNG_BLOCK_BYTES;//每增加一行需要的UB字节数
     int64_t curUbFormer = maxUBSize / coff;//可能的最大处理行数
@@ -114,9 +129,7 @@ int64_t AdaLayerNormGradCommonTiling::CalculateUbFormer()
             CommonCeilDiv(curUbFormer * COMMON_LNG_B32_DTYPE_SIZE, COMMON_LNG_BLOCK_BYTES) * COMMON_LNG_BLOCK_BYTES;//lastRBuffer大小，中间结果存储
         int64_t lastBrcbBufferBytes = CommonCeilDiv(curUbFormer, COMMON_LNG_BRCB_ALIGN_FACTOR) *
                                       COMMON_LNG_BRCB_ALIGN_FACTOR * COMMON_LNG_BLOCK_BYTES;//BRCB大小
-        int64_t curUBSize = wholeBufferBytes * COMMON_LNG_WHOLE_BUFFER_NUM +
-                            lastRBufferBytes * COMMON_LNG_LAST_R_BUFFER_NUM + lastBrcbBufferBytes;//总UB使用量
-
+        int64_t curUBSize = wholeBufferBytes * COMMON_LNG_WHOLE_BUFFER_NUM + lastRBufferBytes * COMMON_LNG_LAST_R_BUFFER_NUM + lastBrcbBufferBytes;//总UB使用量
         if (curUBSize <= maxUBSize && lastBrcbBufferBytes <= wholeBufferBytes) {
             td_.set_wholeBufferBytes(wholeBufferBytes);//输入所需空间
             td_.set_lastRBufferBytes(lastRBufferBytes);//分配行空间，存储（mean、rstd等）行共用参数

@@ -113,8 +113,8 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     // check rstd and mean shape must be the same
     CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true);
     // check gamma and pdbeta and pdgamma shape must be the same
-    CheckShapeSame(context_, INPUT_IDX_FIVE, OUTPUT_IDX_THREE, true, false);
-    CheckShapeSame(context_, INPUT_IDX_FIVE, OUTPUT_IDX_FOUR, true, false);
+    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false);
+    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false);
 
     // get input
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_ZERO);
@@ -167,6 +167,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     // fuse dims
     int64_t row = 1;
     int64_t col = 1;
+    int64_t batch = dyShape.GetDim(0);
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_CHECK_IF(
             (dyShape.GetDim(i) <= 0),
@@ -187,6 +188,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             col *= dyShape.GetDim(i);
         }
     }
+    int64_t seq = row / batch;
 
     // get attr
     auto attrs = context_->GetAttrs();
@@ -274,7 +276,8 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             "when dgamma and pdbeta are Require, dbeta dtype must be the same as dgamma."),
             return ge::GRAPH_FAILED);
     }
-
+    commonParams.batchSize = batch;
+    commonParams.seqSize = seq;
     commonParams.colSize = col;
     commonParams.rowSize = row;
     commonParams.colAlign =

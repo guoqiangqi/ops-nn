@@ -92,7 +92,6 @@ REG_OP(AdaLayerNormGrad)
     .OUTPUT(pd_shift, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(pd_beta, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(output_mask, ListBool, {true, true, true, true, true})
     .OP_END_FACTORY_REG(AdaLayerNormGrad)
 
 }  // namespace ge

@@ -54,7 +54,7 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
 
 inline static bool CheckNotNull(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* mean,
-    const aclTensor* rstd, const aclTensor* scale, const aclTensor* shift, const aclBoolArray* outputMask)
+    const aclTensor* rstd, const aclTensor* scale, const aclTensor* shift)
 {
     // 校验输入是否为空指针
     OP_CHECK_NULL(gradOut, return false);
@@ -64,7 +64,6 @@ inline static bool CheckNotNull(
     OP_CHECK_NULL(rstd, return false);
     OP_CHECK_NULL(scale, return false);
     OP_CHECK_NULL(shift, return false);
-    OP_CHECK_NULL(outputMask, return false);
     return true;
 }
 
@@ -141,8 +140,8 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
 //TODO:是否需要增加ada的偏移shiftMSA
 static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
-    const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,
-    const aclBoolArray* outputMask, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
+    const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
+    const aclTensor* biasOptional, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
     const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N, int64_t BH)
 {
     // 1.检查输入维度是否小于8维
@@ -160,19 +159,19 @@ static bool CheckShape(
             normalizedShape->Size(), MAX_DIM_LEN);
         return false;
     }
-    if ((*outputMask)[GRAD_INPUT_INDEX]) {
+    if (gradInputOut != nullptr) {
         OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
     }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+    if (gradWeightOut != nullptr) {
         OP_CHECK_MAX_DIM(gradWeightOut, MAX_DIM_LEN, return false);
     }
-    if ((*outputMask)[GRAD_BIAS_INDEX]) {
+    if (gradBiasOut != nullptr) {
         OP_CHECK_MAX_DIM(gradBiasOut, MAX_DIM_LEN, return false);
     }
-    if ((*outputMask)[GRAD_SCALE_INDEX]) {
+    if (gradScaleOut != nullptr) {
         OP_CHECK_MAX_DIM(gradScaleOut, MAX_DIM_LEN, return false);
     }
-    if ((*outputMask)[GRAD_SHIFT_INDEX]) {
+    if (gradShiftOut != nullptr) {
         OP_CHECK_MAX_DIM(gradShiftOut, MAX_DIM_LEN, return false);
     }
 
@@ -229,31 +228,39 @@ static bool CheckShape(
         return false;
     }
     // 9.校验输出shape间的关系
-    if ((*outputMask)[GRAD_INPUT_INDEX]) {
+    if (gradInputOut != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(gradInputOut, input, return false);
     }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX] && gradWeightOut->GetViewShape().GetShapeSize() != N) {
+
+    // 如果提供了 gradWeightOut，检查其形状大小是否等于 N
+    if (gradWeightOut != nullptr && gradWeightOut->GetViewShape().GetShapeSize() != N) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradWeightOut shape size [%s] to be equal to [%ld] but check failed.",
             ToString(gradWeightOut->GetViewShape()).GetString(), N);
         return false;
     }
-    if ((*outputMask)[GRAD_BIAS_INDEX] && gradBiasOut->GetViewShape().GetShapeSize() != N) {
+
+    // 如果提供了 gradBiasOut，检查其形状大小是否等于 N
+    if (gradBiasOut != nullptr && gradBiasOut->GetViewShape().GetShapeSize() != N) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradBiasOut shape size [%s] to be equal to [%ld] but check failed.",
             ToString(gradBiasOut->GetViewShape()).GetString(), N);
         return false;
     }
-    if ((*outputMask)[GRAD_SCALE_INDEX] && gradScaleOut->GetViewShape().GetShapeSize() != BH) {
+
+    // 如果提供了 gradScaleOut，检查其形状大小是否等于 BH
+    if (gradScaleOut != nullptr && gradScaleOut->GetViewShape().GetShapeSize() != BH) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradScaleOut shape size [%s] to be equal to [%ld] but check failed.",
             ToString(gradScaleOut->GetViewShape()).GetString(), BH);
         return false;
     }
-    if ((*outputMask)[GRAD_SHIFT_INDEX] && gradShiftOut->GetViewShape().GetShapeSize() != BH) {
+
+    // 如果提供了 gradShiftOut，检查其形状大小是否等于 BH
+    if (gradShiftOut != nullptr && gradShiftOut->GetViewShape().GetShapeSize() != BH) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward gradShiftOut shape size [%s] to be equal to [%ld] but check failed.",
@@ -266,7 +273,7 @@ static bool CheckShape(
 
 static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
-    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclBoolArray* outputMask, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, 
     aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
     int64_t M, int64_t N, int64_t BH)
 {
@@ -277,7 +284,7 @@ static aclnnStatus CheckParams(
     // 2. 检查入参间的shape关系
     CHECK_RET(
         CheckShape(
-            gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, outputMask, gradInputOut,
+            gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
             gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH),
         ACLNN_ERR_PARAM_INVALID);
 
@@ -302,40 +309,34 @@ static aclnnStatus GenOutWithMask(const aclTensor* tempOut, const aclTensor* out
 
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
-    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclBoolArray* outputMask, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,
     aclTensor* gradInputOut,  aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, 
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnAdaLayerNormBackward,
-        DFX_IN(gradOut, input, normalizedShape, rstd, mean, scale, weightOptional, biasOptional, outputMask),
+        DFX_IN(gradOut, input, normalizedShape, rstd, mean, scale, weightOptional, biasOptional),
         DFX_OUT(gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 提前检查参数是否为空指针，防止input为空指针时获取input的shape报错
-    CHECK_RET(CheckNotNull(gradOut, input, normalizedShape, mean, rstd, scale, shift, outputMask), ACLNN_ERR_PARAM_NULLPTR);
-    // outputMask长度只能为5
-    if (outputMask->Size() != NORMALIZE_LEN) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Expected aclnnAdaLayerNormBackward outputMask len to be 5, but got %zu.",
-            outputMask->Size());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if ((*outputMask)[GRAD_INPUT_INDEX]) {
+    CHECK_RET(CheckNotNull(gradOut, input, normalizedShape, mean, rstd, scale, shift), ACLNN_ERR_PARAM_NULLPTR);
+
+    if (gradInputOut != nullptr) {
         OP_CHECK_NULL(gradInputOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
-    if ((*outputMask)[GRAD_SCALE_INDEX]) {
+    if (gradScaleOut != nullptr) {
         OP_CHECK_NULL(gradScaleOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
-    if ((*outputMask)[GRAD_SHIFT_INDEX]) {
+    if (gradShiftOut != nullptr) {
         OP_CHECK_NULL(gradShiftOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+    if (gradWeightOut != nullptr) {
         OP_CHECK_NULL(gradWeightOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
-    if ((*outputMask)[GRAD_BIAS_INDEX]) {
+    if (gradBiasOut != nullptr) {
         OP_CHECK_NULL(gradBiasOut, return ACLNN_ERR_PARAM_NULLPTR);
     }
 
@@ -355,16 +356,16 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     int64_t BH = inputShape.GetDim(0) * N;
     // 固定写法，参数检查
     auto ret = CheckParams(
-        gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, outputMask, gradInputOut,
+        gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
         gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // outputMask全为False时直接结束
-    if (!(*outputMask)[GRAD_INPUT_INDEX] &&
-        !(*outputMask)[GRAD_WEIGHT_INDEX] &&
-        !(*outputMask)[GRAD_BIAS_INDEX] &&
-        !(*outputMask)[GRAD_SCALE_INDEX] &&
-        !(*outputMask)[GRAD_SHIFT_INDEX]) {
+    // 按照你原来代码中的索引顺序检查
+    if (gradInputOut == nullptr &&
+        gradWeightOut == nullptr &&
+        gradBiasOut == nullptr &&
+        gradScaleOut == nullptr &&
+        gradShiftOut == nullptr) {
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -372,20 +373,26 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
 
     // 空tensor场景处理
     if (M <= 0 || N <= 0) {
-
-        if ((*outputMask)[GRAD_SCALE_INDEX] && M <= 0) {
+        // 处理 gradScaleOut：如果提供了且 M <= 0，设置为空张量
+        if (gradScaleOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradScaleOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
-        if ((*outputMask)[GRAD_SHIFT_INDEX] && M <= 0) {
+        
+        // 处理 gradShiftOut：如果提供了且 M <= 0，设置为空张量
+        if (gradShiftOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradShiftOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
-        if ((*outputMask)[GRAD_WEIGHT_INDEX] && M <= 0) {
+        
+        // 处理 gradWeightOut：如果提供了且 M <= 0，设置为空张量
+        if (gradWeightOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradWeightOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
-        if ((*outputMask)[GRAD_BIAS_INDEX] && M <= 0) {
+        
+        // 处理 gradBiasOut：如果提供了且 M <= 0，设置为空张量
+        if (gradBiasOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradBiasOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
@@ -445,14 +452,13 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         DataType gradWeightType = DataType::DT_FLOAT;
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
-            weightContiguous, biasContiguous, outputMask, gradWeightType, uniqueExecutor.get());
-        // 根据mask处理输出
-        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, (*outputMask)[GRAD_SCALE_INDEX], uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, (*outputMask)[GRAD_SHIFT_INDEX], uniqueExecutor.get());
-        GenOutWithMask(
-            gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
+            weightContiguous, biasContiguous, gradWeightType, uniqueExecutor.get());
+        // 根据指针处理输出
+        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, gradInputOut != nullptr, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, gradScaleOut != nullptr, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, gradShiftOut != nullptr, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, uniqueExecutor.get());
 
     }
 

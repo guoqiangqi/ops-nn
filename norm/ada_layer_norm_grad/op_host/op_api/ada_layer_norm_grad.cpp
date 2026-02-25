@@ -23,10 +23,10 @@ OP_TYPE_REGISTER(AdaLayerNormGrad);
 
 const std::array<aclTensor*, GRAD_OUT_NUM> AdaLayerNormGrad(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd, const aclTensor* mean,
-    const aclTensor* scale, const aclTensor* weight, const aclTensor* bias, const aclBoolArray* outputMask, 
+    const aclTensor* scale, const aclTensor* weight, const aclTensor* bias,  
     const DataType gradWeightType, aclOpExecutor* executor)
 {
-    L0_DFX(AdaLayerNormGrad, gradOut, input, rstd, mean, scale, weight, bias, outputMask, gradWeightType);
+    L0_DFX(AdaLayerNormGrad, gradOut, input, rstd, mean, scale, weight, bias, gradWeightType);
     auto gradInputOut = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
     auto gradWeight = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
     auto gradBias = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
@@ -34,8 +34,7 @@ const std::array<aclTensor*, GRAD_OUT_NUM> AdaLayerNormGrad(
     auto gradShift = executor->AllocTensor(scale->GetViewShape(), gradWeightType, Format::FORMAT_ND);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        AdaLayerNormGrad, OP_INPUT(gradOut, input, rstd, mean, scale, weight, bias), OP_OUTPUT(gradInputOut,  gradScale, gradShift, gradWeight, gradBias),
-        OP_ATTR(outputMask));
+        AdaLayerNormGrad, OP_INPUT(gradOut, input, rstd, mean, scale, weight, bias), OP_OUTPUT(gradInputOut,  gradScale, gradShift, gradWeight, gradBias));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaLayerNormGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::array<aclTensor*, GRAD_OUT_NUM>{nullptr, nullptr, nullptr, nullptr, nullptr};

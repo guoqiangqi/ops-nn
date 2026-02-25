@@ -1,6 +1,6 @@
-# aclnnAdaLayerNorm
+# aclnnAdaLayerNormBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/ada_layer_norm)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/ada_layer_norm_grad)
 
 ## 产品支持情况
 
@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：AdaLayerNorm算子的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：[AdaLayerNorm](../ada_layer_norm/README.md)算子的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 
 - 计算公式：
   
@@ -64,31 +64,31 @@
 
 ```Cpp
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
-    const aclTensor* gradOut, 
-    const aclTensor* input, 
-    const aclIntArray* normalizedShape, 
-    const aclTensor* rstd,
-    const aclTensor* mean, 
-    const aclTensor* scale, 
-    const aclTensor* shift, 
-    const aclTensor* weightOptional, 
-    const aclTensor* biasOptional, 
+    const aclTensor*    gradOut, 
+    const aclTensor*    input, 
+    const aclIntArray*  normalizedShape, 
+    const aclTensor*    rstd,
+    const aclTensor*    mean, 
+    const aclTensor*    scale, 
+    const aclTensor*    shift, 
+    const aclTensor*    weightOptional, 
+    const aclTensor*    biasOptional, 
     const aclBoolArray* outputMask, 
-    aclTensor* gradInputOut, 
-    aclTensor* gradScaleOut, 
-    aclTensor* gradShiftOut,
-    aclTensor* gradWeightOut, 
-    aclTensor* gradBiasOut, 
-    uint64_t* workspaceSize, 
-    aclOpExecutor** executor)
+    aclTensor*          gradInputOut, 
+    aclTensor*          gradScaleOut, 
+    aclTensor*          gradShiftOut,
+    aclTensor*          gradWeightOut, 
+    aclTensor*          gradBiasOut, 
+    uint64_t*           workspaceSize, 
+    aclOpExecutor**     executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnAdaLayerNormBackward(
-  void* workspace, 
-  uint64_t workspaceSize, 
+  void*          workspace, 
+  uint64_t       workspaceSize, 
   aclOpExecutor* executor, 
-  aclrtStream stream)
+  aclrtStream    stream)
 ```
 
 ## aclnnAdaLayerNormBackwardGetWorkspaceSize
@@ -124,7 +124,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。<li>与输入input的数据类型相同。<li>shape为[B, S, H]，其中B支持0到6维，shape长度大于等于normalizedShape的长度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -134,7 +134,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。<li>与输入gradOut的数据类型相同。<li>shape与gradOut的shape相等，为[B, S, H], shape长度大于等于normalizedShape的长度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -154,7 +154,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。</li><li>与输入rstd的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与rstd的shape相等，为[B, H,]，与需要norm的轴长度保持相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -164,7 +164,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。<li>与输入mean的数据类型相同且位宽不低于输入input的数据类型位宽。<li>shape与mean的shape相等，为[B, H,]，与需要norm的轴长度保持相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -191,7 +191,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示归一化缩放参数。对应公式中的`weightOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`gradOut`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示归一化偏移参数。对应公式中的`biasOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`gradOut`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -224,27 +224,27 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。</li><li>由outputMask的第0个元素控制是否输出，outputMask第0个元素为True时会进行输出，与输入input的数据类型相同。</li><li>shape与input的shape相等，为[B, S, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播自适应缩放系数的梯度，对应计算公式中的`gradWeightOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>由outputMask的第1个元素控制是否输出，outputMask第1个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>shape与gradBiasOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>由outputMask的第1个元素控制是否输出，outputMask第1个元素为True时会进行输出，与输入scale的数据类型相同。</li><li>shape与gradShiftOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradShiftOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播自适应偏移系数的梯度，对应计算公式中的`gradBiasOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>由outputMask的第2个元素控制是否输出，outputMask第2个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>shape与gradWeightOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>由outputMask的第2个元素控制是否输出，outputMask第2个元素为True时会进行输出，与输入scale的数据类型相同。</li><li>shape与gradScaleOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -254,7 +254,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。</li><li>由outputMask的第3个元素控制是否输出，outputMask第3个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>shape与gradBiasOut的shape相等，为[H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -264,7 +264,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td><ul><li>不支持空Tensor。</li><li>由outputMask的第4个元素控制是否输出，outputMask第4个元素为True时会进行输出，与输入weightOptional的数据类型相同。</li><li>shape与gradWeightOut的shape相等，为[H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -703,3 +703,5 @@ int main()
     return 0;
 }
 ```
+
+## 计算图
