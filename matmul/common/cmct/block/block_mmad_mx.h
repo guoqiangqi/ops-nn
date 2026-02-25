@@ -21,6 +21,7 @@
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "..//tile/tile_copy.h"
+#include "include/experimental/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -33,7 +34,7 @@ struct TileL1L0Param {
     uint64_t curN = 0;
     uint64_t curAlignM = 0;
     uint64_t curAlignN = 0;
-    uint64_t curGmAKL1 = 0; 
+    uint64_t curGmAKL1 = 0;
     uint64_t curGmBKL1 = 0;
     uint64_t curPadAKL1 = 0;  // pad to 64 align
     uint64_t curPadBKL1 = 0;  // pad to 64 align
@@ -694,7 +695,9 @@ public:
         }
     }
 
-    __aicore__ inline void operator()(AscendC::GlobalTensor<AType> aGlobal,
+    template<typename TensorA, typename TensorB>
+    __aicore__ inline void operator()(const TensorA& gmBlockA, const TensorB& gmBlockB,
+                                      AscendC::GlobalTensor<AType> aGlobal,
                                       AscendC::GlobalTensor<BType> bGlobal,
                                       AscendC::GlobalTensor<fp8_e8m0_t> scaleAGlobal,
                                       AscendC::GlobalTensor<fp8_e8m0_t> scaleBGlobal,
@@ -711,6 +714,7 @@ public:
         mmadParams.n = tileL1L0Param.curN;
         mmadParams.disableGemv = true;
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
+        auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1{}, AscendC::Te::DataCopyTraitDefault{});
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             // Load data to L1 and open DB
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
@@ -721,12 +725,31 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             biasBufId_ = abL1LoopCnt_ & 1;
             UpdateKL1(tileL1L0Param, iter0);
-            CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
+
+            auto layoutAL1 = AscendC::Te::MakeNZLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curGmAKL1);
+            // TODO: sizeof在mxfp4有问题
+            auto tensorAL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr((__cbuf__ AType*)(l1BufferAOffset_[l1BufId] * sizeof(AType))), layoutAL1);
+            auto gmA = gmBlockA(
+                AscendC::Te::MakeCoord(0, iter0 * kL1_),
+                AscendC::Te::MakeShape(tileL1L0Param.curM, tileL1L0Param.curGmAKL1));
+            copyGM2L1.Call(tensorAL1, gmA);
+
+            //CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
             if (isBias_ && iter0 == 0) {
                 CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
                            tileL1L0Param.curN);
             }
-            CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+
+            auto layoutBL1 = AscendC::Te::MakeNZLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
+            auto tensorBL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr((__cbuf__ BType*)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
+            auto gmB = gmBlockB(
+                AscendC::Te::MakeCoord(iter0 * kL1_, 0),
+                AscendC::Te::MakeShape(tileL1L0Param.curGmBKL1, tileL1L0Param.curN));
+            copyGM2L1.Call(tensorBL1, gmB);
+
+            //CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 

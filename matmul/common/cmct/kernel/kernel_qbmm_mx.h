@@ -282,6 +282,14 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         needUpdateTail_ = true;
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
+
+    // TODO: layout创建封装函数，根据转置属性写分支创建
+    auto layoutA = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.m, params.problemShape.k);
+    auto gmGlobalA =
+        AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ AType*)params.mmadParams.aGmAddr), layoutA);
+    auto layoutB = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.k, params.problemShape.n);
+    auto gmGlobalB =
+        AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
@@ -296,7 +304,15 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
 
         AddBatchOffset(params);
+        // TODO: 当前不支持切K，blockIdx和singleShape都没有K方向信息，要kernel层感知这个不是很合适
+        auto gmBlockA = gmGlobalA(
+            AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
+            AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
+        auto gmBlockB = gmGlobalB(
+            AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+            AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
         mmadOp_(
+            gmBlockA, gmBlockB,
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
             x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
