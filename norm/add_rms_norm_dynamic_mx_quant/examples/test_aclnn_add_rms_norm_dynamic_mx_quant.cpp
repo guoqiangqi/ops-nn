@@ -341,8 +341,8 @@ int main()
     aclOpExecutor* executor = nullptr;
 
     ret = aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
-        x1Tensor, x2Tensor, gammaTensor, betaTensor,
-        epsilon, dstType, quantAlg, roundMode,
+        x1Tensor, x2Tensor, gammaTensor,
+        epsilon, dstType, quantAlg,
         yTensor, mxscaleTensor, xOutTensor,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,

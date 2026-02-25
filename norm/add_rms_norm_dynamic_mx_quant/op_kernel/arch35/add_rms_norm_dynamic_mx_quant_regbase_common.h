@@ -78,10 +78,14 @@ constexpr uint32_t NUMBER_HALF = 0x00400000;
 constexpr float FP8_E4M3_INV_MAX = 0.002232142857f;
 constexpr float FP8_E5M2_INV_MAX = 0.000017438616f;
 
-// FP16Convert constants (for RINT rounding correctness with fp16 input)
-constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
-constexpr uint16_t SPECIAL_VALUE_E1M2 = 0x007f;
-constexpr uint16_t NEW_MANTISSA = 0x0008;
+// FP32-domain constants for ComputeFP4FromHalf
+constexpr int32_t FP32_BIAS = 127;
+constexpr int32_t FP32_BIAS_NEG = -127;
+constexpr int32_t NEG_ONE = -1;
+constexpr float FOUR = 4.0f;
+constexpr float ONE_FOURTH = 0.25f;
+constexpr int32_t NEG_ZERO_I32 = static_cast<int32_t>(0x80000000);  // -0.0f in IEEE 754
+constexpr int32_t MAX_EXP_FOR_FP32 = static_cast<int32_t>(0x7f800000);  // FP32 exponent mask
 
 // ===================== CastTrait definitions =====================
 constexpr CastTrait traitFP16ToBF16 = {
@@ -336,47 +340,71 @@ __simd_vf__ inline void vfComputeDataFP8(
     }
 }
 
-// FP16Convert: Adjust mantissa bits for RINT rounding correctness when casting fp16->bf16.
-// Only needed when input is fp16 and roundMode is RINT.
-// Checks if lower mantissa bits are nonzero but below NEW_MANTISSA threshold,
-// and if so, ORs NEW_MANTISSA into the value to prevent rounding to zero.
+// ComputeFP4FromHalf: FP32-domain rounding normalization for FP4 quantization
+// For E2M1: extract exponent -> shift mantissa to truncation boundary -> truncate -> re-exponentiate
+// For E1M2: multiply by 4 -> truncate -> divide by 4
+// Handles -0 preservation via mask logic
+// Ref: dynamic_mx_quant_tail_axis_optimize_fp16.h ComputeFP4FromHalf (lines 782-825)
 template <typename U>
-__simd_callee__ inline void vfFP16Convert(
-    RegTensor<half>& output, RegTensor<half>& input, MaskReg& mask)
+__simd_callee__ inline void vfComputeFP4FromHalf(RegTensor<float>& reg)
 {
-    RegTensor<uint16_t> specialValueTensor;
-    RegTensor<uint16_t> newMantissa;
-    RegTensor<uint16_t> andResult;
-    RegTensor<uint16_t> newValue;
+    MaskReg pregAll32 = CreateMask<uint32_t, MaskPattern::ALL>();
+    MaskReg zeroMask;
     MaskReg specialMask;
-    MaskReg nonzeroMask;
-    uint16_t specialValue = SPECIAL_VALUE_E1M2;
-    if constexpr (IsSameType<U, fp4x2_e2m1_t>::value) {
-        specialValue = SPECIAL_VALUE_E2M1;
+    MaskReg negInfMask;
+
+    RegTensor<int32_t> negZero;
+    RegTensor<int32_t> maxExpFP32;
+    RegTensor<int32_t> exp0FP32;
+    RegTensor<int32_t> exp1FP32;
+
+    Duplicate(negZero, NEG_ZERO_I32);
+    Compare<int32_t, CMPMODE::EQ>(negInfMask, (RegTensor<int32_t>&)reg, negZero, pregAll32);
+
+    if constexpr (IsSameType<U, fp4x2_e1m2_t>::value) {
+        // E1M2: simple scaling — x4 -> truncate -> x0.25
+        Muls(reg, reg, FOUR, pregAll32);
+        CompareScalar<float, CMPMODE::LT>(specialMask, reg, 0.0f, pregAll32);
+        Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        Muls(reg, reg, ONE_FOURTH, pregAll32);
+    } else {
+        // E2M1: exponent extraction and bit-manipulation
+        Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
+        And(exp0FP32, (RegTensor<int32_t>&)reg, maxExpFP32, pregAll32);
+        ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
+        Maxs(exp0FP32, exp0FP32, static_cast<int32_t>(0), pregAll32);
+        Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
+        Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
+        Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
+        ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
+
+        Mul(reg, reg, (RegTensor<float>&)exp1FP32, pregAll32);
+        Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
+        ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        CompareScalar<float, CMPMODE::LT>(specialMask, reg, 0.0f, pregAll32);
+        Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        Mul(reg, reg, (RegTensor<float>&)exp0FP32, pregAll32);
     }
-    Duplicate(specialValueTensor, specialValue);
-    Duplicate(newMantissa, NEW_MANTISSA);
-    And(andResult, (RegTensor<uint16_t>&)input, specialValueTensor, mask);
-    CompareScalar<uint16_t, CMPMODE::GT>(nonzeroMask, andResult, static_cast<uint16_t>(0), mask);
-    CompareScalar<uint16_t, CMPMODE::LT>(specialMask, andResult, NEW_MANTISSA, mask);
-    MaskAnd(specialMask, specialMask, nonzeroMask, mask);
-    Or(newValue, (RegTensor<uint16_t>&)input, newMantissa, mask);
-    Select<uint16_t>((RegTensor<uint16_t>&)output, newValue, (RegTensor<uint16_t>&)input, specialMask);
+
+    CompareScalar<float, CMPMODE::EQ>(zeroMask, reg, 0.0f, pregAll32);
+    MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
+    MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
+    Select<int32_t>((RegTensor<int32_t>&)reg, negZero, (RegTensor<int32_t>&)reg, zeroMask);
 }
 
-// Step 3b: Quantize data for FP4 (BF16 domain -> fp4x2)
-// Matches dynamic_mx_quant tail_axis ComputeData pattern:
-// fp16: FP16Convert -> fp16->bf16 -> Mul invScale(bf16) -> Interleave -> Cast bf16->fp4
+// Step 3b: Quantize data for FP4 (FP32 optimized for fp16, BF16 domain for bf16)
+// fp16: fp16->fp32(Layout0/1) -> Mul fp32 -> ComputeFP4FromHalf -> fp32->bf16 -> Pack -> Interleave -> Cast bf16->fp4
 // bf16: Mul invScale(bf16) -> Interleave -> Cast bf16->fp4
+// Ref: dynamic_mx_quant_tail_axis_optimize_fp16.h ComputeData (lines 472-514)
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeDataFP4(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* invScaleInAddr,
     __ubuf__ uint8_t* xQuantOutAddr, uint32_t xElemNum, uint16_t vfLoopNum,
-    uint32_t vlForT, uint32_t numVRegBlocks)
+    uint32_t vlForT, uint32_t numVRegBlocks, int64_t roundMode)
 {
     RegTensor<uint16_t> invScale;
     RegTensor<T> x0, x1;
-    RegTensor<bfloat16_t> x0BF16, x1BF16;
     RegTensor<U> xQuant0, xQuant1;
 
     MaskReg maskData;
@@ -389,16 +417,53 @@ __simd_vf__ inline void vfComputeDataFP4(
             invScale, invScaleInAddr, numVRegBlocks);
 
         if constexpr (IsSameType<T, half>::value) {
-            // FP16 path: FP16Convert -> fp16->bf16 -> Mul -> Interleave -> Cast
-            vfFP16Convert<U>(x0, x0, maskData);
-            vfFP16Convert<U>(x1, x1, maskData);
-            Cast<bfloat16_t, T, traitFP16ToBF16>(x0BF16, x0, maskData);
-            Cast<bfloat16_t, T, traitFP16ToBF16>(x1BF16, x1, maskData);
-            Mul(x0BF16, x0BF16, (RegTensor<bfloat16_t>&)invScale, maskData);
-            Mul(x1BF16, x1BF16, (RegTensor<bfloat16_t>&)invScale, maskData);
-            Interleave(x0BF16, x1BF16, x0BF16, x1BF16);
-            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant0, x0BF16, maskData);
-            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant1, x1BF16, maskData);
+            // FP32-domain optimized path (matches optimize_fp16.h ComputeData)
+            RegTensor<float> invScaleFP32;
+            RegTensor<float> x0FP32Zero, x0FP32One, x1FP32Zero, x1FP32One;
+            RegTensor<bfloat16_t> x0ZeroBF16, x0OneBF16, x1ZeroBF16, x1OneBF16;
+            MaskReg maskAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
+            MaskReg maskAllB32 = CreateMask<float, MaskPattern::ALL>();
+
+            // invScale bf16->fp32
+            Cast<float, bfloat16_t, traitB16ToB32Layout0>(
+                invScaleFP32, (RegTensor<bfloat16_t>&)invScale, maskAllB16);
+
+            // x0: fp16->fp32 (two layouts) -> Mul -> ComputeFP4FromHalf
+            Cast<float, T, traitB16ToB32Layout0>(x0FP32Zero, x0, maskAllB16);
+            Cast<float, T, traitB16ToB32Layout1>(x0FP32One, x0, maskAllB16);
+            Mul(x0FP32Zero, x0FP32Zero, invScaleFP32, maskAllB32);
+            Mul(x0FP32One, x0FP32One, invScaleFP32, maskAllB32);
+            vfComputeFP4FromHalf<U>(x0FP32Zero);
+            vfComputeFP4FromHalf<U>(x0FP32One);
+
+            // x0: fp32->bf16 -> Pack -> Interleave(Layout0, Layout1)
+            Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x0ZeroBF16, x0FP32Zero, maskAllB32);
+            Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x0OneBF16, x0FP32One, maskAllB32);
+            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
+                (RegTensor<uint16_t>&)x0ZeroBF16, (RegTensor<uint32_t>&)x0ZeroBF16);
+            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
+                (RegTensor<uint16_t>&)x0OneBF16, (RegTensor<uint32_t>&)x0OneBF16);
+            Interleave(x0ZeroBF16, x0OneBF16, x0ZeroBF16, x0OneBF16);
+
+            // x1: fp16->fp32 -> Mul -> ComputeFP4FromHalf -> fp32->bf16 -> Pack -> Interleave
+            Cast<float, T, traitB16ToB32Layout0>(x1FP32Zero, x1, maskAllB16);
+            Cast<float, T, traitB16ToB32Layout1>(x1FP32One, x1, maskAllB16);
+            Mul(x1FP32Zero, x1FP32Zero, invScaleFP32, maskAllB32);
+            Mul(x1FP32One, x1FP32One, invScaleFP32, maskAllB32);
+            vfComputeFP4FromHalf<U>(x1FP32Zero);
+            vfComputeFP4FromHalf<U>(x1FP32One);
+            Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x1ZeroBF16, x1FP32Zero, maskAllB32);
+            Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x1OneBF16, x1FP32One, maskAllB32);
+            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
+                (RegTensor<uint16_t>&)x1ZeroBF16, (RegTensor<uint32_t>&)x1ZeroBF16);
+            Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
+                (RegTensor<uint16_t>&)x1OneBF16, (RegTensor<uint32_t>&)x1OneBF16);
+            Interleave(x1ZeroBF16, x1OneBF16, x1ZeroBF16, x1OneBF16);
+
+            // Final: Interleave x0/x1 -> Cast bf16->fp4
+            Interleave(x0ZeroBF16, x1ZeroBF16, x0ZeroBF16, x1ZeroBF16);
+            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant0, x0ZeroBF16, maskData);
+            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant1, x1ZeroBF16, maskData);
         } else {
             // BF16 path: Mul -> Interleave -> Cast
             Mul(x0, x0, (RegTensor<T>&)invScale, maskData);

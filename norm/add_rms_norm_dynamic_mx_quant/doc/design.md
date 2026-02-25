@@ -32,8 +32,10 @@
 ### 舍入模式约束（round_mode）
 - **FP8 输出**：仅支持 `"rint"`。
   - 原因：Ascend950 硬件的 `vcvt f32→f8` 指令只实现了 `ROUND_R`（最近偶数舍入）一种舍入模式，这是硬件限制而非软件选择。Host 侧 tiling 阶段对 FP8 + 非 rint 直接报错拒绝，避免运行时产生未定义行为。
-- **FP4 输出**：支持 `"rint"`（默认）、`"floor"`、`"round"` 三种模式。
-  - 原因：FP4 量化通过软件实现的 `Cast<bf16→fp4>` 完成（非硬件 vcvt 指令），可以通过不同的 CastTrait 模板参数选择舍入策略，因此不受硬件舍入模式限制。
+- **FP4 输出**：当前硬编码使用 `"rint"` 模式（`CAST_RINT`）。
+  - FP4 量化通过软件实现的 `Cast<bf16→fp4, traitBf16ToFp4>`（SatMode::UNKNOWN）完成，最终 Cast 阶段固定使用 RINT 舍入。在此之前已在 FP32 域或 BF16 域完成了精度预处理（`vfComputeFP4FromHalf` / BF16 乘法），使得最终 Cast 阶段的舍入行为可预期且精度足够，不需要再通过 round_mode 属性切换 CastTrait。
+  - **FP16 输入时走 FP32 域优化路径**：fp16→fp32(Layout0/Layout1) → 乘 invScale(fp32) → `vfComputeFP4FromHalf`（在 FP32 域完成指数提取与舍入归一化）→ fp32→bf16(NO_SAT) → Cast bf16→fp4。该路径对齐 `dynamic_mx_quant` 的 `optimize_fp16` 实现，精度优于直接在 BF16 域处理的基础路径，因为省去了 fp16→bf16 的中间精度损失。
+  - **BF16 输入时走 BF16 域路径**：BF16 乘 invScale → Interleave → Cast bf16→fp4，沿用原有实现，无精度损失风险。
 
 ### normOut 中间结果约束
 - **normOut 始终存储为 bf16**，无论输入 T 是什么类型。
