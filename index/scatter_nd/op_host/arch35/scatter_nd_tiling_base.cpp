@@ -12,7 +12,7 @@
  * \file scatter_nd_tiling_base.cpp
  * \brief
  */
-
+#include <iostream>
 #include "scatter_nd_tiling_base.h"
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/util/math_util.h"
@@ -125,6 +125,13 @@ ge::graphStatus ScatterNdTiling::GetShapeAttrsInfo() {
   indiceDtype = context_->GetInputDesc(INPUT_IDX_INDICES)->GetDataType();
   auto shapeValue = context_->GetOutputShape(OUTPUT_IDX_SHAPE)->GetStorageShape();
   uint64_t shapeRank = shapeValue.GetDimNum();
+  std::cout << "--------========------------=================" << std::endl;
+  std::cout << "--------========------------=================" << std::endl;
+  std::cout << "shapeRank = " << shapeRank << std::endl;
+  std::cout << "rankSize_ = " << rankSize_ << std::endl;
+  for (int32_t i = 0; i < shapeRank; i++) {
+      std::cout << "shape-> " << i << " = " << shapeValue.GetDim(i) << std::endl;
+  }
   OP_CHECK_IF((shapeRank < rankSize_),
           OP_LOGE(opName,
          " shapeRank %lu less than rank %u, please check.", shapeRank, rankSize_),
