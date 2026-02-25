@@ -11,8 +11,8 @@
 #ifndef QUANT_BATCH_MATMUL_V3_CATLASS_NEW_H
 #define QUANT_BATCH_MATMUL_V3_CATLASS_NEW_H
 
-#include "kernel_utils.h"
-#include "tiling_params.h"
+// #include "kernel_utils.h"
+// #include "tiling_params.h"
 #include "acl/acl.h"
 #include "catlass/catlass.hpp"
 #include "catlass/coord.hpp"
@@ -88,38 +88,47 @@ template <class ArchTag, class ElementA, class LayoutA, class ElementB, class La
     */
 
     // This kernel only needs to read TILING_PARAMS_BYTES bytes of data.
-    constexpr uint32_t TILING_PARAMS_BYTES = 48;
-    uint8_t tilingParams[TILING_PARAMS_BYTES];
-    ReadTilingParams(tilingParams, tilingData, TILING_PARAMS_BYTES);
+    // constexpr uint32_t TILING_PARAMS_BYTES = 48;
+    // uint8_t tilingParams[TILING_PARAMS_BYTES];
+    // ReadTilingParams(tilingParams, tilingData, TILING_PARAMS_BYTES);
     // The byte size of the TilingParams structure may exceed TILING_PARAMS_BYTES. 
     // Please avoid using pointers to access data beyond TILING_PARAMS_BYTES !!!
-    TilingParams* tiling = (TilingParams*)(tilingParams);
+    // TilingParams* tiling = (TilingParams*)(tilingParams);
 
-    int64_t strideA = static_cast<int64_t>(tiling->strideA);
-    int64_t strideB = static_cast<int64_t>(tiling->strideB);
-    int64_t strideC = static_cast<int64_t>(tiling->strideC);
-    uint32_t m = tiling->m;
-    uint32_t n = tiling->n;
-    uint32_t k = tiling->k;
+    // int64_t strideA = static_cast<int64_t>(tiling->strideA);
+    // int64_t strideB = static_cast<int64_t>(tiling->strideB);
+    // int64_t strideC = static_cast<int64_t>(tiling->strideC);
 
-    uint32_t m1 = static_cast<uint32_t>(tiling->m1);
-    uint32_t n1 = static_cast<uint32_t>(tiling->n1);
-    uint32_t k1 = static_cast<uint32_t>(tiling->k1);
+    // uint32_t m = tiling->m;
+    // uint32_t n = tiling->n;
+    // uint32_t k = tiling->k;
+    uint32_t m = tilingData->matmulTiling.M;
+    uint32_t n = tilingData->matmulTiling.N;
+    uint32_t k = tilingData->matmulTiling.Ka;
 
-    uint32_t swizzleOffset = static_cast<uint32_t>(tiling->swizzleOffset);
-    uint32_t swizzleDirection = static_cast<uint32_t>(tiling->swizzleDirection);
+    // uint32_t m1 = static_cast<uint32_t>(tiling->m1);
+    // uint32_t n1 = static_cast<uint32_t>(tiling->n1);
+    // uint32_t k1 = static_cast<uint32_t>(tiling->k1);
+    uint32_t m1 = tilingData->matmulTiling.baseM;
+    uint32_t n1 = tilingData->matmulTiling.baseN;
+    uint32_t k1 = tilingData->matmulTiling.baseK;
+
+    // uint32_t swizzleOffset = static_cast<uint32_t>(tiling->swizzleOffset);
+    // uint32_t swizzleDirection = static_cast<uint32_t>(tiling->swizzleDirection);
+    uint32_t swizzleOffset = 3;
+    uint32_t swizzleDirection = 0;
 
     Catlass::GemmCoord problemShape(m, n, k);
     LayoutA layoutA{m, k, strideA};
     LayoutB layoutB{k, n, strideB};
     LayoutC layoutC{m, n, strideC};
 
-    using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
-    using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
-    using RemovePaddingBuilderC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
-    using PaddingA = typename PaddingBuilderA::Padding;
-    using PaddingB = typename PaddingBuilderB::Padding;
-    using RemovePaddingC = typename RemovePaddingBuilderC::Padding;
+    // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
+    // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
+    // using RemovePaddingBuilderC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
+    // using PaddingA = typename PaddingBuilderA::Padding;
+    // using PaddingB = typename PaddingBuilderB::Padding;
+    // using RemovePaddingC = typename RemovePaddingBuilderC::Padding;
 
     using AType = Catlass::Gemm::GemmType<ElementA, LayoutA>;
     using BType = Catlass::Gemm::GemmType<ElementB, LayoutB>;
@@ -202,15 +211,15 @@ template <class ArchTag, class ElementA, class LayoutA, class ElementB, class La
 void LaunchPaddingPerTokenMatmulKernel(aclrtStream &stream, uint64_t fftsAddr, uint8_t *dA, uint8_t *dB, uint8_t *dC,
     uint8_t *dW, uint8_t *dScale, uint8_t *dPerTokenScale, uint8_t *dTilingParams, TilingParams &tilingParams)
 {
-    using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
-    using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
-    using RemovePaddingC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
-    uint32_t m = tilingParams.m;
-    uint32_t n = tilingParams.n;
-    uint32_t k = tilingParams.k;
-    uint32_t m1 = static_cast<uint32_t>(tilingParams.m1);
-    uint32_t n1 = static_cast<uint32_t>(tilingParams.n1);
-    uint32_t k1 = static_cast<uint32_t>(tilingParams.k1);
+    // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
+    // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
+    // using RemovePaddingC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
+    // uint32_t m = tilingParams.m;
+    // uint32_t n = tilingParams.n;
+    // uint32_t k = tilingParams.k;
+    // uint32_t m1 = static_cast<uint32_t>(tilingParams.m1);
+    // uint32_t n1 = static_cast<uint32_t>(tilingParams.n1);
+    // uint32_t k1 = static_cast<uint32_t>(tilingParams.k1);
     uint8_t *dwQuant = nullptr;
     uint8_t *dWA = nullptr;
     uint8_t *dWB = nullptr;
@@ -223,24 +232,24 @@ void LaunchPaddingPerTokenMatmulKernel(aclrtStream &stream, uint64_t fftsAddr, u
     // LiTileShape::M * coreNum * workspaceStages * LiTileShape::N
     sizeWQuant = 128 * 24 * 256 * 2 * sizeof(int32_t);
     dWA = dW + sizeWQuant;
-    if constexpr (paddingTagA == PaddingTag::PADDING_BLOCK_ND) {
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, m1, k1);
-    } else if constexpr (paddingTagA == PaddingTag::PADDING_ND) {
-        // Optimal bandwidth for 512 Byte aligned reads
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, 512 / sizeof(ElementA));
-    } else if constexpr (paddingTagA == PaddingTag::PADDING_NZ) {
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k);
-    }
+    // if constexpr (paddingTagA == PaddingTag::PADDING_BLOCK_ND) {
+    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, m1, k1);
+    // } else if constexpr (paddingTagA == PaddingTag::PADDING_ND) {
+    //     // Optimal bandwidth for 512 Byte aligned reads
+    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, 512 / sizeof(ElementA));
+    // } else if constexpr (paddingTagA == PaddingTag::PADDING_NZ) {
+    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k);
+    // }
 
     dWB = dWA + sizeWA;
-    if constexpr (paddingTagB == PaddingTag::PADDING_BLOCK_ND) {
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, k1, n1);
-    } else if constexpr (paddingTagB == PaddingTag::PADDING_ND) {
-        // Optimal bandwidth for 512 Byte aligned reads
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, 512 / sizeof(ElementB));
-    } else if constexpr (paddingTagB == PaddingTag::PADDING_NZ) {
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n);
-    }
+    // if constexpr (paddingTagB == PaddingTag::PADDING_BLOCK_ND) {
+    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, k1, n1);
+    // } else if constexpr (paddingTagB == PaddingTag::PADDING_ND) {
+    //     // Optimal bandwidth for 512 Byte aligned reads
+    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, 512 / sizeof(ElementB));
+    // } else if constexpr (paddingTagB == PaddingTag::PADDING_NZ) {
+    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n);
+    // }
 
     if constexpr (paddingTagC == PaddingTag::PADDING_ND) {
         dWC = dWA + sizeWA + sizeWB;
@@ -261,48 +270,107 @@ void LaunchPaddingPerTokenMatmulKernel(aclrtStream &stream, uint64_t fftsAddr, u
 #endif
 }
 
-template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
-    PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
-size_t PaddingPerTokenMatmulKernelGetWorkspaceSize(TilingParams &tilingParams)
-{
-    using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
-    using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
-    using RemovePaddingC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
-    uint32_t m = tilingParams.m;
-    uint32_t n = tilingParams.n;
-    uint32_t k = tilingParams.k;
-    uint32_t m1 = static_cast<uint32_t>(tilingParams.m1);
-    uint32_t n1 = static_cast<uint32_t>(tilingParams.n1);
-    uint32_t k1 = static_cast<uint32_t>(tilingParams.k1);
-    size_t sizeWA = 0, sizeWB = 0, sizeWC = 0;
-    size_t sizeWQuant = 0;
 
-    if constexpr (paddingTagA == PaddingTag::PADDING_BLOCK_ND) {
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, m1, k1);
-    } else if constexpr (paddingTagA == PaddingTag::PADDING_ND) {
-        // Optimal bandwidth for 512 Byte aligned reads
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, 512 / sizeof(ElementA));
-    } else if constexpr (paddingTagA == PaddingTag::PADDING_NZ) {
-        sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k);
+template <TemplateBasicTypeForClass>
+class DynamicQuantBatchMatmulPertoken {
+public:
+    __aicore__ inline DynamicQuantBatchMatmulPertoken() {}
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
+                                GM_ADDR workSpace, const QuantBatchMatmulV3TilingData *__restrict tilingData, 
+                                TPipe *tPipe)
+    {
+        pipe_ = tPipe;
+        mm_.Init(&(tilingData->matmulTiling), pipe_);
+        InitTilingData(tilingData);
+
+        InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
+        InitLocalBuffers();
+        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;    
     }
 
-    if constexpr (paddingTagB == PaddingTag::PADDING_BLOCK_ND) {
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, k1, n1);
-    } else if constexpr (paddingTagB == PaddingTag::PADDING_ND) {
-        // Optimal bandwidth for 512 Byte aligned reads
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, 512 / sizeof(ElementB));
-    } else if constexpr (paddingTagB == PaddingTag::PADDING_NZ) {
-        sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n);
+    __aicore__ inline void Process() 
+    {
+        if ASCEND_IS_AIV {
+            return ;
+        }
+        if ASCEND_IS_AIC {
+            // TODO    
+            PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
+                <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
+        }
+    }
+private:
+    __aicore__ inline void InitTilingData(const QuantBatchMatmulV3TilingData *tilingData)
+    {
+        isPerTensor_ = tilingData->params.isPerTensor;
+        m_ = tilingData->matmulTiling.M;
+        n_ = tilingData->matmulTiling.N;
+        ka_ = tilingData->matmulTiling.Ka;
+
+        baseM_ = tilingData->matmulTiling.baseM;
+        baseN_ = tilingData->matmulTiling.baseN;
+        batchA_ = tilingData->params.batchA;
+        batchB_ = tilingData->params.batchB;
+        batch_ = tilingData->params.batchC;
+        biasThreeDim_ = tilingData->params.biasThreeDim;
+
+        hasBias_ = tilingData->matmulTiling.isBias;
+        biasDtype_ = tilingData->params.biasDtype;
+        if (biasDtype_ == DT_INT32 || biasDtype_ == DT_FLOAT) {
+            biasDtypeSize_ = sizeof(int32_t);
+        } else {
+            biasDtypeSize_ = sizeof(half);
+        }
+
+        ubCalcM_ = tilingData->params.ubCalcM;
+        ubCalcN_ = tilingData->params.ubCalcN;
+        ubTmpBuffer_ = tilingData->params.needUbBuffer;
     }
 
-    if constexpr (paddingTagC == PaddingTag::PADDING_ND) {
-        sizeWC = RemovePaddingC::Padding::GetWorkspaceSize(m, n, 512 / sizeof(ElementC));
+    __aicore__ inline void InitGlobalBuffers(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR pertokenScale,
+                                             GM_ADDR y, GM_ADDR workSpace)
+    {
+        if (isPerTensor_) {
+            scaleScalar_ = *((__gm__ scaleType *)scale);
+        }
+        xGm_.SetGlobalBuffer((__gm__ x1Type *)x1);
+        weightGm_.SetGlobalBuffer((__gm__ x2Type *)x2);
+        if (m_ <= baseM_) {
+            weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+        }
+        if (hasBias_ != 0U) {
+            if (biasDtype_ == DT_BF16) {
+                biasGmBf16_.SetGlobalBuffer((__gm__ bfloat16_t *)bias);
+            } else if (biasDtype_ == DT_FLOAT16) {
+                biasGmFp16_.SetGlobalBuffer((__gm__ half *)bias);
+            } else if (biasDtype_ == DT_FLOAT) {
+                biasGmFp32_.SetGlobalBuffer((__gm__ float *)bias);
+            } else {
+                biasGmInt32_.SetGlobalBuffer((__gm__ int32_t *)bias);
+            }
+        }
+        yGm_.SetGlobalBuffer((__gm__ yType *)y);
+        scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
+        pertokenScaleGm_.SetGlobalBuffer((__gm__ float *)pertokenScale);
+        mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace, BUFFER_NUM * usedCoreNum_ * baseM_ * baseN_);
     }
 
-    // LiTileShape::M * coreNum * workspaceStages * LiTileShape::N
-    sizeWQuant = 128 * 24 * 256 * 2 * sizeof(int32_t);
-
-    return sizeWA + sizeWB + sizeWC + sizeWQuant;
-}
+    __aicore__ inline void InitLocalBuffers()
+    {
+        pipe_->InitBuffer(vecQueSrc_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(int32_t));
+        pipe_->InitBuffer(vecQueTmp_, ubTmpBuffer_);
+        pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(yType));
+        if (biasDtype_ != DT_INT32) {
+            pipe_->InitBuffer(biasFp32Tmp_, ubCalcN_ * sizeof(float));
+            pipe_->InitBuffer(vecQueBias_, BUFFER_NUM, ubCalcN_ * biasDtypeSize_);
+        }
+        if (!isPerTensor_) {
+            pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubCalcN_ * sizeof(scaleType));
+        }
+        pipe_->InitBuffer(outFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
+        pipe_->InitBuffer(vecQuePertokenScale_, BUFFER_NUM, DequantBmm::Align(ubCalcM_, 8U) * sizeof(float));
+        pipe_->InitBuffer(broadcastFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
+    }
+};
 
 #endif  // QUANT_BATCH_MATMUL_V3_CATLASS_NEW_H

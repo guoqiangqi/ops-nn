@@ -29,7 +29,8 @@
 #include "kernel_operator.h"
 #include "quant_batch_matmul_v3_tiling_key.h"
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
-#include "quant_batch_matmul_v3_catlass.h"
+// #include "quant_batch_matmul_v3_catlass.h"
+#include "quant_batch_matmul_v3_catlass_new.h"
 
 // if run with ttk without bias, can't get DTYPE_BIAS macro
 #undef DTYPE_BIAS
@@ -144,14 +145,25 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         tPipe.Destroy();                                                                                     \
     } while (0)
 
+// #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL_CATLASS(transposeX1, transposeX2)             \
+//     do {                                                                                                    \
+//         const QuantBatchMatmulV3TilingData* qBmmV3TilingData = &tilingData;                                 \
+//         DynamicQuantBatchMatmulPertokenBasic<                                                               \
+//             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, FORMAT_X1, FORMAT_X2, transposeX1, transposeX2,       \
+//             QuantBatchMatmulV3Update> op;                                                                   \
+//         op.Init(x1, x2, scale, bias, pertokenScale, y, user1, qBmmV3TilingData);                            \
+//         op.Process();                                                                                       \
+//     } while (0)
+
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL_CATLASS(transposeX1, transposeX2)             \
     do {                                                                                                    \
         const QuantBatchMatmulV3TilingData* qBmmV3TilingData = &tilingData;                                 \
-        DynamicQuantBatchMatmulPertokenBasic<                                                               \
+        DynamicQuantBatchMatmulPertoken<                                                                    \
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, FORMAT_X1, FORMAT_X2, transposeX1, transposeX2,       \
             QuantBatchMatmulV3Update> op;                                                                   \
-        op.Init(x1, x2, scale, bias, pertokenScale, y, user1, qBmmV3TilingData);                            \
+        op.Init(x1, x2, scale, bias, pertokenScale, y, user1, qBmmV3TilingData, &tPipe);                    \
         op.Process();                                                                                       \
+        tPipe.Destroy();                                                                                    \
     } while (0)
 
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(transposeX1, transposeX2)                                  \
