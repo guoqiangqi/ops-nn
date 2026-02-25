@@ -56,13 +56,13 @@ public:
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP0_INDEX] = self_->ctx.convTiling->orgHixWi;
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP1_INDEX] = self_->ctx.convTiling->dilationW;
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP2_INDEX] = self_->ctx.convTiling->dilationH *
-                    self_->ctx.orgWi;
+                    self_->ctx.convTiling->orgWi;
             } else {
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP0_INDEX] = 1;
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP1_INDEX] = self_->ctx.convTiling->dilationW *
                     self_->ctx.convTiling->orgCi;
                 copyParams.loopInfo.loopSrcStride[NDDMA_LOOP2_INDEX] = self_->ctx.convTiling->dilationH *
-                    self_->ctx.orgWi * self_->ctx.convTiling->orgCi;
+                    self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi;
             }
             copyParams.loopInfo.loopDstStride[NDDMA_LOOP0_INDEX] = 1;
         }
@@ -79,7 +79,7 @@ public:
         WaitFlag<HardEvent::V_MTE2>(eventId);
         copyParams.loopInfo.loopSize[NDDMA_LOOP0_INDEX] = IsCiTail() ? self_->ctx.ciTail : Intf::k0;
 
-        uint32_t baseOffset = self_->ctx.batchIter * self_->ctx.fmapOneBatchSize +
+        uint32_t baseOffset = self_->ctx.batchIter * self_->ctx.convTiling->fmapOneBatchSize +
                               self_->ctx.vecCi1Iter * srcCiStride;
         if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
             baseOffset += self_->ctx.cinAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM;
@@ -112,9 +112,9 @@ public:
                 copyParams.loopInfo.loopSize[NDDMA_LOOP2_INDEX] =
                     self_->ctx.convTiling->khUb - khUbOnPadTop - khUbOnPadBottom;
                 if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
-                    srcOffset = baseOffset + hIdxWithPadStart * self_->ctx.orgWi + wIdxWithPadStart;
+                    srcOffset = baseOffset + hIdxWithPadStart * self_->ctx.convTiling->orgWi + wIdxWithPadStart;
                 } else {
-                    srcOffset = baseOffset + hIdxWithPadStart * self_->ctx.orgWi * self_->ctx.convTiling->orgCi +
+                    srcOffset = baseOffset + hIdxWithPadStart * self_->ctx.convTiling->orgWi * self_->ctx.convTiling->orgCi +
                         wIdxWithPadStart * self_->ctx.convTiling->orgCi;
                 }
                 uint32_t dstOffset = hoIdx * dstHoStride + woIdx * Intf::k0;
@@ -152,13 +152,13 @@ private:
         kwUbOnPadRight = 0;
         khUbOnPadTop = 0;
         khUbOnPadBottom = 0;
-        if (unlikely(wIdxWithPadEndOrg < 0 || wIdxWithPadStartOrg >= static_cast<int64_t>(self_->ctx.orgWi) ||
+        if (unlikely(wIdxWithPadEndOrg < 0 || wIdxWithPadStartOrg >= static_cast<int64_t>(self_->ctx.convTiling->orgWi) ||
                      hIdxWithPadEndOrg < 0 || hIdxWithPadStartOrg >=
-                     static_cast<int64_t>(static_cast<int64_t>(self_->ctx.orgHi)))) {
+                     static_cast<int64_t>(static_cast<int64_t>(self_->ctx.convTiling->orgHi)))) {
             return true;
         }
-        if (likely(hIdxWithPadStartOrg >= 0 && hIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.orgHi) &&
-                   wIdxWithPadStartOrg >= 0 && wIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.orgWi))) {
+        if (likely(hIdxWithPadStartOrg >= 0 && hIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.convTiling->orgHi) &&
+                   wIdxWithPadStartOrg >= 0 && wIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.convTiling->orgWi))) {
             return false;
         }
         UpdateRealKernelSize();
@@ -169,32 +169,32 @@ private:
     __aicore__ inline void UpdateRealKernelSize()
     {
         // update real khUbSize in fmap.
-        if (hIdxWithPadStartOrg < 0 && hIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.orgHi)) {
+        if (hIdxWithPadStartOrg < 0 && hIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.convTiling->orgHi)) {
             khUbOnPadTop = (-hIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationH + 1;
             hIdxWithPadStart += khUbOnPadTop * self_->ctx.convTiling->dilationH;
-        } else if (hIdxWithPadStartOrg >= 0 && hIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgHi)) {
-            uint32_t khUbOnFmapCountTemp = (static_cast<int64_t>(self_->ctx.orgHi) - 1 - hIdxWithPadStartOrg) /
+        } else if (hIdxWithPadStartOrg >= 0 && hIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.convTiling->orgHi)) {
+            uint32_t khUbOnFmapCountTemp = (static_cast<int64_t>(self_->ctx.convTiling->orgHi) - 1 - hIdxWithPadStartOrg) /
             self_->ctx.convTiling->dilationH + 1;
             khUbOnPadBottom = self_->ctx.convTiling->khUb - khUbOnFmapCountTemp;
-        } else if (hIdxWithPadStartOrg < 0 && hIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgHi)) {
+        } else if (hIdxWithPadStartOrg < 0 && hIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.convTiling->orgHi)) {
             khUbOnPadTop = (-hIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationH + 1;
-            uint32_t khUbOnPadTopAndFmapCountTemp = (static_cast<int64_t>(self_->ctx.orgHi) - 1 - hIdxWithPadStartOrg) /
+            uint32_t khUbOnPadTopAndFmapCountTemp = (static_cast<int64_t>(self_->ctx.convTiling->orgHi) - 1 - hIdxWithPadStartOrg) /
                 self_->ctx.convTiling->dilationH + 1;
             khUbOnPadBottom = self_->ctx.convTiling->khUb - khUbOnPadTopAndFmapCountTemp;
         }
 
         // update real kwUbSize in fmap.
-        if (wIdxWithPadStartOrg < 0 && wIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.orgWi)) {
+        if (wIdxWithPadStartOrg < 0 && wIdxWithPadEndOrg < static_cast<int64_t>(self_->ctx.convTiling->orgWi)) {
             kwUbOnPadLeft = (-wIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationW + 1;
             wIdxWithPadStart += kwUbOnPadLeft * self_->ctx.convTiling->dilationW;
-        } else if (wIdxWithPadStartOrg >= 0 && wIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgWi)) {
-            uint32_t kwUbOnFmapCountTemp = (static_cast<int64_t>(self_->ctx.orgWi) - 1 - wIdxWithPadStartOrg) /
+        } else if (wIdxWithPadStartOrg >= 0 && wIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.convTiling->orgWi)) {
+            uint32_t kwUbOnFmapCountTemp = (static_cast<int64_t>(self_->ctx.convTiling->orgWi) - 1 - wIdxWithPadStartOrg) /
                 self_->ctx.convTiling->dilationW + 1;
             kwUbOnPadRight = self_->ctx.convTiling->kwUb - kwUbOnFmapCountTemp;
-        } else if (wIdxWithPadStartOrg < 0 && wIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgWi)) {
+        } else if (wIdxWithPadStartOrg < 0 && wIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.convTiling->orgWi)) {
             kwUbOnPadLeft = (-wIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationW + 1;
             uint32_t kwUbOnPadLeftAndFmapCountTemp =
-                (static_cast<int64_t>(self_->ctx.orgWi) - 1 - wIdxWithPadStartOrg) /
+                (static_cast<int64_t>(self_->ctx.convTiling->orgWi) - 1 - wIdxWithPadStartOrg) /
                     self_->ctx.convTiling->dilationW + 1;
             kwUbOnPadRight = self_->ctx.convTiling->kwUb - kwUbOnPadLeftAndFmapCountTemp;
         }        

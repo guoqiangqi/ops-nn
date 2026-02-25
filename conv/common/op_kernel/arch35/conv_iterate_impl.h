@@ -22,6 +22,7 @@
 #include "conv_iterate_hw_mode_impl.h"
 #include "conv_iterate_m_mode_impl.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 #if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
 #include "../../conv3d_v2/arch35/conv3d_v2_dequant_impl.h"
 #endif
@@ -80,13 +81,14 @@ struct Iterate {
 template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf *self)
 {
+    // Pre-allocate for first iteration (no previous load to wait for)
     if (unlikely(self->ctx.loadAL1Flag)) {
-        LoadAL1Moudle<Intf>(self);
-        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+        self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
+        LoadAL1Moudle<Intf>(self);  // Load → EnQue (async)
     }
     if (unlikely(self->ctx.loadBL1Flag)) {
-        LoadBL1Moudle<Intf>(self);
-        self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
+        self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
+        LoadBL1Moudle<Intf>(self);  // Load → EnQue (async)
     }
 
     LoadL0Moudle<Intf>(self, self->ctx.kL0FullLoadAl0PingPongFlag, self->ctx.kL0FullLoadBl0PingPongFlag, true);
@@ -120,7 +122,8 @@ __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByFmap(Intf *self, TempIters
         tempIters.mAL1Iter = self->ctx.mAL1Iter;
     }
     tempIters.batchIter = self->ctx.batchIter;
-    self->ctx.kAL1Iter = self->ctx.kIter / self->ctx.multiKAL1 + 1;
+    // kAL1Iter is maintained by incrementing counter when kAL0Iter wraps in LoadL0Moudle
+    // No division needed, just use the current value
     tempIters.kAL1Iter = self->ctx.kAL1Iter;
     if (tempIters.kAL1Iter <= self->ctx.maxKAL1Iter) {
         return false;
@@ -139,7 +142,8 @@ template <class Intf, uint32_t ImplType>
 __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByWeight(Intf *self, TempIters& tempIters, bool updateIterByFmapTag)
 {
     tempIters.nBL1Iter = self->ctx.nBL1Iter;
-    self->ctx.kBL1Iter = self->ctx.kIter / self->ctx.multiKBL1 + 1;
+    // kBL1Iter is maintained by incrementing counter when kBL0Iter wraps in LoadL0Moudle
+    // No division needed, just use the current value
     tempIters.kBL1Iter = self->ctx.kBL1Iter;
     if (tempIters.kBL1Iter <= self->ctx.maxKBL1Iter) {
         return false;
@@ -158,13 +162,22 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf *self, TempIters& tempIters,
                                                                 bool updateIterByFmapTag)
 {
-    if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
-        if (self->ctx.kIter % self->ctx.multiKAL1 == 0 && self->ctx.kIter < self->ctx.lastLoopKAL1StartPos) {
+        if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
+        // DeQue at START when kAL0Iter == 0 - wait for previous iteration's load (enables pipelining)
+        if (self->ctx.kAL0Iter == 0) {
             if (self->ctx.kIter != 0) {
+                // Wait for previous iteration's load to complete
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+                self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+            } else {
+                // First iteration: AllocTensor (no previous load)
+                self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
             }
+            self->ctx.loadAL0Flag = true;
+        }
+        if (self->ctx.kAL0Iter == 0 && self->ctx.kIter < self->ctx.lastLoopKAL1StartPos) {
             if (!UpdateItersByFmap(self, tempIters, updateIterByFmapTag)) {
-                LoadAL1BaseMoudle<Intf>(self, tempIters);
+                LoadAL1BaseMoudle<Intf>(self, tempIters);  // Load → EnQue (async)
             }
         }
         if ((self->ctx.ddr2l0LoopK % self->ctx.multiKAL1 == 0 &&
@@ -173,10 +186,6 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf *self, Temp
             self->ctx.kIter == self->ctx.lastLoopKAL1StartPosTail)) {
             self->ctx.queueAL1.FreeTensor(self->ctx.al1); // last iter of multiKAL1 only Free AL1 Tensor
         }
-        if (self->ctx.kIter % self->ctx.multiKAL1 == 0) {
-            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
-            self->ctx.loadAL0Flag = true;
-        }
     }
 }
 
@@ -184,13 +193,22 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf *self, TempIters& tempIters,
                                                                   bool updateIterByFmapTag)
 {
-    if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
-        if (self->ctx.kIter % self->ctx.multiKBL1 == 0 && self->ctx.kIter < self->ctx.lastLoopKBL1StartPos) {
+        if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
+        // DeQue at START when kBL0Iter == 0 - wait for previous iteration's load (enables pipelining)
+        if (self->ctx.kBL0Iter == 0) {
             if (self->ctx.kIter != 0) {
+                // Wait for previous iteration's load to complete
                 self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
+                self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
+            } else {
+                // First iteration: AllocTensor (no previous load)
+                self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
             }
+            self->ctx.loadBL0Flag = true;
+        }
+        if (self->ctx.kBL0Iter == 0 && self->ctx.kIter < self->ctx.lastLoopKBL1StartPos) {
             if (!UpdateItersByWeight(self, tempIters, updateIterByFmapTag)) {
-                LoadBL1BaseMoudle<Intf>(self, tempIters);
+                LoadBL1BaseMoudle<Intf>(self, tempIters);  // Load → EnQue (async)
             }
         }
         if ((self->ctx.ddr2l0LoopK % self->ctx.multiKBL1 == 0 &&
@@ -198,10 +216,6 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf *self, Te
             (self->ctx.ddr2l0LoopK % self->ctx.multiKBL1 != 0 &&
             self->ctx.kIter == self->ctx.lastLoopKBL1StartPosTail)) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1); // last iter of multiKBL1 only Free BL1 Tensor
-        }
-        if (self->ctx.kIter % self->ctx.multiKBL1 == 0) {
-            self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
-            self->ctx.loadBL0Flag = true;
         }
     }
 }
@@ -271,10 +285,16 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self)
     uint16_t bl0PingPongFlag = 0;
     bool isFirst = true;
     TempIters tempIters;
+    // Initialize counters to avoid modulo operations
+    self->ctx.kAL0Iter = 0;
+    self->ctx.kBL0Iter = 0;
+    self->ctx.kAL1Iter = 0; // Initialize kAL1Iter (increments when kAL0Iter wraps)
+    self->ctx.kBL1Iter = 0; // Initialize kBL1Iter (increments when kBL0Iter wraps)
+    self->ctx.posK = 0; // Initialize posK = kAL0Iter * kL0
     while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
         ReduceKPreloadFmapIter(self, tempIters, updateIterByFmapTag);
 
-        if (self->ctx.loadBL1Flag || self->ctx.kIter % self->ctx.multiKBL1 == 0) {
+        if (self->ctx.loadBL1Flag || self->ctx.kBL0Iter == 0) {
             LoadBL1Moudle<Intf>(self);
             self->ctx.loadBL0Flag = true;
         }
@@ -291,34 +311,64 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self)
     uint16_t al0PingPongFlag = 0;
     uint16_t bl0PingPongFlag = 0;
     bool isFirst = true;
+    // Initialize counters to avoid modulo operations
+    self->ctx.kAL0Iter = 0;
+    self->ctx.kBL0Iter = 0;
+
+    // Pre-allocate for first iteration (outside loop, no scalar bottleneck)
+    if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
+        self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
+    }
+    if constexpr (Intf::weightUbTrans) {
+        if (self->ctx.loadBL1Flag) {
+            // weightUbTrans doesn't use queueBL1, handled differently
+        }
+    } else {
+        if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
+            self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
+        }
+    }
 
     while (self->ctx.kIter < self->ctx.ddr2l0LoopK) {
-        if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload && self->ctx.kIter % self->ctx.multiKAL1 == 0)) {
-            if (self->ctx.kIter != 0) {
+        // DeQue at START - wait for previous iteration's load (enables pipelining)
+        // Use isFirst flag (set once, checked once, then false) - no scalar kIter check
+        if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload && self->ctx.kAL0Iter == 0)) {
+            if (!isFirst) {
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+                self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
             }
-            LoadAL1Moudle<Intf>(self);
-            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+            LoadAL1Moudle<Intf>(self);  // Load → EnQue (async, can overlap with compute)
             self->ctx.loadAL0Flag = true;
         }
         if constexpr (Intf::weightUbTrans) {
-            if (self->ctx.loadBL1Flag || self->ctx.kIter % self->ctx.multiKBL1 == 0) {
+            if (self->ctx.loadBL1Flag || self->ctx.kBL0Iter == 0) {
                 LoadBL1Moudle<Intf>(self);
                 self->ctx.loadBL0Flag = true;
             }
         } else {
-            if (self->ctx.loadBL1Flag || (!self->ctx.kBL1fullload && self->ctx.kIter % self->ctx.multiKBL1 == 0)) {
-                if (self->ctx.kIter != 0) {
+            if (self->ctx.loadBL1Flag || (!self->ctx.kBL1fullload && self->ctx.kBL0Iter == 0)) {
+                if (!isFirst) {
                     self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
+                    self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
                 }
-                LoadBL1Moudle<Intf>(self);
-                self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
+                LoadBL1Moudle<Intf>(self);  // Load → EnQue (async, can overlap with compute)
                 self->ctx.loadBL0Flag = true;
             }
         }
 
         LoadL0Moudle<Intf>(self, al0PingPongFlag, bl0PingPongFlag, isFirst);
-        isFirst = false;
+        isFirst = false;  // Set once, then always false
+
+        // Increment counters and reset at boundaries (replaces modulo operations)
+        self->ctx.kAL0Iter++;
+        if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+            self->ctx.kAL0Iter = 0;
+        }
+        self->ctx.kBL0Iter++;
+        if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+            self->ctx.kBL0Iter = 0;
+        }
+        self->ctx.kIter++;
     }
 }
 
@@ -330,8 +380,16 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
         IterateBiasScale(self);
     }
 
+    // DeQue at START - wait for previous iteration's output (enables pipelining)
+    // Use existing isFirstIterate flag (already used in codebase)
     if constexpr (Intf::isInnerBatchFlag || Intf::isDeQuantFlag) {
-        self->ctx.cl0 = self->ctx.queueCL0.template AllocTensor<typename Intf::L0cT>();
+        if (!self->ctx.isFirstIterate) {
+            // Wait for previous iteration's output to be ready
+            self->ctx.cl0 = self->ctx.queueCL0.template DeQue<typename Intf::L0cT>();
+        } else {
+            // First iteration: AllocTensor (no previous output)
+            self->ctx.cl0 = self->ctx.queueCL0.template AllocTensor<typename Intf::L0cT>();
+        }
     } else {
         if ((self->ctx.convTiling->pBufferFlag & 0x04) >> 2) {
             self->ctx.cl0 =
@@ -356,9 +414,9 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
 
     FreeL1Tensor<Intf>(self);
 
+    // EnQue at END - signal output ready for next iteration
     if constexpr (Intf::isInnerBatchFlag || Intf::isDeQuantFlag) {
         self->ctx.queueCL0.EnQue(self->ctx.cl0);
-        self->ctx.cl0 = self->ctx.queueCL0.template DeQue<typename Intf::L0cT>();
     } else {
         self->ctx.cl0PingPongFlag++;
     }
@@ -370,7 +428,7 @@ template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
 {
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTiling->biasFullLoadFlag) {
+        if (!CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
             self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
             self->ctx.loadBiasL1Ins.LoadChannelWiseL1(self->ctx.biasL1, self->ctx.biasgm);
             self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
@@ -381,7 +439,7 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         self->ctx.queueBiasBT.EnQue(self->ctx.biasBT);
         self->ctx.biasBT = self->ctx.queueBiasBT.template DeQue<typename Intf::L0cT>();
     }
-    if (self->ctx.enableVectorQuant && !self->ctx.convTiling->fixpParamsFullLoadFlag) {
+    if (self->ctx.enableVectorQuant && !CONV_TILING_FIXP_PARAMS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
         if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
             event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
             SetFlag<HardEvent::FIX_MTE2>(eventId);
@@ -389,10 +447,10 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         }
         self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
         if constexpr (Intf::isExtendConv2d) {
-            if (self->ctx.convTiling->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_QUANT_MODE0(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
             }
-            if (self->ctx.convTiling->dualOutput && self->ctx.convTiling->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            if (CONV_TILING_DUAL_OUTPUT(self->ctx.convTiling) && CONV_TILING_QUANT_MODE1(self->ctx.convTiling) == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1[self->ctx.scale1L1offset],
                     self->ctx.scale1gm);
             }

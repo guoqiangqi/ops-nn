@@ -21,6 +21,8 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
 #include "conv2d_v2_api_tiling.h"
+#include "../../../../common/op_kernel/arch35/conv_register_bitfields.h"
+#include "../../../../common/op_kernel/arch35/conv_tiling_flags.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
@@ -276,7 +278,7 @@ void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
     kBL1Tail = kBL1Tail == 0 ? tiling.get_kBL1() : kBL1Tail;
     uint32_t cinATailInCore = kAL1Tail / kernelValueInKSize;
     uint32_t cinBTailInCore = kBL1Tail / kernelValueInKSize;
-    uint64_t orgHixWi = tiling.get_orgHi() * tiling.get_orgWi();
+    uint32_t orgHixWi = static_cast<uint32_t>(static_cast<uint64_t>(tiling.get_orgHi()) * static_cast<uint64_t>(tiling.get_orgWi()));
     uint32_t cinOffsetBlockInGM = tiling.get_kAL1() / kernelValueInKSize * orgHixWi;
     uint32_t mStep = 0;
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
@@ -355,25 +357,19 @@ void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
 
 void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
 {
-    // set extendConv2d fixpipe mode to tilingdata
-    tiling.set_quantMode0(shapeInfo.quantMode0);
-    tiling.set_reluMode0(shapeInfo.reluMode0);
-    tiling.set_clipMode0(shapeInfo.clipMode0);
-    tiling.set_quantMode1(shapeInfo.quantMode1);
-    tiling.set_reluMode1(shapeInfo.reluMode1);
-    tiling.set_clipMode1(shapeInfo.clipMode1);
-    tiling.set_dualOutput(shapeInfo.dualOutput);
+    // fixpipe-related fields are packed into `flags` in SetTilingData.
+    (void)tiling;
 }
 
 void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
-        tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleM));
+        tiling.set_singleCoreHo(static_cast<uint32_t>(shapeInfo.singleM));
         tiling.set_hoL1(static_cast<uint32_t>(l1TilingInfo.mAL1));
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.mL0));
     } else {
-        tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleHo));
-        tiling.set_singleCoreWo(static_cast<uint64_t>(shapeInfo.singleWo));
+        tiling.set_singleCoreHo(static_cast<uint32_t>(shapeInfo.singleHo));
+        tiling.set_singleCoreWo(static_cast<uint32_t>(shapeInfo.singleWo));
         tiling.set_hoL1(static_cast<uint32_t>(l1TilingInfo.hoAL1));
         tiling.set_woL1(static_cast<uint32_t>(l1TilingInfo.woAL1));
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.hoL0));
@@ -388,11 +384,11 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     tiling.set_kL0(static_cast<uint32_t>(l0TilingInfo.kL0));
     tiling.set_nL0(static_cast<uint32_t>(l0TilingInfo.nL0));
 
-    tiling.set_orgHi(static_cast<uint64_t>(shapeInfo.orgHi));
-    tiling.set_orgWi(static_cast<uint64_t>(shapeInfo.orgWi));
-    tiling.set_orgHo(static_cast<uint64_t>(shapeInfo.orgHo));
-    tiling.set_orgWo(static_cast<uint64_t>(shapeInfo.orgWo));
-    tiling.set_singleCoreBatch(static_cast<uint64_t>(shapeInfo.singleBatch));
+    tiling.set_orgHi(static_cast<uint32_t>(shapeInfo.orgHi));
+    tiling.set_orgWi(static_cast<uint32_t>(shapeInfo.orgWi));
+    tiling.set_orgHo(static_cast<uint32_t>(shapeInfo.orgHo));
+    tiling.set_orgWo(static_cast<uint32_t>(shapeInfo.orgWo));
+    tiling.set_singleCoreBatch(static_cast<uint32_t>(shapeInfo.singleBatch));
 
     tiling.set_orgCi(static_cast<uint32_t>(shapeInfo.orgCi));
     tiling.set_orgCo(static_cast<uint32_t>(shapeInfo.orgCo));
@@ -406,18 +402,32 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     SetAttrsTilingData(tiling);
 
     tiling.set_pBufferFlag(static_cast<uint32_t>(dbValue.pBufferFlag));
-    tiling.set_hf32Enable(this->hf32Enable);
-    tiling.set_hf32TransMode(this->hf32TransMode);
-    tiling.set_hasBias(static_cast<uint8_t>(hasBias));
-    tiling.set_hasScale(static_cast<uint8_t>(hasScale));
-    tiling.set_iterateMNOrder(static_cast<uint8_t>(l1TilingInfo.iterateMNOrder));
-    tiling.set_biasFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.biasFullLoadFlag));
-    tiling.set_fixpParamsFullLoadFlag(static_cast<uint8_t>(l1TilingInfo.fixpParamsFullLoadFlag));
     tiling.set_innerBatch(static_cast<uint32_t>(this->innerBatch));
 
     SetUbTiling(tiling);
     SetScalarParams(tiling);
     SetExtendConv2DParams(tiling);
+
+    // Update flags after SetExtendConv2DParams (which sets quantMode/reluMode/clipMode/dualOutput)
+    // Use struct field assignment instead of bitwise operations
+    ConvTilingFlagsUnion flagsUnion;
+    flagsUnion.flags.biasFullLoadFlag = static_cast<uint32_t>(l1TilingInfo.biasFullLoadFlag);
+    flagsUnion.flags.fixpParamsFullLoadFlag = static_cast<uint32_t>(l1TilingInfo.fixpParamsFullLoadFlag);
+    flagsUnion.flags.hf32Enable = static_cast<uint32_t>(this->hf32Enable);
+    flagsUnion.flags.hf32TransMode = static_cast<uint32_t>(this->hf32TransMode);
+    flagsUnion.flags.hasBias = static_cast<uint32_t>(hasBias);
+    flagsUnion.flags.hasScale = static_cast<uint32_t>(hasScale);
+    flagsUnion.flags.dualOutput = static_cast<uint32_t>(shapeInfo.dualOutput);
+    flagsUnion.flags.quantMode0 = static_cast<uint32_t>(shapeInfo.quantMode0);
+    flagsUnion.flags.reluMode0 = static_cast<uint32_t>(shapeInfo.reluMode0);
+    flagsUnion.flags.clipMode0 = static_cast<uint32_t>(shapeInfo.clipMode0);
+    flagsUnion.flags.quantMode1 = static_cast<uint32_t>(shapeInfo.quantMode1);
+    flagsUnion.flags.reluMode1 = static_cast<uint32_t>(shapeInfo.reluMode1);
+    flagsUnion.flags.clipMode1 = static_cast<uint32_t>(shapeInfo.clipMode1);
+    flagsUnion.flags.roundMode = static_cast<uint32_t>(attrInfo.roundMode);
+    flagsUnion.flags.iterateMNOrder = static_cast<uint32_t>(l1TilingInfo.iterateMNOrder);
+    flagsUnion.flags.reserved = 0;
+    tiling.set_flags(flagsUnion.value);
 }
 
 void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
@@ -440,7 +450,61 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
     }
 
     tiling.set_offsetx(attrInfo.offsetx);
-    tiling.set_roundMode(attrInfo.roundMode);
+    // roundMode is packed into `flags` in SetTilingData.
+
+    // Pre-compute Load3D config1 register base (everything except channelSize)
+    // Use struct field assignment instead of bitwise operations
+    Load3DConfig1Union config1Union;
+    config1Union.value = 0;  // Initialize to zero
+    config1Union.reg.strideW = static_cast<uint64_t>(attrInfo.strideW) & 0x3f;
+    config1Union.reg.strideH = static_cast<uint64_t>(attrInfo.strideH) & 0x3f;
+    config1Union.reg.kernelW = static_cast<uint64_t>(shapeInfo.orgkW) & 0xff;
+    config1Union.reg.kernelH = static_cast<uint64_t>(shapeInfo.orgkH) & 0xff;
+    config1Union.reg.dilationW = static_cast<uint64_t>(attrInfo.dilationW) & 0xff;
+    config1Union.reg.dilationH = static_cast<uint64_t>(attrInfo.dilationH) & 0xff;
+    // Set kernel 9th bits (overlap with dilationH bits 0-1 at positions 36-37)
+    // Hardware uses dilationH when kernel sizes <= 255, or 9th bits when > 255
+    config1Union.reg.kernelW_9th = (static_cast<uint64_t>(shapeInfo.orgkW) & 0x100) ? 1 : 0;
+    config1Union.reg.kernelH_9th = (static_cast<uint64_t>(shapeInfo.orgkH) & 0x100) ? 1 : 0;
+    config1Union.reg.channelSize = 0;  // Will be set in kernel
+    tiling.set_load3dConfig1Base(config1Union.value);
+
+    // Pre-compute K-direction values
+    // Helper functions
+    auto CeilDiv = [](uint64_t numA, uint64_t numB) -> uint64_t {
+        return (numA + numB - 1) / numB;
+    };
+    auto AlignB = [](uint64_t numA, uint64_t numB) -> uint64_t {
+        return ((numA + numB - 1) / numB) * numB;
+    };
+
+    // multiKAL1 and multiKBL1 are constant per tiling (don't depend on singleCoreCi)
+    tiling.set_multiKAL1(static_cast<uint32_t>(CeilDiv(tiling.get_kAL1(), tiling.get_kL0())));
+    tiling.set_multiKBL1(static_cast<uint32_t>(CeilDiv(tiling.get_kBL1(), tiling.get_kL0())));
+
+    // Pre-compute K-direction loop bounds for common case (using singleCoreCi from tiling)
+    // These values are computed assuming singleCoreCi matches the tiling value (non-tail cores)
+    // Tail cores may need to recompute, but most cores will use these pre-computed values
+    uint64_t totalKAlignK0 = AlignB(static_cast<uint64_t>(tiling.get_singleCoreCi()), cubeInfo.k0) * 
+                              static_cast<uint64_t>(tiling.get_kernelHxkernelW());
+    uint32_t ddr2l0LoopK = static_cast<uint32_t>(CeilDiv(totalKAlignK0, tiling.get_kL0()));
+    uint32_t maxKL0Iter = ddr2l0LoopK > 0 ? ddr2l0LoopK - 1 : 0;
+    uint32_t kL0Tail = static_cast<uint32_t>(totalKAlignK0 % tiling.get_kL0());
+    kL0Tail = (kL0Tail == 0) ? tiling.get_kL0() : kL0Tail;
+
+    tiling.set_ddr2l0LoopK(ddr2l0LoopK);
+    tiling.set_maxKL0Iter(maxKL0Iter);
+    tiling.set_kL0Tail(kL0Tail);
+
+    // Pre-compute batch sizes and dilated kernel sizes
+    tiling.set_fmapOneBatchSize(static_cast<uint64_t>(tiling.get_orgCi()) * 
+                                 static_cast<uint64_t>(tiling.get_orgHi()) * 
+                                 static_cast<uint64_t>(tiling.get_orgWi()));
+    tiling.set_outputOneBatchSize(static_cast<uint64_t>(tiling.get_orgCo()) * 
+                                   static_cast<uint64_t>(tiling.get_orgHo()) * 
+                                   static_cast<uint64_t>(tiling.get_orgWo()));
+    tiling.set_dilatedKernelH(1 + (tiling.get_kernelH() - 1) * tiling.get_dilationH());
+    tiling.set_dilatedKernelW(1 + (tiling.get_kernelW() - 1) * tiling.get_dilationW());
 }
 
 uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
@@ -458,7 +522,7 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
         if (isC04Flag && tiling.get_innerBatch() > 1) {
             aL1SpaceSize = C04_CIN_SIZE * tiling.get_orgHi() * tiling.get_orgWi();
         } else {
-            uint64_t mL1Max = tiling.get_hoL1() < tiling.get_singleCoreHo() ? tiling.get_hoL1() : tiling.get_singleCoreHo();
+            uint32_t mL1Max = tiling.get_hoL1() < tiling.get_singleCoreHo() ? tiling.get_hoL1() : tiling.get_singleCoreHo();
             uint64_t hoL1Max = std::min(mL1Max / tiling.get_orgWo() + CONST_VALUE_2, tiling.get_orgHo());
             uint64_t hiAL1Max = (hoL1Max - 1) * tiling.get_strideH() + dilatedKernelH;
             hiAL1Max = hiAL1Max > tiling.get_orgHi() ? tiling.get_orgHi() : hiAL1Max;
@@ -483,7 +547,7 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
         }
     }
     aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize , C0_SIZE) * tiling.get_innerBatch();
-    
+
     return static_cast<uint32_t>(aL1SpaceSize);
 }
 

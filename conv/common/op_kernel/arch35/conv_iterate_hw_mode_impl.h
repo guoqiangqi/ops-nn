@@ -97,10 +97,16 @@ __aicore__ inline void CalcWoDirectionVar(Intf *self)
         }
     }
     if constexpr (Intf::hasWL0IterFlag) {
-        self->ctx.woL0Tail = self->ctx.currentWoL1 % self->ctx.convTiling->woL0;
-        self->ctx.woL0Tail = self->ctx.woL0Tail == 0 ? self->ctx.convTiling->woL0 : self->ctx.woL0Tail;
-        self->ctx.maxWoL0Iter = CeilDiv(self->ctx.currentWoL1, self->ctx.convTiling->woL0) - 1;
-        self->ctx.l12l0LoopW = self->ctx.maxWoL0Iter + 1;
+        // Cache maxWoL0Iter and l12l0LoopW when currentWoL1 hasn't changed
+        if (self->ctx.currentWoL1 != self->ctx.cachedCurrentWoL1) {
+            self->ctx.woL0Tail = self->ctx.currentWoL1 % self->ctx.convTiling->woL0;
+            self->ctx.woL0Tail = self->ctx.woL0Tail == 0 ? self->ctx.convTiling->woL0 : self->ctx.woL0Tail;
+            self->ctx.cachedMaxWoL0Iter = CeilDiv(self->ctx.currentWoL1, self->ctx.convTiling->woL0) - 1;
+            self->ctx.cachedL12l0LoopW = self->ctx.cachedMaxWoL0Iter + 1;
+            self->ctx.cachedCurrentWoL1 = self->ctx.currentWoL1;
+        }
+        self->ctx.maxWoL0Iter = self->ctx.cachedMaxWoL0Iter;
+        self->ctx.l12l0LoopW = self->ctx.cachedL12l0LoopW;
     }
 }
 
@@ -113,10 +119,16 @@ __aicore__ inline void CalcHoDirectionVar(Intf *self)
     }
     
     if constexpr (Intf::hasHL0IterFlag) {
-        self->ctx.hoL0Tail = self->ctx.currentHoL1 % self->ctx.convTiling->hoL0;
-        self->ctx.hoL0Tail = self->ctx.hoL0Tail == 0 ? self->ctx.convTiling->hoL0 : self->ctx.hoL0Tail;
-        self->ctx.maxHoL0Iter = CeilDiv(self->ctx.currentHoL1, self->ctx.convTiling->hoL0) - 1;
-        self->ctx.l12l0LoopH = self->ctx.maxHoL0Iter + 1;
+        // Cache maxHoL0Iter and l12l0LoopH when currentHoL1 hasn't changed
+        if (self->ctx.currentHoL1 != self->ctx.cachedCurrentHoL1) {
+            self->ctx.hoL0Tail = self->ctx.currentHoL1 % self->ctx.convTiling->hoL0;
+            self->ctx.hoL0Tail = self->ctx.hoL0Tail == 0 ? self->ctx.convTiling->hoL0 : self->ctx.hoL0Tail;
+            self->ctx.cachedMaxHoL0Iter = CeilDiv(self->ctx.currentHoL1, self->ctx.convTiling->hoL0) - 1;
+            self->ctx.cachedL12l0LoopH = self->ctx.cachedMaxHoL0Iter + 1;
+            self->ctx.cachedCurrentHoL1 = self->ctx.currentHoL1;
+        }
+        self->ctx.maxHoL0Iter = self->ctx.cachedMaxHoL0Iter;
+        self->ctx.l12l0LoopH = self->ctx.cachedL12l0LoopH;
     }
 }
 

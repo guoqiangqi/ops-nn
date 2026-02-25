@@ -19,6 +19,7 @@
 #include "conv_config.h"
 #include "conv_opt_group_impl.h"
 #include "conv_util.h"
+#include "conv_tiling_flags.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_c04_impl.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_dma_impl.h"
 #include "../../conv2d_v2/arch35/conv2d_v2_weight_ub_trans_impl.h"
@@ -104,9 +105,16 @@ template <class Intf>
 __aicore__ inline void CalcCoDirectionVar(Intf *self)
 {
     if constexpr (Intf::hasNL0IterFlag) {
-        self->ctx.l12l0LoopN = self->ctx.nBL1Iter == self->ctx.maxNBL1Iter ?
-            CeilDiv(self->ctx.nBL1Tail, self->ctx.convTiling->nL0) : self->ctx.convTiling->multiNBL1;
-        self->ctx.maxNL0Iter = self->ctx.l12l0LoopN - 1;
+        // Cache maxNL0Iter and l12l0LoopN when nBL1Iter and nBL1Tail haven't changed
+        if (self->ctx.nBL1Iter != self->ctx.cachedNBL1Iter || self->ctx.nBL1Tail != self->ctx.cachedNBL1Tail) {
+            self->ctx.cachedL12l0LoopN = self->ctx.nBL1Iter == self->ctx.maxNBL1Iter ?
+                CeilDiv(self->ctx.nBL1Tail, self->ctx.convTiling->nL0) : self->ctx.convTiling->multiNBL1;
+            self->ctx.cachedMaxNL0Iter = self->ctx.cachedL12l0LoopN - 1;
+            self->ctx.cachedNBL1Iter = self->ctx.nBL1Iter;
+            self->ctx.cachedNBL1Tail = self->ctx.nBL1Tail;
+        }
+        self->ctx.l12l0LoopN = self->ctx.cachedL12l0LoopN;
+        self->ctx.maxNL0Iter = self->ctx.cachedMaxNL0Iter;
     }
 }
 
@@ -233,14 +241,16 @@ __aicore__ inline void LoadBL1BaseMoudle(Intf *self, TempIters& tempIters)
 template <class Intf>
 __aicore__ inline void LoadAL1Moudle(Intf *self)
 {
-    self->ctx.kAL1Iter = self->ctx.kIter / self->ctx.multiKAL1;
+    // kAL1Iter is maintained by incrementing counter, no division needed
+    // It's already set correctly when kAL0Iter wraps
     LoadAL1BaseMoudle<Intf>(self);
 }
 
 template <class Intf>
 __aicore__ inline void LoadBL1Moudle(Intf *self)
 {
-    self->ctx.kBL1Iter = self->ctx.kIter / self->ctx.multiKBL1;
+    // kBL1Iter is maintained by incrementing counter, no division needed
+    // It's already set correctly when kBL0Iter wraps
     if constexpr (Intf::isDmaFlag) {
         self->ctx.kwBL1Iter = self->ctx.kBL1Iter % self->ctx.ddr2L1LoopKw;
         self->ctx.khBL1Iter = (self->ctx.kBL1Iter / self->ctx.ddr2L1LoopKw) % self->ctx.ddr2L1LoopKh;
@@ -254,10 +264,15 @@ template <class Intf>
 __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(L0_SYBC_DB_CLOSE);
+    // Wait for previous compute to finish and previous load to complete (if started in prev iteration)
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    if (!isFirst) {
+        // Wait for load from previous iteration to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     if (!((self->ctx.convTiling->kAL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadAL0Flag))) {
         self->ctx.al0 = self->ctx.wholeAl0Tensor;
-        self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
+        // kAL0Iter is maintained by incrementing counter, no modulo needed
         self->ctx.loadAL0Ins.LoadAL0(isFirst);
         if constexpr (Intf::isDmaFlag) {
             Conv2dFunc::DmaSyncSet<Intf>(self);
@@ -265,7 +280,7 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
     }
     if (!((self->ctx.convTiling->kBL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadBL0Flag))) {
         self->ctx.bl0 = self->ctx.wholeBl0Tensor;
-        self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
+        // kBL0Iter is maintained by incrementing counter, no modulo needed
         self->ctx.loadBL0Ins.LoadBL0(isFirst);
         if constexpr (Intf::groupOptNDFlag) {
             OptGroupSyncSet<Intf>(self);
@@ -276,9 +291,33 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf *self, bool isFirst)
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 271)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    // Increment counters and reset at boundaries (replaces modulo operations)
+    self->ctx.kAL0Iter++;
+    bool kAL0Wrapped = false;
+    if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+        self->ctx.kAL0Iter = 0;
+        kAL0Wrapped = true;
+        // Increment kAL1Iter when kAL0Iter wraps (replaces division)
+        self->ctx.kAL1Iter++;
+    }
+    // Update pre-computed posK when kAL0Iter changes
+    self->ctx.posK = self->ctx.kAL0Iter * self->ctx.convTiling->kL0;
+    self->ctx.kBL0Iter++;
+    bool kBL0Wrapped = false;
+    if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+        self->ctx.kBL0Iter = 0;
+        kBL0Wrapped = true;
+        // Increment kBL1Iter when kBL0Iter wraps (replaces division)
+        self->ctx.kBL1Iter++;
+    }
     self->ctx.kIter++;
 }
 
@@ -286,10 +325,16 @@ template <class Intf>
 __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongFlag, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(al0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(al0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
     self->ctx.al0 =
         self->ctx.wholeAl0Tensor[(al0PingPongFlag) * L0A_HALF_SIZE / Intf::sizeOfFmap];
-    self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
+    // kAL0Iter is maintained by incrementing counter, no modulo needed
     self->ctx.loadAL0Ins.LoadAL0(isFirst);
     if constexpr (Intf::isDmaFlag) {
         Conv2dFunc::DmaSyncSet<Intf>(self);
@@ -297,7 +342,7 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongF
 
     if (!((self->ctx.convTiling->kBL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadBL0Flag))) {
         self->ctx.bl0 = self->ctx.wholeBl0Tensor;
-        self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
+        // kBL0Iter is maintained by incrementing counter, no modulo needed
         // BL0 wait MMAD
         event_t e = static_cast<event_t>(al0PingPongFlag ^ 1);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(e);
@@ -312,10 +357,34 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf *self, uint16_t& al0PingPongF
         }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 328)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     al0PingPongFlag ^= 1;
+    // Increment counters and reset at boundaries (replaces modulo operations)
+    self->ctx.kAL0Iter++;
+    bool kAL0Wrapped = false;
+    if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+        self->ctx.kAL0Iter = 0;
+        kAL0Wrapped = true;
+        // Increment kAL1Iter when kAL0Iter wraps (replaces division)
+        self->ctx.kAL1Iter++;
+    }
+    // Update pre-computed posK when kAL0Iter changes
+    self->ctx.posK = self->ctx.kAL0Iter * self->ctx.convTiling->kL0;
+    self->ctx.kBL0Iter++;
+    bool kBL0Wrapped = false;
+    if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+        self->ctx.kBL0Iter = 0;
+        kBL0Wrapped = true;
+        // Increment kBL1Iter when kBL0Iter wraps (replaces division)
+        self->ctx.kBL1Iter++;
+    }
     self->ctx.kIter++;
 }
 
@@ -323,11 +392,17 @@ template <class Intf>
 __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongFlag, bool isFirst)
 {
     event_t eventID = static_cast<event_t>(bl0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(bl0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
  
     self->ctx.bl0 =
         self->ctx.wholeBl0Tensor[(bl0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
-    self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
+    // kBL0Iter is maintained by incrementing counter, no modulo needed
     self->ctx.loadBL0Ins.LoadBL0(isFirst);
     if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self);
@@ -339,7 +414,7 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
 
     if (!((self->ctx.convTiling->kAL1 == self->ctx.convTiling->kL0) && (!self->ctx.loadAL0Flag))) {
         self->ctx.al0 = self->ctx.wholeAl0Tensor;
-        self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
+        // kAL0Iter is maintained by incrementing counter, no modulo needed
         // AL0 wait MMAD
         event_t e = static_cast<event_t>((bl0PingPongFlag ^ 1));
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(e);
@@ -351,29 +426,59 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf *self, uint16_t& bl0PingPongF
     }
 
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 390)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     bl0PingPongFlag ^= 1;
+    // Increment counters and reset at boundaries (replaces modulo operations)
+    self->ctx.kAL0Iter++;
+    bool kAL0Wrapped = false;
+    if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+        self->ctx.kAL0Iter = 0;
+        kAL0Wrapped = true;
+        // Increment kAL1Iter when kAL0Iter wraps (replaces division)
+        self->ctx.kAL1Iter++;
+    }
+    // Update pre-computed posK when kAL0Iter changes
+    self->ctx.posK = self->ctx.kAL0Iter * self->ctx.convTiling->kL0;
+    self->ctx.kBL0Iter++;
+    bool kBL0Wrapped = false;
+    if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+        self->ctx.kBL0Iter = 0;
+        kBL0Wrapped = true;
+        // Increment kBL1Iter when kBL0Iter wraps (replaces division)
+        self->ctx.kBL1Iter++;
+    }
     self->ctx.kIter++;
 }
 
 template <class Intf>
 __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPongFlag, bool isFirst)
 {
+    event_t eventID = static_cast<event_t>(al0PingPongFlag);
+    // Wait for previous compute on PREVIOUS buffer to finish (prev iteration used flag ^ 1)
+    event_t prevEventID = static_cast<event_t>(al0PingPongFlag ^ 1);
+    if (!isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(prevEventID);
+        // Wait for previous load on PREVIOUS buffer to complete (enables pipelining)
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(prevEventID);
+    }
     self->ctx.al0 =
         self->ctx.wholeAl0Tensor[(al0PingPongFlag) * L0A_HALF_SIZE / Intf::sizeOfFmap];
     self->ctx.bl0 =
         self->ctx.wholeBl0Tensor[(al0PingPongFlag) * L0B_HALF_SIZE / Intf::sizeOfWeight];
-    event_t eventID = static_cast<event_t>(al0PingPongFlag);
-    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
-    self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
+    // kAL0Iter is maintained by incrementing counter, no modulo needed
     self->ctx.loadAL0Ins.LoadAL0(isFirst);
     if constexpr (Intf::isDmaFlag) {
         Conv2dFunc::DmaSyncSet<Intf>(self);
     }
 
-    self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
+    // kBL0Iter is maintained by incrementing counter, no modulo needed
     self->ctx.loadBL0Ins.LoadBL0(isFirst);
     if constexpr (Intf::groupOptNDFlag) {
         OptGroupSyncSet<Intf>(self);
@@ -383,10 +488,34 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf *self, uint16_t& al0PingPo
         Conv2dFunc::WeightUbTransSyncSet<Intf>(self);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    // Note: We wait for THIS buffer's load at the START of next iteration (line 454)
+    // This allows current compute to start while next iteration's load begins (pipelining)
+    // For first iteration, we must wait here since there's no previous iteration
+    if (isFirst) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
+    }
     self->ctx.madIns.Mad();
     AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(eventID);
     al0PingPongFlag ^= 1;
+    // Increment counters and reset at boundaries (replaces modulo operations)
+    self->ctx.kAL0Iter++;
+    bool kAL0Wrapped = false;
+    if (self->ctx.kAL0Iter >= self->ctx.multiKAL1) {
+        self->ctx.kAL0Iter = 0;
+        kAL0Wrapped = true;
+        // Increment kAL1Iter when kAL0Iter wraps (replaces division)
+        self->ctx.kAL1Iter++;
+    }
+    // Update pre-computed posK when kAL0Iter changes
+    self->ctx.posK = self->ctx.kAL0Iter * self->ctx.convTiling->kL0;
+    self->ctx.kBL0Iter++;
+    bool kBL0Wrapped = false;
+    if (self->ctx.kBL0Iter >= self->ctx.multiKBL1) {
+        self->ctx.kBL0Iter = 0;
+        kBL0Wrapped = true;
+        // Increment kBL1Iter when kBL0Iter wraps (replaces division)
+        self->ctx.kBL1Iter++;
+    }
     self->ctx.kIter++;
 }
 
@@ -455,7 +584,7 @@ __aicore__ inline void FreeL1Tensor(Intf *self)
     }
 
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTiling->biasFullLoadFlag) {
+        if (!CONV_TILING_BIAS_FULL_LOAD_FLAG(self->ctx.convTiling)) {
             self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
         }
 

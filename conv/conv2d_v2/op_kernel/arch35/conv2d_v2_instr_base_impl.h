@@ -85,7 +85,7 @@ public:
     {
         self_ = self;
 
-        hiLoadL1 = (self_->ctx.convTiling->orgHo - 1) * self_->ctx.convTiling->strideH + self_->ctx.dilatedKernelH;
+        hiLoadL1 = (self_->ctx.convTiling->orgHo - 1) * self_->ctx.convTiling->strideH + self_->ctx.convTiling->dilatedKernelH;
         hiLoadL1 = hiLoadL1 > self_->ctx.convTiling->orgHi ? self_->ctx.convTiling->orgHi : hiLoadL1;
         realHixWi = hiLoadL1 * self_->ctx.convTiling->orgWi;
 
@@ -116,7 +116,7 @@ public:
         if constexpr (Intf::disContinuousFlag) {
             LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);
         } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.fmapOneBatchSize +
+            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.convTiling->fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM;
 
             Dn2NzParams intriParams;
@@ -128,7 +128,7 @@ public:
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             }
         } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
-            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.fmapOneBatchSize +
+            uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.convTiling->fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
             Nd2NzParams intriParams;
@@ -144,7 +144,7 @@ public:
 
     __aicore__ inline void LoadAL1InputHWNC(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
     {
-        uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.orgCi +
+        uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.convTiling->orgCi +
                                kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
         Nd2NzParams intriParams;
@@ -207,7 +207,7 @@ private:
         intriParams.ndNum = self_->ctx.innerBatch;
         intriParams.nValue = self_->ctx.convTiling->orgHixWi;
         intriParams.dValue = al1Ci;
-        intriParams.srcDValue = self_->ctx.orgCi;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi;
         intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgCi * self_->ctx.convTiling->orgHixWi;
         intriParams.dstNzNStride = 1;
 
@@ -228,7 +228,7 @@ private:
         intriParams.nValue = self_->ctx.convTiling->orgHixWi;
         intriParams.dValue = al1Ci;
         intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgCi;
-        intriParams.srcDValue = self_->ctx.orgCi * self_->ctx.orgBatch;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi * self_->ctx.orgBatch;
         intriParams.dstNzNStride = 1;
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
@@ -306,7 +306,7 @@ private:
             intriParams.nValue = self_->ctx.currentNBL1;
             intriParams.dValue = kBL1Iter == self_->ctx.maxKBL1Iter ? self_->ctx.kBL1Tail : self_->ctx.convTiling->kBL1;
             intriParams.srcNdMatrixStride = 0;
-            intriParams.srcDValue = self_->ctx.orgCi / self_->ctx.convTiling->groups;
+            intriParams.srcDValue = self_->ctx.convTiling->orgCi / self_->ctx.convTiling->groups;
             intriParams.dstNzC0Stride = self_->ctx.convTiling->nBL1;
             intriParams.dstNzNStride = 1;
             intriParams.dstNzMatrixStride = 0;
@@ -328,7 +328,7 @@ private:
 
     __aicore__ inline void LoadBL1DataHWC(uint64_t kBL1Iter, uint64_t nBL1Iter)
     {
-        uint64_t bL1GmOffset = kBL1Iter * self_->ctx.convTiling->cinBInCore * self_->ctx.orgCo;
+        uint64_t bL1GmOffset = kBL1Iter * self_->ctx.convTiling->cinBInCore * self_->ctx.convTiling->orgCo;
         if constexpr (Intf::hasNL1IterFlag) {
             bL1GmOffset += nBL1Iter * self_->ctx.convTiling->nBL1;
             self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ?
@@ -340,8 +340,8 @@ private:
         intriParams.nValue = self_->ctx.currentNBL1;
         intriParams.dValue = kBL1Iter == self_->ctx.maxKBL1Iter ?
             self_->ctx.convTiling->cinBTailInCore : self_->ctx.convTiling->cinBInCore;
-        intriParams.srcDnMatrixStride =  self_->ctx.orgCi / self_->ctx.convTiling->groups * self_->ctx.orgCo;
-        intriParams.srcDValue = self_->ctx.orgCo;
+        intriParams.srcDnMatrixStride =  self_->ctx.convTiling->orgCi / self_->ctx.convTiling->groups * self_->ctx.convTiling->orgCo;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCo;
         intriParams.dstNzC0Stride = self_->ctx.convTiling->kernelHxkernelW * self_->ctx.convTiling->nBL1;
         intriParams.dstNzNStride = 1;
         intriParams.dstNzMatrixStride = self_->ctx.convTiling->nBL1 * Intf::k0;
@@ -384,11 +384,11 @@ private:
 
     __aicore__ inline void LoadBL1DataKernelSplitHWC(uint64_t kBL1Iter, uint64_t nBL1Iter)
     {
-        uint64_t bL1GmOffset = self_->ctx.cinBL1Iter * self_->ctx.cinBL1 * self_->ctx.orgCo +
+        uint64_t bL1GmOffset = self_->ctx.cinBL1Iter * self_->ctx.cinBL1 * self_->ctx.convTiling->orgCo +
                                self_->ctx.khBL1Iter * self_->ctx.convTiling->khL1 * self_->ctx.convTiling->kernelW *
-                               self_->ctx.orgCi / self_->ctx.convTiling->groups * self_->ctx.orgCo +
-                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.orgCi /
-                               self_->ctx.convTiling->groups * self_->ctx.orgCo;
+                               self_->ctx.convTiling->orgCi / self_->ctx.convTiling->groups * self_->ctx.convTiling->orgCo +
+                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.convTiling->orgCi /
+                               self_->ctx.convTiling->groups * self_->ctx.convTiling->orgCo;
         if constexpr (Intf::hasNL1IterFlag) {
             bL1GmOffset += nBL1Iter * self_->ctx.convTiling->nBL1;
             self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ?
@@ -400,8 +400,8 @@ private:
         intriParams.nValue = self_->ctx.currentNBL1;
         intriParams.dValue = self_->ctx.cinBL1Iter == self_->ctx.maxCinBL1Iter ?
             self_->ctx.convTiling->cinBTailInCore : self_->ctx.convTiling->cinBInCore;
-        intriParams.srcDnMatrixStride =  self_->ctx.orgCi / self_->ctx.convTiling->groups * self_->ctx.orgCo;
-        intriParams.srcDValue = self_->ctx.orgCo;
+        intriParams.srcDnMatrixStride =  self_->ctx.convTiling->orgCi / self_->ctx.convTiling->groups * self_->ctx.convTiling->orgCo;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCo;
         intriParams.dstNzC0Stride = self_->ctx.convTiling->khL1 * self_->ctx.convTiling->kwL1 *
             self_->ctx.convTiling->nBL1;
         intriParams.dstNzNStride = 1;
@@ -410,8 +410,8 @@ private:
         for (uint16_t khIterIdx = 0; khIterIdx < self_->ctx.convTiling->khL1; khIterIdx++) {
             bl1DstOffset = khIterIdx * self_->ctx.convTiling->kwL1 * self_->ctx.convTiling->nBL1 * Intf::k0;
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1[bl1DstOffset], self_->ctx.bgm[bL1GmOffset], intriParams);
-            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.orgCi / self_->ctx.convTiling->groups *
-                           self_->ctx.orgCo;
+            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.convTiling->orgCi / self_->ctx.convTiling->groups *
+                           self_->ctx.convTiling->orgCo;
         }
     }
 
