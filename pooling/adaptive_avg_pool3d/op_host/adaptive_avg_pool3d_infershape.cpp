@@ -63,12 +63,11 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         return GRAPH_FAILED);
     y_shape->SetDimNum(input_dim_num);
 
-    const string *sPtr = attr_ptr->GetAttrPointer<std::string>(DATA_FORTMAT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
-
-    const string data_format = *sPtr;
+    const char* data_format = attr_ptr->GetAttrPointer<char>(DATA_FORTMAT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
+    std::string data_format_str = data_format;
     size_t s_idx = 0; 
-    if (data_format == "NCDHW") {
+    if (data_format_str == "NCDHW") {
         // NCDHW --> 2,CDHW-->1
         s_idx = (input_dim_num == X_DIMS_5) ? NUM_TWO : NUM_ONE;
     } else { 
