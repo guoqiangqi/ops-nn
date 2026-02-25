@@ -10,7 +10,7 @@
 
 /*!
  * \file add_rms_norm_dynamic_mx_quant_regbase_common.h
- * \brief Common definitions, VF quantization for FP4/FP8, quant_alg 0/1
+ * \brief Common definitions, VF quantization for FP4/FP8, scale_alg 0/1
  */
 #ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_COMMON_H
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_COMMON_H
@@ -69,7 +69,7 @@ constexpr int16_t BF16_EXP_SHR_BITS = 7;
 constexpr uint16_t BF16_EXP_INVSUB = 0x7f00;
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
 
-// FP32-domain constants for quant_alg=1 (ceil exponent)
+// FP32-domain constants for scale_alg=1 (ceil exponent)
 constexpr int16_t SHR_NUM_FOR_FP32 = 23;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;
 constexpr uint32_t NUMBER_ZERO = 0x00000000;
@@ -78,14 +78,10 @@ constexpr uint32_t NUMBER_HALF = 0x00400000;
 constexpr float FP8_E4M3_INV_MAX = 0.002232142857f;
 constexpr float FP8_E5M2_INV_MAX = 0.000017438616f;
 
-// FP4 constants
-constexpr int32_t FP32_BIAS = 127;
-constexpr int32_t FP32_BIAS_NEG = -127;
-constexpr int32_t NEG_ONE = -1;
-constexpr float FOUR = 4.0f;
-constexpr float ONE_FOURTH = 0.25f;
-constexpr int32_t NEG_ZERO = 0x80000000;
-constexpr uint32_t FP32_EXP_BIAS = 0x7f000000;
+// FP16Convert constants (for RINT rounding correctness with fp16 input)
+constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
+constexpr uint16_t SPECIAL_VALUE_E1M2 = 0x007f;
+constexpr uint16_t NEW_MANTISSA = 0x0008;
 
 // ===================== CastTrait definitions =====================
 constexpr CastTrait traitFP16ToBF16 = {
@@ -103,20 +99,8 @@ constexpr CastTrait traitB32ToB8Layout0 = {
 constexpr CastTrait traitB32ToBf16Layout0NoSat = {
     RegLayout::ZERO, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr CastTrait traitBf16ToFp4SatRint = {
-    RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-// round_mode variants for FP4 Cast (bf16->fp4)
-constexpr CastTrait traitBf16ToFp4SatFloor = {
-    RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};
-
-constexpr CastTrait traitBf16ToFp4SatRound = {
-    RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
-
-// round_mode enum values (matching tiling.h)
-constexpr int64_t ROUND_MODE_RINT = 0;
-constexpr int64_t ROUND_MODE_FLOOR = 1;
-constexpr int64_t ROUND_MODE_ROUND = 2;
+constexpr CastTrait traitBf16ToFp4 = {
+    RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 // ===================== Helper functions =====================
 
@@ -173,7 +157,7 @@ __aicore__ inline uint16_t GetExpLowerBound()
 // ===================== MX Quantization VF functions =====================
 
 // Step 1: Compute maxExp per MX block (32 elements)
-// quant_alg=0 path: extract exponents and find max
+// scale_alg=0 path: extract exponents and find max
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeMaxExp(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* maxExpOutAddr, uint32_t xElemNum,
@@ -218,7 +202,7 @@ __simd_vf__ inline void vfComputeMaxExp(
     DataCopyUnAlignPost(maxExpOutAddr, uReg, 0);
 }
 
-// Step 2: Compute mxScale (E8M0) and invScale (BF16) from maxExp - quant_alg=0 (floor-log2)
+// Step 2: Compute mxScale (E8M0) and invScale (BF16) from maxExp - scale_alg=0 (floor-log2)
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeScale(
     __ubuf__ uint16_t* maxExpInAddr, __ubuf__ uint16_t* mxScaleOutAddr,
@@ -250,7 +234,7 @@ __simd_vf__ inline void vfComputeScale(
 
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxExp, maxExpInAddr, vlForT);
 
-        Compare<uint16_t, CMPMODE::LT>(maskLowExp, maxExp, expLowerBound, maskValid);
+        Compare<uint16_t, CMPMODE::LE>(maskLowExp, maxExp, expLowerBound, maskValid);
         Select<uint16_t>(maxExp, expLowerBound, maxExp, maskLowExp);
 
         Sub(sharedExp, maxExp, expLowerBound, maskValid);
@@ -274,9 +258,7 @@ __simd_vf__ inline void vfComputeScale(
     }
 }
 
-// Step 3a: Quantize data for FP8
-// Note: Ascend950 vcvt f32->f8 only supports ROUND_R (rint).
-// round_mode for FP8 is validated and rejected at host tiling stage.
+// Step 3a: Quantize data for FP8 (identical to mxfp8_quant)
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeDataFP8(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* invScaleInAddr,
@@ -354,120 +336,82 @@ __simd_vf__ inline void vfComputeDataFP8(
     }
 }
 
-// Step 3b: Quantize data for FP4 (BF16 intermediate -> fp4x2 pack)
-// After invScale multiplication, we have FP32 values that need additional
-// E2M1/E1M2 quantization before Cast to fp4x2.
+// FP16Convert: Adjust mantissa bits for RINT rounding correctness when casting fp16->bf16.
+// Only needed when input is fp16 and roundMode is RINT.
+// Checks if lower mantissa bits are nonzero but below NEW_MANTISSA threshold,
+// and if so, ORs NEW_MANTISSA into the value to prevent rounding to zero.
+template <typename U>
+__simd_callee__ inline void vfFP16Convert(
+    RegTensor<half>& output, RegTensor<half>& input, MaskReg& mask)
+{
+    RegTensor<uint16_t> specialValueTensor;
+    RegTensor<uint16_t> newMantissa;
+    RegTensor<uint16_t> andResult;
+    RegTensor<uint16_t> newValue;
+    MaskReg specialMask;
+    MaskReg nonzeroMask;
+    uint16_t specialValue = SPECIAL_VALUE_E1M2;
+    if constexpr (IsSameType<U, fp4x2_e2m1_t>::value) {
+        specialValue = SPECIAL_VALUE_E2M1;
+    }
+    Duplicate(specialValueTensor, specialValue);
+    Duplicate(newMantissa, NEW_MANTISSA);
+    And(andResult, (RegTensor<uint16_t>&)input, specialValueTensor, mask);
+    CompareScalar<uint16_t, CMPMODE::GT>(nonzeroMask, andResult, static_cast<uint16_t>(0), mask);
+    CompareScalar<uint16_t, CMPMODE::LT>(specialMask, andResult, NEW_MANTISSA, mask);
+    MaskAnd(specialMask, specialMask, nonzeroMask, mask);
+    Or(newValue, (RegTensor<uint16_t>&)input, newMantissa, mask);
+    Select<uint16_t>((RegTensor<uint16_t>&)output, newValue, (RegTensor<uint16_t>&)input, specialMask);
+}
+
+// Step 3b: Quantize data for FP4 (BF16 domain -> fp4x2)
+// Matches dynamic_mx_quant tail_axis ComputeData pattern:
+// fp16: FP16Convert -> fp16->bf16 -> Mul invScale(bf16) -> Interleave -> Cast bf16->fp4
+// bf16: Mul invScale(bf16) -> Interleave -> Cast bf16->fp4
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeDataFP4(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* invScaleInAddr,
     __ubuf__ uint8_t* xQuantOutAddr, uint32_t xElemNum, uint16_t vfLoopNum,
-    uint32_t vlForT, uint32_t numVRegBlocks, int64_t roundMode = ROUND_MODE_RINT)
+    uint32_t vlForT, uint32_t numVRegBlocks)
 {
     RegTensor<uint16_t> invScale;
-    RegTensor<float> invScaleFP32;
     RegTensor<T> x0, x1;
-    RegTensor<float> x0FP32, x1FP32;
-    RegTensor<bfloat16_t> xBf16;
-    RegTensor<U> xQuant;
+    RegTensor<bfloat16_t> x0BF16, x1BF16;
+    RegTensor<U> xQuant0, xQuant1;
 
-    MaskReg maskAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
-    MaskReg maskAllB32 = CreateMask<float, MaskPattern::ALL>();
-    MaskReg maskQB32;
-
-    // FP4 preprocess registers
-    RegTensor<int32_t> expReg, scaleFactorInt;
-    RegTensor<float> scaleFactor;
-    MaskReg maskNeg, maskZeroFP4;
-    RegTensor<int32_t> negZeroReg;
-    Duplicate(negZeroReg, NEG_ZERO);
+    MaskReg maskData;
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
-        maskQB32 = UpdateMask<float>(xElemNum);
-        // We process two half-VL worth of T data at a time (de-interleaved)
+        maskData = UpdateMask<T>(xElemNum);
+
         DataCopy<T, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, vlForT * 2);
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(
             invScale, invScaleInAddr, numVRegBlocks);
 
-        // Multiply by invScale in BF16 domain for BF16 input, FP32 for FP16 input
         if constexpr (IsSameType<T, half>::value) {
-            Cast<float, bfloat16_t, traitB16ToB32Layout0>(invScaleFP32, (RegTensor<bfloat16_t>&)invScale, maskAllB16);
-            Cast<float, T, traitB16ToB32Layout0>(x0FP32, x0, maskAllB16);
-            Mul(x0FP32, x0FP32, invScaleFP32, maskAllB32);
+            // FP16 path: FP16Convert -> fp16->bf16 -> Mul -> Interleave -> Cast
+            vfFP16Convert<U>(x0, x0, maskData);
+            vfFP16Convert<U>(x1, x1, maskData);
+            Cast<bfloat16_t, T, traitFP16ToBF16>(x0BF16, x0, maskData);
+            Cast<bfloat16_t, T, traitFP16ToBF16>(x1BF16, x1, maskData);
+            Mul(x0BF16, x0BF16, (RegTensor<bfloat16_t>&)invScale, maskData);
+            Mul(x1BF16, x1BF16, (RegTensor<bfloat16_t>&)invScale, maskData);
+            Interleave(x0BF16, x1BF16, x0BF16, x1BF16);
+            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant0, x0BF16, maskData);
+            Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant1, x1BF16, maskData);
         } else {
-            // BF16: multiply directly in BF16
-            Mul(x0, x0, (RegTensor<T>&)invScale, maskAllB16);
-            // Convert to FP32 for FP4 pre-processing
-            Cast<float, T, traitB16ToB32Layout0>(x0FP32, x0, maskAllB16);
-        }
-
-        // FP4 pre-processing in FP32 domain
-        if constexpr (IsSameType<U, fp4x2_e1m2_t>::value) {
-            // E1M2: multiply by 4, truncate, divide by 4
-            Muls(x0FP32, x0FP32, FOUR, maskAllB32);
-            CompareScalar<float, CMPMODE::LT>(maskNeg, x0FP32, 0.0f, maskAllB32);
-            Truncate<float, RoundMode::CAST_RINT>(x0FP32, x0FP32, maskAllB32);
-            Muls(x0FP32, x0FP32, ONE_FOURTH, maskAllB32);
-        } else {
-            // E2M1: extract exponent, compute scale factor, truncate, restore
-            And(expReg, (RegTensor<int32_t>&)x0FP32, (RegTensor<int32_t>&)negZeroReg, maskAllB32);
-            // Use simplified approach: truncate with SAT
-            CompareScalar<float, CMPMODE::LT>(maskNeg, x0FP32, 0.0f, maskAllB32);
-            Truncate<float, RoundMode::CAST_RINT>(x0FP32, x0FP32, maskAllB32);
-        }
-
-        // Handle negative zero
-        CompareScalar<float, CMPMODE::EQ>(maskZeroFP4, x0FP32, 0.0f, maskAllB32);
-        MaskAnd(maskZeroFP4, maskNeg, maskZeroFP4, maskAllB32);
-        Select<int32_t>((RegTensor<int32_t>&)x0FP32, negZeroReg, (RegTensor<int32_t>&)x0FP32, maskZeroFP4);
-
-        // Cast FP32 -> BF16 -> fp4x2
-        Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(xBf16, x0FP32, maskAllB32);
-        // Pack BF16 (layout0 = even positions) into low half
-        Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
-            (RegTensor<uint16_t>&)xBf16, (RegTensor<uint32_t>&)xBf16);
-
-        // Process second half (x1)
-        if constexpr (IsSameType<T, half>::value) {
-            Cast<float, T, traitB16ToB32Layout0>(x1FP32, x1, maskAllB16);
-            Mul(x1FP32, x1FP32, invScaleFP32, maskAllB32);
-        } else {
-            Mul(x1, x1, (RegTensor<T>&)invScale, maskAllB16);
-            Cast<float, T, traitB16ToB32Layout0>(x1FP32, x1, maskAllB16);
-        }
-
-        if constexpr (IsSameType<U, fp4x2_e1m2_t>::value) {
-            Muls(x1FP32, x1FP32, FOUR, maskAllB32);
-            CompareScalar<float, CMPMODE::LT>(maskNeg, x1FP32, 0.0f, maskAllB32);
-            Truncate<float, RoundMode::CAST_RINT>(x1FP32, x1FP32, maskAllB32);
-            Muls(x1FP32, x1FP32, ONE_FOURTH, maskAllB32);
-        } else {
-            CompareScalar<float, CMPMODE::LT>(maskNeg, x1FP32, 0.0f, maskAllB32);
-            Truncate<float, RoundMode::CAST_RINT>(x1FP32, x1FP32, maskAllB32);
-        }
-        CompareScalar<float, CMPMODE::EQ>(maskZeroFP4, x1FP32, 0.0f, maskAllB32);
-        MaskAnd(maskZeroFP4, maskNeg, maskZeroFP4, maskAllB32);
-        Select<int32_t>((RegTensor<int32_t>&)x1FP32, negZeroReg, (RegTensor<int32_t>&)x1FP32, maskZeroFP4);
-
-        RegTensor<bfloat16_t> xBf16_1;
-        Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(xBf16_1, x1FP32, maskAllB32);
-        Pack<uint16_t, uint32_t, HighLowPart::HIGHEST>(
-            (RegTensor<uint16_t>&)xBf16_1, (RegTensor<uint32_t>&)xBf16_1);
-
-        // Merge even/odd halves
-        Or<uint16_t>((RegTensor<uint16_t>&)xBf16, (RegTensor<uint16_t>&)xBf16,
-            (RegTensor<uint16_t>&)xBf16_1, maskAllB16);
-
-        // Cast BF16 -> fp4x2 with round_mode
-        if (roundMode == ROUND_MODE_FLOOR) {
-            Cast<U, bfloat16_t, traitBf16ToFp4SatFloor>(xQuant, xBf16, maskAllB16);
-        } else if (roundMode == ROUND_MODE_ROUND) {
-            Cast<U, bfloat16_t, traitBf16ToFp4SatRound>(xQuant, xBf16, maskAllB16);
-        } else {
-            Cast<U, bfloat16_t, traitBf16ToFp4SatRint>(xQuant, xBf16, maskAllB16);
+            // BF16 path: Mul -> Interleave -> Cast
+            Mul(x0, x0, (RegTensor<T>&)invScale, maskData);
+            Mul(x1, x1, (RegTensor<T>&)invScale, maskData);
+            Interleave(x0, x1, x0, x1);
+            Cast<U, T, traitBf16ToFp4>(xQuant0, x0, maskData);
+            Cast<U, T, traitBf16ToFp4>(xQuant1, x1, maskData);
         }
 
         DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
-            xQuantOutAddr, (RegTensor<uint8_t>&)xQuant, OUT_ELE_NUM_ONE_BLK, maskQB32);
+            xQuantOutAddr, (RegTensor<uint8_t>&)xQuant0, OUT_ELE_NUM_ONE_BLK, maskData);
+        DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
+            xQuantOutAddr, (RegTensor<uint8_t>&)xQuant1, OUT_ELE_NUM_ONE_BLK, maskData);
     }
 }
 
@@ -479,7 +423,7 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
     __ubuf__ T* xAddr, __ubuf__ uint16_t* maxExpOutAddr, uint32_t xElemNum,
     uint16_t vfLoopNum, uint32_t vlForT, uint32_t numVRegBlocks)
 {
-    // For quant_alg=1, we need |x| max (absolute value max), not exponent max
+    // For scale_alg=1, we need |x| max (absolute value max), not exponent max
     RegTensor<T> x0, x1;
     RegTensor<uint16_t> abs0, abs1, maxAbs;
     RegTensor<uint16_t> absMask;
@@ -506,7 +450,7 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
     DataCopyUnAlignPost(maxExpOutAddr, uReg, 0);
 }
 
-// Compute scale for ceil exponent algorithm (quant_alg=1)
+// Compute scale for ceil exponent algorithm (scale_alg=1)
 // Works in FP32 domain: S = amax/dtype_max, E = ceil(log2(S)), scale = 2^E
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeScaleCeilAlg(
