@@ -201,7 +201,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetWorkspaceSize()
 ge::graphStatus InplaceIndexFillTilingBase::PostTiling()
 {
     // 设置blockDim，即参与计算的Vector核数
-    context_->SetBlockDim(usedCoreNum);
+    context_->SetBlockDim(64);
     return ge::GRAPH_SUCCESS;
 }
 
