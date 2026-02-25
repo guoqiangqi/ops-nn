@@ -44,9 +44,9 @@ constexpr uint32_t BYTE_ALIGNMENT = 32;
 constexpr uint32_t BASE_TILE_SIZE = 128;
 
 template <typename T, typename U, const uint32_t MODE>
-class ScatterElementsTranspose {
+class ScatterElementsBatchTranspose {
 public:
-    __aicore__ inline ScatterElementsTranspose() {}
+    __aicore__ inline ScatterElementsBatchTranspose() {}
 
     __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<U>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
