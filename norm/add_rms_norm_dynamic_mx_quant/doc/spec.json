@@ -1,0 +1,265 @@
+{
+  "op_name": "add_rms_norm_dynamic_mx_quant",
+  "class_name": "AddRmsNormDynamicMxQuant",
+  "category": "norm",
+  "repo": "ops-nn",
+  "description": "融合 Add + RmsNorm + DynamicMxQuant 算子。计算流程：(1) 残差相加 x = x1 + x2；(2) RMS 归一化 y_norm = gamma * x / sqrt(mean(x^2) + epsilon) [+ beta]；(3) MX 量化 y = mx_quant(y_norm, dst_type, blocksize=32, quant_alg)，输出量化值 y 和逐块缩放因子 mxscale。支持 MXFP4 (E2M1/E1M2) 和 MXFP8 (E4M3FN/E5M2) 输出类型，两种量化算法，三种舍入模式，以及可选的 beta 偏置。",
+  "math_formula": "x = x1 + x2; rms = sqrt(mean(x^2) + eps); y_norm = gamma * x / rms [+ beta]; y = mx_quant(y_norm, dst_type, blocksize, quant_alg, round_mode); mxscale = mx_scale(y_norm, dst_type, blocksize, quant_alg)",
+  "inputs": [
+    {
+      "name": "x1",
+      "param_type": "REQUIRED",
+      "description": "第一个输入张量，shape 为 [batch..., hidden_size]，支持 1-7 维",
+      "dtype": ["bf16", "fp16", "fp32"],
+      "format": "ND"
+    },
+    {
+      "name": "x2",
+      "param_type": "REQUIRED",
+      "description": "第二个输入张量（残差），shape 与 x1 相同",
+      "dtype": ["bf16", "fp16", "fp32"],
+      "format": "ND"
+    },
+    {
+      "name": "gamma",
+      "param_type": "REQUIRED",
+      "description": "RmsNorm 的缩放参数，shape 为 [hidden_size]（一维），dtype 与 x1 相同",
+      "dtype": ["bf16", "fp16", "fp32"],
+      "format": "ND"
+    },
+    {
+      "name": "beta",
+      "param_type": "OPTIONAL",
+      "description": "RmsNorm 的偏置参数（可选），shape 为 [hidden_size]（一维），dtype 与 x1 相同。若提供，在归一化后、量化前加到 y_norm 上",
+      "dtype": ["bf16", "fp16", "fp32"],
+      "format": "ND"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "description": "MX 量化后的归一化结果，shape 与 x1 相同，dtype 由 dst_type 属性决定",
+      "dtype": ["fp4_e2m1", "fp4_e1m2", "fp8_e4m3fn", "fp8_e5m2"],
+      "format": "ND"
+    },
+    {
+      "name": "mxscale",
+      "param_type": "REQUIRED",
+      "description": "MX 量化的逐块缩放因子。shape: 前导维度与 x1 相同，最后一维 = ceil_align(ceil(hidden_size / blocksize), 2)。当 dst_type 为 FP4 时 scale shape 的末尾额外追加一个维度 2（与 dynamic_mx_quant 的 mxscale 行为一致）",
+      "dtype": ["fp8_e8m0"],
+      "format": "ND"
+    },
+    {
+      "name": "x",
+      "param_type": "REQUIRED",
+      "description": "残差输出 x = x1 + x2，shape 与 x1 相同，dtype 与 x1 相同",
+      "dtype": ["bf16", "fp16", "fp32"],
+      "format": "ND"
+    }
+  ],
+  "attrs": [
+    {
+      "name": "epsilon",
+      "type": "Float",
+      "default": 1e-6,
+      "required": false,
+      "description": "RmsNorm 的数值稳定性常量，防止除零"
+    },
+    {
+      "name": "dst_type",
+      "type": "Int",
+      "default": 40,
+      "required": false,
+      "description": "目标量化数据类型。40=FLOAT4_E2M1(默认), 41=FLOAT4_E1M2, 36=FLOAT8_E4M3FN, 35=FLOAT8_E5M2"
+    },
+    {
+      "name": "quant_alg",
+      "type": "Int",
+      "default": 0,
+      "required": false,
+      "description": "MX 量化算法。0=标准MX(floor(log2(max))-emax), 1=ceil exponent(仅 FP8 类型可用)。当 dst_type 为 FP4 时仅支持 quant_alg=0"
+    },
+    {
+      "name": "round_mode",
+      "type": "String",
+      "default": "rint",
+      "required": false,
+      "description": "量化舍入模式。\"rint\"=最近偶数舍入(默认), \"floor\"=向下取整, \"round\"=四舍五入。FP8 输出仅支持 rint（硬件 vcvt f32→f8 限制），FP4 输出支持全部三种"
+    }
+  ],
+  "dtype_combinations": [
+    {
+      "id": 0,
+      "x1": "bf16", "x2": "bf16", "gamma": "bf16", "beta": "bf16",
+      "y": "fp4_e2m1", "mxscale": "fp8_e8m0", "x_out": "bf16",
+      "note": "BF16 input -> FP4_E2M1 output"
+    },
+    {
+      "id": 1,
+      "x1": "bf16", "x2": "bf16", "gamma": "bf16", "beta": "bf16",
+      "y": "fp4_e1m2", "mxscale": "fp8_e8m0", "x_out": "bf16",
+      "note": "BF16 input -> FP4_E1M2 output"
+    },
+    {
+      "id": 2,
+      "x1": "bf16", "x2": "bf16", "gamma": "bf16", "beta": "bf16",
+      "y": "fp8_e4m3fn", "mxscale": "fp8_e8m0", "x_out": "bf16",
+      "note": "BF16 input -> FP8_E4M3FN output"
+    },
+    {
+      "id": 3,
+      "x1": "bf16", "x2": "bf16", "gamma": "bf16", "beta": "bf16",
+      "y": "fp8_e5m2", "mxscale": "fp8_e8m0", "x_out": "bf16",
+      "note": "BF16 input -> FP8_E5M2 output"
+    },
+    {
+      "id": 4,
+      "x1": "fp16", "x2": "fp16", "gamma": "fp16", "beta": "fp16",
+      "y": "fp4_e2m1", "mxscale": "fp8_e8m0", "x_out": "fp16",
+      "note": "FP16 input -> FP4_E2M1 output"
+    },
+    {
+      "id": 5,
+      "x1": "fp16", "x2": "fp16", "gamma": "fp16", "beta": "fp16",
+      "y": "fp4_e1m2", "mxscale": "fp8_e8m0", "x_out": "fp16",
+      "note": "FP16 input -> FP4_E1M2 output"
+    },
+    {
+      "id": 6,
+      "x1": "fp16", "x2": "fp16", "gamma": "fp16", "beta": "fp16",
+      "y": "fp8_e4m3fn", "mxscale": "fp8_e8m0", "x_out": "fp16",
+      "note": "FP16 input -> FP8_E4M3FN output"
+    },
+    {
+      "id": 7,
+      "x1": "fp16", "x2": "fp16", "gamma": "fp16", "beta": "fp16",
+      "y": "fp8_e5m2", "mxscale": "fp8_e8m0", "x_out": "fp16",
+      "note": "FP16 input -> FP8_E5M2 output"
+    },
+    {
+      "id": 8,
+      "x1": "fp32", "x2": "fp32", "gamma": "fp32", "beta": "fp32",
+      "y": "fp4_e2m1", "mxscale": "fp8_e8m0", "x_out": "fp32",
+      "note": "FP32 input -> FP4_E2M1 output"
+    },
+    {
+      "id": 9,
+      "x1": "fp32", "x2": "fp32", "gamma": "fp32", "beta": "fp32",
+      "y": "fp4_e1m2", "mxscale": "fp8_e8m0", "x_out": "fp32",
+      "note": "FP32 input -> FP4_E1M2 output"
+    },
+    {
+      "id": 10,
+      "x1": "fp32", "x2": "fp32", "gamma": "fp32", "beta": "fp32",
+      "y": "fp8_e4m3fn", "mxscale": "fp8_e8m0", "x_out": "fp32",
+      "note": "FP32 input -> FP8_E4M3FN output"
+    },
+    {
+      "id": 11,
+      "x1": "fp32", "x2": "fp32", "gamma": "fp32", "beta": "fp32",
+      "y": "fp8_e5m2", "mxscale": "fp8_e8m0", "x_out": "fp32",
+      "note": "FP32 input -> FP8_E5M2 output"
+    }
+  ],
+  "dtypes": ["bf16", "fp16", "fp32"],
+  "output_dtypes": ["fp4_e2m1", "fp4_e1m2", "fp8_e4m3fn", "fp8_e5m2", "fp8_e8m0"],
+  "shape_constraint": "custom",
+  "shape_rules": {
+    "x1": "[batch..., hidden_size], 1-7 维",
+    "x2": "与 x1 相同",
+    "gamma": "[hidden_size], 1 维",
+    "beta": "[hidden_size], 1 维（可选，与 gamma 相同）",
+    "y": "与 x1 相同（dtype 不同）",
+    "mxscale": "FP8 output: [batch..., ceil_align(ceil(hidden_size/32), 2)]; FP4 output: [batch..., ceil(ceil(hidden_size/32)/2), 2]（末尾追加维度 2，与 dynamic_mx_quant 的 mxscale shape 规则一致）",
+    "x_out": "与 x1 相同"
+  },
+  "reference_ops": [
+    "add_rms_norm_mxfp8_quant",
+    "dynamic_mx_quant"
+  ],
+  "reference_op_paths": {
+    "add_rms_norm_mxfp8_quant": "/mnt/workspace/code/ops-nn/norm/add_rms_norm_mxfp8_quant/",
+    "dynamic_mx_quant": "/mnt/workspace/code/ops-nn/quant/dynamic_mx_quant/"
+  },
+  "target_soc": ["ascend950"],
+  "paradigm": "regbase",
+  "target_repo_path": "/mnt/workspace/mycode/ops-nn/norm/add_rms_norm_dynamic_mx_quant/",
+  "complexity_level": 4,
+  "complexity_type": "complex_pattern",
+  "multi_pass": true,
+  "pass_count": 3,
+  "pass_description": [
+    "Pass 1: 残差相加 x = x1 + x2，计算 x^2 的局部和（用于 RMS），写出残差 x",
+    "Pass 2 (recompute 模式): 跨列分段累加 x^2 得到全局 RMS，然后重新加载 x，计算 y_norm = gamma * x / rms [+ beta]",
+    "Pass 3: 对 y_norm 进行 MX 量化（按 blocksize=32 分组，计算 scale 并量化），写出 y 和 mxscale"
+  ],
+  "global_aggregation": true,
+  "aggregation_type": "row_wise_sum_of_squares",
+  "recommended_tiling": "custom",
+  "recommended_optimization": [
+    "multi_pass",
+    "vectorization",
+    "intermediate_reuse",
+    "full_load_and_recompute_dual_path"
+  ],
+  "tiling_strategy": {
+    "full_load": {
+      "condition": "hidden_size 能一次性放入 UB（考虑 x1+x2+gamma+[beta]+中间buffer+y+scale 总内存）",
+      "description": "全行一次加载，单遍完成 Add+RmsNorm+MxQuant。TilingKey 按 dst_type + quant_alg 区分",
+      "tiling_keys": {
+        "1000": "full_load + FP4_E2M1 + quant_alg=0",
+        "1001": "full_load + FP4_E1M2 + quant_alg=0",
+        "1002": "full_load + FP8_E4M3FN + quant_alg=0",
+        "1003": "full_load + FP8_E5M2 + quant_alg=0",
+        "1004": "full_load + FP8_E4M3FN + quant_alg=1",
+        "1005": "full_load + FP8_E5M2 + quant_alg=1"
+      }
+    },
+    "recompute": {
+      "condition": "hidden_size 超过 UB 容量，需沿列方向分段",
+      "description": "多遍遍历：第一遍计算残差+局部 sum(x^2)；折叠归约得全局 RMS；第二遍重新加载 x，归一化+量化+写出",
+      "tiling_keys": {
+        "2000": "recompute + FP4_E2M1 + quant_alg=0",
+        "2001": "recompute + FP4_E1M2 + quant_alg=0",
+        "2002": "recompute + FP8_E4M3FN + quant_alg=0",
+        "2003": "recompute + FP8_E5M2 + quant_alg=0",
+        "2004": "recompute + FP8_E4M3FN + quant_alg=1",
+        "2005": "recompute + FP8_E5M2 + quant_alg=1"
+      }
+    },
+    "multi_core": "按行（numRow）维度在多核间均分，每核处理若干行",
+    "blocksize": 32,
+    "mx_block_size_note": "MX 量化固定块大小为 32，hidden_size 按 32 对齐分组计算 scale"
+  },
+  "scale_algorithm": {
+    "quant_alg_0": {
+      "name": "标准 MX (floor-log2)",
+      "applicable_types": ["fp4_e2m1", "fp4_e1m2", "fp8_e4m3fn", "fp8_e5m2"],
+      "formula": "shared_exp = floor(log2(max(|V_i|))) - emax; scale = 2^shared_exp",
+      "emax_table": {
+        "fp4_e2m1": 2,
+        "fp4_e1m2": 0,
+        "fp8_e4m3fn": 8,
+        "fp8_e5m2": 15
+      }
+    },
+    "quant_alg_1": {
+      "name": "Ceil exponent",
+      "applicable_types": ["fp8_e4m3fn", "fp8_e5m2"],
+      "formula": "S = amax(block) / amax(DType); E_int = ceil(E_int) if mantissa > 0; scale = 2^E_int",
+      "note": "仅 FP8 类型可用。对指数向上取整以防止量化溢出"
+    }
+  },
+  "constraints": [
+    "x1, x2, gamma, beta 的输入 dtype 必须相同（同为 bf16、fp16 或 fp32）",
+    "当 dst_type 为 FP4 (E2M1/E1M2) 时，hidden_size 必须为偶数",
+    "当 dst_type 为 FP4 时，quant_alg 仅支持 0",
+    "当 dst_type 为 FP8 时，round_mode 仅支持 rint（Ascend950 硬件 vcvt f32→f8 限制）",
+    "blocksize 固定为 32（MX 标准块大小）",
+    "mxscale 的 dtype 固定为 FP8_E8M0",
+    "gamma/beta shape 必须为 1 维 [hidden_size]，与 x1 最后一维相同",
+    "x1 和 x2 shape 必须完全相同"
+  ],
+  "special_notes": "本算子是 add_rms_norm_mxfp8_quant 的扩展版本，新增 FP4 输出支持、quant_alg 参数、round_mode 参数和可选 beta 偏置。在 _def.cpp 中定义 12 种 dtype 组合（3 input dtype x 4 output dtype）。InferShape 需根据 dst_type 是 FP4 还是 FP8 决定 mxscale 的 shape 规则（FP4 时末尾追加维度 2）。Tiling 端需校验 FP8+非rint、FP4+quant_alg=1 等非法组合。normOut 中间结果始终存为 bf16（VF 量化函数要求 16-bit 输入格式）。"
+}
