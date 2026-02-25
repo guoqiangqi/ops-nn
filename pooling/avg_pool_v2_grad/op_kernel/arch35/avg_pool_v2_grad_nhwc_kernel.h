@@ -32,8 +32,9 @@ namespace AvgPoolV2GradNHWCNameSpace
 {
 using namespace AscendC;
 using namespace AvgPoolV2Grad;
+using computeType = float;
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 class AvgPoolV2GradKernelNHWC
 {
 public:
@@ -98,8 +99,8 @@ public:
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T1 = platform::GetVRegSize() / sizeof(T1);
 };
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Init(
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Init(
     GM_ADDR grad, GM_ADDR y)
 {
     blockIdx_ = GetBlockIdx();
@@ -118,8 +119,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     pipe_->InitBuffer(helpBuf_, HELP_BUFFER);
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Process()  // 核入口
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Process()  // 核入口
 {
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;
@@ -131,8 +132,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     }
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ScalarCompute(int64_t loopNum)
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ScalarCompute(int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_->normalCoreProcessNum + loopNum;  // 总loop索引
     nAxisIndex_ = baseBlockIdx / (tilingData_->hOutputOuter * tilingData_->wOutputOuter * tilingData_->cOutputOuter);  //loop的全局loop n轴索引
@@ -167,8 +168,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     cAxisGradOffset_ = cAxisIndex_ * tilingData_->cOutputInner;
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ProcessPerLoop()
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ProcessPerLoop()
 {
     if (hGradActual_ <= 0 || wGradActual_ <= 0) {
         ProcessNoGradBlock();  // ceilMode为false时，最后的尾块可能是这种情况
@@ -180,8 +181,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     CopyOut();
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyIn()
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
 
@@ -208,8 +209,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     gradQue_.EnQue(gradLocal);
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Compute()
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Compute()
 {
     uint32_t calCount = tilingData_->outputBufferSize / sizeof(computeType);
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
@@ -248,8 +249,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     gradQue_.FreeTensor(gradLocal);
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyOut()
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
 
@@ -345,55 +346,49 @@ __aicore__ inline void GenDivisor(
     }
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+template <typename T>
+__aicore__ inline void GradientAccBigC(
+    __local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+    T scatterIndex, MicroAPI::RegTensor<int32_t> divisorReg, MicroAPI::MaskReg& pregRes)
+{
+    AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
+    AscendC::MicroAPI::RegTensor<computeType> divisorCastReg;
+    AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
+    AscendC::MicroAPI::DataCopy(scatterAccResReg, yAddr + scatterIndex);
+    AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
+    AscendC::MicroAPI::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
+    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
+
+    AscendC::MicroAPI::DataCopy(yAddr + scatterIndex, scatterAccResReg, pregRes);
+}
+
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 __aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                         uint32_t gradOffset, uint32_t gradMaskCount,
-                                        int64_t curHIndex, int64_t curWIndex, int32_t hOutputActual, int32_t wOutputActual,
-                                        int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t cOutputActual,
-                                        MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                        int32_t hMax, int32_t wMax,
-                                        uint16_t kH, uint16_t kW, MicroAPI::RegTensor<int32_t>& divisorReg,
-                                        int32_t hIndex, int32_t wIndex)
+                                        int32_t hOutputActual, int32_t wOutputActual,
+                                        int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
+                                        int32_t hkStart, int32_t hkEnd, int32_t wkStart, int32_t wkEnd,
+                                        MicroAPI::RegTensor<int32_t>& divisorReg, int32_t hIndex, int32_t wIndex)
 {
-
-    int32_t scatterStartIndex;
-    AscendC::MicroAPI::RegTensor<int32_t> scatterIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> scatterStartIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> cIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
-    AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+    int32_t scatterIndex = 0;
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
-
-    AscendC::MicroAPI::Arange(cIndexReg, cOffset);
-
     uint32_t gradMask = gradMaskCount;
     AscendC::MicroAPI::MaskReg pregRes = AscendC::MicroAPI::UpdateMask<int32_t>(gradMask);
     GetContinuousInput(gradReg, gradAddr, gradOffset);
-    scatterStartIndex = nOffset + hIndex * wOutputActual * cOutputAligned + wIndex * cOutputAligned;
-    AscendC::MicroAPI::Adds(scatterStartIndexReg, cIndexReg, scatterStartIndex, pregRes);
+    int32_t scatterStartIndex = nOffset + hIndex * wOutputActual * cOutputAligned + wIndex * cOutputAligned + cOffset;
 
-    for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
+    for (uint16_t hIdx = hkStart; hIdx < hkEnd; hIdx++) {
         int32_t hKernelOffset = hIdx * wOutputActual * cOutputAligned;
-        for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
-            T3 wOutIndex = wIdx + wIndex;
-            T3 hOutIndex = hIdx + hIndex;
-            if (wOutIndex >= wMax || wOutIndex < 0 || hOutIndex >= hMax || hOutIndex < 0) {
-                continue;
-            }
-
+        for (uint16_t wIdx = wkStart; wIdx < wkEnd; wIdx++) {
             int32_t scatterIndexOffsetTotal = hKernelOffset + wIdx * cOutputAligned;
-            AscendC::MicroAPI::Adds(scatterIndexReg, scatterStartIndexReg, scatterIndexOffsetTotal, pregRes);
-
-            GradientAcc(yAddr, gradReg, scatterIndexReg, divisorReg, pregRes);
+            scatterIndex = scatterIndexOffsetTotal + scatterStartIndex;
+            GradientAccBigC(yAddr, gradReg, scatterIndex, divisorReg, pregRes);
         }
     }
 }
 
-
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ProcessNoGradBlock()
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ProcessNoGradBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(tilingData_->outputBufferSize) / sizeof(T1);
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
@@ -403,9 +398,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
     return;
 }
 
-template <typename T1, typename T3, const uint32_t IS_PAD, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
-__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCProcVF(
+__aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCProcVF(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr)
 {
     int64_t wOutput = tilingData_->wOutput;
@@ -445,6 +440,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
             T3 hGradOffset = hIdx + hGradActualStart;
             for (uint16_t wIdx = 0; wIdx < wGradActual; ++wIdx) {
                 T3 wGradOffset = wIdx + wGradActualStart;
+                T3 hIndex = hGradOffset * strideH - curHIndex - padH;
+                T3 wIndex = wGradOffset * strideW - curWIndex - padW;
+                int32_t hkStart = hIndex > 0 ? 0 : (-hIndex);
+                int32_t hkEnd = (hOutputActual - hIndex) > kH ? kH : (hOutputActual - hIndex);
+                int32_t wkStart = wIndex > 0 ? 0 : (-wIndex);
+                int32_t wkEnd = (wOutputActual - wIndex) > kW ? kW : (wOutputActual - wIndex);
+
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
@@ -452,16 +454,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                     AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
                     AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
                     AscendC::MicroAPI::Duplicate(outWStart, T3(wGradOffset * strideW));
-                    AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
-                    AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
                     AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
                     AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
-                    T3 hIndex = hGradOffset * strideH - curHIndex;
-                    T3 wIndex = wGradOffset * strideW - curWIndex;
-                    if constexpr (IS_PAD == 1) {
-                        hIndex = hIndex - padH;
-                        wIndex = wIndex - padW;
-                    }
+
 
                     for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
                         uint32_t cOffset = cIdx * computeSizeFP32;
@@ -472,10 +467,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                             padRightW, kH, kW, divisorOverride, uint32_t(computeSizeFP32)
                         );
 
-                        DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, computeSizeFP32,
-                                                                    curHIndex, curWIndex, hOutputActual, wOutputActual, cOutputAligned,
-                                                                    cOffset, nOffset, cOutputActual, zeroConstReg,
-                                                                    int32_t(hOutputActual), int32_t(wOutputActual), kH, kW, divisorReg, hIndex, wIndex);
+                        DoSingleCNhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, computeSizeFP32,
+                                                                    hOutputActual, wOutputActual, cOutputAligned,
+                                                                    cOffset, nOffset, hkStart, hkEnd, wkStart, wkEnd,
+                                                                    divisorReg, hIndex, wIndex);
                     }
 
                     // cRemain
@@ -489,10 +484,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                             padRightW, kH, kW, divisorOverride, uint32_t(cRemain)
                         );
 
-                        DoSingleCNhwc<T1, T3, IS_PAD, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, cRemain,
-                                                                    curHIndex, curWIndex, hOutputActual, wOutputActual, cOutputAligned,
-                                                                    cOffset, nOffset, cOutputActual, zeroConstReg,
-                                                                    int32_t(hOutputActual), int32_t(wOutputActual), kH, kW, divisorReg, hIndex, wIndex);
+                        DoSingleCNhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(yAddr, gradAddr, gradOffset, cRemain,
+                                                                    hOutputActual, wOutputActual, cOutputAligned,
+                                                                    cOffset, nOffset, hkStart, hkEnd, wkStart, wkEnd,
+                                                                    divisorReg, hIndex, wIndex);
                     }
                 }
             }
