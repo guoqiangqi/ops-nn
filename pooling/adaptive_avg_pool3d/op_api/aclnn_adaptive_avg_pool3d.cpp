@@ -124,10 +124,19 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
         return false;
     }
 
-    // 如果输入格式是私有格式，记录日志，直接报错
-    if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format don't support private format.");
-        return false;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW && self->GetStorageFormat() != ge::FORMAT_ND) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Format of input is not supported, self [%s].",
+                op::ToString(self->GetStorageFormat()).GetString());
+            return false;
+        }
+    }else {
+        // 如果输入格式是私有格式，记录日志，直接报错
+        if (op::IsPrivateFormat(self->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format don't support private format.");
+            return false;
+        }
     }
     return true;
 }
