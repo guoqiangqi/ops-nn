@@ -19,11 +19,10 @@
 
 struct ScatterAddWithSortedSimtTilingData 
 {
-    int64_t varShape[2];
-    int64_t normBlockIndices;
-    int64_t tailBlockIndices;
-    int64_t isDeterminTemplate;
-    int64_t usedCoreNum;
+    int64_t varShape[2];//索引轴长度 尾轴长度
+    int64_t normBlockIndices;//整核切分的索引数量
+    int64_t tailBlockIndices;//尾核切分的索引数量
+    int64_t usedCoreNum;//使用的核数（和首尾核相关）
 };
 struct ScatterAddWithSortedSimdTilingData 
 {  

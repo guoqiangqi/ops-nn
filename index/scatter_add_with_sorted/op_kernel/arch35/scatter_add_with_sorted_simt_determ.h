@@ -1,0 +1,143 @@
+/**
+* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+* CANN Open Software License Agreement Version 2.0 (the "License")
+* Please refer to the License for details. You may not use this file except in compliance with the License.
+* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+* See LICENSE in the root of the software repository for the full text of the License.
+*/
+
+#ifndef SCATTER_ADD_WITH_SORTED_DETERM_SIMT_H
+#define SCATTER_ADD_WITH_SORTED_DETERM_SIMT_H
+
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "../inc/platform.h"
+#include "scatter_add_with_sorted_struct.h"
+
+namespace ScatterAddWithSorted {
+using namespace AscendC;
+
+#ifdef __DAV_FPGA__
+constexpr uint32_t THREAD_NUM_DETERM = 256;
+#else
+constexpr uint32_t THREAD_NUM_DETERM = 1024;
+#endif
+constexpr uint32_t DOUBLE = 2;
+
+template <typename T, typename U, typename ADDR_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWithSortedSimtCompute(
+    ADDR_T totalCol, ADDR_T indicesBlockOffset, ADDR_T indicesBlockNum, ADDR_T varFirstDimSize, ADDR_T magic,
+    ADDR_T shift, T updateScalarValue, __gm__ T* var, __gm__ U* sortedIndices, __gm__ U* pos, __gm__ T* updates)
+{
+    ADDR_T startIndices = indicesBlockOffset;
+    ADDR_T endIndices = startIndices + indicesBlockNum;
+    ADDR_T updatesBlockOffset = startIndices * totalCol;
+    ADDR_T updatesBlockNum = indicesBlockNum * totalCol;
+    ADDR_T updatesBlockEnd = updatesBlockOffset + updatesBlockNum;
+    for (ADDR_T i = updatesBlockOffset + Simt::GetThreadIdx(); i < updatesBlockEnd; i += Simt::GetThreadNum()) {
+        ADDR_T indiceRow = Simt::UintDiv(i, magic, shift);
+        U varRow = sortedIndices[indiceRow];
+        if (varRow < 0 || varRow >= varFirstDimSize) {
+            continue;
+        }
+        if (indiceRow != startIndices) {
+            if (varRow == sortedIndices[indiceRow - 1]) { // 当前线程对应索引与前一个索引相同，由前一个线程处理
+                continue;
+            }
+        }
+
+        ADDR_T colIdx = i - indiceRow * totalCol;
+        T sumRes = 0;
+        for (ADDR_T j = indiceRow; j < endIndices; j++) {
+            if (sortedIndices[j] != varRow) {
+                break;
+            }
+            sumRes += updates[pos[j] * totalCol + colIdx];
+        }
+
+        ADDR_T varGmOffset = varRow * totalCol + colIdx;
+        Simt::AtomicAdd(var + varGmOffset, sumRes);
+    }
+}
+
+template<typename T, typename U, typename ADDR_T>
+class ScatterAddWithSortedDetermSIMT {
+public:
+    __aicore__ inline ScatterAddWithSortedDetermSIMT(const ScatterAddWithSortedSimtTilingData& tilingData)
+        : tilingData_(tilingData){};
+
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos);
+    __aicore__ inline void Process();
+
+private:
+    AscendC::GlobalTensor<T> varGm_;
+    AscendC::GlobalTensor<U> indicesGm_;
+    AscendC::GlobalTensor<U> posGm_;
+    AscendC::GlobalTensor<T> updatesGm_;
+    GlobalTensor<T> sumWorkspace_;
+    GlobalTensor<U> indexWorkspace_;
+    bool isStartRowCore_ = false;
+    bool isEndRowCore_ = false;
+    const ScatterAddWithSortedSimtTilingData& tilingData_;
+
+    uint32_t blockIdx_ = 0;
+    ADDR_T indicesBlockNum_ = 0;
+};
+
+template<typename T, typename U, typename ADDR_T>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::Init(
+                        GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR workspace)
+{
+    blockIdx_ = GetBlockIdx();
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
+        return;
+    }
+
+    varGm_.SetGlobalBuffer((__gm__ T *)(var));
+    updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));
+    indicesGm_.SetGlobalBuffer((__gm__ U*)indices);
+    posGm_.SetGlobalBuffer((__gm__ U*)pos);
+
+    isStartRowCore_ = blockIdx_ == 0; // 首核
+    isEndRowCore_ = blockIdx_ == tilingData_->usedCoreNum - 1; // 尾核
+
+    uint32_t workspaceIndicesOffset = tilingData_->usedCoreNum * DOUBLE * tilingData_->varShape[1] * sizeof(T);//indices偏移，跳过update
+    sumWorkspace_.SetGlobalBuffer((__gm__ T*)workspace + blockIdx_ * DOUBLE * tilingData_->varShape[1]);
+    indexWorkspace_.SetGlobalBuffer((__gm__ U*)(workspace + workspaceIndicesOffset) + blockIdx_ * DOUBLE);
+
+    indicesBlockNum_ = tilingData_.normBlockIndices;
+    if (blockIdx_ == tilingData_.usedCoreNum - 1) {
+        indicesBlockNum_ = tilingData_.tailBlockIndices;
+    }
+}
+
+template<typename T, typename U, typename ADDR_T>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T::Process()
+{
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
+        return;
+    }
+
+    ADDR_T totalCol = static_cast<uint32_t>(tilingData_.varShape[1]);
+    ADDR_T varFirstDimSize = static_cast<ADDR_T>(tilingData_.varShape[0]);
+
+    uint32_t blockIdx = blockIdx_;
+    T updateScalarValue = ((__gm__ T*)(updatesGm_.GetPhyAddr()))[0];
+    ADDR_T indicesBlockNum = indicesBlockNum_;
+    ADDR_T indicesBlockOffset = blockIdx * tilingData_.normBlockIndices;
+    ADDR_T updatesBlockNum = indicesBlockNum_ * totalCol;
+    ADDR_T magic = 0;
+    ADDR_T shift = 0;
+    GetUintDivMagicAndShift(magic, shift, totalCol);
+
+    Simt::VF_CALL<ScatterAddWithSortedSimtCompute<T, U, ADDR_T>>(Simt::Dim3(THREAD_NUM_DETERM),
+            totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, updateScalarValue,
+            (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
+            (__gm__ T*)(updatesGm_.GetPhyAddr()));
+
+}
+
+}
+#endif
