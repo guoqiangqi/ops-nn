@@ -369,8 +369,7 @@ static ge::graphStatus UpdateX2NewShape(
         // the highest dimension (dimension 0) equals 2 (indicating concatenation of two weights)
         if (highest_dim != CONCAT_DIM_NUM) {
             CUBE_INNER_ERR_REPORT(op_name,
-                "[InferShape] For swiglu fused operation, the highest dimension must be 2, but got %ld",
-                highest_dim);
+                "[InferShape] For swiglu fused operation, the highest dimension must be 2, but got %ld", highest_dim);
             return ge::GRAPH_FAILED;
         }
 
@@ -378,7 +377,6 @@ static ge::graphStatus UpdateX2NewShape(
         new_shape.SetDimNum(BATCH_MATMUL_MIN_SHAPE_SIZE);
         new_shape.SetDim(0, new_shape.GetDim(1));
         new_shape.SetDim(1, new_shape.GetDim(2));
-        OP_LOGD(op_name, "[InferShape] Updated shape for swiglu fusion: removed highest dimension 2");
     }
 
     return ge::GRAPH_SUCCESS;
