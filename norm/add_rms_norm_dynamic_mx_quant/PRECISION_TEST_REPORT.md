@@ -73,6 +73,8 @@ For a 4-bit format with only 8 magnitudes, these results are excellent:
 
 ## Changes Verified
 
+### Phase 1 (commit b1186304): BF16 域对齐
+
 This precision test validates the 6 changes applied to `vfComputeDataFP4` in
 `regbase_common.h` to align the FP4 quantization path with the original
 `dynamic_mx_quant` tail_axis implementation:
@@ -85,6 +87,22 @@ This precision test validates the 6 changes applied to `vfComputeDataFP4` in
 6. Cleaned up unused constants
 
 **FP8 regression**: No regression — FP8 results unchanged (96.9% exact, 99.2% within 2 ULP).
+
+### Phase 2 (2026-02-25): FP32 域优化路径（FP16 输入）
+
+Upgraded the FP16 branch of `vfComputeDataFP4` from BF16 domain to FP32 domain,
+aligned with `dynamic_mx_quant_tail_axis_optimize_fp16.h`:
+
+1. Deleted `vfFP16Convert` and constants (SPECIAL_VALUE_E2M1/E1M2, NEW_MANTISSA)
+2. Added `vfComputeFP4FromHalf<U>` — FP32 domain rounding normalization
+3. Rewrote FP16 branch: fp16→fp32(Layout0/1) → Mul fp32 → ComputeFP4FromHalf → fp32→bf16(NO_SAT) → Pack(LOWEST) → Interleave → Cast bf16→fp4
+4. Added `int64_t roundMode` parameter to `vfComputeDataFP4` signature
+
+**Verification status**:
+- Compilation: **PASS** (ascend950, 0 errors)
+- cannsim BF16+FP4 (DST_TYPE=40): No kernel errors (cannsim output capture produced all-zeros — known camodel limitation)
+- cannsim BF16+FP8 (DST_TYPE=36): No kernel errors (regression — BF16 path unchanged)
+- **Pending**: FP16 input test binary needed to exercise the new FP32 domain path
 
 ## Reproduction
 

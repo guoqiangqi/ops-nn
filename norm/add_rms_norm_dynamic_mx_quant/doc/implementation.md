@@ -535,43 +535,74 @@ maxExp
 
 `_regbase_common.h:360-472`：
 
-FP4 量化在 invScale 乘法后增加精度预处理：
+FP4 量化在 invScale 缩放后执行精度预处理，然后打包输出。根据输入 T 类型走不同路径。
 
-**E1M2 路径**：
-```
-x_fp32 *= invScale
-x_fp32 *= 4.0          // 左移 2 位
-Truncate(x_fp32, RINT) // 舍入到整数
-x_fp32 *= 0.25         // 右移 2 位还原
-```
+**FP16 输入路径（T=half，FP32 域优化）**：
 
-**E2M1 路径**：
-```
-x_fp32 *= invScale
-提取符号位 → 保存负零信息
-Truncate(x_fp32, RINT)
-```
+FP16 输入在 FP32 域完成 invScale 乘法和舍入归一化，对齐 `dynamic_mx_quant_tail_axis_optimize_fp16.h` 实现，精度优于 BF16 域基础路径（避免了 fp16→bf16 的中间精度损失）：
 
-**FP4 打包**：
 ```
-Cast<fp32→bf16, Layout0>(x0_fp32 → xBf16)     // FP32→BF16
-Pack<LOWEST>(xBf16)                             // 取低半部分
-Cast<fp32→bf16, Layout0>(x1_fp32 → xBf16_1)    // 第二半
-Pack<HIGHEST>(xBf16_1)                          // 取高半部分
-Or(xBf16, xBf16, xBf16_1)                      // 合并
-Cast<bf16→fp4x2, SAT+roundMode>(xBf16 → fp4)  // 最终量化 + round_mode 选择
-DataCopy<DIST_PACK4_B32>                        // 写出
+1. de-interleave: normOut(fp16) → x0(偶), x1(奇)
+2. Cast<fp32, fp16, Layout0>(x0 → fp32_x0)   // fp16→fp32，取偶数位元素
+   Cast<fp32, fp16, Layout1>(x0 → fp32_x1)   // fp16→fp32，取奇数位元素
+3. Cast<fp32, bf16, Layout0>(invScale → fp32_invScale)  // bf16 invScale 转 fp32
+4. Mul(fp32_x0, fp32_x0, fp32_invScale)       // FP32 精度乘 invScale
+   Mul(fp32_x1, fp32_x1, fp32_invScale)
+5. ComputeFP4FromHalf(fp32_x0)                // FP32 域舍入归一化（见下文）
+   ComputeFP4FromHalf(fp32_x1)
+6. Cast<bf16, fp32, NO_SAT, Layout0>(fp32_x0 → xBf16_0)  // FP32→BF16，不饱和截断
+   Cast<bf16, fp32, NO_SAT, Layout0>(fp32_x1 → xBf16_1)
+7. Pack<LOWEST>(xBf16_0)                      // 取低半部分
+   Pack<LOWEST>(xBf16_1)                      // 取低半部分
+8. Interleave(xBf16_0, xBf16_1)               // Layout0 和 Layout1 交错合并
+   Interleave(x0, x1)                          // 偶/奇两组交错合并
+9. Cast<bf16→fp4x2, UNKNOWN>(xBf16 → fp4)    // 最终量化（traitBf16ToFp4）
+10. DataCopy<DIST_PACK4_B32>                  // 写出
 ```
 
-**round_mode 分支**（`_regbase_common.h:461-467`）：
+**BF16 输入路径（T=bfloat16_t，保持不变）**：
+
+BF16 输入在 BF16 域完成 invScale 乘法，无中间精度损失，沿用原有实现：
+
+```
+1. de-interleave: normOut(bf16) → x0(偶), x1(奇)
+2. 加载 invScale (E2B broadcast 到 32 元素)
+3. Mul(x0, x0, invScale)                      // BF16 精度乘法
+   Mul(x1, x1, invScale)
+4. Interleave(x0, x1)                         // 恢复原序
+5. Cast<bf16→fp4x2, UNKNOWN>(xBf16 → fp4)    // 最终量化（traitBf16ToFp4）
+6. DataCopy<DIST_PACK4_B32>                   // 写出
+```
+
+**vfComputeFP4FromHalf 函数（FP32 域舍入归一化）**：
+
+该函数在 FP32 域对单个寄存器执行量化友好的舍入，逻辑与 `dynamic_mx_quant_tail_axis_optimize_fp16.h` 中的 `CalcElement` 对齐：
+
+- **E2M1 路径**（指数提取+归一化）：
+  ```
+  1. And(x_int, MANTISSA_MASK)        // 提取尾数域（去掉指数和符号）
+  2. ShiftRight(exp, x_int, 23)        // 提取 FP32 指数域 (bits 22:30)
+  3. exp = exp - 127 + BIAS_ADJUST     // 调整偏置，映射到 E2M1 指数范围
+  4. scale_factor = pow2(exp)           // 计算归一化缩放因子
+  5. y = x * scale_factor              // 缩放到 1-bit 尾数精度范围
+  6. Truncate(y, RINT)                  // 舍入到 1-bit 尾数精度
+  7. y = y * (1 / scale_factor)        // 反向还原 scale
+  8. -0 保护：若结果为 -0，置为 +0
+  ```
+
+- **E1M2 路径**（简单缩放）：
+  ```
+  1. y = x * 4.0                       // 左移 2 位（匹配 2-bit 尾数精度）
+  2. Truncate(y, RINT)                  // 舍入到整数精度
+  3. y = y * 0.25                       // 右移 2 位还原
+  ```
+
+**最终 Cast Trait**（`_regbase_common.h`）：
+
+两条路径的最终 Cast 统一使用 `traitBf16ToFp4`（SatMode::UNKNOWN），硬编码 CAST_RINT，不再有 round_mode 运行时分支：
+
 ```cpp
-if (roundMode == ROUND_MODE_FLOOR) {
-    Cast<U, bfloat16_t, traitBf16ToFp4SatFloor>(xQuant, xBf16, maskAllB16);
-} else if (roundMode == ROUND_MODE_ROUND) {
-    Cast<U, bfloat16_t, traitBf16ToFp4SatRound>(xQuant, xBf16, maskAllB16);
-} else {
-    Cast<U, bfloat16_t, traitBf16ToFp4SatRint>(xQuant, xBf16, maskAllB16);
-}
+Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant, xBf16, maskAllB16);
 ```
 
 ### 6.5 vfComputeMaxExpCeilAlg / vfComputeScaleCeilAlg（quant_alg=1）
@@ -607,10 +638,8 @@ invScale = BF16_EXP_INVSUB - (mxScale << 7)
 | `traitB16ToB32Layout0` | ZERO | UNKNOWN | UNKNOWN | BF16 → FP32（取偶数位） |
 | `traitB16ToB32Layout1` | ONE | UNKNOWN | UNKNOWN | BF16 → FP32（取奇数位） |
 | `traitB32ToB8Layout0` | ZERO | SAT | RINT | FP32 → FP8（饱和+rint） |
-| `traitB32ToBf16Layout0NoSat` | ZERO | NO_SAT | RINT | FP32 → BF16（FP4 中转） |
-| `traitBf16ToFp4SatRint` | ZERO | SAT | RINT | BF16 → FP4（rint 舍入） |
-| `traitBf16ToFp4SatFloor` | ZERO | SAT | FLOOR | BF16 → FP4（floor 舍入） |
-| `traitBf16ToFp4SatRound` | ZERO | SAT | ROUND | BF16 → FP4（round 舍入） |
+| `traitB32ToBf16Layout0NoSat` | ZERO | NO_SAT | RINT | FP32 → BF16（FP4 中转，不饱和截断） |
+| `traitBf16ToFp4` | ZERO | UNKNOWN | RINT | BF16 → FP4（硬编码 CAST_RINT，FP32 域预处理后精度已足够） |
 
 ### 7.2 Layout0/Layout1 机制
 

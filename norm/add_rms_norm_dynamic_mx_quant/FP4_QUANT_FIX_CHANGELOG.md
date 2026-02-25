@@ -65,3 +65,80 @@ optimize_fp16、optimize_high_perf）。本算子的 FP4 量化代码在生成�
 ## 验证
 - [x] 编译通过（ascend950）
 - [ ] 精度测试通过（如有 TTK 用例）
+
+---
+
+## FP16→FP4 FP32 域优化路径（2026-02-25）
+
+### 背景
+
+上一轮修改（见"修改清单"第 1 节）引入了 `vfFP16Convert<U>()` 函数，在 BF16 域对 FP16 输入做尾数预处理，再经 BF16 域乘法 + 硬件 `Cast<fp4, bf16>` 完成量化。该方案对齐的是 `dynamic_mx_quant_tail_axis.h` 的 BF16 域路径。
+
+然而，`dynamic_mx_quant_tail_axis_optimize_fp16.h` 中针对 FP16 输入单独实现了一套 **FP32 域路径**（`ComputeFP4FromHalf`，lines 782-825），精度更高、更接近 FP32 舍入语义。本次修改将 `vfComputeDataFP4` 的 FP16 分支升级至该 FP32 域路径，与优化版参考实现对齐。
+
+### 修改内容
+
+#### 1. 删除 `vfFP16Convert<U>()` 及其常量
+
+- 删除 `vfFP16Convert<U>()` 函数（原用于 BF16 域尾数预处理）
+- 同步删除仅由该函数使用的三个常量：
+  - `SPECIAL_VALUE_E2M1`（0x00ff）
+  - `SPECIAL_VALUE_E1M2`（0x007f）
+  - `NEW_MANTISSA`（0x0008）
+- **参考**: `dynamic_mx_quant_tail_axis_optimize_fp16.h` 不含此函数，FP16 直接转 FP32 处理
+
+#### 2. 新增 `vfComputeFP4FromHalf<U>()` 函数（`__simd_callee__`）
+
+- 在 FP32 域完成 FP4 量化的舍入归一化：
+  - 接收 FP32 张量（Layout 0/1），执行 Round-toward-nearest 舍入
+  - 调用 `Sub`、`Add`、`Muls` 等 FP32 指令归一化小数部分
+- 签名：`void vfComputeFP4FromHalf(AscendC::LocalTensor<float> dst, AscendC::LocalTensor<float> src0, ...)`
+- **参考**: `dynamic_mx_quant_tail_axis_optimize_fp16.h:782-825`（`ComputeFP4FromHalf`）
+
+#### 3. 重写 `vfComputeDataFP4` FP16 分支
+
+原 FP16 分支（BF16 域）：
+```
+fp16 → Cast(BF16) → Muls(invScale, BF16) → vfFP16Convert → Cast(fp4, BF16, UNKNOWN) → Pack(LOWEST) → Interleave → Cast(bf16→fp4)
+```
+
+新 FP16 分支（FP32 域）：
+```
+fp16 → Cast(FP32, Layout0) + Cast(FP32, Layout1)
+     → Mul(FP32, invScale)
+     → vfComputeFP4FromHalf(Layout0) + vfComputeFP4FromHalf(Layout1)
+     → Cast(FP32→BF16, NO_SAT, Layout0) + Cast(FP32→BF16, NO_SAT, Layout1)
+     → Pack(LOWEST, Layout0) + Pack(LOWEST, Layout1)
+     → Interleave(Layout0 + Layout1)
+     → Cast(BF16→FP4)
+```
+
+- FP16→FP32 采用双 Layout 展开（Layout0 处理偶数索引，Layout1 处理奇数索引），与参考实现一致
+- FP32→BF16 使用 `NO_SAT` 模式，避免溢出饱和干扰后续 FP4 Cast
+- **参考**: `dynamic_mx_quant_tail_axis_optimize_fp16.h:472-514`（`ComputeData` FP16 分支）
+
+#### 4. `vfComputeDataFP4` 签名新增 `int64_t roundMode` 参数
+
+- 原签名：`void vfComputeDataFP4(LocalTensor<U> dst, LocalTensor<U> src0, float invScale, ...)`
+- 新签名：`void vfComputeDataFP4(LocalTensor<U> dst, LocalTensor<U> src0, float invScale, int64_t roundMode, ...)`
+- `roundMode` 当前未在函数体内使用（FP4 Cast 固定使用 RINT），新增参数仅为与调用侧接口对齐，便于后续扩展
+- BF16 分支（`if constexpr (!std::is_same_v<U, half>)`）保持不变
+
+### 修改文件
+
+- `op_kernel/arch35/add_rms_norm_dynamic_mx_quant_regbase_common.h`
+  （唯一修改文件，与上一轮相同）
+
+### 参考文件
+
+- `ops-nn/quant/dynamic_mx_quant/op_kernel/arch35/dynamic_mx_quant_tail_axis_optimize_fp16.h`
+  - `ComputeFP4FromHalf`：lines 782-825
+  - `ComputeData` FP16 分支：lines 472-514
+
+### 验证
+
+- [x] 编译通过（ascend950，`bash build.sh --pkg --soc=ascend950 --ops=add_rms_norm_dynamic_mx_quant`）
+- [x] cannsim 仿真通过：BF16 输入 + DST_TYPE=40（FP4 E2M1）→ 无 kernel 错误
+- [x] cannsim 仿真通过：BF16 输入 + DST_TYPE=36（FP8 E4M3）→ 无 kernel 错误（回归验证）
+- [ ] FP16 输入 + DST_TYPE=40（FP4 E2M1）精度验证 → 需构建 FP16 输入测试用例（待完成）
+- [ ] FP4 金参脚本（`golden_add_rms_norm_dynamic_mx_quant.py` FP4 分支）→ 待实现
