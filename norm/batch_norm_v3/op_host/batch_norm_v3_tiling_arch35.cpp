@@ -187,7 +187,7 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOneOutputShape(int64_t idx)
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     auto outputStorageShape = outputShape->GetStorageShape();
     OP_CHECK_IF(
-        outputStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of input %ld should be 1.", idx),
+        outputStorageShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Dims of output %ld should be 1.", idx),
         return ge::GRAPH_FAILED);
     int64_t actualA = outputStorageShape.GetDim(DIM_0);
     OP_CHECK_IF(
@@ -206,15 +206,15 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     }
     OP_CHECK_IF(
         std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
-        OP_LOGE(context_->GetNodeName(), "Unsupported dtype %d for input 0.", static_cast<int32_t>(dataType)),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Unsupported dtype %s for input 0.",
+            ge::TypeUtils::DataTypeToSerialString(dataType).c_str()), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         // 支持weight和x的混合数据类型
         (weightDataType != dataType) && (weightDataType != ge::DT_FLOAT),
-        OP_LOGE(
-            context_->GetNodeName(), "Dtype of input weight expect %d, but actual %d.",
-            static_cast<int32_t>(dataType), static_cast<int32_t>(weightDataType)),
+        OP_LOGE(context_->GetNodeName(), "Dtype of input weight expect %s, but actual %s.",
+            ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(weightDataType).c_str()),
         return ge::GRAPH_FAILED);
 
     auto biasDesc = context_->GetInputDesc(BIAS_INDEX);
@@ -222,10 +222,9 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     ge::DataType biasDataType = biasDesc->GetDataType();
     OP_CHECK_IF(
         (biasDataType != weightDataType),
-        OP_LOGE(
-            context_->GetNodeName(), "Dtype of input bias expect %d, but actual %d.",
-            static_cast<int32_t>(weightDataType), static_cast<int32_t>(biasDataType)),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Dtype of input bias expect %s, but actual %s.",
+            ge::TypeUtils::DataTypeToSerialString(weightDataType).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(biasDataType).c_str()), return ge::GRAPH_FAILED);
 
     auto runningMeanDesc = context_->GetInputDesc(RUNNING_MEAN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, runningMeanDesc);
@@ -233,19 +232,18 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckInputValid()
     OP_CHECK_IF(
         // 支持runningMean和x的混合数据类型
         (runningMeanDataType != dataType) && (runningMeanDataType != ge::DT_FLOAT),
-        OP_LOGE(
-            context_->GetNodeName(), "Dtype of runningMean expect %d, but actual %d.",
-            static_cast<int32_t>(dataType), static_cast<int32_t>(runningMeanDataType)),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Dtype of runningMean expect %s, but actual %s.",
+            ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str()), return ge::GRAPH_FAILED);
+    
     auto runningVarDesc = context_->GetInputDesc(RUNNING_VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, runningVarDesc);
     ge::DataType runningVarDataType = runningVarDesc->GetDataType();
     OP_CHECK_IF(
         runningMeanDataType != runningVarDataType,
-        OP_LOGE(
-            context_->GetNodeName(), "Dtype of runningMean is %d, not equal with runningVar's Dtype %d.",
-            static_cast<int32_t>(runningMeanDataType), static_cast<int32_t>(runningVarDataType)),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Dtype of runningMean is %s, not equal with runningVar's Dtype %s.",
+            ge::TypeUtils::DataTypeToSerialString(runningMeanDataType).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(runningVarDataType).c_str()), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
