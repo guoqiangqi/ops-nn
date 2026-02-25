@@ -19,16 +19,9 @@
 #include "register/tilingdata_base.h"
 #include "inplace_index_fill_tiling_base.h"
 #include "index/inplace_index_fill/op_kernel/arch35/inplace_index_fill_struct.h"
-#include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "error_util.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
-#include "util/const_util.h"
 
 namespace optiling 
 {
@@ -37,7 +30,7 @@ class InplaceIndexFillTilingSimd : public InplaceIndexFillTilingBase
 public:
  	explicit InplaceIndexFillTilingSimd(gert::TilingContext* context) : InplaceIndexFillTilingBase(context)
  	{}
- 	~InplaceIndexFillTilingSimd() override = default;
+ 	~InplaceIndexFillTilingSimd() {};
  	 
 protected:
  	InplaceIndexFill::InplaceIndexFillSimdTilingData* tilingData_ = 
