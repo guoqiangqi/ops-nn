@@ -186,7 +186,38 @@ Shape 通过环境变量 `TEST_ROWS` / `TEST_COLS` 控制，默认 [2, 128]。
 
 所有成功的仿真运行均打印 `"Operator execution completed successfully."` 并正确保存输出 .bin 文件。
 
-#### 2.4.4 早期失败分析（仅第一轮）
+#### 2.4.4 FP32 域优化路径验证（2026-02-25）
+
+本轮验证针对 `regbase_common.h` 中 FP16→FP4 量化路径从 BF16 域升级至 FP32 域后的回归测试，以及新路径的基础可用性确认。
+
+**编译验证**
+
+```bash
+cd /mnt/workspace/code/ops-nn
+bash build.sh --pkg --soc=ascend950 --ops=add_rms_norm_dynamic_mx_quant -j16
+```
+
+结果：0 errors, 0 warnings。8 个 kernel binary 正常生成。
+
+**cannsim 仿真验证**
+
+使用已有的 C++ Example 程序（默认 BF16 输入，通过 `TEST_DST_TYPE` 环境变量切换输出 dtype）执行仿真：
+
+| # | 输入 dtype | 输出 dtype | DST_TYPE | shape | 结果 | 说明 |
+|---|-----------|-----------|---------|-------|------|------|
+| 1 | bf16 | fp4_e2m1 | 40 | [2, 128] | SUCCESS | FP4 E2M1 BF16 分支回归 |
+| 2 | bf16 | fp8_e4m3fn | 36 | [2, 128] | SUCCESS | FP8 E4M3 BF16 分支回归 |
+
+两次仿真均无 kernel 错误，打印 `"Operator execution completed successfully."`，输出 .bin 文件大小正确。
+
+**待验证项**
+
+| 验证项 | 输入 dtype | 输出 dtype | 状态 | 说明 |
+|--------|-----------|-----------|------|------|
+| FP16 输入 FP4 路径精度 | fp16 | fp4_e2m1 | 待完成 | 需构建 FP16 输入的 C++ Example 或测试用例 |
+| FP16 路径 golden 对比 | fp16 | fp4_e2m1 | 待完成 | `golden_add_rms_norm_dynamic_mx_quant.py` FP4 分支尚未实现 |
+
+#### 2.4.5 早期失败分析（仅第一轮）
 
 第一轮调试过程中有 4 次失败，均为环境配置问题，与算子代码无关：
 
@@ -198,7 +229,7 @@ Shape 通过环境变量 `TEST_ROWS` / `TEST_COLS` 控制，默认 [2, 128]。
 
 定位并修复环境问题后，后续所有仿真全部成功。第二轮（多 dtype × 大 shape）无任何环境失败。
 
-#### 2.4.5 输出数据采样
+#### 2.4.6 输出数据采样
 
 以 shape [2, 128] 的仿真运行为例，cannsim 输出的部分数据（来自 cannsim.log）：
 
@@ -222,7 +253,7 @@ x_out (bf16):
   ...
 ```
 
-#### 2.4.6 Golden 对比工具
+#### 2.4.7 Golden 对比工具
 
 已编写 Python golden reference 脚本（`golden_add_rms_norm_dynamic_mx_quant.py`），可对 cannsim 输出进行精确数值对比：
 
@@ -237,6 +268,8 @@ python golden_add_rms_norm_dynamic_mx_quant.py --bin-dir /mnt/workspace/code/ops
 - **y_scale（E8M0 缩放因子）**：要求 exact bit match
 
 > 注：golden 脚本当前硬编码为 shape [2, 128] + fp8_e4m3fn 配置。如需对比其他 shape，需修改脚本中的 `rows, cols` 参数。
+
+> **FP4 golden 状态**：`golden_add_rms_norm_dynamic_mx_quant.py` 当前仅支持 FP8 输出（fp8_e4m3fn / fp8_e5m2）的精度对比。FP4_E2M1 / FP4_E1M2 输出的 golden 参考计算尚未实现，需补充 FP4 量化的 Python 实现后方可执行端到端精度对比。此项对于验证 FP32 域优化路径（FP16 输入 → FP4 输出）的精度正确性是必要前置条件。
 
 ### 2.5 TTK 测试（预留）
 
