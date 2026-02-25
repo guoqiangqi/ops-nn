@@ -7,7 +7,7 @@
 
 ## 计算流程图
 
-![image](https://wiki.huawei.com/vision-file-storage/api/file/download/upload-v2/WIKI202601239915371/37820630/d18b61c0461043199ed41500a10a3326.png)
+![mc_split_k_compute_flow](../../../figures/mmv3_mc_split_k_compute_flow.png)
 
 ## 概述
 

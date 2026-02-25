@@ -8,11 +8,9 @@
 ## Matmul基本计算流程
 
 矩阵乘法的数学表达形式通常被定义为：
-
-```
-C = A * B + bias
-```
-
+$$
+C=A\times B+bias
+$$
 其中，A，B 和 C 分别是维度为 (M, K), (K, N) 和 (M, N)的矩阵。bias 是维度为(1, N)或(N)的向量，对A*B结果矩阵的每一行，都采用该bias进行偏置。参与主要计算的A、B、C三个矩阵，在精度、存储格式、尺寸、连续性等多个维度上存在不同的实际应用需求，从而泛化出在计算和访存特征上各不相同的众多变种。为了充分优化算子性能，极致发挥硬件能力，当前各类加速器硬件一般采用统一的计算粒度，开发者将各种矩阵乘法运算高效映射至这一固定尺寸的硬件加速单元上，同时充分利用各级Cache的作用，提升命中率，保证硬件算力有效发挥。
 
 Matmul算子的调优与昇腾NPU硬件架构紧密相关，了解NPU中AI Core的计算及存储架构能够帮助开发者更好地理解算子实现，相关硬件架构知识，可参阅[CANN社区文档资料](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/opdevg/Ascendcopdevg/atlas_ascendc_10_0008.html)。
@@ -20,7 +18,21 @@ Matmul算子的调优与昇腾NPU硬件架构紧密相关，了解NPU中AI Core�
 一次矩阵计算完整的数据流是，MTE2将输入数据从GM传入L1（一般会经过L2），MTE1进一步将数据从L1传入L0 A/B，Cube进行计算，结果在L0C累加，多次循环得到最后的结果通过Fixpipe再传回GM。在昇腾NPU计算架构中，进行矩阵乘法Matmul运算的基本流程如下伪代码所示，其包含了对硬件并行、Cache架构的考虑。其中的嵌套循环，由浅至深共可分为L2 cache划分、多核并行、核内并行、mmad指令四个执行维度。
 
 ```c++
-
+for (uint64_t mTileIndex = 0; mTileIndex < mTileCntL2; mTileIndex++) { // L2 cache划分策略 - m
+    for (uint64_t nTileIndex = 0; nTileIndex < nTileCntL2; nTileIndex++) { // L2 cache划分策略 - n
+        Single Core Level Loop // 分核，每个核内
+            Basic Block Level Loop // 对每个核分配基本块，每个基本块内
+                for (uint64_t k_idx = 0; k_idx < k_loop; k_idx++) { // gm输入数据搬入l1
+                    gm_to_l1();
+                    for (uint64_t k_part_idx = 0; k_part_idx < k_part_loop; k_part_idx++) { // l1输入数据搬入l0，执行mmad
+                        l1_to_l0_a();
+                        l1_to_l0_b();
+                        mmad();
+                    }
+                }
+                l0c_to_gm();        // l0输出结果写回gm
+    }
+}
 ```
 
 在Matmul算子优化中，缓存分块策略由多层次的关键参数具体确定。
@@ -58,9 +70,10 @@ FIGURE
 
 算子搬运的总数据量为搬运的左矩阵和右矩阵数据量之和。根据矩阵乘法的算法，搬运左矩阵的次数为N / baseN，搬运右矩阵的次数为M / baseM，即搬运总数据量为：
 
-```
-totalCnt = (N/baseN) * M * K + (M/baseM) * K * N
-```
+$$
+totalCnt = (N/baseN) \times M \times K + (M/baseM) \times K \times N
+$$
+
 
 基本块的选择原则为计算访存比最大，即在Cube计算量最大的情况下，访存的数据量最小。
 
@@ -73,17 +86,14 @@ FIGURE
 设置matmul计算时的tiling参数depthA1 = 2 * stepKa 和 depthB1 = 2 * stepKb，可使能double buffer特性。开关double buffer的性能数据如下，测试用例数据为M=5120, N=5120, K=5120, 数据类型为fp16。
 可以看到，开启double buffer后，MTE2和CUBE的流水并行利用率均有较大提升，总体计算耗时相对缩减约45.17%。
 
-TABLE
+|               | 关闭Double Buffer | 开启Double Buffer |
+| ------------- | ----------------- | ----------------- |
+| 计算耗时 (us) | 1486.98           | 815.36            |
+| MTE2利用率    | 52.03%            | 95.56%            |
+| CUBE利用率    | 53.02%            | 93.64%            |
+| FIXPIPE利用率 | 11.10%            | 11.93%            |
 
-关闭Double Buffer	开启Double Buffer
-
-计算耗时 (us)	1486.98	815.36
-
-MTE2利用率	52.03%	95.56%
-
-CUBE利用率	53.02%	93.64%
-
-FIXPIPE利用率	11.10%	11.93%
+​		
 
 下图是开关l1 double buffer前后的使用msprof性能仿真工具获得的算子性能流水对比图。开启double buffer后，CUBE计算与MTE2计算的并行度也可见到提升。
 
@@ -131,21 +141,20 @@ mixnd2nz优化方案适用于mte2 bound特别严重的case，compute占比低。
 
 为了计算得到(M, N)的结果矩阵，每次需要将GM中对应区域的矩阵输入数据逐次搬运至L2 cache、L1 buffer、L0A/L0B buffer用于Cube单元的计算，输出结果到L0C buffer中，再将结果通过Fixpipe搬回L1 buffer/L2 cache完成计算。在进行数据搬运时，matmul实现每个计算baseM * K * baseN的数据量，以基本块为单位，每次搬入baseM * K和K * baseN的输入数据，写回baseM * baseN的结果数据，依次计算所有基本块。可以预见的是，当M * N非常大时，baseM * baseN的分块计算会超出L2 cache的大小限制，访存数据可能无法命中L2 cache，造成低带宽效率。针对这一问题的解决方案，可继续对m*n的矩阵乘法进行分块，使能L2 cache切分策略，提升算子访存性能。
 
+FIGURE
+
 如图所示，在M方向切分3份数据，在N方向上切分2份数据，则整体分成6次计算完成，每次的计算量为[M/3, K]*[K, N/2]=[M/3, N/2]，每块数据仍然采用基本块方法完成计算。
 
 对M、N维度进行多核切分，每个核一次计算baseM * K和K* baseN两个矩阵的乘积，得到大小为baseM * baseN的输出矩阵分块。这种情况下，共切分出 (M/baseM)*(N/baseN) 个分块，单核与总体的读取写出量和并行度如下：
 
-TABLE
+|        | 单核                                  | 总体                                         |
+| ------ | ------------------------------------- | -------------------------------------------- |
+| 读取量 | $(baseM+baseN)\times K$               | $(1/baseN+1/baseM)\times M \times N\times K$ |
+| 计算量 | $2\times baseM \times K \times baseN$ | $2\times M \times N \times K$                |
+| 写出量 | $baseM\times baseN$                   | $M\times N$                                  |
+| 并行度 | $(M/baseM)\times (N/baseN)$           | $(M/baseM)\times (N/baseN)$                  |
 
-单核	总体
 
-读取量		
-
-计算量		
-
-写出量		
-
-并行度		
 
 有关L2 cache切分的详细介绍，可参考mmv3 base模板。
 
