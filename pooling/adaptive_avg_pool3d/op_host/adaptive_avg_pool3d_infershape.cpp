@@ -48,7 +48,6 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(OUTPUT_SIZE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_size_ptr);
     auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
-
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*y_shape);
         return ge::GRAPH_SUCCESS;
@@ -64,24 +63,21 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
         return GRAPH_FAILED);
     y_shape->SetDimNum(input_dim_num);
 
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    
-    const string *sPtr = attrs->GetAttrPointer<std::string>(DATA_FORTMAT_INDEX);
+    const string *sPtr = attr_ptr->GetAttrPointer<std::string>(DATA_FORTMAT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, sPtr);
 
     const string data_format = *sPtr;
     size_t s_idx = 0; 
     if (data_format == "NCDHW") {
         // NCDHW --> 2,CDHW-->1
-        s_idx = (input_dim_num == 5) ? NUM_TWO : NUM_ONE;
+        s_idx = (input_dim_num == X_DIMS_5) ? NUM_TWO : NUM_ONE;
     } else { 
         // NDHWC -> 1, DHWC-->0
-        s_idx = (input_dim_num == 5) ? NUM_ONE : 0;
+        s_idx = (input_dim_num == X_DIMS_5) ? NUM_ONE : 0;
     }
     int64_t target_d = output_size[0];
-    int64_t target_h = output_size[1];
-    int64_t target_w = output_size[2];
+    int64_t target_h = output_size[NUM_ONE];
+    int64_t target_w = output_size[NUM_TWO];
     for (size_t i = 0; i < input_dim_num; ++i) {
         if (i == s_idx) {
             y_shape->SetDim(i, target_d);
@@ -93,7 +89,6 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
             y_shape->SetDim(i, x_shape->GetDim(i));
         }
     }
-    
     
     return GRAPH_SUCCESS;
 }

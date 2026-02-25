@@ -38,6 +38,7 @@ static const int64_t INDEX_DIM4 = 4;
 static const int64_t cdhwShapeSize = 4;
 static const int64_t ncdhwShapeSize = 5;
 static const int64_t outputSizeLimit = 3;
+static const int64_t INDEX_W = 2;
 static const std::initializer_list<op::DataType> dtypeSupportList310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> dtypeSupportListOrigin = {
@@ -247,7 +248,7 @@ static aclnnStatus SelectAdaptiveAvgPool3D(
 {
     int64_t dValue = (*outputSize)[0];
     int64_t hValue = (*outputSize)[1];
-    int64_t wValue = (*outputSize)[2];
+    int64_t wValue = (*outputSize)[INDEX_W];
     if (dValue == 1 && hValue == 1 && wValue == 1) {
         return DoReduceMean(self, out, executor);
     }
