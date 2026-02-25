@@ -298,7 +298,7 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>支持空Tensor。</li>
        <li>数据格式需要与weight一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>-</td>
       <td>×</td>
