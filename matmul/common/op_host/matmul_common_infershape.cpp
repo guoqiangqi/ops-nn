@@ -20,9 +20,12 @@ constexpr size_t BATCH_MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t BATCH_MATMUL_MAX_SHAPE_SIZE = 8;
 constexpr size_t BATCH_MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
 constexpr size_t BATCH_MATMUL_FIXPIPE_BIAS_IDX = 3;
+constexpr size_t DIM_NUM_THREE = 3;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
+constexpr int64_t CONCAT_DIM_NUM = 2;
 const int64_t B4_NUMS_IN_B32 = 8;
+constexpr char* FUSED_OP_TYPE_SWIGLU = "swiglu";
 
 struct InferShapeBatchTensor {
     const Shape input_shape_a;
@@ -354,17 +357,17 @@ static ge::graphStatus UpdateX2NewShape(
         }
     }
 
-    if (strcmp(fused_op_type, "swiglu") == 0) {
-        if (new_shape.GetDimNum() != 3) {
+    if (strcmp(fused_op_type, FUSED_OP_TYPE_SWIGLU) == 0) {
+        if (new_shape.GetDimNum() != DIM_NUM_THREE) {
             CUBE_INNER_ERR_REPORT(op_name,
-                "[InferShape] For swiglu fused operation, x2 shape must be 3-dimensional, but got %zu dimensions",
-                new_shape.GetDimNum());
+                "[InferShape] For swiglu fused operation, x2 shape must be 3-dimensional, \
+                but got %zu dimensions (shape: %s)", new_shape.GetDimNum(), Ops::Base::ToString(new_shape).c_str());
             return ge::GRAPH_FAILED;
         }
 
         int64_t highest_dim = new_shape.GetDim(0);
         // the highest dimension (dimension 0) equals 2 (indicating concatenation of two weights)
-        if (highest_dim != 2) {
+        if (highest_dim != CONCAT_DIM_NUM) {
             CUBE_INNER_ERR_REPORT(op_name,
                 "[InferShape] For swiglu fused operation, the highest dimension must be 2, but got %ld",
                 highest_dim);

@@ -51,4 +51,64 @@ TEST_F(TestFusedQuantMatmulInferShape, InferShape)
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[96, 1664]");
 }
+
+TEST_F(TestFusedQuantMatmulInferShape, dimNumNot3)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedQuantMatMul")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape x1Shape = {{96, 1408}, {96, 1408}};
+    gert::StorageShape x2Shape = {{1664, 1408}, {1664, 1408}};
+    gert::StorageShape x2ScaleShape = {{1664}, {1664}};
+    gert::StorageShape outputShape;
+
+    int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
+    auto holder =
+        gert::InferShapeContextFaker()
+            .NodeIoNum(11, 1)
+            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+            .InputShapes({&x1Shape, &x2Shape, nullptr, nullptr, &x2ScaleShape,
+                          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr})
+            .OutputShapes({&outputShape})
+            .NodeAttrs(
+                {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                 {"compute_type", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                 {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                 {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>("swiglu")}})
+            .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedQuantMatmulInferShape, highestDimNot2)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedQuantMatMul")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape x1Shape = {{96, 1408}, {96, 1408}};
+    gert::StorageShape x2Shape = {{4, 1664, 1408}, {4, 1664, 1408}};
+    gert::StorageShape x2ScaleShape = {{1664}, {1664}};
+    gert::StorageShape outputShape;
+
+    int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
+    auto holder =
+        gert::InferShapeContextFaker()
+            .NodeIoNum(11, 1)
+            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+            .InputShapes({&x1Shape, &x2Shape, nullptr, nullptr, &x2ScaleShape,
+                          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr})
+            .OutputShapes({&outputShape})
+            .NodeAttrs(
+                {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                 {"compute_type", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                 {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                 {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>("swiglu")}})
+            .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
 }
