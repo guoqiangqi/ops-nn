@@ -55,6 +55,7 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
 
 ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
 {
+    testcode
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
