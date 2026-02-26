@@ -44,14 +44,22 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     uint64_t threadNum = MAX_THREAD_NUM;
     
     BlockTiling(dataSize, coreNum_, threadNum);
+    tilingData_->threadNum = threadNum; // 先赋值
 
     while (tilingData_->usedCoreNum <= coreNum_ / 2 && threadNum > MIN_THREAD_NUM) {
         threadNum /= 2;
         tilingData_->threadNum = threadNum; 
+
+        std::ostringstream info;
+        info << "threadNum: " << threadNum << std::endl;
+        info << "tilingData_->threadNum: " << tilingData_->threadNum << std::endl;
+        OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
+
         BlockTiling(dataSize, tilingData_->usedCoreNum, threadNum);
     }
 
     SetTilingData();
+    
     return ge::GRAPH_SUCCESS;
 }
 
