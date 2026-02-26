@@ -289,25 +289,27 @@ public:
             uint32_t swizzleDirection = 0;
 
             Catlass::GemmCoord problemShape(m, n, k);
+
+            uint64_t strideA, strideB, strideC;
             
             if (aTrans) {
                 using LayoutA = Catlass::layout::ColumnMajor;
-                using strideA = static_cast<int64_t>(m);
+                strideA = static_cast<int64_t>(m);
             } else {
                 using LayoutA = Catlass::layout::RowMajor;
-                using strideA = static_cast<int64_t>(k);
+                strideA = static_cast<int64_t>(k);
             }
 
             if (bTrans) {
                 using LayoutB = Catlass::layout::ColumnMajor;
-                using strideB = static_cast<int64_t>(k);
+                strideB = static_cast<int64_t>(k);
             } else {
                 using LayoutB = Catlass::layout::RowMajor;
-                using strideB = static_cast<int64_t>(n);
+                strideB = static_cast<int64_t>(n);
             }
 
             using LayoutC = Catlass::layout::RowMajor;
-            using strideC = static_cast<int64_t>(n);
+            strideC = static_cast<int64_t>(n);
 
             LayoutA layoutA{m, k, strideA};
             LayoutB layoutB{k, n, strideB};
