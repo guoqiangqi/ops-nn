@@ -26,7 +26,7 @@
 #include "register/op_def_registry.h"
 #include "tiling_base/tiling_templates_registry.h"
 
-#include "transpose_batch_mat_mul_einsum_tiling.h"
+#include "../../../transpose_batch_mat_mul/op_host/op_tiling/transpose_batch_mat_mul_einsum_tiling.h"
 
 using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::TilingRegistry;

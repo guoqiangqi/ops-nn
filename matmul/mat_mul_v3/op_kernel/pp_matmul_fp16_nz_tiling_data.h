@@ -45,7 +45,7 @@ struct PpMatmulFp16NzTilingData {
     uint32_t splitk;
 };
 
-struct alignas(8) PpMatmulTilingData
+struct alignas(8) PpMatmulTilingDataMMV3
 {
     uint32_t batch;
     uint32_t m;

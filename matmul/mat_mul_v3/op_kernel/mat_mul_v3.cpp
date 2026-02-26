@@ -191,14 +191,14 @@ class PpMatmul {
 
     __aicore__ explicit PpMatmul(){};
 
-    __aicore__ __force_inline__ void SetArgs(GM_ADDR a,
+    __aicore__ FORCE_INLINE void SetArgs(GM_ADDR a,
                                              GM_ADDR b,
                                              GM_ADDR c,
                                              PpMatmulFp16NzTilingData &tiling);
 
-    __aicore__ __force_inline__ void GetTileIdx(const uint32_t loop_idx, uint64_t &m_idx, uint64_t &n_idx);
+    __aicore__ FORCE_INLINE void GetTileIdx(const uint32_t loop_idx, uint64_t &m_idx, uint64_t &n_idx);
 
-    __aicore__ __force_inline__ void Run();
+    __aicore__ FORCE_INLINE void Run();
 
   private:
     AscendC::GlobalTensor<InDtype> gm_a;
@@ -226,7 +226,7 @@ class PpMatmul {
     uint32_t ping_flag{0};
     uint32_t swizzl_count{0};
 };
-
+using namespace PpMatMulNS;
 template <uint32_t SwizzleDirect,
           bool TA,
           bool TB,
@@ -234,7 +234,7 @@ template <uint32_t SwizzleDirect,
           typename OutDtype,
           typename AccumDtype,
           bool EnablePreload>
-__aicore__ __force_inline__ void PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::SetArgs(
+__aicore__ FORCE_INLINE void PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::SetArgs(
     GM_ADDR a,
     GM_ADDR b,
     GM_ADDR c,
@@ -279,7 +279,7 @@ template <uint32_t SwizzleDirect,
           typename OutDtype,
           typename AccumDtype,
           bool EnablePreload>
-__aicore__ __force_inline__ void
+__aicore__ FORCE_INLINE void
 PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::GetTileIdx(const uint32_t loop_idx,
                                                            uint64_t &m_idx,
                                                            uint64_t &n_idx)
@@ -316,7 +316,7 @@ PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::G
     }
 }
 
-
+#define DataFormat PpMatMulNS::DataFormat
 template <uint32_t SwizzleDirect,
           bool TA,
           bool TB,
@@ -324,7 +324,7 @@ template <uint32_t SwizzleDirect,
           typename OutDtype,
           typename AccumDtype,
           bool EnablePreload>
-__aicore__ __force_inline__ void PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::Run()
+__aicore__ FORCE_INLINE void PpMatmul<SwizzleDirect, TA, TB, InDtype, OutDtype, AccumDtype, EnablePreload>::Run()
 {
     using LocalTensor = AscendC::LocalTensor<InDtype>;
     using CopyGmToCbuf = gm_to_l1<ArchType::ASCEND_V200, InDtype, DataFormat::NZ, DataFormat::NZ>;

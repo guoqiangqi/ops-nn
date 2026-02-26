@@ -6,10 +6,10 @@
 #include "pp_matmul_fp16_nz_tiling_key.h"
 // #include "lib/matmul_intf.h"
 
-#include "utils/kernel/common.h"
+#include "../transpose_batch_mat_mul/utils/common.h"
 #include "utils/kernel/mem.h"
-#include "utils/kernel/iterator.h"
+#include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "utils/kernel/mma.h"
-#include "utils/kernel/utils.h"
+#include "../transpose_batch_mat_mul/utils/utils.h"
 
 #endif
