@@ -1513,16 +1513,6 @@ static bool IsConvBpSupportMatmulMode(const aclTensor *inputTensor, const Convol
 static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   const ConvolutionBackwardParams &params)
 {
-  // matmul暂时不支持8bit
-  auto is8bit = [](const aclTensor *tensor) -> bool {
-    auto dtype = tensor->GetDataType();
-    return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
-  };
-  if (Ops::NN::AclnnUtil::IsRegbase() &&
-      (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
-    return false;
-  }
-
   const auto &inputShape = inputTensor.input->GetViewShape();
   const auto &weightShape = inputTensor.weight->GetViewShape();
   const auto &gradOutputShape = inputTensor.gradOutput->GetViewShape();
@@ -1531,18 +1521,32 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   }
 
   bool isFmEqKernel = true;
+  bool isStrideEqKernel = true; 
   const vector<int64_t> dimIdxVec { kHDimNCHWIdx, kWDimNCHWIdx};
+  const vector<int64_t> strideIdxVec {0, 1}; 
   const int64_t resolutionDimSize = static_cast<int64_t>(dimIdxVec.size());
   for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
     int64_t dimIdx = dimIdxVec[idx];
+    int64_t strideIdx = strideIdxVec[idx];
     bool isDimFmEqKernel = (weightShape[dimIdx] == inputShape[dimIdx]) && (gradOutputShape[dimIdx] == 1);
     if (!isDimFmEqKernel) {
       isFmEqKernel = false;
+    }
+    bool shapeCondition = weightShape[dimIdx] != 0 && inputShape[dimIdx] % weightShape[dimIdx] == 0
+                          && inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
+    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
+      isStrideEqKernel = false;
     }
   }
   if (isFmEqKernel) {
     return true;
   }
+  // kernel=1*1或2*2走拆分性能略好于matmul
+  bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
+  if (isStrideEqKernel && notKernelSplit) {
+    return true;
+  }
+
   return false;
 }
 
@@ -1589,7 +1593,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   }
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
-  if (Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && notKernelSplit) {
+  if (isStrideEqKernel && notKernelSplit) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
