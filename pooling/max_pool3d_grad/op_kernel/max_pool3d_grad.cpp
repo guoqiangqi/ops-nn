@@ -16,6 +16,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "./arch35/max_pool3d_grad_big_kernel.h"
+
 #define MAX_POOL3D_GRAD_BIG_KERNEL_FORMAT_NCDHW 611110
 
 constexpr uint32_t PAD_DISABLE = 0;
@@ -24,24 +25,19 @@ constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;
 
 using namespace AscendC;
+using namespace MaxPool3DGradNCDHWBigKernel;
 
-extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
-    GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    using mask_type = uint8_t;
-#else
-    using mask_type = uint16_t;
-#endif
     TPipe pipe;
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData);
     if (TILING_KEY_IS(BIG_KERNEL_FORMAT_NCHW)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 611110", MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData, tilingDataIn, tiling);
-        const MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DGradBigKernel::MaxPool3DGradNCDHWBigKernel<DTYPE_X, float, DTYPE_ARGMAX> op(&pipe,                                                                                            tilingData);
-        op.Init(x, y, indices);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData, tilingData, tiling);
+        MaxPool3DGradBigKernel::MaxPool3DGradNCDHWBigKernel<DTYPE_X, float, DTYPE_ARGMAX> op(&pipe, tilingData);
+        op.Init(orig_x, orig_y, grad, y);
         op.Process();
     }
 }

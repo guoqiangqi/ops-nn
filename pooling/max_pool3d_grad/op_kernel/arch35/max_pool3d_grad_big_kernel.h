@@ -178,6 +178,7 @@ private:
     __aicore__ inline void ComputeSingleBlock(int32_t localCurIdx, int64_t dataCount, int64_t offset, int64_t curkW, int64_t curkH);
     template <bool CLEAR>
     __aicore__ inline void InitOutBuffer(int32_t localCurIdx);
+    template <bool SPLIT_KERNEL>
     __aicore__ inline void Backward(int64_t curIdx);
     __aicore__ inline int64_t min(int64_t a, int64_t b)
     {
@@ -372,12 +373,13 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::BaseCompute(int6
         if constexpr (SPLIT_KERNEL) {
             InitOutBuffer<true>(localCurIdx);
             SplitKernelProcess(localCurIdx, curkD, curkH, curkW, curInOffset, maxCount);
+            Backward<true>(idx);
         } else {
             InitOutBuffer<false>(localCurIdx);
             NoSplitKernelProcess(localCurIdx, curkD, curkH, curkW, curInOffset, maxCount);
+            Backward<false>(idx);
         }
         // 在这加一步，根据索引将grad写到y之后，通过copyout将其写回GM中
-        Backward(idx);
         CopyOut(idx);
     }
 }
@@ -407,10 +409,12 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyInCube(int64
     inputQue_.EnQue(xLocal);
 }
 
-// 反向过程实现，主要是把grad刷新到y中
+// 反向过程实现，主要是把grad刷新到y中，分切分和全载，以及还要是否存在overleap的情况，无overleap单点处理，有overleap将所有窗口都处理完再处理
+template <bool SPLIT_KERNEL>
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Backward(int64_t curIdx)
 {
+    
     LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
 }
 
@@ -633,9 +637,9 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::ComputeSingleBlo
         MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::VL1>();
         MicroAPI::RegTensor<TINDEX> realResIndex;
         CalcRealIndex<TINDEX, SPLITKW, SPLITKHW, SPLITKDHW>(realResIndex, index, curkW, curkH, inputH, inputW, offset);
-        // if constexpr (MERGE) {
-        //     MergeMaxAndIndex<T1, T1, TINDEX>(res, realResIndex, MaxLocalAddr, indexLocalAddr, localCurIdx, padIndex);   // 这个merge是干啥的
-        // }
+        if constexpr (MERGE) {
+            MergeMaxAndIndex<T1, T1, TINDEX>(res, realResIndex, MaxLocalAddr, indexLocalAddr, localCurIdx, padIndex);   // 这个merge是干啥的
+        }
         StoreOneNum<TINDEX, TINDEX>(indexLocalAddr, realResIndex, pregOne, localCurIdx);
         // StoreOneNum<T1, T1>(MaxLocalAddr, res, pregOne, localCurIdx);
     }
