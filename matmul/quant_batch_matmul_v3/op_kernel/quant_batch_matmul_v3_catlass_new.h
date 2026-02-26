@@ -282,11 +282,11 @@ public:
                                 TPipe *tPipe)
     {
         pipe_ = tPipe;
-        mm_.Init(&(tilingData->matmulTiling), pipe_);
+        // mm_.Init(&(tilingData->matmulTiling), pipe_);
         InitTilingData(tilingData);
 
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
-        InitLocalBuffers();
+        // InitLocalBuffers();
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;    
     }
 
@@ -299,12 +299,12 @@ public:
             // TODO    
             // PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
             //     <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
-            uint32_t m = tilingData->matmulTiling.M;
-            uint32_t n = tilingData->matmulTiling.N;
-            uint32_t k = tilingData->matmulTiling.Ka;
-            uint32_t m1 = tilingData->matmulTiling.baseM;
-            uint32_t n1 = tilingData->matmulTiling.baseN;
-            uint32_t k1 = tilingData->matmulTiling.baseK;
+            uint32_t m = m_;
+            uint32_t n = n_;
+            uint32_t k = ka_;
+            // uint32_t m1 = baseM_;
+            // uint32_t n1 = baseN_;
+            // uint32_t k1 = k1_;
             uint32_t swizzleOffset = 3;
             uint32_t swizzleDirection = 0;
 
@@ -445,22 +445,29 @@ private:
         mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace, BUFFER_NUM * usedCoreNum_ * baseM_ * baseN_);
     }
 
-    __aicore__ inline void InitLocalBuffers()
-    {
-        pipe_->InitBuffer(vecQueSrc_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(int32_t));
-        pipe_->InitBuffer(vecQueTmp_, ubTmpBuffer_);
-        pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(yType));
-        if (biasDtype_ != DT_INT32) {
-            pipe_->InitBuffer(biasFp32Tmp_, ubCalcN_ * sizeof(float));
-            pipe_->InitBuffer(vecQueBias_, BUFFER_NUM, ubCalcN_ * biasDtypeSize_);
-        }
-        if (!isPerTensor_) {
-            pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubCalcN_ * sizeof(scaleType));
-        }
-        pipe_->InitBuffer(outFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
-        pipe_->InitBuffer(vecQuePertokenScale_, BUFFER_NUM, DequantBmm::Align(ubCalcM_, 8U) * sizeof(float));
-        pipe_->InitBuffer(broadcastFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
-    }
+    // __aicore__ inline void InitLocalBuffers()
+    // {
+    //     pipe_->InitBuffer(vecQueSrc_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(int32_t));
+    //     pipe_->InitBuffer(vecQueTmp_, ubTmpBuffer_);
+    //     pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(yType));
+    //     if (biasDtype_ != DT_INT32) {
+    //         pipe_->InitBuffer(biasFp32Tmp_, ubCalcN_ * sizeof(float));
+    //         pipe_->InitBuffer(vecQueBias_, BUFFER_NUM, ubCalcN_ * biasDtypeSize_);
+    //     }
+    //     if (!isPerTensor_) {
+    //         pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubCalcN_ * sizeof(scaleType));
+    //     }
+    //     pipe_->InitBuffer(outFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
+    //     pipe_->InitBuffer(vecQuePertokenScale_, BUFFER_NUM, DequantBmm::Align(ubCalcM_, 8U) * sizeof(float));
+    //     pipe_->InitBuffer(broadcastFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
+    // }
+private:
+    // TPipe *pipe_;
+    uint64_t offsetWorkspaceC_ = 0;
+    uint32_t blockIdx_;
+    uint32_t baseM_;
+    uint32_t baseN_;
+
 };
 
 }  // namespace AscendC
