@@ -53,12 +53,12 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Init(GM
 // 核心操作
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimtCompute(
-    COM_T perBlockData, COM_T n, COM_T magic0, COM_T shift0, COM_T magic1, COM_T shift1, COM_T indicesNum, COM_T q,
-    __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
+    COM_T curThreadNum, COM_T perBlockData, COM_T n, COM_T magic0, COM_T shift0, COM_T magic1, COM_T shift1,
+    COM_T indicesNum, COM_T q, __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
 {
     uint32_t threadIdx = Simt::GetThreadIdx();
     COM_T curOffset = Simt::GetBlockIdx() * perBlockData;
-    uint32_t threadNum = THREAD_NUM;
+    uint32_t threadNum = curThreadNum;
 
     for (COM_T i = threadIdx; i < perBlockData; i += threadNum) {
         COM_T curIdx = i + curOffset;
@@ -66,19 +66,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
         COM_T mIdx = Simt::UintDiv(static_cast<COM_T>(curIdx - pIdx * (indicesNum * q)), magic1, shift1);
         COM_T qIdx = (curIdx - pIdx * (indicesNum * q)) - mIdx * q;
         COM_T nIdx = indices[mIdx] >= 0 ? indices[mIdx] : indices[mIdx] + n;
-        if (nIdx < 0 && nIdx > n) {
+        // indices[mIdx] 越界，跳过不做处理
+        if (nIdx < 0 || nIdx >= n) {
             continue;
         }
         COM_T offset = pIdx * n * q + nIdx * q + qIdx;
-        // AscendC::Simt::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n x[offset]0 = %f;\n", x[offset]);
         x[offset] = fillValue;
-        // AscendC::Simt::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n x[offset]1 = %f;\n fillValue = %f;\n", x[offset], fillValue); 
     }
 }
 // 主函数
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process()
 {
+    COM_T curThreadNum = tilingData_->threadNum;
     COM_T indicesNum = tilingData_->indicesNum;
     COM_T q = tilingData_->q;
     COM_T perBlockData = tilingData_->perBlockData;
@@ -94,17 +94,13 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
     COM_T usedCoreNum = tilingData_->usedCoreNum;
     COM_T blockIdx = GetBlockIdx();
 
-    // 执行打印，判断kernel侧传入数据是否正确
-    COM_T p = tilingData_->p;
-    AscendC::printf("!!!!!!!!!!Kernel Value!!!!!!!!!!\n p = %d;\n n = %d;\n q = %d;\n perBlockData = %d;\n usedCoreNum = %d;\n blockIdx = %d;\n", p, n, q, perBlockData, usedCoreNum, blockIdx);
-
     // 执行inplace_index_fill核心逻辑
     if (blockIdx == usedCoreNum - 1) {
         perBlockData = tilingData_->tailBlockData;
     }
 
     AscendC::Simt::VF_CALL<InplaceIndexFillSimtCompute<T_X, INDEX_TYPE, COM_T>>(
-        AscendC::Simt::Dim3{THREAD_NUM}, perBlockData, n, magic0, shift0, magic1, shift1, indicesNum, q,
+        AscendC::Simt::Dim3{THREAD_NUM}, curThreadNum, perBlockData, n, magic0, shift0, magic1, shift1, indicesNum, q,
         (__gm__ INDEX_TYPE*)(indices_.GetPhyAddr()), fillValue, (__gm__ T_X*)(xGm_.GetPhyAddr()));
 }
 
