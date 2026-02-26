@@ -237,14 +237,45 @@ private:
      * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
      */
     __aicore__ inline void DoTranspose(uint32_t colSize) {
-        // 如果colSize大于HALF_TILE_SIZE，需要分两次gather
-        uint32_t halfTile = HALF_TILE_SIZE;
-        uint32_t nums = colSize > HALF_TILE_SIZE ? halfTile * BASE_TILE_SIZE : colSize * BASE_TILE_SIZE;
-        Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, nums);
-        PipeBarrier<PIPE_V>();
-        if (colSize > HALF_TILE_SIZE) {
-            Gather(this->dstUbLocal[halfTile * BASE_TILE_SIZE], this->srcUbLocal, this->gatherIndices[halfTile * BASE_TILE_SIZE], 0, nums);
-            PipeBarrier<PIPE_V>();
+        // // 如果colSize大于HALF_TILE_SIZE，需要分两次gather
+        // uint32_t halfTile = HALF_TILE_SIZE;
+        // uint32_t nums = colSize > HALF_TILE_SIZE ? halfTile * BASE_TILE_SIZE : colSize * BASE_TILE_SIZE;
+        // Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, nums);
+        // PipeBarrier<PIPE_V>();
+        // if (colSize > HALF_TILE_SIZE) {
+        //     Gather(this->dstUbLocal[halfTile * BASE_TILE_SIZE], this->srcUbLocal, this->gatherIndices[halfTile * BASE_TILE_SIZE], 0, nums);
+        //     PipeBarrier<PIPE_V>();
+        // }
+        this->TransposeByte4(this->dstUbLocal, this->srcUbLocal, 128, 128);
+    }
+
+    __aicore__ inline void TransposeByte4(
+        LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
+    {
+        uint64_t srcList[16];
+        uint64_t dstList[16];
+        uint64_t hAlign = (h + 16 - 1) / 16 * 16;
+        uint64_t blockNum = 32 / 4;
+        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+        uint64_t blockPerTransLen = 16 / blockNum;
+
+        for (size_t j = 0; j < hAlign / 16; j++) {
+            for (size_t i = 0; i < 16; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * 16 * wAlign + i * wAlign].GetPhyAddr());
+                dstList[i] =
+                    (uint64_t)(dstLocal[j * 16 + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
+                                   .GetPhyAddr());
+            }
+            TransDataTo5HDParams transDataParams;
+            transDataParams.repeatTimes = wAlign / blockNum;
+            if (transDataParams.repeatTimes == 1) {
+                transDataParams.srcRepStride = 0;
+                transDataParams.dstRepStride = 0;
+            } else {
+                transDataParams.srcRepStride = 1;
+                transDataParams.dstRepStride = hAlign;
+            }
+            TransDataTo5HD<T>(dstList, srcList, transDataParams);
         }
     }
 
