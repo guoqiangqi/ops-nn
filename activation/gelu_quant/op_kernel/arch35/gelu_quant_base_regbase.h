@@ -49,6 +49,26 @@ constexpr uint32_t FP16_BLOCK_NUM = 16;
 constexpr uint32_t INT8_BLOCK_NUM = 32;
 constexpr uint32_t FP32_VECTOR_CAPACITY_ONE_CYCLE = 64;
 constexpr uint32_t MAX_ROWS_NUM = 1024;
+constexpr int8_t FLOAT_OVERFLOW_MODE_CTRL = 60;
+// 控制饱和模式的使能位，配合Cast的SatMode使用
+// SatMode::SAT下为单指令饱和模式
+// SatMode::NO_SAT下为单指令非饱和模式
+constexpr int64_t FLOAT_OVERFLOW_MODE_SATURATE = 0;
+constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ODD};
+constexpr static AscendC::MicroAPI::CastTrait castTraitF16ToI8 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF8 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Round = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Hybrid = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_HYBRID};
 #ifdef __CCE_AICORE__
 constexpr static AscendC::MicroAPI::CastTrait castTrait0 = {
     AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
@@ -66,6 +86,17 @@ public:
     __aicore__ inline void ComputeGeluTanh(const LocalTensor<T>& src, const LocalTensor<float>& dst, uint32_t calCount);
     template <typename T>
     __aicore__ float GetFloatScalar(GlobalTensor<T> inputScaleGm_);
+    template <typename dstType>
+    __aicore__ inline void SetFloatOverflowModeForRegbase()
+    {
+    #if (__NPU_ARCH__ == 3101)
+        if constexpr (
+            IsSameType<dstType, hifloat8_t>::value || IsSameType<dstType, fp8_e5m2_t>::value ||
+            IsSameType<dstType, fp8_e4m3fn_t>::value) {
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(FLOAT_OVERFLOW_MODE_SATURATE);
+        }
+    #endif
+    } 
     // 变量区
     uint32_t usedCoreNum_;
     int64_t curCoreProcessNum_;

@@ -54,6 +54,8 @@ public:
     __aicore__ inline void ComputeDynamicQuantRegbase(
         LocalTensor<float>& geluRes, LocalTensor<float>& workspaceLocal, LocalTensor<float>& scaleLocalFp32,
         LocalTensor<float>& maxValueRes, int32_t calCount);
+    template <typename dstType, AscendC::RoundMode roundMode>
+    __aicore__ inline void CastOutLocal(LocalTensor<float>& geluRes, int32_t calCount);
     __aicore__ inline void SetMaxValue()
     {
         if (dstType_ == DT_INT8) {
@@ -89,6 +91,10 @@ private:
     /* variable */
     int64_t loopNum_;
     float maxValue_ = 0.0;
+    uint32_t endAxisLenAlignTo32_;
+    uint32_t endAxisLenAlignTo16_;
+    uint32_t endAxisLenAlignTo8_;
+    uint32_t endAxisActualAlignLen_;
 };
 
 template <typename T1, typename T2>
@@ -98,6 +104,10 @@ __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::Init(
 {
     // Init tiling data
     GeluQuantBase::ParseTilingData(tilingData);
+    endAxisLenAlignTo32_ = (endAxisLen_ + FP32_BLOCK_NUM - 1) / FP32_BLOCK_NUM * FP32_BLOCK_NUM;
+    endAxisLenAlignTo16_ = (endAxisLen_ + FP16_BLOCK_NUM - 1) / FP16_BLOCK_NUM * FP16_BLOCK_NUM;
+    endAxisLenAlignTo8_ = (endAxisLen_ + INT8_BLOCK_NUM - 1) / INT8_BLOCK_NUM * INT8_BLOCK_NUM;
+    endAxisActualAlignLen_ = IsSameType<T1, float>::value ? endAxisLenAlignTo32_ : endAxisLenAlignTo16_;
 
     blockIdx_ = GetBlockIdx();
 
@@ -319,24 +329,20 @@ __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::ComputeDynamicQuant(
 {
     LocalTensor<float> geluRes = inQueue_.DeQue<float>();
     Divs(geluRes, geluRes, scaleOut[0], calCount);
-    LocalTensor<int8_t> outLocal = workspaceQueue_.AllocTensor<int8_t>();
 
     if (dstType_ == DT_INT8) {
-        LocalTensor<half> castFp16 = castBuf_.Get<half>();
-        Cast<half, float>(castFp16, geluRes, AscendC::RoundMode::CAST_ODD, calCount);
-        Cast<int8_t, half>(outLocal, castFp16, AscendC::RoundMode::CAST_RINT, calCount);
-    } else if (dstType_ == DT_FLOAT8_E5M2) {
-        Cast<fp8_e5m2_t, float>(
-            outLocal.ReinterpretCast<fp8_e5m2_t>(), geluRes, AscendC::RoundMode::CAST_RINT, calCount);
+        CastOutLocal<int8_t, AscendC::RoundMode::CAST_RINT>(geluRes, rowCount);
     } else if (dstType_ == DT_FLOAT8_E4M3FN) {
-        Cast<fp8_e4m3fn_t, float>(
-            outLocal.ReinterpretCast<fp8_e4m3fn_t>(), geluRes, AscendC::RoundMode::CAST_RINT, calCount);
-    } else if (dstType_ == DT_HIFLOAT8) {
-        Cast<hifloat8_t, float>(outLocal.ReinterpretCast<hifloat8_t>(), geluRes, roundMode_, calCount);
+        CastOutLocal<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>(geluRes, rowCount);
+    } else if (dstType_ == DT_FLOAT8_E5M2) {
+        CastOutLocal<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>(geluRes, rowCount);
+    } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) { // hifloat8 roundMode hi8_round
+        CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, rowCount);
+    } else { // hifloat8 roundMode hi8_hybrid
+        CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_HYBRID>(geluRes, rowCount);
     }
 
     inQueue_.FreeTensor(geluRes);
-    workspaceQueue_.EnQue<int8_t>(outLocal);
 }
 
 template <typename T1, typename T2>
@@ -383,6 +389,55 @@ __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::ComputeDynamicQuantReg
         AscendC::MicroAPI::Max(maxTemReg, reduceMaxReg, maxTemReg, preg1);
         AscendC::MicroAPI::DataCopy(maxValueAddr, maxTemReg, preg1);
     }
+}
+
+template <typename dstType, AscendC::RoundMode roundMode>
+__aicore__ inline void CastOutLocal(LocalTensor<float>& geluRes, int32_t calCount){
+    this->SetFloatOverflowModeForRegbase<dstType, roundMode>();
+    uint32_t dtypeSize = sizeof(float);
+    uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
+    uint16_t rowCountLocal = static_cast<uint16_t>(Ops::Base::CeilDiv(calCount, endAxisActualAlignLen_));
+    uint16_t loopNum = Ops::Base::CeilDiv(endAxisActualAlignLen_, vl);
+    __ubuf__ float* xAddr = (__ubuf__ float*)geluRes.GetPhyAddr();
+
+    LocalTensor<dstType> yLocal = workspaceQueue_.AllocTensor<dstType>();
+    __ubuf__ dstType* yAddr = (__ubuf__ dstType*)yLocal.GetPhyAddr();
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<float> vregInput;
+        AscendC::MicroAPI::RegTensor<half> vregHalf;
+        AscendC::MicroAPI::RegTensor<dstType> vregY;
+        AscendC::MicroAPI::MaskReg preg0;
+
+        for (uint16_t i = 0; i < rowCountLocal; i++) {
+            uint32_t sreg1 = endAxisLen_;
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            for (uint16_t j = 0; j < loopNum; j++) {
+                auto yOutAddr = yAddr + i * endAxisLenAlignTo8_ + j * vl;
+                preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg1);
+                AscendC::MicroAPI::DataCopy(vregInput, xAddr + i * endAxisActualAlignLen_ + j * vl);
+
+                if constexpr (IsSameType<dstType, int8_t>::value) {
+                    AscendC::MicroAPI::Cast<half, float, castTraitF32ToF16>(vregHalf, vregInput, preg0);
+                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8>(vregY, vregHalf, preg0);
+                } else if constexpr (
+                    IsSameType<dstType, fp8_e4m3fn_t>::value || IsSameType<dstType, fp8_e5m2_t>::value) {
+                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToF8>(vregY, vregInput, preg0);
+                } else if constexpr (
+                    IsSameType<dstType, hifloat8_t>::value && roundMode == AscendC::RoundMode::CAST_HYBRID) {
+                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToH8Hybrid>(vregY, vregInput, preg0);
+                } else if constexpr (
+                    IsSameType<dstType, hifloat8_t>::value && roundMode == AscendC::RoundMode::CAST_ROUND) {
+                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToH8Round>(vregY, vregInput, preg0);
+                }
+                AscendC::MicroAPI::DataCopy<dstType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                    yOutAddr, vregY, preg0);
+            }
+        }
+    }
+    workspaceQueue_.EnQue<dstType>(yLocal);
 }
 
 } // namespace GeluQuantALL
