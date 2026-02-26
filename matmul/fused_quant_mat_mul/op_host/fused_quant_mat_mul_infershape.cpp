@@ -73,6 +73,7 @@ ge::graphStatus InferShapeForFusedQuantMatMul(InferShapeContext *context) {
 
     // first transpose attr is transpose_x1, its index is 2 and bias input tensor index is 2, is_x2_packed is true
     return Ops::NN::InferShapeForBatchMatMul(context, kAttrTransposeX1Idx, kBiasIdx, true);
+    // temp
 }
 
 } // namespace
