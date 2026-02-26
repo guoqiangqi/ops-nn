@@ -22,6 +22,7 @@
 #include "../policy/dispatch_policy.h"
 #include "..//tile/tile_copy.h"
 #include "include/experimental/tensor_api/tensor.h"
+#include "../tile/copy_gm_to_l1.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -695,8 +696,9 @@ public:
         }
     }
 
-    template<typename TensorA, typename TensorB>
+    template<typename TensorA, typename TensorB, typename TensorScale>
     __aicore__ inline void operator()(const TensorA& gmBlockA, const TensorB& gmBlockB,
+                                      const TensorScale& gmBlockScaleA,
                                       AscendC::GlobalTensor<AType> aGlobal,
                                       AscendC::GlobalTensor<BType> bGlobal,
                                       AscendC::GlobalTensor<fp8_e8m0_t> scaleAGlobal,
@@ -721,7 +723,34 @@ public:
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
             uint64_t offsetA = transA ? iter0 * kL1_ * m_ : iter0 * kL1_;
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
-            CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
+            //CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
+
+            uint64_t kL1Offset = iter0 * kL1_;
+            if (iter0 % (scaleKL1_ / kL1_) == 0) {
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
+
+                uint64_t curScaleKL1 = scaleKL1_;
+                if (kL1Offset + curScaleKL1 > k_) {
+                    curScaleKL1 = k_ - kL1Offset;
+                }
+
+                auto layoutScaleAL1 = AscendC::Te::MakeNZLayout<half>(
+                    tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE));
+                auto tensorScaleAL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ half*)l1BufferScaleAOffset_[scaleL1BufId]),
+                    layoutScaleAL1);
+                auto gmScaleA = gmBlockScaleA(
+                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / MXFP_DIVISOR_SIZE),
+                    AscendC::Te::MakeShape(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE)));
+                auto copyScaleGM2L1 = AscendC::Te::MakeCopy(Cmct::Gemm::Tile::CopyScaleGM2L1{}, AscendC::Te::DataCopyTraitDefault{});
+                copyScaleGM2L1.Call(tensorScaleAL1, gmScaleA);
+
+                //CopyInScaleA(scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId]], tileL1L0Param.curM,
+                //            scaleKL1_, kL1Offset);
+                CopyInScaleB(scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,
+                            kL1Offset);
+            }
+
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             biasBufId_ = abL1LoopCnt_ & 1;
             UpdateKL1(tileL1L0Param, iter0);

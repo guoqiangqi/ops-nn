@@ -290,6 +290,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     auto layoutB = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.k, params.problemShape.n);
     auto gmGlobalB =
         AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
+
+    auto layoutScaleA = AscendC::Te::MakeRowMajorLayout<half>(
+        params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64));
+    auto gmGlobalScaleA = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ half*>(params.mmadParams.pertokenScaleGmAddr)),
+        layoutScaleA);
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
@@ -311,8 +317,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         auto gmBlockB = gmGlobalB(
             AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
             AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
+        // TODO: scale的三维shape需要在MakeLayout和slice时保持一致性
+        auto gmBlockScaleA = gmGlobalScaleA(
+            AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
+            AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64)));
         mmadOp_(
-            gmBlockA, gmBlockB,
+            gmBlockA, gmBlockB, gmBlockScaleA,
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
             x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
