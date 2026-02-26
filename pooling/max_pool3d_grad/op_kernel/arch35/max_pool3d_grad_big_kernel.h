@@ -21,6 +21,7 @@
 #include "../inc/kernel_utils.h"
 #include "../inc/load_store_utils.h"
 #include "../max_pool3d_grad_tiling_struct.h"
+#include "../max_pool3d_grad_big_kernel_impl_simd.h"
 
 namespace MaxPool3DGradBigKernel
 {
@@ -35,6 +36,7 @@ constexpr int32_t ONE = 1;
 constexpr int32_t ZERO = 0;
 constexpr int32_t OUT_BUFFER_LEN = 1024;
 
+// 将reg中的数据搬运到ub中，传入的offset是每个核处理的几块，主要用于将indices从vf搬入到ub中
 template <typename T, typename U>
 __aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::RegTensor<U>& src,
                                        MicroAPI::MaskReg& preg, uint32_t offset)
@@ -60,6 +62,7 @@ __aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::R
     }
 }
 
+// 用于处理窗口过大的情况，当需要对D、H、W等任一维度进行切分时，无法一次性求到完整窗口的最大值，需要多次计算，所以需要在每次计算之后都比较一次
 template <typename T, typename U>
 __aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst,
                                       MicroAPI::MaskReg& preg, uint32_t offset)
@@ -83,6 +86,7 @@ __aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::Reg
     }
 }
 
+// 将reg中的所有元素设置为负无穷
 template <typename T>
 __aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
@@ -96,6 +100,8 @@ __aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
         MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
     }
 }
+
+// 将ub中的所有元素设置为负无穷
 template <typename T>
 __aicore__ inline void SetNegInfLocalMem(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
@@ -108,6 +114,7 @@ __aicore__ inline void SetNegInfLocalMem(const __local_mem__ void* dstAddr, uint
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
+// 正向计算的核心，这里需要改为通过max找到indices，而不是同时输出max和indices
 template <typename T>
 __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::RegTensor<int32_t>& dstIndex,
                                           MicroAPI::RegTensor<T>& src, MicroAPI::RegTensor<int32_t>& srcIndex,
@@ -145,7 +152,7 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::Select(dstIndex, nanIndex, dstIndex, notNanMaskReg);
 }
 
-template <typename T1, typename T2, typename TINDEX>
+template <typename T1, typename TINDEX>
 class MaxPool3DGradNCDHWBigKernel
 {
 public:
@@ -172,6 +179,7 @@ private:
     __aicore__ inline void ComputeSingleBlock(int32_t localCurIdx, int64_t dataCount, int64_t offset, int64_t curkW, int64_t curkH);
     template <bool CLEAR>
     __aicore__ inline void InitOutBuffer(int32_t localCurIdx);
+    __aicore__ inline void Backward(int64_t curIdx);
     __aicore__ inline int64_t min(int64_t a, int64_t b)
     {
         return (a > b) ? b : a;
@@ -183,7 +191,7 @@ private:
     TBuf<QuePosition::VECIN> maxBuf_;                   // max从GM -> ub
     TBuf<QuePosition::VECOUT> indicesBuf_;              // 存储最大值索引
     TBuf<QuePosition::VECIN> gradBuf_;                  // 存储梯度值
-    TBuf<QuePosition::VECOUT> OutputQue_;               // 预留和输入一样大小的空间，用于刷回GM
+    TBuf<QuePosition::VECOUT> OutputQue_;               // 预留和输入一样大小的空间，用于刷回GM，这个实际上就是输出y
 
 
     GlobalTensor<T1> xGm_;  // 输入的原始tensor
@@ -195,8 +203,8 @@ private:
 
     int64_t inDHW_ = 1;
     int64_t inHW_ = 1;
-    int64_t outDHW_ = tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
-    int64_t outHW_ = tilingData_->hOutDim * tilingData_->wOutDim;
+    int64_t outDHW_ = tilingData_->dOutput * tilingData_->hOutput * tilingData_->wOutput;
+    int64_t outHW_ = tilingData_->hOutput * tilingData_->wOutput;
     int64_t curOriginD_ = 0;
     int64_t curOriginH_ = 0;
     int64_t curOriginW_ = 0;
@@ -205,12 +213,12 @@ private:
     int64_t endIdx_ = 0;
 };
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y)
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y)
 {
     inDHW_ = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
     inHW_ = tilingData_->hInDim * tilingData_->wInDim;
-    // 均匀分核，前blockTail个核多处理一个元素，其余核只处理blockFactor个元素
+    // 均匀分核，前blockTail个核多处理一个元素，其余核只处理blockFactor个元素，这里不切分的话怎么同时放入多个NC呢
     if (GetBlockIdx() < tilingData_->blockTail) {
         beginIdx_ = GetBlockIdx() * (tilingData_->blockFactor + 1);
         endIdx_ = beginIdx_ + tilingData_->blockFactor + 1;
@@ -226,12 +234,14 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::Init(GM_ADDR
     pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->maxCount * sizeof(T1));
     pipe_->InitBuffer(maxBuf_, OUT_BUFFER_LEN * sizeof(T1));
     pipe_->InitBuffer(indicesBuf_, OUT_BUFFER_LEN * sizeof(TINDEX));
+    pipe_->InitBuffer(gradBuf_, OUT_BUFFER_LEN * sizeof(T1));
+    pipe_->InitBuffer(OutputQue_, BUFFER_NUM, tilingData_->maxCount * sizeof(T1));
 }
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::Process()
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Process()
 {
-    if (tilingData_->kD * tilingData_->kH * tilingData_->kW <= tilingData_->maxCount) {
+    if (tilingData_->dKernel * tilingData_->hKernel * tilingData_->wKernel <= tilingData_->maxCount) {
         BaseCompute<false>(beginIdx_, endIdx_, tilingData_->maxCount);
         
     } else {
@@ -239,57 +249,57 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::Process()
     }
 }
 
-// 计算输出窗口对应的实际输入的位置
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CalcRealKernelSize(int64_t curIdx, int64_t& curkD, int64_t& curkH,
+// 计算输出窗口对应的实际输入的位置,这里看看能不能通过max去切分，如果不需要切分的话，这部分代码是不是可以不要
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CalcRealKernelSize(int64_t curIdx, int64_t& curkD, int64_t& curkH,
                                                                                     int64_t& curkW,
                                                                                     int64_t& curInOffset)
 {
     if (tilingData_->isSigOut) {
         curInOffset = curIdx * inDHW_;
         curOriginIndex_ = 0;
-        curkD = min(tilingData_->kD - tilingData_->pD, tilingData_->dInDim);
-        curkH = min(tilingData_->kH - tilingData_->pH, tilingData_->hInDim);
-        curkW = min(tilingData_->kW - tilingData_->pW, tilingData_->wInDim);
+        curkD = min(tilingData_->dKernel - tilingData_->dPad, tilingData_->dInDim);
+        curkH = min(tilingData_->hKernel - tilingData_->hPad, tilingData_->hInDim);
+        curkW = min(tilingData_->wKernel - tilingData_->wPad, tilingData_->wInDim);
         return;
     }
     int64_t curNc = curIdx / outDHW_;
     int64_t cur3D = curIdx - curNc * outDHW_;
     int64_t curDo = cur3D / outHW_;
-    int64_t curHo = (cur3D - curDo * outHW_) / tilingData_->wOutDim;
-    int64_t curWo = (cur3D - curDo * outHW_) - curHo * tilingData_->wOutDim;
+    int64_t curHo = (cur3D - curDo * outHW_) / tilingData_->wOutput;
+    int64_t curWo = (cur3D - curDo * outHW_) - curHo * tilingData_->wOutput;
 
 
-    curOriginD_ = tilingData_->sD * curDo - tilingData_->pD;
+    curOriginD_ = tilingData_->dStride * curDo - tilingData_->dPad;
     if (curOriginD_ < 0) {
-        curkD = min(tilingData_->kD + curOriginD_, tilingData_->dInDim);
+        curkD = min(tilingData_->dKernel + curOriginD_, tilingData_->dInDim);
         curOriginD_ = 0;
     } else {
-        curkD = min(tilingData_->dInDim - curOriginD_, tilingData_->kD);
+        curkD = min(tilingData_->dInDim - curOriginD_, tilingData_->dKernel);
     }
-    curOriginH_ = tilingData_->sH * curHo - tilingData_->pH;
+    curOriginH_ = tilingData_->hStride * curHo - tilingData_->hPad;
     if (curOriginH_ < 0) {
-        curkH = min(tilingData_->kH + curOriginH_, tilingData_->hInDim);
+        curkH = min(tilingData_->hKernel + curOriginH_, tilingData_->hInDim);
         curOriginH_ = 0;
     } else {
-        curkH = min(tilingData_->hInDim - curOriginH_, tilingData_->kH);
+        curkH = min(tilingData_->hInDim - curOriginH_, tilingData_->hKernel);
     }
 
-    curOriginW_ = tilingData_->sW * curWo - tilingData_->pW;
+    curOriginW_ = tilingData_->wStride * curWo - tilingData_->wPad;
     if (curOriginW_ < 0) {
-        curkW = min(tilingData_->kW + curOriginW_, tilingData_->wInDim);
+        curkW = min(tilingData_->wKernel + curOriginW_, tilingData_->wInDim);
         curOriginW_ = 0;
     } else {
-        curkW = min(tilingData_->wInDim - curOriginW_, tilingData_->kW);
+        curkW = min(tilingData_->wInDim - curOriginW_, tilingData_->wKernel);
     }
     curOriginIndex_ = curOriginD_ * inHW_ + curOriginH_ * tilingData_->wInDim + curOriginW_;
     curInOffset = curNc * inDHW_ + curOriginIndex_;
 }
 
 // 将窗口对应的局部索引最大值转换为内存中实际对应的最大值，由于需要在ub中将梯度填到最大值位置，所以需要这一步
-template <typename T1, typename T2, typename TINDEX>
+template <typename T1, typename TINDEX>
 template <typename T, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<int32_t>& index,
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<int32_t>& index,
                                      int64_t curkW, int64_t curkH, int64_t inputH, int64_t inputW, int64_t offset)  // resIndex：全局真实索引，index：窗口局部索引
 {
     MicroAPI::MaskReg pregOneIndex = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();   // VL1就代表一个值
@@ -346,9 +356,9 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CalcRealInde
     }
 }
 
-template <typename T1, typename T2, typename TINDEX>
+template <typename T1, typename TINDEX>
 template <bool SPLIT_KERNEL>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::BaseCompute(int64_t beginIdx, int64_t endIdx,
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::BaseCompute(int64_t beginIdx, int64_t endIdx,
                                                                                  int64_t maxCount)
 {
     int64_t curkD = 1;
@@ -367,12 +377,15 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::BaseCompute(
             InitOutBuffer<false>(localCurIdx);
             NoSplitKernelProcess(localCurIdx, curkD, curkH, curkW, curInOffset, maxCount);
         }
+        // 在这加一步，根据索引将grad写到y之后，通过copyout将其写回GM中
+        Backward(idx);
         CopyOut(idx);
     }
 }
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CopyInCube(int64_t offset, int64_t blockLen,
+// 将输入从GM搬运到UB，这里应该还需要加上max和grad
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyInCube(int64_t offset, int64_t blockLen,
                                                                           int64_t blockCount, int64_t loopCount)
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
@@ -395,8 +408,16 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CopyInCube(i
     inputQue_.EnQue(xLocal);
 }
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CopyOut(int64_t curIdx)
+// 反向过程实现，主要是把grad刷新到y中
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Backward(int64_t curIdx)
+{
+    LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
+}
+
+// copyout需要将最终的输出y刷回GM中，而不是输出max和indices了
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyOut(int64_t curIdx)
 {
     constexpr int32_t maxLocalLen = OUT_BUFFER_LEN;
     int32_t localCurIdx = (curIdx - beginIdx_) % maxLocalLen;
@@ -419,8 +440,9 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::CopyOut(int6
     }
 }
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::NoSplitKernelProcess(int32_t localCurIdx,
+// 不需要切分的话应该不涉及是全载还是切分场景，这个还需要考虑
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::NoSplitKernelProcess(int32_t localCurIdx,
                                                                                           int64_t curkD, int64_t curkH, int64_t curkW,
                                                                                           int64_t curInOffset,
                                                                                           int64_t maxCount)
@@ -433,8 +455,8 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::NoSplitKerne
     ComputeSingleBlock<false, false, false, true>(localCurIdx, curkD * curkH * curkW, curOriginIndex_, curkW, curkH);
 }
 
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::SplitKernelProcess(int32_t localCurIdx, int64_t curkD,
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::SplitKernelProcess(int32_t localCurIdx, int64_t curkD,
                                                                                         int64_t curkH, int64_t curkW,
                                                                                         int64_t curInOffset,
                                                                                         int64_t maxCount)
@@ -496,9 +518,10 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::SplitKernelP
     }
 }
 
-template <typename T1, typename T2, typename TINDEX>
+// 初始化输出空间，这边应该还需要加上对于y上ub刷0的操作
+template <typename T1, typename TINDEX>
 template <bool CLEAR>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::InitOutBuffer(int32_t localCurIdx)
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::InitOutBuffer(int32_t localCurIdx)
 {
     // 仅在第一次初始化
     if (localCurIdx != 0) {
@@ -511,40 +534,52 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::InitOutBuffe
     if constexpr (!CLEAR) {
         return;
     }
-    LocalTensor<T1> maxOutLocal = maxBuf_.Get<T1>();
-    __local_mem__ T1* dstAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
-    uint16_t repeatTimes = (maxLocalLen + static_cast<int64_t>(repeatElm) - 1) / static_cast<int64_t>(repeatElm);
-    LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
-    __local_mem__ TINDEX* indexAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
-    constexpr uint32_t repeatIndexElm = platform::GetVRegSize() / sizeof(TINDEX);
+    // LocalTensor<T1> maxOutLocal = maxBuf_.Get<T1>();
+    // __local_mem__ T1* dstAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
+    // constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
+    // uint16_t repeatTimes = (maxLocalLen + static_cast<int64_t>(repeatElm) - 1) / static_cast<int64_t>(repeatElm);
+    // LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
+    // __local_mem__ TINDEX* indexAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
+    // constexpr uint32_t repeatIndexElm = platform::GetVRegSize() / sizeof(TINDEX);
     uint16_t repeatIndexTimes = (maxLocalLen + static_cast<int64_t>(repeatIndexElm) - 1) / static_cast<int64_t>(repeatIndexElm);
+    __local_mem__ T1* OutAddr = (__local_mem__ T1*)OutputQue_.GetPhyAddr();
+     constexpr uint32_t repeatOutputElm = platform::GetVRegSize() / sizeof(T1);
 
-    uint32_t maxNum = maxLocalLen;
-    uint32_t indexNum = maxLocalLen;
-    TINDEX defaultIndex = -1;
+    // uint32_t maxNum = maxLocalLen;
+    // uint32_t indexNum = maxLocalLen;
+    uint32_t outputNum = maxLocalLen;   // 这里不是maxLocalLen，而是输入的总数据量
+    // TINDEX defaultIndex = -1;
+    T1 defaultOutput = 0;
     __VEC_SCOPE__
     {
+        // MicroAPI::RegTensor<T1> v0;
+        // SetAllNegInfReg<T1>(v0);
+        // for (uint16_t i = 0; i < repeatTimes; i++) {
+        //     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(maxNum);
+        //     MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
+        //     MicroAPI::DataCopy(dstAddr, v0, offsetReg, p0);
+        // }
+        // MicroAPI::RegTensor<TINDEX> v1;
+        // MicroAPI::Duplicate(v1, defaultIndex);
+        // for (uint16_t i = 0; i < repeatIndexTimes; i++) {
+        //     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<TINDEX>(indexNum);
+        //     MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<TINDEX>(i, repeatIndexElm);
+        //     MicroAPI::DataCopy(indexAddr, v1, offsetReg, p0);
+        // }
         MicroAPI::RegTensor<T1> v0;
-        SetAllNegInfReg<T1>(v0);
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(maxNum);
+        SetAllNegInfReg<T1>(defaultOutput);
+        for (uint16_t i = 0; i < repeatOutputElm; i++) {
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(outputNum);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-            MicroAPI::DataCopy(dstAddr, v0, offsetReg, p0);
-        }
-        MicroAPI::RegTensor<TINDEX> v1;
-        MicroAPI::Duplicate(v1, defaultIndex);
-        for (uint16_t i = 0; i < repeatIndexTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<TINDEX>(indexNum);
-            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<TINDEX>(i, repeatIndexElm);
-            MicroAPI::DataCopy(indexAddr, v1, offsetReg, p0);
+            MicroAPI::DataCopy(OutAddr, v0, offsetReg, p0);
         }
     }
 }
 
-template <typename T1, typename T2, typename TINDEX>
+// 计算单块，如果没有切分场景的话应该也是不需要merge的，同时逻辑也得改
+template <typename T1, typename TINDEX>
 template <bool MERGE, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::ComputeSingleBlock(int32_t localCurIdx,
+__aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::ComputeSingleBlock(int32_t localCurIdx,
                                                                                    int64_t dataCount, int64_t offset,
                                                                                    int64_t curkW, int64_t curkH)
 {
@@ -552,7 +587,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::ComputeSingl
     LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
     union {
-        T2 f;
+        T1 f;
         unsigned int i;
     } minValue;
     minValue.i = FLOAT32_NEG_INF;   // 针对补pad场景，pad中的填充值都应该是-inf
@@ -561,7 +596,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::ComputeSingl
     __local_mem__ TINDEX* indexLocalAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
     constexpr int32_t padIndex = -1;
 
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);    // 寄存器一次能够处理256B，32字节
+    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);    // 寄存器一次能够处理256B，32字节
     uint16_t repeatTimes = (dataCount + repeatElm - 1) / repeatElm;         // 需要多少次向量加载才能处理完所有数据
     uint32_t num = repeatTimes * repeatElm;
     uint32_t padNum = num - dataCount;                                      // 需要补齐的pad数，为了32字节对齐
@@ -570,38 +605,40 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, T2, TINDEX>::ComputeSingl
     __VEC_SCOPE__
     {
         SetNegInfLocalMem<T1>(xLocalAddr, padNum, dataCount);   // dataCount为offset，从xLocalAddr + dataCount补padNum个-inf
-        
-        MicroAPI::RegTensor<T2> vd0;
-        MicroAPI::RegTensor<T2> res;
+        MicroAPI::RegTensor<T1> vd0;
+        MicroAPI::RegTensor<T1> res;
+        MicroAPI::RegTensor<T1> maximum;
         MicroAPI::RegTensor<int32_t> resIndex;
         MicroAPI::RegTensor<int32_t> index;
         MicroAPI::MaskReg cmpMaskNanReg;
         MicroAPI::MaskReg cmpMaskReg;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg pregzero = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::VL1>();
+        LoadOneNum<T1, T1>(MaxLocalAddr, maximum, pregzero, localCurIdx);   // 从max的ub中加载一个数到reg
 
         MicroAPI::Duplicate(resIndex, padIndex);    // resIndex = -1， res为-inf
         MicroAPI::Duplicate(res, minValue.f);
         MicroAPI::Arange(index, 0);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T2>(num);                   // 计算完之后自动更新32字节
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(num);                   // 计算完之后自动更新32字节
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);   // 步长
             LoadOneRegTensor<T1>(xLocalAddr, vd0, p0, offset);                      // 从xLocalAddr一次搬入repeatElm个元素到vd0
-            MicroAPI::Compare<T2, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll);   // 判断vd0是否为nan值，nan值和任何值都不相等，是nan值cmpMaskNanReg为1，相等为0
-            MicroAPI::Compare<T2, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);      // 判断vd0是否大于res，
+            MicroAPI::Compare<T1, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll);   // 判断vd0是否为nan值，nan值和任何值都不相等，是nan值cmpMaskNanReg为1，相等为0
+            MicroAPI::Compare<T1, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);      // 判断vd0是否大于res，
             MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);      // 将cmpMaskReg和cmpMaskNanReg按位进行异或运算，得到新的reg
             MicroAPI::Select(res, vd0, res, cmpMaskReg);                            // 根据cmpMaskReg的比特位，选取vd0或res中对应位置的数（为1选取vd0， 为0选取res）
             MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
             MicroAPI::Adds(index, index, repeatElm, maskAll);                       // 更新index
         }
-        GetMaxAndIndex<T2>(res, index, res, resIndex, padIndex);
-        MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::VL1>();
+        GetMaxAndIndex<T1>(res, index, res, resIndex, padIndex);
+        MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::VL1>();
         MicroAPI::RegTensor<TINDEX> realResIndex;
         CalcRealIndex<TINDEX, SPLITKW, SPLITKHW, SPLITKDHW>(realResIndex, index, curkW, curkH, inputH, inputW, offset);
         // if constexpr (MERGE) {
-        //     MergeMaxAndIndex<T1, T2, TINDEX>(res, realResIndex, MaxLocalAddr, indexLocalAddr, localCurIdx, padIndex);   // 这个merge是干啥的
+        //     MergeMaxAndIndex<T1, T1, TINDEX>(res, realResIndex, MaxLocalAddr, indexLocalAddr, localCurIdx, padIndex);   // 这个merge是干啥的
         // }
         StoreOneNum<TINDEX, TINDEX>(indexLocalAddr, realResIndex, pregOne, localCurIdx);
-        // StoreOneNum<T1, T2>(MaxLocalAddr, res, pregOne, localCurIdx);
+        // StoreOneNum<T1, T1>(MaxLocalAddr, res, pregOne, localCurIdx);
     }
     inputQue_.FreeTensor<T1>(xLocal);
 }

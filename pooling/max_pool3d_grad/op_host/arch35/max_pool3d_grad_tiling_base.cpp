@@ -191,6 +191,7 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
 ge::graphStatus MaxPool3DGradTilingBase::SetInputParams()
 {
     const gert::Shape xShape = context_->GetInputShape(ORIG_X_INDEX)->GetStorageShape();
+    const gert::Shape maxShape = context_->GetInputShape(ORIG_Y_INDEX)->GetStorageShape();
     const gert::Shape gradShape = context_->GetInputShape(GRADS_INDEX)->GetStorageShape();
     size_t xDimNum = xShape.GetDimNum();
     auto attrs = context_->GetAttrs();
@@ -223,6 +224,11 @@ ge::graphStatus MaxPool3DGradTilingBase::SetInputParams()
     inputData.dGrad = gradShape.GetDim(dPosIdx);
     inputData.hGrad = gradShape.GetDim(hPosIdx);
     inputData.wGrad = gradShape.GetDim(wPosIdx);
+    inputData.nMax = (xDimNum == CDHW_DIM_NUM) ? 1 : maxShape.GetDim(0);
+    inputData.cMax = maxShape.GetDim(cPosIdx);
+    inputData.dMax = maxShape.GetDim(dPosIdx);
+    inputData.hMax = maxShape.GetDim(hPosIdx);
+    inputData.wMax = maxShape.GetDim(wPosIdx);
     inputData.gradShapeSize = gradShape.GetShapeSize();
     return ge::GRAPH_SUCCESS;
 }
