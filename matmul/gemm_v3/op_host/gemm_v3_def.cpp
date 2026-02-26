@@ -35,18 +35,18 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("alpha")
-            .AttrType(REQUIRED)
-            .Float(1.0);
-        this->Attr("beta")
-            .AttrType(REQUIRED)
-            .Float(1.0);
         this->Attr("transpose_a")
             .AttrType(REQUIRED)
             .Bool(false);
         this->Attr("transpose_b")
             .AttrType(REQUIRED)
             .Bool(false);
+        this->Attr("alpha")
+            .AttrType(REQUIRED)
+            .Float(1.0);
+        this->Attr("beta")
+            .AttrType(REQUIRED)
+            .Float(1.0);
         this->Attr("enable_hf32")
             .AttrType(REQUIRED)
             .Bool(false);
