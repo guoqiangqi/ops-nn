@@ -45,7 +45,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         totalTensorCount_ > MAX_TENSOR_CONT_950 || totalTensorCount_ <= 0,
         OP_LOGE(
-            context_, "The number of input tensors must not be greater than %hu, but get [%hu].", MAX_TENSOR_CONT_950,
+            context_, "The number of input tensors must not be greater than %hu or less than/equal to 0, but get [%hu].", MAX_TENSOR_CONT_950,
             totalTensorCount_),
         return ge::GRAPH_FAILED);
     totalDataCount_ = 0;
