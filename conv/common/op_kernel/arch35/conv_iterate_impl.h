@@ -22,7 +22,7 @@
 #include "conv_iterate_hw_mode_impl.h"
 #include "conv_iterate_m_mode_impl.h"
 #include "conv_util.h"
-#include "../../op_host/op_tiling/arch35/conv_tiling_flags.h"
+#include "conv_tiling_flags.h"
 #if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
 #include "../../conv3d_v2/arch35/conv3d_v2_dequant_impl.h"
 #endif

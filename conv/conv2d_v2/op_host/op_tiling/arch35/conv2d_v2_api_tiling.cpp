@@ -21,8 +21,8 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
 #include "conv2d_v2_api_tiling.h"
-#include "../../../../common/op_host/op_tiling/arch35/conv_register_bitfields.h"
-#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
+#include "../../../../common/op_kernel/arch35/conv_register_bitfields.h"
+#include "../../../../common/op_kernel/arch35/conv_tiling_flags.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;

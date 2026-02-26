@@ -18,7 +18,7 @@
 
 #include "conv_config.h"
 #include "conv_util.h"
-#include "../../op_host/op_tiling/arch35/conv_tiling_flags.h"
+#include "conv_tiling_flags.h"
 
 namespace ConvFunc {
 using namespace AscendC;

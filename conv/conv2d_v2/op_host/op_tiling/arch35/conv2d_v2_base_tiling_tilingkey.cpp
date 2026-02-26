@@ -14,7 +14,7 @@
  */
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
-#include "../../../../common/op_host/op_tiling/arch35/conv_tiling_flags.h"
+#include "../../../../common/op_kernel/arch35/conv_tiling_flags.h"
 #include "../../../op_kernel/arch35/conv2d_v2_tilingkey.h"
 
 namespace optiling {
