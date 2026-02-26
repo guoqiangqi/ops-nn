@@ -117,16 +117,6 @@ public:
             return;
         }
         CalBasicBlock();
-
-        // if ASCEND_IS_AIC {
-
-        //     if (block_idx >= this->usedCoreNum_) {
-        //     // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
-        //         return;
-        //     }
-        //     CalBasicBlock();
-        // }
-
         this->dw_.End();
     }
 
