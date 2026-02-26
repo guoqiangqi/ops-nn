@@ -20,17 +20,13 @@
 using namespace ge;
 
 namespace optiling {
-constexpr int64_t TILINGKEY_REDUCE_EMPTY = 50000;
+constexpr uint64_t TILINGKEY_REDUCE_EMPTY = 50000;
 
-constexpr static int64_t WELFORD_CONSTANT_TWO = 2;
-constexpr static int64_t WELFORD_TILELENGTH_STEP_SIZE = 64;
-constexpr static int64_t WELFORD_DOUBLE_BUFFER = 2;
-constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
-constexpr static int64_t WELFORD_B32_SIZE = 4;
-constexpr static int64_t WELFORD_B16_SIZE = 2;
-constexpr int64_t BUFFER_NUM = 1;
+constexpr static int32_t FP32_BYTE = 4;
+constexpr static int32_t FP16_BYTE = 2;
+constexpr static int64_t BUFFER_NUM = 1;
 constexpr static int64_t REDUCE_EMPTY_CASE_ALLOWED_R = 0;
-constexpr int64_t SINGLE_AIV_CORE_THREFOLD_BYTES = 32L * 1024L;
+constexpr static int64_t SINGLE_AIV_CORE_THREFOLD_BYTES = 32L * 1024L;
 
 void InstanceNormReduceEmptyTiling::Reset(gert::TilingContext* context)
 {
@@ -52,13 +48,13 @@ bool InstanceNormReduceEmptyTiling::IsCapable()
 ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
 {
     // core num
-    uint64_t totalLength = a1 * a0;
-    uint64_t aivNum = aicoreParams_.blockDim;
-    uint64_t perCoreElements = 0;
-    uint64_t lastCoreElements = 0;
+    int64_t totalLength = a1 * a0;
+    int64_t aivNum = aicoreParams_.blockDim;
+    int64_t perCoreElements = 0;
+    int64_t lastCoreElements = 0;
 
-    uint64_t elemSize = FP32_BYTE;
-    uint64_t perLoopMaxIndicesElements =
+    int64_t elemSize = FP32_BYTE;
+    int64_t perLoopMaxIndicesElements =
         (static_cast<int64_t>(aicoreParams_.ubSize)) / static_cast<int64_t>(elemSize) / BUFFER_NUM;
 
     if (meanDataType == ge::DT_FLOAT16 || meanDataType == ge::DT_BF16) {
@@ -77,9 +73,9 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
     td_.perCoreElements = perCoreElements;
     td_.lastCoreElements = lastCoreElements;
 
-    uint64_t perCoreLoops = 1;
-    uint64_t perCorePerLoopElements = perCoreElements;
-    uint64_t perCoreLastLoopElements = perCoreElements;
+    int64_t perCoreLoops = 1;
+    int64_t perCorePerLoopElements = perCoreElements;
+    int64_t perCoreLastLoopElements = perCoreElements;
 
     OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: class member ubBlockSize is %lu !", ubBlockSize);
     // 非全载pre核核内切分计算
@@ -91,9 +87,9 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
     td_.perCorePerLoopElements = perCorePerLoopElements;
     td_.perCoreLastLoopElements = perCoreLastLoopElements;
 
-    uint64_t lastCoreLoops = 1;
-    uint64_t lastCorePerLoopElements = lastCoreElements;
-    uint64_t lastCoreLastLoopElements = lastCoreElements;
+    int64_t lastCoreLoops = 1;
+    int64_t lastCorePerLoopElements = lastCoreElements;
+    int64_t lastCoreLastLoopElements = lastCoreElements;
 
     // 非全载尾核核内切分计算
     lastCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxIndicesElements, lastCoreElements), ubBlockSize / elemSize);
