@@ -456,9 +456,19 @@ public:
         uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE);
         if constexpr (!transA) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                // FP4 needs to be divided by 2
+                loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(iter * baseK_, 2), C0_SIZE);
+            } else {
+                loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            }
             loadDataParams.mStep = m1;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                // FP4 needs to be divided by 2
+                loadDataParams.kStep = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, 2), C0_SIZE);
+            } else {
+                loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            }
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
@@ -508,9 +518,19 @@ public:
         uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE);
         if constexpr (transB) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                // FP4 needs to be divided by 2
+                loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(iter * baseK_, 2), C0_SIZE);
+            } else {
+                loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
+            }
             loadDataParams.mStep = n1;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                // FP4 needs to be divided by 2
+                loadDataParams.kStep = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, 2), C0_SIZE);
+            } else {
+                loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+            }
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
@@ -632,12 +652,12 @@ public:
                                      uint64_t offsetAL1, uint64_t l1Iter)
     {
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
-            InitA1(aL1Local_[offsetAL1], tileL1L0Param);
+            // InitA1(aL1Local_[offsetAL1], tileL1L0Param);
             CopyInA1(aGlobal[offsetA], aL1Local_[offsetAL1], tileL1L0Param);
         } else {
             offsetAL1 = l1BufferAOffset_[0] + l1Iter * kL1_ * tileL1L0Param.curAlignM;
             if (abL1LoopCnt_ < kL1Iter_) {
-                InitA1(aL1Local_[offsetAL1], tileL1L0Param);
+                // InitA1(aL1Local_[offsetAL1], tileL1L0Param);
                 CopyInA1(aGlobal[offsetA], aL1Local_[offsetAL1], tileL1L0Param);
             }
         }
@@ -646,7 +666,7 @@ public:
     __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, TileL1L0Param tileL1L0Param, uint64_t l1BufId,
                                      uint64_t l1Iter)
     {
-        InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+        // InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
         if constexpr (formatB == CubeFormat::NZ) {
             uint64_t offsetB =
                 transB ? l1Iter * kL1_ * Cmct::Gemm::CeilAlign(n_, AscendC::BLOCK_CUBE) : l1Iter * kL1_ * C0_SIZE;
