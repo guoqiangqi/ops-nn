@@ -84,7 +84,7 @@ public:
     static constexpr CubeFormat formatB = TagToFormat<LayoutB>::format;
     static constexpr bool transA = TagToTrans<LayoutA>::value;
     static constexpr bool transB = TagToTrans<LayoutB>::value;
-    constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
+    constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT;
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(float);
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
     constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<BiasType>();
@@ -172,12 +172,18 @@ public:
                 // 2 buffer: L1 space is : A0|B0|AScale0|BScale0|bias0|...|A1|B1|AScale1|BScale1|bias1|...
                 // 4 buffer: L1 space is : A0A2|B0B2|AScale0|BScale0|bias0|...|A1A3|B1B3|AScale1|BScale1|bias1|...
                 uint64_t l1Offset = (AscendC::TOTAL_L1_SIZE >> 1) * (bufferId & 1);
+                if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                    l1Offset = AscendC::TOTAL_L1_SIZE * (bufferId & 1);
+                }
                 l1BufferAOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (bufferId >> 1);
                 l1BufferBOffset_[bufferId] =
                     l1Offset + aL1OneBuffer_ * (l1BufNum_ >> 1) + bL1OneBuffer_ * (bufferId >> 1);
             }
             for (int32_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
                 l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+                if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                    l1BufferScaleAOffset_[bufferId] = (l1BufferScaleAOffset_[bufferId] + 1) >> 1;
+                }
                 l1BufferScaleBOffset_[bufferId] = l1BufferScaleAOffset_[bufferId] + scaleAL1OneBuffer_;
                 l1BufferBiasOffset_[bufferId] = l1BufferScaleBOffset_[bufferId] + scaleBL1OneBuffer_;
             }
@@ -190,13 +196,23 @@ public:
             // 4 buffer: L1 space is : B0B2|BScale0|bias0|A|AScale|...|B1B3|BScale1|bias1|...
             l1BufferAOffset_[0] = bL1OneBuffer_ * (l1BufNum_ >> 1) + scaleBL1OneBuffer_ + biasL1OneBuffer_;
             l1BufferScaleAOffset_[0] = l1BufferAOffset_[0] + aL1OneBuffer_;
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                1BufferAOffset_[0] = bL1OneBuffer_ * (l1BufNum_ >> 1) + ((scaleBL1OneBuffer_ + biasL1OneBuffer_) << 1);
+                l1BufferScaleAOffset_[0] = (l1BufferAOffset_[0] + aL1OneBuffer_ + 1) >> 1;
+            }
             uint64_t b1Offset = l1BufferScaleAOffset_[0] + scaleAL1OneBuffer_ >= (AscendC::TOTAL_L1_SIZE >> 1)
                                 ? l1BufferScaleAOffset_[0] + scaleAL1OneBuffer_ : (AscendC::TOTAL_L1_SIZE >> 1);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                b1Offset <<= 1;
+            }
             for (int32_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
                 l1BufferBOffset_[bufferId] = b1Offset * (bufferId & 1) + bL1OneBuffer_ * (bufferId >> 1);
             }
             for (int32_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
                 l1BufferScaleBOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+                if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                    l1BufferScaleBOffset_[bufferId] = (l1BufferScaleBOffset_[bufferId] + 1) >> 1;
+                }
                 l1BufferBiasOffset_[bufferId] = l1BufferScaleBOffset_[bufferId] + scaleBL1OneBuffer_;
             }
         }
@@ -208,14 +224,14 @@ public:
     {
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
-        uint64_t nDim = transA ? tileL1L0Param.curGmAKL1 : tileL1L0Param.curM;
-        uint64_t dDim = transA ? tileL1L0Param.curM : tileL1L0Param.curGmAKL1;
+        uint64_t nDim = tileL1L0Param.curM;
+        uint64_t dDim = tileL1L0Param.curGmAKL1;
 
         nd2nzParams.nValue = nDim;
         nd2nzParams.dValue = dDim;
         nd2nzParams.srcNdMatrixStride = 1;
-        nd2nzParams.srcDValue = transA ? m_ : k_;
-        nd2nzParams.dstNzC0Stride = transA ? tileL1L0Param.curPadAKL1 : tileL1L0Param.curAlignM;
+        nd2nzParams.srcDValue = k_;
+        nd2nzParams.dstNzC0Stride = tileL1L0Param.curAlignM;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
@@ -226,14 +242,14 @@ public:
     {
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
-        uint64_t nDim = transB ? tileL1L0Param.curN : tileL1L0Param.curGmBKL1;
-        uint64_t dDim = transB ? tileL1L0Param.curGmBKL1 : tileL1L0Param.curN;
+        uint64_t nDim = tileL1L0Param.curN;
+        uint64_t dDim = tileL1L0Param.curGmBKL1;
 
         nd2nzParams.nValue = nDim;
         nd2nzParams.dValue = dDim;
         nd2nzParams.srcNdMatrixStride = 1;
-        nd2nzParams.srcDValue = transB ? k_ : n_;
-        nd2nzParams.dstNzC0Stride = transB ? tileL1L0Param.curAlignN : tileL1L0Param.curPadBKL1;
+        nd2nzParams.srcDValue = k_;
+        nd2nzParams.dstNzC0Stride = tileL1L0Param.curAlignN;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
@@ -356,10 +372,10 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transA ? Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curML1;
-        uint64_t dDim = transA ? curML1 : Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        uint64_t nDim = curML1;
+        uint64_t dDim = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
 
-        uint64_t offsetScaleAGM = !transA ? kL1Offset / MXFP_DIVISOR_SIZE : (kL1Offset / MXFP_DIVISOR_SIZE) * m_;
+        uint64_t offsetScaleAGM = kL1Offset / MXFP_DIVISOR_SIZE;
 
         GlobalTensor<half> aScaleGlobalB16;
         aScaleGlobalB16.SetGlobalBuffer(((__gm__ half*)(aScaleGlobal.GetPhyAddr())));
@@ -398,14 +414,14 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transB ? curNL1 : Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
-        uint64_t dDim = transB ? Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) : curNL1;
+        uint64_t nDim = curNL1;
+        uint64_t dDim = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
 
         GlobalTensor<half> bScaleGlobalB16;
         bScaleGlobalB16.SetGlobalBuffer(((__gm__ half*)(bScaleGlobal.GetPhyAddr())));
         auto bScaleL1LocalImpl = bScaleL1Local.template ReinterpretCast<half>();
 
-        uint64_t offsetScaleBGM = transB ? kL1Offset / MXFP_DIVISOR_SIZE : (kL1Offset / MXFP_DIVISOR_SIZE) * n_;
+        uint64_t offsetScaleBGM = kL1Offset / MXFP_DIVISOR_SIZE;
 
         if constexpr (transB) {
             AscendC::Dn2NzParams dn2nzParams;
@@ -454,28 +470,24 @@ public:
         AscendC::LoadData2DParamsV2 loadDataParams;
         AscendC::LoadData2DMxParams loadData2DMxParams;
         uint64_t m1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE);
-        if constexpr (!transA) {
-            loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
-            loadDataParams.mStep = m1;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
-            loadDataParams.srcStride = loadDataParams.mStep;
-            loadDataParams.dstStride = loadDataParams.mStep;
-            loadDataParams.ifTranspose = false;
+        loadDataParams.mStartPosition = 0;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            // FP4 needs to be divided by 2
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv((iter * baseK_ + 1) >> 1, C0_SIZE);
         } else {
-            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
-            loadDataParams.kStartPosition = 0;
-            if ((m1 & 1) == 0) {
-                loadDataParams.mStep = Cmct::Gemm::CeilAlign(
-                    Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), MXFP_MULTI_BASE_SIZE);
-            } else {
-                loadDataParams.mStep = B8_MIN_STEP;
-            }
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curM, C0_SIZE);
-            loadDataParams.srcStride = Cmct::Gemm::CeilDiv(tileL1L0Param.curPadAKL1, AscendC::BLOCK_CUBE);
-            loadDataParams.dstStride = m1;
-            loadDataParams.ifTranspose = true;
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
         }
+        loadDataParams.mStep = m1;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            // FP4 needs to be divided by 2
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv((tileL1L0Param.curKL0 + 1) >> 1, C0_SIZE);
+        } else {
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+        }
+        loadDataParams.srcStride = loadDataParams.mStep;
+        loadDataParams.dstStride = loadDataParams.mStep;
+        loadDataParams.ifTranspose = false;
+
         loadData2DMxParams.xStartPosition = 0;
         loadData2DMxParams.yStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.xStep = m1;
@@ -483,19 +495,6 @@ public:
         loadData2DMxParams.srcStride = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
-        if constexpr (transA) {
-            if ((m1 & 1) != 0) {
-                PipeBarrier<PIPE_MTE1>();
-                LocalTensor<AType> l0a = l0aLocal.template ReinterpretCast<AType>();
-                uint64_t loadTimes =
-                    Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
-                for (uint64_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
-                    AscendC::LoadData(l0a[i * m1 * BLOCK_CUBE * C0_SIZE], al1Local, loadDataParams);
-                    PipeBarrier<PIPE_MTE1>();
-                }
-            }
-        }
     }
 
     __aicore__ inline void CopyInL0B(const AscendC::LocalTensor<MxL0BType> &l0bLocal,
@@ -506,28 +505,24 @@ public:
         AscendC::LoadData2DParamsV2 loadDataParams;
         AscendC::LoadData2DMxParams loadData2DMxParams;
         uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE);
-        if constexpr (transB) {
-            loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
-            loadDataParams.mStep = n1;
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
-            loadDataParams.srcStride = loadDataParams.mStep;
-            loadDataParams.dstStride = loadDataParams.mStep;
-            loadDataParams.ifTranspose = false;
+        loadDataParams.mStartPosition = 0;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            // FP4 needs to be divided by 2
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv((iter * baseK_ + 1) >> 1, C0_SIZE);
         } else {
-            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
-            loadDataParams.kStartPosition = 0;
-            if ((n1 & 1) == 0) {
-                loadDataParams.mStep =
-                    Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), EVEN_FACTOR);
-            } else {
-                loadDataParams.mStep = B8_MIN_STEP;
-            }
-            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curN, C0_SIZE);
-            loadDataParams.srcStride = Cmct::Gemm::CeilDiv(tileL1L0Param.curPadBKL1, AscendC::BLOCK_CUBE);
-            loadDataParams.dstStride = n1;
-            loadDataParams.ifTranspose = true;
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, C0_SIZE);
         }
+        loadDataParams.mStep = n1;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            // FP4 needs to be divided by 2
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0 + 1) >> 1, C0_SIZE);
+        } else {
+            loadDataParams.kStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, C0_SIZE);
+        }
+        loadDataParams.srcStride = loadDataParams.mStep;
+        loadDataParams.dstStride = loadDataParams.mStep;
+        loadDataParams.ifTranspose = false;
+
         loadData2DMxParams.xStartPosition = 0;
         loadData2DMxParams.yStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.xStep = n1;
@@ -535,19 +530,6 @@ public:
         loadData2DMxParams.srcStride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0bLocal, bl1Local, scaleBl1Local, loadDataParams, loadData2DMxParams);
-        if constexpr (!transB) {
-            if ((n1 & 1) != 0) {
-                PipeBarrier<PIPE_MTE1>();
-                LocalTensor<BType> l0b = l0bLocal.template ReinterpretCast<BType>();
-                uint64_t loadTimes =
-                    Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, BLOCK_CUBE), B8_MIN_STEP);
-                for (uint64_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(iter * baseK_, BLOCK_CUBE);
-                    AscendC::LoadData(l0b[i * n1 * AscendC::BLOCK_CUBE * C0_SIZE], bl1Local, loadDataParams);
-                    PipeBarrier<PIPE_MTE1>();
-                }
-            }
-        }
     }
 
     __aicore__ inline void CopyOut(const AscendC::GlobalTensor<CType> &cGlobal, AscendC::LocalTensor<float> &c1Local,
@@ -582,7 +564,7 @@ public:
 
     __aicore__ inline void UpdateKL0(TileL1L0Param &tileL1L0Param, uint64_t iter1)
     {
-        if (iter1 * baseK_ + baseK_> tileL1L0Param.curPadBKL1) {
+        if (iter1 * baseK_ + baseK_ > tileL1L0Param.curPadBKL1) {
             tileL1L0Param.curKL0 = tileL1L0Param.curPadBKL1 - iter1 * baseK_;
         } else {
             tileL1L0Param.curKL0 = baseK_;
@@ -632,12 +614,12 @@ public:
                                      uint64_t offsetAL1, uint64_t l1Iter)
     {
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
-            InitA1(aL1Local_[offsetAL1], tileL1L0Param);
+            // InitA1(aL1Local_[offsetAL1], tileL1L0Param);
             CopyInA1(aGlobal[offsetA], aL1Local_[offsetAL1], tileL1L0Param);
         } else {
             offsetAL1 = l1BufferAOffset_[0] + l1Iter * kL1_ * tileL1L0Param.curAlignM;
             if (abL1LoopCnt_ < kL1Iter_) {
-                InitA1(aL1Local_[offsetAL1], tileL1L0Param);
+                // InitA1(aL1Local_[offsetAL1], tileL1L0Param);
                 CopyInA1(aGlobal[offsetA], aL1Local_[offsetAL1], tileL1L0Param);
             }
         }
@@ -646,13 +628,13 @@ public:
     __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, TileL1L0Param tileL1L0Param, uint64_t l1BufId,
                                      uint64_t l1Iter)
     {
-        InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+        // InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
         if constexpr (formatB == CubeFormat::NZ) {
             uint64_t offsetB =
                 transB ? l1Iter * kL1_ * Cmct::Gemm::CeilAlign(n_, AscendC::BLOCK_CUBE) : l1Iter * kL1_ * C0_SIZE;
             CopyInB1WeightNz(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
         } else {
-            uint64_t offsetB = transB ? l1Iter * kL1_ : l1Iter * kL1_ * n_;
+            uint64_t offsetB = l1Iter * kL1_;
             CopyInB1(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
         }
     }
@@ -665,6 +647,9 @@ public:
             UpdateKL0(tileL1L0Param, iter1);
             // Load data to L0 and open DB
             uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                l0Offset = (HALF_L0_SIZE << 1) * (l0PingPong_ & 0x1);
+            }
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
             uint64_t offsetScaleL1 = BLOCK_CUBE * (l1Iter % (scaleKL1_ / kL1_)) * (kL1_ / MXFP_GROUP_SIZE);
             if constexpr (DispatchPolicy::fullLoadMode == 0) {
@@ -715,7 +700,7 @@ public:
             // Load data to L1 and open DB
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
-            uint64_t offsetA = transA ? iter0 * kL1_ * m_ : iter0 * kL1_;
+            uint64_t offsetA = iter0 * kL1_;
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
             CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
