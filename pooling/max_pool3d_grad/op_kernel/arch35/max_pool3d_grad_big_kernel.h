@@ -25,6 +25,7 @@
 namespace MaxPool3DGradBigKernel
 {
 using namespace MaxPool3DGradTiling;
+using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;  // -inf 0xFF800000
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
