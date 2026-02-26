@@ -15,7 +15,6 @@
  */
 
 #include <iostream>
-#include "es_all_ops.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "ge/fusion/pass/decompose_pass.h"
