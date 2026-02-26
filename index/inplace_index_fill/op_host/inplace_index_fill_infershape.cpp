@@ -36,5 +36,4 @@ static graphStatus InplaceIndexFillInferDtype(gert::InferDataTypeContext* contex
 IMPL_OP_INFERSHAPE(InplaceIndexFill)
     .InferShape(Ops::Base::InferShape4Elewise)
     .InferDataType(InplaceIndexFillInferDtype);
-;
 } // namespace ops
