@@ -280,8 +280,8 @@ public:
             // PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
             //     <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
 
-            using ArchTag = Catlass::arch::AtlasA2;
-            
+            using ArchTag = Catlass::Arch::AtlasA2;
+
             uint32_t m = m_;
             uint32_t n = n_;
             uint32_t k = ka_;
@@ -289,9 +289,9 @@ public:
             uint32_t swizzleDirection = 0;
 
             Catlass::GemmCoord problemShape(m, n, k);
-            int64_t strideA = static_cast<int64_t>(tiling->strideA);
-            int64_t strideB = static_cast<int64_t>(tiling->strideB);
-            int64_t strideC = static_cast<int64_t>(tiling->strideC);
+            int64_t strideA = static_cast<int64_t>(1);
+            int64_t strideB = static_cast<int64_t>(1);
+            int64_t strideC = static_cast<int64_t>(1);
             LayoutA layoutA{m, k, strideA};
             LayoutB layoutB{k, n, strideB};
             LayoutC layoutC{m, n, strideC};
