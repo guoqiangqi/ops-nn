@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "op_kernel/math_util.h"
+#include "inplace_index_fill_struct.h"
 
 namespace InplaceIndexFill {
 using namespace AscendC;
@@ -141,7 +142,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
             int64_t indiceValue = static_cast<int64_t>(GetIndex(mIdx));
              // 索引越界
             if (indiceValue < -tilingData_.n || indiceValue >= tilingData_.n) {
-                return;
+                continue;
             }
             if (indiceValue < 0) {
                 indiceValue = indiceValue + tilingData_.n;
@@ -174,7 +175,7 @@ template <typename X_T, typename INDICES_T>
 __aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64_t idx) 
 {
     //gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部 
-    if (idx > indicesOffsetBase_ + tilingData_.indicesUbFactor || idx < indicesOffsetBase_){
+    if (idx >= indicesOffsetBase_ + copyInIndicesCount_ || idx < indicesOffsetBase_){
         if (idx + copyInIndicesCount_ > tilingData_.m) {
             copyInIndicesCount_ = tilingData_.m - idx; 
         }
