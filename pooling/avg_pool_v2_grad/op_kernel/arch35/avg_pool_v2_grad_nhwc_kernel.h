@@ -292,7 +292,9 @@ public:
     // __aicore__ inline void ConCProcVF(
     //     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     template <const MicroAPI::RegTrait& Trait>
-    __aicore__ inline void ConCMergeWProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr);
+    __aicore__ inline void ConCMergeWProcVF(
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
+        __local_mem__ T3* helpAddrT3);
     // template <const MicroAPI::RegTrait& Trait>
     // __aicore__ inline void ConCMergeHWProcVF(
     //     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr);
