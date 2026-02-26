@@ -35,7 +35,9 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
     uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
     runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-    AdjustBasicBlock();
+    if (compileInfo_.aivNum >= (compileInfo_.aicNum * NUM_TWO)) {
+        AdjustBasicBlock();
+    }
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.singleCoreN = runInfo_.baseN;
 
