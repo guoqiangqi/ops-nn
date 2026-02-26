@@ -95,6 +95,24 @@ __aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::Reg
     }
 }
 
+template <typename T>
+__aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAPI::RegTensor<float>& dst,
+                                     MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        MicroAPI::RegTensor<half> xFp16;
+        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, (__local_mem__ half*)(input), offset);
+        Cast<float, half, castB22B4>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        MicroAPI::RegTensor<bfloat16_t> xBf16;
+        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)(input),
+                                                                            offset);
+        MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
+    } else {
+        MicroAPI::DataCopy(dst, (__local_mem__ float*)(input), offset);
+    }
+}
+
 // 将reg中的所有元素设置为负无穷
 template <typename T>
 __aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
@@ -382,11 +400,11 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::BaseCompute(int6
         if constexpr (SPLIT_KERNEL) {
             InitOutBuffer<true>(localCurIdx);
             SplitKernelProcess(localCurIdx, curkD, curkH, curkW, curInOffset, maxCount);
-            Backward<true>(idx);
+            // Backward<true>(idx);
         } else {
             InitOutBuffer<false>(localCurIdx);
             NoSplitKernelProcess(localCurIdx, curkD, curkH, curkW, curInOffset, maxCount);
-            Backward<false>(idx);
+            // Backward<false>(idx);
         }
         // 在这加一步，根据索引将grad写到y之后，通过copyout将其写回GM中
         CopyOut(idx);
@@ -424,8 +442,8 @@ template <bool SPLIT_KERNEL>
 __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Backward(int64_t curIdx)
 {
     LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
-    LocalTensor<TI> gradLocal = gradBuf_.Get<T1>();
-    LocalTensor<T1> outLocal = outputBuf_.Get<T1>();
+    LocalTensor<T1> gradLocal = gradBuf_.Get<T1>();
+    LocalTensor<T1> outLocal = OutputBuf_.Get<T1>();
     int32_t idx = indexLocal.GetValue(curIdx);  // 取到正向算出的idx
     T1 grad = gradLocal.GetValue(curIdx);
     outLocal->SetValue(idx, grad);      // 这是无overleap的情况，单块算完直接把梯度刷回
@@ -585,7 +603,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::InitOutBuffer(in
         //     MicroAPI::DataCopy(indexAddr, v1, offsetReg, p0);
         // }
         MicroAPI::RegTensor<T1> v0;
-        SetAllNegInfReg<T1>(defaultOutput);
+        MicroAPI::Duplicate(v0, defaultOutput);
         for (uint16_t i = 0; i < repeatOutTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(outputNum);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatOutputElm);

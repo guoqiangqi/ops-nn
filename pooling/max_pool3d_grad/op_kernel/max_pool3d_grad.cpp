@@ -33,10 +33,10 @@ __global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_AD
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData);
-    if (TILING_KEY_IS(BIG_KERNEL_FORMAT_NCHW)) {
+    if (TILING_KEY_IS(MAX_POOL3D_GRAD_BIG_KERNEL_FORMAT_NCDHW)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 611110", MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradTiling::MaxPool3DGradNCDHWBigKernelTilingData, tilingData, tiling);
-        MaxPool3DGradBigKernel::MaxPool3DGradNCDHWBigKernel<float, int32_t> op(&pipe, tilingData);
+        MaxPool3DGradBigKernel::MaxPool3DGradNCDHWBigKernel<float, int32_t> op(pipe, tilingData);
         op.Init(orig_x, orig_y, grad, y);
         op.Process();
     }
