@@ -26,7 +26,7 @@ namespace MaxPool3DGradBigKernel
 {
 using namespace MaxPool3DGradTiling;
 using namespace AscendC;
-constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t BUFFER_NUM = 1;  // 先不开doublebuffer
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;  // -inf 0xFF800000
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
@@ -35,6 +35,15 @@ constexpr int32_t TWO = 2;
 constexpr int32_t ONE = 1;
 constexpr int32_t ZERO = 0;
 constexpr int32_t OUT_BUFFER_LEN = 1024;
+
+constexpr MicroAPI::CastTrait castB42B2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
+                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+
+constexpr MicroAPI::CastTrait castB22B4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+
+constexpr MicroAPI::CastTrait castB42B8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 // 将reg中的数据搬运到ub中，传入的offset是每个核处理的几块，主要用于将indices从vf搬入到ub中
 template <typename T, typename U>
@@ -131,7 +140,7 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::Duplicate(nanIndex, indexPadValue);                               // 用indexPadValue填充nanIndex，indexPadValue为-1
     MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);           // nan与任何值都不相等，当元素为nan时为true，存在nanMaskReg中
     MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);                      // 标记所有非nan值
-    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                 // 针对nan值，将窗口对应的原始索引位置写到nanIndex
+    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                 // 针对nan值，将窗口对应的原始索引位置写到nanIndex(select根据mask的比特位为1/0选取reg中的值)
     MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                           // nanIndex存储的是最后一个nan的索引
     MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                               // vd1存储非nan值中的最大值
     MicroAPI::Duplicate(vd2, vd1, maskAll);                                     // max value
@@ -187,12 +196,11 @@ private:
     }
 
     TPipe* pipe_;
-    // TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;     // 输出从GM -> ub -> VF，先不开double_buffer
-    TQue<QuePosition::VECIN> inputQue_;     // 输出从GM -> ub -> VF        
+    TBuf<QuePosition::VECIN, BUFFER_NUM> inputQue_;     // 输出从GM -> ub -> VF，先不开doublebuffer
+    TBuf<QuePosition::VECIN> gradBuf_;                  // 存储梯度值
     TBuf<QuePosition::VECIN> maxBuf_;                   // max从GM -> ub
     TBuf<QuePosition::VECOUT> indicesBuf_;              // 存储最大值索引
-    TBuf<QuePosition::VECIN> gradBuf_;                  // 存储梯度值
-    TBuf<QuePosition::VECOUT> OutputQue_;               // 预留和输入一样大小的空间，用于刷回GM，这个实际上就是输出y
+    TBuf<QuePosition::VECOUT, BUFFER_NUM> OutputQue_;               // 预留和输入一样大小的空间，用于刷回GM，这个实际上就是输出y
 
 
     GlobalTensor<T1> xGm_;  // 输入的原始tensor
@@ -411,11 +419,10 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyInCube(int64
 }
 
 // 反向过程实现，主要是把grad刷新到y中，分切分和全载，以及还要是否存在overleap的情况，无overleap单点处理，有overleap将所有窗口都处理完再处理
-template <bool SPLIT_KERNEL>
 template <typename T1, typename TINDEX>
+template <bool SPLIT_KERNEL>
 __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Backward(int64_t curIdx)
 {
-    
     LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
 }
 
