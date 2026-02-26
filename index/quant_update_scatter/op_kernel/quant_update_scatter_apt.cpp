@@ -21,6 +21,7 @@
 #include "arch35/quant_update_scatter_large_batch_little_quant_regbase.h"
 #include "arch35/quant_update_scatter_large_batch_large_quant_regbase.h"
 #include "arch35/quant_update_scatter_struct.h"
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
 using namespace QuantUpdateScatter;
@@ -30,6 +31,9 @@ __global__ __aicore__ void quant_update_scatter(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR quant_scales, GM_ADDR quant_zero_points, GM_ADDR out,
     GM_ADDR workSpace, GM_ADDR tiling)
 {
+    #if (__NPU_ARCH__ == 3101)
+        int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    #endif
     GET_TILING_DATA(tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using ZeroType = typename TypeFromEnum<ZeroPointsType>::type;
@@ -71,4 +75,7 @@ __global__ __aicore__ void quant_update_scatter(
         op.Init(var, indices, updates, quant_scales, quant_zero_points, out, &tilingData);
         op.Process();
     }
+    #if (__NPU_ARCH__ == 3101)
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    #endif
 }
