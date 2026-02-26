@@ -145,7 +145,7 @@ private:
             if (j == usedCores && extraRows == 0) {
                 break;
             }
-            uint64_t transposeRows = j == batchCores ? extraRows : baseRows; // 要处理的行数
+            uint64_t transposeRows = j == usedCores ? extraRows : baseRows; // 要处理的行数
             uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
             uint64_t transposeCols = this->tileCols; // 要处理的列数
             uint64_t transposeStartCol = 0; // 要处理的起始列(在this->startCol的基础上)
