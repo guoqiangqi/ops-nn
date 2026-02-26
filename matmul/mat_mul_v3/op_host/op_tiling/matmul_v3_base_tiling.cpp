@@ -231,8 +231,8 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(idx));
     idx++;
     // 区分Matmul和GemmV2，只有3个输入的为Matmul，并设置bias标志
-    if (std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
-        std::string(context_->GetNodeType()) != "GemmV3" &&
+    if (strcmp(context_->GetNodeType(), "TransposeBatchMatMul") != 0 &&
+        strcmp(context_->GetNodeType(), "MatMulV3") != 0 &&
         context_->GetInputDesc(idx) != nullptr && context_->GetInputDesc(idx + 1) == nullptr) {
         args_.hasBias = true;
     }
@@ -391,8 +391,8 @@ static ge::graphStatus SetMatmulDimensions(
 static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args &args)
 {
     // get transpose
-    if (std::string(context_->GetNodeType()) == "GemmV3") {
-        OP_LOGI(args_.opName, "=== GemmV3 === \n");
+    if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
+        OP_LOGI(args_.opName, "=== is GemmV3 === \n");
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2);
         args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3);
     } else {
