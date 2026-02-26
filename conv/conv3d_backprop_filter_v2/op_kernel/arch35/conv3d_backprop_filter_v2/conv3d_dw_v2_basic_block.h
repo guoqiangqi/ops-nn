@@ -112,23 +112,20 @@ public:
 
     __aicore__ inline void Process()
     {
-        // if (block_idx >= this->usedCoreNum_) {
-        //     // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
-        //     return;
-        // }
-        // CalBasicBlock();
-        // if ASCEND_IS_AIC {
-        //     AscendC::PRINTF("zzy_process_aic: %d\n", block_idx);
-        // }
-
-        if ASCEND_IS_AIC {
-            
-            if (block_idx >= this->usedCoreNum_) {
+        if (block_idx >= this->usedCoreNum_) {
             // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
-                return;
-            }
-            CalBasicBlock();
+            return;
         }
+        CalBasicBlock();
+
+        // if ASCEND_IS_AIC {
+
+        //     if (block_idx >= this->usedCoreNum_) {
+        //     // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
+        //         return;
+        //     }
+        //     CalBasicBlock();
+        // }
 
         this->dw_.End();
     }
