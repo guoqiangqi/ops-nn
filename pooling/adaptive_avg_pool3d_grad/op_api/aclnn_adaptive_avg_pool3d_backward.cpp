@@ -74,7 +74,7 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
         return false;
     }
 
-    for (size_t i = 0; i < selfDimNum; i++) {
+    for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0; i < selfDimNum; i++) {
         if (selfShape.GetDim(i) <= 0) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
@@ -149,6 +149,7 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, 
 
 static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
+    printf("wyh CheckFormat\n");
     if (gradOutput->GetStorageFormat() != self->GetStorageFormat()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Format of inputs should be equal, gradOutput [%s], self [%s]",
@@ -164,6 +165,7 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
     }
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOutput->GetStorageFormat())) {
+        printf("wyh invalid format\n");
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW、ND.");
         return false;
     }
