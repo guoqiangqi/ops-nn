@@ -83,21 +83,14 @@ struct InstanceNormARAWelfordTilingData {
 };
 
 struct InstanceNormReduceEmptyTilingData {
-    uint64_t a1;            // 在AR Pattern下输入tensor的N轴
-    uint64_t a0;            // 在AR Pattern下输入tensor的C轴
-    uint64_t r;             // 输入tensor的列，即reduce的轴
-    uint64_t blockNum;      // 实际使用的core数量
-    uint64_t totalTiles;
-    uint64_t tilesPerCore;
-    uint64_t a0Outer;
-    uint64_t a0Inner;
-    uint64_t a0Tail;
-    uint64_t welfordTileLength;         // tile块的元素个数
-    uint64_t welfordTempSize;    // welford临时buffer的大小
-    uint64_t welfordUpdateTimes; // welford update的次数
-    uint64_t welfordUpdateTail;  // welford update的尾数
-    uint64_t apiTempBufferSize;
-    float epsilon;
+    uint64_t perCoreElements;          // 每个核要处理的元素个数（头核）
+    uint64_t lastCoreElements;         // 尾核要处理的元素个数
+    uint64_t perCoreLoops;             // 每个核的循环数（头核）
+    uint64_t perCorePerLoopElements;   // 每个核每次循环处理的元素数（头核头部循环）
+    uint64_t perCoreLastLoopElements;  // 每个核末次循环处理的元素数（头核末次循环）
+    uint64_t lastCoreLoops;            // 尾核的循环数
+    uint64_t lastCorePerLoopElements;  // 尾核每次循环处理的元素数（头部循环）
+    uint64_t lastCoreLastLoopElements; // 尾核末次循环处理的元素数（末次循环）
 };
 
 #endif

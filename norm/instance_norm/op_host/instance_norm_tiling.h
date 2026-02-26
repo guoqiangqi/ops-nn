@@ -117,7 +117,6 @@ protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling();
     ge::graphStatus PostTiling() override;
     bool IsValidwelfordTileLength(int64_t welfordTileLength);
     int64_t GammaBetaTypeSize = 1;

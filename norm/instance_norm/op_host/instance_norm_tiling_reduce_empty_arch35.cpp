@@ -28,6 +28,9 @@ constexpr static int64_t WELFORD_DOUBLE_BUFFER = 2;
 constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t WELFORD_B32_SIZE = 4;
 constexpr static int64_t WELFORD_B16_SIZE = 2;
+constexpr int64_t BUFFER_NUM = 1;
+constexpr static int64_t REDUCE_EMPTY_CASE_ALLOWED_R = 0;
+constexpr int64_t SINGLE_AIV_CORE_THREFOLD_BYTES = 32L * 1024L;
 
 void InstanceNormReduceEmptyTiling::Reset(gert::TilingContext* context)
 {
@@ -37,131 +40,76 @@ void InstanceNormReduceEmptyTiling::Reset(gert::TilingContext* context)
 
 bool InstanceNormReduceEmptyTiling::IsCapable()
 {
-    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
-        // NHWC和NHDWC场景中，如果a0是1，也放在AR模版处理
-        if (a0 != 1) {
-            return false;
-        }
+    if (r != REDUCE_EMPTY_CASE_ALLOWED_R) {
+        OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling not support the shape info.");
+        return false;
     }
 
     OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling IsCapable: IsCapable is true !");
-
     return true;
 }
 
 ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
 {
-    td_.r = r;
-    td_.a1 = a1;
-    td_.a0 = a0;
-    td_.epsilon = epsilon;
+    // core num
+    uint64_t totalLength = a1 * a0;
+    uint64_t aivNum = aicoreParams_.blockDim;
+    uint64_t perCoreElements = 0;
+    uint64_t lastCoreElements = 0;
 
-    GammaBetaTypeSize = WELFORD_B32_SIZE;
-    if (gammaDataType == ge::DT_FLOAT16 || gammaDataType == ge::DT_BF16) {
-        GammaBetaTypeSize = WELFORD_B16_SIZE;
-    }
-    int64_t a0Inner = WELFORD_CONSTANT_TWO * vectorLength / GammaBetaTypeSize;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: class member vectorLength is %lu !", vectorLength);
-    int64_t a0Outer = Ops::Base::CeilDiv(a0, a0Inner);
-    int64_t a0Tail = a0 - a0Inner * (a0Outer - 1);
+    uint64_t elemSize = FP32_BYTE;
+    uint64_t perLoopMaxIndicesElements =
+        (static_cast<int64_t>(aicoreParams_.ubSize)) / static_cast<int64_t>(elemSize) / BUFFER_NUM;
 
-    // 分核
-    int64_t totalTiles = a1 * a0Outer;
-    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
-    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
-
-    td_.totalTiles = totalTiles;
-    td_.tilesPerCore = tilesPerCore;
-    td_.blockNum = blockNum_;
-    td_.a0Outer = a0Outer;
-    td_.a0Inner = a0Inner;
-    td_.a0Tail = a0Tail;
-
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: r is %lu,"
-            " a1 is %lu, a0 is %lu, totalTiles is %lu, tilesPerCore is %lu, blockNum_ is %lu,"
-            " a0Outer is %lu, a0Inner is %lu, a0Tail is %lu !",
-            r, a1, a0, totalTiles, tilesPerCore, blockNum_, a0Outer, a0Inner, a0Tail);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-bool InstanceNormReduceEmptyTiling::IsValidwelfordTileLength(int64_t welfordTileLength)
-{
-    int64_t xSize = 0;
-    int64_t ySize = 0;
-    int64_t meanSize = 0;
-    int64_t varianceSize = 0;
-    int64_t welfordTempSize = 0;
-    int64_t gammaSize = 0;
-    int64_t betaSize = 0;
-    int64_t apiTempSize = 0;
-    int64_t cntBufSize = 0;
-
-    // tensor size
-    int64_t xDataTypeSize = WELFORD_B32_SIZE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        xSize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B16_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B16_SIZE;
-        xDataTypeSize = WELFORD_B16_SIZE;
-    } else {
-        xSize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
-        ySize = WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
+    if (meanDataType == ge::DT_FLOAT16 || meanDataType == ge::DT_BF16) {
+        elemSize = FP16_BYTE;
+        perLoopMaxIndicesElements = (static_cast<int64_t>(aicoreParams_.ubSize)) / static_cast<int64_t>(elemSize) /
+                                    BUFFER_NUM;
     }
 
-    // mean rstd welfordTemp size
-    meanSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * WELFORD_B32_SIZE;
-    varianceSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_DOUBLE_BUFFER * welfordTileLength * WELFORD_B32_SIZE;
-    welfordTempSize += td_.a0Inner * WELFORD_B32_SIZE;
-    td_.welfordTempSize = welfordTempSize;
-    cntBufSize = welfordTileLength * WELFORD_B32_SIZE;
-
-    // gamma beta size
-    gammaSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * GammaBetaTypeSize;
-    betaSize = WELFORD_DOUBLE_BUFFER * td_.a0Inner * GammaBetaTypeSize;
-
-    // apiTemp size
-    int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
-    uint32_t minValue{0};
-    uint32_t maxValue{0};
-    ge::Shape tensorShape({1, welfordTileLength});
-    AscendC::GetWelfordUpdateMaxMinTmpSize(
-        tensorShape, xDataTypeSize, WELFORD_B32_SIZE, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = minValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = minValue;
-    apiTempSize = welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
-    td_.apiTempBufferSize = apiTempSize;
-
-    // total size
-    int64_t totalSize =
-        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize;
-    return (totalSize <= static_cast<int64_t>(aicoreParams_.ubSize));
-}
-
-ge::graphStatus InstanceNormReduceEmptyTiling::DoLibApiTiling()
-{
-    auto meanDesc = context_->GetOutputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
-    meanDataType = meanDesc->GetDataType();
-
-    int64_t welfordTileLength = 0;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoLibApiTiling:  static_cast<int64_t>(aicoreParams_.ubSize) is %lu !",  static_cast<int64_t>(aicoreParams_.ubSize));
-    while (IsValidwelfordTileLength(welfordTileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
-        welfordTileLength += WELFORD_TILELENGTH_STEP_SIZE;
+    blockNum_ = Ops::Base::CeilDiv(totalLength * elemSize, SINGLE_AIV_CORE_THREFOLD_BYTES);
+    if (blockNum_ > aivNum) {
+        blockNum_ = aivNum;
     }
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoLibApiTiling: welfordTileLength is %lu !", welfordTileLength);
+    perCoreElements = Ops::Base::CeilDiv(totalLength, blockNum_);
+    lastCoreElements = totalLength - (blockNum_ - 1) * perCoreElements;
 
-    int64_t welfordUpdateTimes = r / welfordTileLength;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoLibApiTiling: welfordUpdateTimes is %lu !", welfordUpdateTimes);
+    td_.perCoreElements = perCoreElements;
+    td_.lastCoreElements = lastCoreElements;
 
-    int64_t welfordUpdateTail = r - welfordUpdateTimes * welfordTileLength;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoLibApiTiling: welfordUpdateTail is %lu !", welfordUpdateTail);
-    
-    td_.welfordTileLength = welfordTileLength;
-    td_.welfordUpdateTimes = welfordUpdateTimes;
-    td_.welfordUpdateTail = welfordUpdateTail;
+    uint64_t perCoreLoops = 1;
+    uint64_t perCorePerLoopElements = perCoreElements;
+    uint64_t perCoreLastLoopElements = perCoreElements;
+
+    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: class member ubBlockSize is %lu !", ubBlockSize);
+    // 非全载pre核核内切分计算
+    perCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxIndicesElements, perCoreElements), ubBlockSize / elemSize);
+    perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoopElements);
+    perCoreLastLoopElements = perCoreElements - (perCoreLoops - 1) * perCorePerLoopElements;
+
+    td_.perCoreLoops = perCoreLoops;
+    td_.perCorePerLoopElements = perCorePerLoopElements;
+    td_.perCoreLastLoopElements = perCoreLastLoopElements;
+
+    uint64_t lastCoreLoops = 1;
+    uint64_t lastCorePerLoopElements = lastCoreElements;
+    uint64_t lastCoreLastLoopElements = lastCoreElements;
+
+    // 非全载尾核核内切分计算
+    lastCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxIndicesElements, lastCoreElements), ubBlockSize / elemSize);
+    lastCoreLoops = Ops::Base::CeilDiv(lastCoreElements, lastCorePerLoopElements);
+    lastCoreLastLoopElements = lastCoreElements - (lastCoreLoops - 1) * lastCorePerLoopElements;
+
+    td_.lastCoreLoops = lastCoreLoops;
+    td_.lastCorePerLoopElements = lastCorePerLoopElements;
+    td_.lastCoreLastLoopElements = lastCoreLastLoopElements;
+
+    OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: blockNum is %lu, perCoreElements is %lu,"
+            " lastCoreElements is %lu, perCoreLoops is %lu, perCorePerLoopElements is %lu, perCoreLastLoopElements is %lu,"
+            " lastCoreLoops is %lu, lastCorePerLoopElements is %lu, lastCoreLastLoopElements is %lu !",
+            blockNum_, perCoreElements, lastCoreElements, perCoreLoops, perCorePerLoopElements,
+            perCoreLastLoopElements, lastCoreLoops, lastCorePerLoopElements, lastCoreLastLoopElements);
+
     return ge::GRAPH_SUCCESS;
 }
 

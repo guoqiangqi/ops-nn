@@ -20,6 +20,7 @@
 #include "arch35/instance_norm_ar_welford.h"
 #include "arch35/instance_norm_ara_full_reduce.h"
 #include "arch35/instance_norm_ara_welford.h"
+#include "arch35/instance_norm_reduce_empty.h"
 
 using namespace AscendC;
 using namespace InstanceNormOps;
@@ -60,8 +61,8 @@ extern "C" __global__ __aicore__ void instance_norm(
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_REDUCE_EMPTY)) {
         GET_TILING_DATA_WITH_STRUCT(InstanceNormReduceEmptyTilingData, tilingData, tiling);
-        InstanceNormReduceEmpty<DTYPE_X, DTYPE_BETA, DTYPE_MEAN> op(&tilingData);
-        op.Init(x, gamma, beta, y, mean_out, variance_out);
+        InstanceNormReduceEmpty<DTYPE_MEAN> op(&tilingData);
+        op.Init(mean_out, variance_out);
         op.Process();
     }
 }
