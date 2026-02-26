@@ -111,7 +111,7 @@ ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimtTiling::GetTilingKey() const
 {
-    uint64_t totalDataSize = inputData->numel;
+    uint64_t totalDataSize = inputData.numel;
     if (totalDataSize > INT32_MAX) {
         return INDEX_FILL_SIMT_INT64_TILING_KEY;
     }
