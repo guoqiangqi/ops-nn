@@ -140,6 +140,7 @@ void InplaceIndexFillTilingSimd::SetTilingData()  {
     tilingData_->qUbFactor = qUbFactor_;
     tilingData_->qLoopSize = qLoopSize_;
     tilingData_->qUbTailFactor = qUbTailFactor_;
+    tilingData_->tilingKey = GetTilingKey();
     usedCoreNum = tilingData_->usedCoreNum;
 }
 

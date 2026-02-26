@@ -34,6 +34,7 @@ public:
 
 class InplaceIndexFillSimdTilingData {
 public:
+    int64_t tilingKey;
     int64_t p;   // x在dim轴前面的维度乘积
     int64_t n;   // dim轴的维度
     int64_t q;   // x在dim轴后面的轴维度乘积
