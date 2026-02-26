@@ -449,14 +449,13 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         auto meanContiguousFp32 = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(meanContiguousFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         
-        DataType gradWeightType = DataType::DT_FLOAT;
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
-            weightContiguous, biasContiguous, gradWeightType, uniqueExecutor.get());
+            weightContiguous, biasContiguous, uniqueExecutor.get());
         // 根据指针处理输出
-        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, gradInputOut != nullptr, uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, gradScaleOut != nullptr, uniqueExecutor.get());
-        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, gradShiftOut != nullptr, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, true, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, true, uniqueExecutor.get());
+        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, true, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, uniqueExecutor.get());
 

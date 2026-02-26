@@ -108,7 +108,6 @@ int main()
     aclTensor* shift = nullptr;
     aclTensor* weight = nullptr;
     aclTensor* bias = nullptr;
-    aclBoolArray* mask = nullptr;
     aclTensor* out = nullptr;
     aclTensor* ds = nullptr;
     aclTensor* dt = nullptr;
@@ -156,9 +155,6 @@ int main()
     // 创建bias aclTensor
     ret = CreateAclTensor(biasHostData, normShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建outputMask aclBoolArray
-    bool maskData[5] = {true, true, true, true, true};
-    mask = aclCreateBoolArray(&(maskData[0]), 5);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -180,7 +176,7 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnAdaLayerNormBackward第一段接口
     ret = aclnnAdaLayerNormBackwardGetWorkspaceSize(
-        dy, x, norm, rstd, mean, scale, shift, weight, bias, mask, out, ds, dt, dw, db, &workspaceSize, &executor);
+        dy, x, norm, rstd, mean, scale, shift, weight, bias, out, ds, dt, dw, db, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLayerNormBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -258,7 +254,6 @@ int main()
     aclDestroyTensor(shift);
     aclDestroyTensor(weight);
     aclDestroyTensor(bias);
-    aclDestroyBoolArray(mask);
     aclDestroyTensor(out);
     aclDestroyTensor(ds);
     aclDestroyTensor(dt);
