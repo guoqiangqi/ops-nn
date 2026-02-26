@@ -171,10 +171,10 @@ TEST_P(GemmV3TilingRuntime, general_cases) {
                     .InputShapes({&x1_shape, &x2_shape, &x3_shape})
                     .OutputShapes(output_shapes_ref)
                     .NodeAttrs({
-                                {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
-                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
                                 {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
                                 {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
+                                {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset_x)},
                                 {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
                                 })

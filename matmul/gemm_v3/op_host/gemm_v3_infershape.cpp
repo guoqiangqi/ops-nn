@@ -40,8 +40,8 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
         shape_a == nullptr || shape_b == nullptr || shape_c == nullptr || shape_out == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "gemmv3 input or output or attrs is null"), return ge::GRAPH_FAILED);
 
-    const float* alpha = attrs->GetAttrPointer<float>(0);
-    const float* beta = attrs->GetAttrPointer<float>(1);
+    const float* alpha = attrs->GetAttrPointer<float>(2);
+    const float* beta = attrs->GetAttrPointer<float>(3);
     OP_CHECK_IF(
         alpha == nullptr || beta == nullptr, CUBE_INNER_ERR_REPORT(op_name, "gemmv3 attribute is null"),
         return ge::GRAPH_FAILED);
@@ -49,8 +49,8 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
     OP_CHECK_IF(
         std::abs(*alpha - 1.0f) > epsilon || std::abs(*beta - 1.0f) > epsilon,
         CUBE_INNER_ERR_REPORT(op_name, "alpha and beta must be 1.0"), return ge::GRAPH_FAILED);
-    const bool* trans_a = attrs->GetAttrPointer<bool>(2);
-    const bool* trans_b = attrs->GetAttrPointer<bool>(3);
+    const bool* trans_a = attrs->GetAttrPointer<bool>(0);
+    const bool* trans_b = attrs->GetAttrPointer<bool>(1);
     const bool* enable_hf32 = attrs->GetAttrPointer<bool>(4);
     OP_CHECK_IF(
         trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr,

@@ -51,6 +51,16 @@
         ],
         "attrs": [
           {
+            "name": "transpose_a",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "transpose_b",
+            "dtype": "bool",
+            "value": false
+          },
+          {
             "name": "alpha",
             "dtype": "float",
             "value": 1.0
@@ -60,16 +70,6 @@
             "dtype": "float",
             "value": 1.0
 
-          },
-          {
-            "name": "transpose_a",
-            "dtype": "bool",
-            "value": false
-          },
-          {
-            "name": "transpose_b",
-            "dtype": "bool",
-            "value": false
           },
           {
             "name": "enable_hf32",
@@ -127,6 +127,16 @@
         ],
         "attrs": [
           {
+            "name": "transpose_a",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "transpose_b",
+            "dtype": "bool",
+            "value": false
+          },
+          {
             "name": "alpha",
             "dtype": "float",
             "value": 1.0
@@ -136,16 +146,6 @@
             "dtype": "float",
             "value": 1.0
 
-          },
-          {
-            "name": "transpose_a",
-            "dtype": "bool",
-            "value": false
-          },
-          {
-            "name": "transpose_b",
-            "dtype": "bool",
-            "value": false
           },
           {
             "name": "enable_hf32",
@@ -203,6 +203,16 @@
         ],
         "attrs": [
           {
+            "name": "transpose_a",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "transpose_b",
+            "dtype": "bool",
+            "value": false
+          },
+          {
             "name": "alpha",
             "dtype": "float",
             "value": 1.0
@@ -212,16 +222,6 @@
             "dtype": "float",
             "value": 1.0
 
-          },
-          {
-            "name": "transpose_a",
-            "dtype": "bool",
-            "value": false
-          },
-          {
-            "name": "transpose_b",
-            "dtype": "bool",
-            "value": false
           },
           {
             "name": "enable_hf32",

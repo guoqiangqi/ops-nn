@@ -39,10 +39,10 @@ constexpr size_t B_IDX = 1;
 constexpr size_t BIAS_IDX = 2;
 constexpr size_t C_IDX = 2;
 constexpr size_t Y_IDX = 0;
-constexpr size_t ALPHA_ATTR_INDEX = 0;
-constexpr size_t BETA_ATTR_INDEX = 1;
-constexpr size_t TRANSA_ATTR_INDEX = 2;
-constexpr size_t TRANSB_ATTR_INDEX = 3;
+constexpr size_t ALPHA_ATTR_INDEX = 2;
+constexpr size_t BETA_ATTR_INDEX = 3;
+constexpr size_t TRANSA_ATTR_INDEX = 0;
+constexpr size_t TRANSB_ATTR_INDEX = 1;
 constexpr uint64_t ONE_BATCH_DIM = 1UL;
 constexpr float epsilon = 1e-6f;
 
