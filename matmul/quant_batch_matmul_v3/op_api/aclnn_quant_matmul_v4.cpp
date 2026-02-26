@@ -1522,7 +1522,6 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
                                                                  TupleOptional optionalTensors,
                                                                  TupleAttr boolsTrans, const aclTensor *out,
                                                                  aclOpExecutor *executor) {
-    printf("[cwj_log] ===========aclnnQuantMatmulWeightNzGetWorkspaceSize \n");
     auto &x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
