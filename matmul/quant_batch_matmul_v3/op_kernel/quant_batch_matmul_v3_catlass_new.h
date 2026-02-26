@@ -40,235 +40,235 @@ using namespace Adx;
 
 using PaddingTag = Catlass::Gemm::Kernel::PaddingTag;
 
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmType type for Bias operand
-    class BiasType = void>
-struct TileCopyDynamicOptimized : public Catlass::Gemm::Tile::TileCopy<ArchTag, AType, BType, CType, BiasType> {
-    using CopyGmToL1A = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, AType>;
-    using CopyGmToL1B = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, BType>;
-};
+// template <
+//     /// Tag indicating architecture
+//     class ArchTag,
+//     /// GemmType for A matrix operand
+//     class AType,
+//     /// GemmType type for B matrix operand
+//     class BType,
+//     /// GemmType type for C matrix operand
+//     class CType,
+//     /// GemmType type for Bias operand
+//     class BiasType = void>
+// struct TileCopyDynamicOptimized : public Catlass::Gemm::Tile::TileCopy<ArchTag, AType, BType, CType, BiasType> {
+//     using CopyGmToL1A = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, AType>;
+//     using CopyGmToL1B = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, BType>;
+// };
 
-template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
-    PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
-[[bisheng::core_ratio(1, 2)]] CATLASS_GLOBAL void PaddingPerTokenMatmulKernel(uint64_t fftsAddr, __gm__ uint8_t *__restrict__ gmA,
-    __gm__ uint8_t *__restrict__ gmB, __gm__ uint8_t *__restrict__ gmC, __gm__ uint8_t *__restrict__ gmWQuant, __gm__ uint8_t *__restrict__ gmWA,
-    __gm__ uint8_t *__restrict__ gmWB, __gm__ uint8_t *__restrict__ gmWC, __gm__ uint8_t *__restrict__ gmScale, __gm__ uint8_t *__restrict__ gmPerTokenScale, __gm__ uint8_t *__restrict__ tilingData, __gm__ uint8_t *__restrict__ ptrDump = nullptr)
-{
-    AscendC::SetSyncBaseAddr(fftsAddr);
-    Catlass::Arch::Resource<ArchTag> resource;
+// template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
+//     PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
+//  CATLASS_GLOBAL void PaddingPerTokenMatmulKernel(uint64_t fftsAddr, __gm__ uint8_t *__restrict__ gmA,
+//     __gm__ uint8_t *__restrict__ gmB, __gm__ uint8_t *__restrict__ gmC, __gm__ uint8_t *__restrict__ gmWQuant, __gm__ uint8_t *__restrict__ gmWA,
+//     __gm__ uint8_t *__restrict__ gmWB, __gm__ uint8_t *__restrict__ gmWC, __gm__ uint8_t *__restrict__ gmScale, __gm__ uint8_t *__restrict__ gmPerTokenScale, __gm__ uint8_t *__restrict__ tilingData, __gm__ uint8_t *__restrict__ ptrDump = nullptr)
+// {
+//     AscendC::SetSyncBaseAddr(fftsAddr);
+//     Catlass::Arch::Resource<ArchTag> resource;
 
-    /*
-    * Load tiling parameters from global memory (tilingData) to local array tilingParams
-    * 
-    * tilingData memory layout corresponds to tilingParams as follows:
-    * --------------------------------------------------------------------------------
-    * | Offset | Size | Variable         | Type      | Description                   |
-    * |--------|------|------------------|-----------|-------------------------------|
-    * | 0-7    | 8    | strideA          | uint64_t  | matrix A stride               |
-    * | 8-15   | 8    | strideB          | uint64_t  | matrix B stride               |
-    * | 16-23  | 8    | strideC          | uint64_t  | matrix C stride               |
-    * | 24-27  | 4    | m                | uint32_t  | matrix M dimension            |
-    * | 28-31  | 4    | n                | uint32_t  | matrix N dimension            |
-    * | 32-35  | 4    | k                | uint32_t  | matrix K dimension            |
-    * | 36-37  | 2    | m1               | uint16_t  | l1 mTile(16-bit to save space)|
-    * | 38-39  | 2    | n1               | uint16_t  | l1 nTile(16-bit to save space)|
-    * | 40-41  | 2    | k1               | uint16_t  | l1 kTile(16-bit to save space)|
-    * | 42-42  | 1    | swizzleOffset    | uint8_t   | swizzle offset                |
-    * | 43-43  | 1    | swizzleDirection | uint8_t   | swizzle direction             |
-    * | 44-47  | 4    | (reserved)       | -         | unused                        |
-    * --------------------------------------------------------------------------------
-    */
+//     /*
+//     * Load tiling parameters from global memory (tilingData) to local array tilingParams
+//     * 
+//     * tilingData memory layout corresponds to tilingParams as follows:
+//     * --------------------------------------------------------------------------------
+//     * | Offset | Size | Variable         | Type      | Description                   |
+//     * |--------|------|------------------|-----------|-------------------------------|
+//     * | 0-7    | 8    | strideA          | uint64_t  | matrix A stride               |
+//     * | 8-15   | 8    | strideB          | uint64_t  | matrix B stride               |
+//     * | 16-23  | 8    | strideC          | uint64_t  | matrix C stride               |
+//     * | 24-27  | 4    | m                | uint32_t  | matrix M dimension            |
+//     * | 28-31  | 4    | n                | uint32_t  | matrix N dimension            |
+//     * | 32-35  | 4    | k                | uint32_t  | matrix K dimension            |
+//     * | 36-37  | 2    | m1               | uint16_t  | l1 mTile(16-bit to save space)|
+//     * | 38-39  | 2    | n1               | uint16_t  | l1 nTile(16-bit to save space)|
+//     * | 40-41  | 2    | k1               | uint16_t  | l1 kTile(16-bit to save space)|
+//     * | 42-42  | 1    | swizzleOffset    | uint8_t   | swizzle offset                |
+//     * | 43-43  | 1    | swizzleDirection | uint8_t   | swizzle direction             |
+//     * | 44-47  | 4    | (reserved)       | -         | unused                        |
+//     * --------------------------------------------------------------------------------
+//     */
 
-    // This kernel only needs to read TILING_PARAMS_BYTES bytes of data.
-    // constexpr uint32_t TILING_PARAMS_BYTES = 48;
-    // uint8_t tilingParams[TILING_PARAMS_BYTES];
-    // ReadTilingParams(tilingParams, tilingData, TILING_PARAMS_BYTES);
-    // The byte size of the TilingParams structure may exceed TILING_PARAMS_BYTES. 
-    // Please avoid using pointers to access data beyond TILING_PARAMS_BYTES !!!
-    // TilingParams* tiling = (TilingParams*)(tilingParams);
+//     // This kernel only needs to read TILING_PARAMS_BYTES bytes of data.
+//     // constexpr uint32_t TILING_PARAMS_BYTES = 48;
+//     // uint8_t tilingParams[TILING_PARAMS_BYTES];
+//     // ReadTilingParams(tilingParams, tilingData, TILING_PARAMS_BYTES);
+//     // The byte size of the TilingParams structure may exceed TILING_PARAMS_BYTES. 
+//     // Please avoid using pointers to access data beyond TILING_PARAMS_BYTES !!!
+//     // TilingParams* tiling = (TilingParams*)(tilingParams);
 
-    // int64_t strideA = static_cast<int64_t>(tiling->strideA);
-    // int64_t strideB = static_cast<int64_t>(tiling->strideB);
-    // int64_t strideC = static_cast<int64_t>(tiling->strideC);
+//     // int64_t strideA = static_cast<int64_t>(tiling->strideA);
+//     // int64_t strideB = static_cast<int64_t>(tiling->strideB);
+//     // int64_t strideC = static_cast<int64_t>(tiling->strideC);
 
-    // uint32_t m = tiling->m;
-    // uint32_t n = tiling->n;
-    // uint32_t k = tiling->k;
-    uint32_t m = tilingData->matmulTiling.M;
-    uint32_t n = tilingData->matmulTiling.N;
-    uint32_t k = tilingData->matmulTiling.Ka;
+//     // uint32_t m = tiling->m;
+//     // uint32_t n = tiling->n;
+//     // uint32_t k = tiling->k;
+//     uint32_t m = tilingData->matmulTiling.M;
+//     uint32_t n = tilingData->matmulTiling.N;
+//     uint32_t k = tilingData->matmulTiling.Ka;
 
-    // uint32_t m1 = static_cast<uint32_t>(tiling->m1);
-    // uint32_t n1 = static_cast<uint32_t>(tiling->n1);
-    // uint32_t k1 = static_cast<uint32_t>(tiling->k1);
-    uint32_t m1 = tilingData->matmulTiling.baseM;
-    uint32_t n1 = tilingData->matmulTiling.baseN;
-    uint32_t k1 = tilingData->matmulTiling.baseK;
+//     // uint32_t m1 = static_cast<uint32_t>(tiling->m1);
+//     // uint32_t n1 = static_cast<uint32_t>(tiling->n1);
+//     // uint32_t k1 = static_cast<uint32_t>(tiling->k1);
+//     uint32_t m1 = tilingData->matmulTiling.baseM;
+//     uint32_t n1 = tilingData->matmulTiling.baseN;
+//     uint32_t k1 = tilingData->matmulTiling.baseK;
 
-    // uint32_t swizzleOffset = static_cast<uint32_t>(tiling->swizzleOffset);
-    // uint32_t swizzleDirection = static_cast<uint32_t>(tiling->swizzleDirection);
-    uint32_t swizzleOffset = 3;
-    uint32_t swizzleDirection = 0;
+//     // uint32_t swizzleOffset = static_cast<uint32_t>(tiling->swizzleOffset);
+//     // uint32_t swizzleDirection = static_cast<uint32_t>(tiling->swizzleDirection);
+//     uint32_t swizzleOffset = 3;
+//     uint32_t swizzleDirection = 0;
 
-    Catlass::GemmCoord problemShape(m, n, k);
-    LayoutA layoutA{m, k, strideA};
-    LayoutB layoutB{k, n, strideB};
-    LayoutC layoutC{m, n, strideC};
+//     Catlass::GemmCoord problemShape(m, n, k);
+//     LayoutA layoutA{m, k, strideA};
+//     LayoutB layoutB{k, n, strideB};
+//     LayoutC layoutC{m, n, strideC};
 
-    // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
-    // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
-    // using RemovePaddingBuilderC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
-    // using PaddingA = typename PaddingBuilderA::Padding;
-    // using PaddingB = typename PaddingBuilderB::Padding;
-    // using RemovePaddingC = typename RemovePaddingBuilderC::Padding;
+//     // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
+//     // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
+//     // using RemovePaddingBuilderC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
+//     // using PaddingA = typename PaddingBuilderA::Padding;
+//     // using PaddingB = typename PaddingBuilderB::Padding;
+//     // using RemovePaddingC = typename RemovePaddingBuilderC::Padding;
 
-    using AType = Catlass::Gemm::GemmType<ElementA, LayoutA>;
-    using BType = Catlass::Gemm::GemmType<ElementB, LayoutB>;
-    using MatMulType = Catlass::Gemm::GemmType<int32_t, Catlass::layout::RowMajor>;
-    using CType = Catlass::Gemm::GemmType<ElementC, LayoutC>;
+//     using AType = Catlass::Gemm::GemmType<ElementA, LayoutA>;
+//     using BType = Catlass::Gemm::GemmType<ElementB, LayoutB>;
+//     using MatMulType = Catlass::Gemm::GemmType<int32_t, Catlass::layout::RowMajor>;
+//     using CType = Catlass::Gemm::GemmType<ElementC, LayoutC>;
 
-    using LayoutScale = Catlass::layout::VectorLayout;
-    using LayoutPerTokenScale = Catlass::layout::VectorLayout;
+//     using LayoutScale = Catlass::layout::VectorLayout;
+//     using LayoutPerTokenScale = Catlass::layout::VectorLayout;
 
-    // --------- Epilogue
-    constexpr uint32_t ubStages = 2;
-    using EpilogueDispatchPolicy = Catlass::Epilogue::EpilogueAtlasA2PerTokenDequant<ubStages>;
-    using ScaleType = Catlass::Gemm::GemmType<float, LayoutScale>;
-    using PerTokenScaleType = Catlass::Gemm::GemmType<float, LayoutPerTokenScale>;
-    using RowBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
-    using BroadcastOneBlkType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
-    using OneBlkColumnBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
-    using EpilogueTileShape = Catlass::MatrixShape<32, 256>;
-    using TileRowBroadcastMul = Catlass::Epilogue::Tile::TileRowBroadcastMul<ArchTag, RowBroadcastMulType, EpilogueTileShape>;
-    using TileBroadcastOneBlk =
-        Catlass::Epilogue::Tile::TileBroadcastOneBlk<ArchTag, BroadcastOneBlkType, EpilogueTileShape::ROW>;
-    using TileOneBlkColumnBroadcastMul =
-        Catlass::Epilogue::Tile::TileOneBlkColumnBroadcastMul<ArchTag, OneBlkColumnBroadcastMulType, EpilogueTileShape>;
-    using TileCopy = Catlass::Epilogue::Tile::TileCopy<ArchTag, MatMulType, ScaleType, PerTokenScaleType, CType>;
-    using TileScheduler = Catlass::Epilogue::Tile::EpilogueHorizontalTileSwizzle;
+//     // --------- Epilogue
+//     constexpr uint32_t ubStages = 2;
+//     using EpilogueDispatchPolicy = Catlass::Epilogue::EpilogueAtlasA2PerTokenDequant<ubStages>;
+//     using ScaleType = Catlass::Gemm::GemmType<float, LayoutScale>;
+//     using PerTokenScaleType = Catlass::Gemm::GemmType<float, LayoutPerTokenScale>;
+//     using RowBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+//     using BroadcastOneBlkType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+//     using OneBlkColumnBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+//     using EpilogueTileShape = Catlass::MatrixShape<32, 256>;
+//     using TileRowBroadcastMul = Catlass::Epilogue::Tile::TileRowBroadcastMul<ArchTag, RowBroadcastMulType, EpilogueTileShape>;
+//     using TileBroadcastOneBlk =
+//         Catlass::Epilogue::Tile::TileBroadcastOneBlk<ArchTag, BroadcastOneBlkType, EpilogueTileShape::ROW>;
+//     using TileOneBlkColumnBroadcastMul =
+//         Catlass::Epilogue::Tile::TileOneBlkColumnBroadcastMul<ArchTag, OneBlkColumnBroadcastMulType, EpilogueTileShape>;
+//     using TileCopy = Catlass::Epilogue::Tile::TileCopy<ArchTag, MatMulType, ScaleType, PerTokenScaleType, CType>;
+//     using TileScheduler = Catlass::Epilogue::Tile::EpilogueHorizontalTileSwizzle;
 
-    using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
-        EpilogueDispatchPolicy, MatMulType, ScaleType, PerTokenScaleType, CType, TileRowBroadcastMul, TileBroadcastOneBlk,
-        TileOneBlkColumnBroadcastMul, TileCopy, TileScheduler>;
+//     using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
+//         EpilogueDispatchPolicy, MatMulType, ScaleType, PerTokenScaleType, CType, TileRowBroadcastMul, TileBroadcastOneBlk,
+//         TileOneBlkColumnBroadcastMul, TileCopy, TileScheduler>;
     
-    // --------- Epilogue
+//     // --------- Epilogue
     
-    // --------- BlockScheduler
-    using BlockScheduler = typename Catlass::Gemm::Block::DynamicGemmIdentityBlockSwizzle;
-    // --------- BlockScheduler
+//     // --------- BlockScheduler
+//     using BlockScheduler = typename Catlass::Gemm::Block::DynamicGemmIdentityBlockSwizzle;
+//     // --------- BlockScheduler
     
-    // --------- BlockMmad
-    using L1TileShape = Catlass::GemmShape<128, 256, 256>;
-    using L0TileShape = Catlass::GemmShape<128, 256, 64>;
-    constexpr uint32_t workspaceStages = 2;
-    constexpr uint32_t preloadStages = 1;
-    constexpr uint32_t l1Stages = 2;
-    constexpr uint32_t l0AStages = 2;
-    constexpr uint32_t l0BStages = 2;
-    constexpr uint32_t l0CStages = 1;
-    constexpr bool enableUnitFlag = false;
-    constexpr bool enableShuffleK = true;
-    using DispatchPolicy = Catlass::Gemm::MmadAtlasA2PreloadAsyncWithCallback<
-        preloadStages, l1Stages, l0AStages, l0BStages, l0CStages, enableUnitFlag, enableShuffleK>;
+//     // --------- BlockMmad
+//     using L1TileShape = Catlass::GemmShape<128, 256, 256>;
+//     using L0TileShape = Catlass::GemmShape<128, 256, 64>;
+//     constexpr uint32_t workspaceStages = 2;
+//     constexpr uint32_t preloadStages = 1;
+//     constexpr uint32_t l1Stages = 2;
+//     constexpr uint32_t l0AStages = 2;
+//     constexpr uint32_t l0BStages = 2;
+//     constexpr uint32_t l0CStages = 1;
+//     constexpr bool enableUnitFlag = false;
+//     constexpr bool enableShuffleK = true;
+//     using DispatchPolicy = Catlass::Gemm::MmadAtlasA2PreloadAsyncWithCallback<
+//         preloadStages, l1Stages, l0AStages, l0BStages, l0CStages, enableUnitFlag, enableShuffleK>;
     
-    using BlockMmad = Catlass::Gemm::Block::BlockMmad<DispatchPolicy, L1TileShape, L0TileShape, AType, BType, MatMulType>;
-    // --------- BlockMmad
+//     using BlockMmad = Catlass::Gemm::Block::BlockMmad<DispatchPolicy, L1TileShape, L0TileShape, AType, BType, MatMulType>;
+//     // --------- BlockMmad
 
-    // --------- Kernel
-    using ElementScale = float;
-    using ElementPerTokenScale = float;
+//     // --------- Kernel
+//     using ElementScale = float;
+//     using ElementPerTokenScale = float;
 
-    LayoutScale layoutScale{n};
-    LayoutPerTokenScale layoutPerTokenScale{m};
+//     LayoutScale layoutScale{n};
+//     LayoutPerTokenScale layoutPerTokenScale{m};
     
-    using MatmulKernel = Catlass::Gemm::Kernel::W8A8MatmulPerTokenPerChannelDequant<
-        BlockMmad, BlockEpilogue, BlockScheduler, workspaceStages, ElementScale, LayoutScale>;
-    typename MatmulKernel::Params params{
-        problemShape, 
-        gmA, layoutA, 
-        gmB, layoutB,  
-        gmScale, layoutScale, 
-        gmPerTokenScale, layoutPerTokenScale, 
-        gmC, layoutC, 
-        gmWQuant,
-        ptrDump};
-    // call a kernel
-    MatmulKernel matmul;
-    // --------- Kernel
-    matmul(params, resource);
-}
+//     using MatmulKernel = Catlass::Gemm::Kernel::W8A8MatmulPerTokenPerChannelDequant<
+//         BlockMmad, BlockEpilogue, BlockScheduler, workspaceStages, ElementScale, LayoutScale>;
+//     typename MatmulKernel::Params params{
+//         problemShape, 
+//         gmA, layoutA, 
+//         gmB, layoutB,  
+//         gmScale, layoutScale, 
+//         gmPerTokenScale, layoutPerTokenScale, 
+//         gmC, layoutC, 
+//         gmWQuant,
+//         ptrDump};
+//     // call a kernel
+//     MatmulKernel matmul;
+//     // --------- Kernel
+//     matmul(params, resource);
+// }
 
-template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
-    PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
-void LaunchPaddingPerTokenMatmulKernel(aclrtStream &stream, uint64_t fftsAddr, uint8_t *dA, uint8_t *dB, uint8_t *dC,
-    uint8_t *dW, uint8_t *dScale, uint8_t *dPerTokenScale, uint8_t *dTilingParams, TilingParams &tilingParams)
-{
-    // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
-    // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
-    // using RemovePaddingC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
-    // uint32_t m = tilingParams.m;
-    // uint32_t n = tilingParams.n;
-    // uint32_t k = tilingParams.k;
-    // uint32_t m1 = static_cast<uint32_t>(tilingParams.m1);
-    // uint32_t n1 = static_cast<uint32_t>(tilingParams.n1);
-    // uint32_t k1 = static_cast<uint32_t>(tilingParams.k1);
-    uint8_t *dwQuant = nullptr;
-    uint8_t *dWA = nullptr;
-    uint8_t *dWB = nullptr;
-    uint8_t *dWC = nullptr;
+// template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
+//     PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
+// void LaunchPaddingPerTokenMatmulKernel(aclrtStream &stream, uint64_t fftsAddr, uint8_t *dA, uint8_t *dB, uint8_t *dC,
+//     uint8_t *dW, uint8_t *dScale, uint8_t *dPerTokenScale, uint8_t *dTilingParams, TilingParams &tilingParams)
+// {
+//     // using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagA, ArchTag, ElementA, LayoutA>;
+//     // using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagB, ArchTag, ElementB, LayoutB>;
+//     // using RemovePaddingC = Catlass::Gemm::Kernel::PaddingBuilder<paddingTagC, ArchTag, ElementC, LayoutC>;
+//     // uint32_t m = tilingParams.m;
+//     // uint32_t n = tilingParams.n;
+//     // uint32_t k = tilingParams.k;
+//     // uint32_t m1 = static_cast<uint32_t>(tilingParams.m1);
+//     // uint32_t n1 = static_cast<uint32_t>(tilingParams.n1);
+//     // uint32_t k1 = static_cast<uint32_t>(tilingParams.k1);
+//     uint8_t *dwQuant = nullptr;
+//     uint8_t *dWA = nullptr;
+//     uint8_t *dWB = nullptr;
+//     uint8_t *dWC = nullptr;
     
-    size_t sizeWA = 0, sizeWB = 0;
-    size_t sizeWQuant = 0;
+//     size_t sizeWA = 0, sizeWB = 0;
+//     size_t sizeWQuant = 0;
 
-    dwQuant = dW;
-    // LiTileShape::M * coreNum * workspaceStages * LiTileShape::N
-    sizeWQuant = 128 * 24 * 256 * 2 * sizeof(int32_t);
-    dWA = dW + sizeWQuant;
-    // if constexpr (paddingTagA == PaddingTag::PADDING_BLOCK_ND) {
-    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, m1, k1);
-    // } else if constexpr (paddingTagA == PaddingTag::PADDING_ND) {
-    //     // Optimal bandwidth for 512 Byte aligned reads
-    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, 512 / sizeof(ElementA));
-    // } else if constexpr (paddingTagA == PaddingTag::PADDING_NZ) {
-    //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k);
-    // }
+//     dwQuant = dW;
+//     // LiTileShape::M * coreNum * workspaceStages * LiTileShape::N
+//     sizeWQuant = 128 * 24 * 256 * 2 * sizeof(int32_t);
+//     dWA = dW + sizeWQuant;
+//     // if constexpr (paddingTagA == PaddingTag::PADDING_BLOCK_ND) {
+//     //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, m1, k1);
+//     // } else if constexpr (paddingTagA == PaddingTag::PADDING_ND) {
+//     //     // Optimal bandwidth for 512 Byte aligned reads
+//     //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k, 512 / sizeof(ElementA));
+//     // } else if constexpr (paddingTagA == PaddingTag::PADDING_NZ) {
+//     //     sizeWA = PaddingBuilderA::Padding::GetWorkspaceSize(m, k);
+//     // }
 
-    dWB = dWA + sizeWA;
-    // if constexpr (paddingTagB == PaddingTag::PADDING_BLOCK_ND) {
-    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, k1, n1);
-    // } else if constexpr (paddingTagB == PaddingTag::PADDING_ND) {
-    //     // Optimal bandwidth for 512 Byte aligned reads
-    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, 512 / sizeof(ElementB));
-    // } else if constexpr (paddingTagB == PaddingTag::PADDING_NZ) {
-    //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n);
-    // }
+//     dWB = dWA + sizeWA;
+//     // if constexpr (paddingTagB == PaddingTag::PADDING_BLOCK_ND) {
+//     //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, k1, n1);
+//     // } else if constexpr (paddingTagB == PaddingTag::PADDING_ND) {
+//     //     // Optimal bandwidth for 512 Byte aligned reads
+//     //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n, 512 / sizeof(ElementB));
+//     // } else if constexpr (paddingTagB == PaddingTag::PADDING_NZ) {
+//     //     sizeWB = PaddingBuilderB::Padding::GetWorkspaceSize(k, n);
+//     // }
 
-    if constexpr (paddingTagC == PaddingTag::PADDING_ND) {
-        dWC = dWA + sizeWA + sizeWB;
-    }
-#if defined(ENABLE_ASCENDC_DUMP)
-    uint8_t *ptrDump{nullptr};
-    aclCheck(aclrtMalloc(reinterpret_cast<void **>(&ptrDump), ALL_DUMPSIZE, ACL_MEM_MALLOC_HUGE_FIRST));
-    // AscendC::InitDump(false, ALL_DUMPSIZE);
-    PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, 
-    LayoutC, paddingTagA, paddingTagB, paddingTagC>
-        <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams, ptrDump);
-    aclCheck(aclrtSynchronizeStream(stream));
-    Adx::AdumpPrintWorkSpace(ptrDump, ALL_DUMPSIZE, stream, "device_gemm");
-    aclCheck(aclrtFree(ptrDump));
-#else
-    PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
-        <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
-#endif
-}
+//     if constexpr (paddingTagC == PaddingTag::PADDING_ND) {
+//         dWC = dWA + sizeWA + sizeWB;
+//     }
+// #if defined(ENABLE_ASCENDC_DUMP)
+//     uint8_t *ptrDump{nullptr};
+//     aclCheck(aclrtMalloc(reinterpret_cast<void **>(&ptrDump), ALL_DUMPSIZE, ACL_MEM_MALLOC_HUGE_FIRST));
+//     // AscendC::InitDump(false, ALL_DUMPSIZE);
+//     PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, 
+//     LayoutC, paddingTagA, paddingTagB, paddingTagC>
+//         <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams, ptrDump);
+//     aclCheck(aclrtSynchronizeStream(stream));
+//     Adx::AdumpPrintWorkSpace(ptrDump, ALL_DUMPSIZE, stream, "device_gemm");
+//     aclCheck(aclrtFree(ptrDump));
+// #else
+//     PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
+//         <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
+// #endif
+// }
 
 
 template <TemplateBasicTypeForClass>
@@ -295,8 +295,96 @@ public:
         }
         if ASCEND_IS_AIC {
             // TODO    
-            PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
-                <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
+            // PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
+            //     <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
+            uint32_t m = tilingData->matmulTiling.M;
+            uint32_t n = tilingData->matmulTiling.N;
+            uint32_t k = tilingData->matmulTiling.Ka;
+            uint32_t m1 = tilingData->matmulTiling.baseM;
+            uint32_t n1 = tilingData->matmulTiling.baseN;
+            uint32_t k1 = tilingData->matmulTiling.baseK;
+            uint32_t swizzleOffset = 3;
+            uint32_t swizzleDirection = 0;
+
+            Catlass::GemmCoord problemShape(m, n, k);
+            LayoutA layoutA{m, k, strideA};
+            LayoutB layoutB{k, n, strideB};
+            LayoutC layoutC{m, n, strideC};
+
+            using AType = Catlass::Gemm::GemmType<ElementA, LayoutA>;
+            using BType = Catlass::Gemm::GemmType<ElementB, LayoutB>;
+            using MatMulType = Catlass::Gemm::GemmType<int32_t, Catlass::layout::RowMajor>;
+            using CType = Catlass::Gemm::GemmType<ElementC, LayoutC>;
+
+            using LayoutScale = Catlass::layout::VectorLayout;
+            using LayoutPerTokenScale = Catlass::layout::VectorLayout;
+
+            // --------- Epilogue
+            constexpr uint32_t ubStages = 2;
+            using EpilogueDispatchPolicy = Catlass::Epilogue::EpilogueAtlasA2PerTokenDequant<ubStages>;
+            using ScaleType = Catlass::Gemm::GemmType<float, LayoutScale>;
+            using PerTokenScaleType = Catlass::Gemm::GemmType<float, LayoutPerTokenScale>;
+            using RowBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+            using BroadcastOneBlkType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+            using OneBlkColumnBroadcastMulType = Catlass::Gemm::GemmType<float, Catlass::layout::RowMajor>;
+            using EpilogueTileShape = Catlass::MatrixShape<32, 256>;
+            using TileRowBroadcastMul = Catlass::Epilogue::Tile::TileRowBroadcastMul<ArchTag, RowBroadcastMulType, EpilogueTileShape>;
+            using TileBroadcastOneBlk =
+                Catlass::Epilogue::Tile::TileBroadcastOneBlk<ArchTag, BroadcastOneBlkType, EpilogueTileShape::ROW>;
+            using TileOneBlkColumnBroadcastMul =
+                Catlass::Epilogue::Tile::TileOneBlkColumnBroadcastMul<ArchTag, OneBlkColumnBroadcastMulType, EpilogueTileShape>;
+            using TileCopy = Catlass::Epilogue::Tile::TileCopy<ArchTag, MatMulType, ScaleType, PerTokenScaleType, CType>;
+            using TileScheduler = Catlass::Epilogue::Tile::EpilogueHorizontalTileSwizzle;
+
+            using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
+                EpilogueDispatchPolicy, MatMulType, ScaleType, PerTokenScaleType, CType, TileRowBroadcastMul, TileBroadcastOneBlk,
+                TileOneBlkColumnBroadcastMul, TileCopy, TileScheduler>;
+            
+            // --------- Epilogue
+            
+            // --------- BlockScheduler
+            using BlockScheduler = typename Catlass::Gemm::Block::DynamicGemmIdentityBlockSwizzle;
+            // --------- BlockScheduler
+            
+            // --------- BlockMmad
+            using L1TileShape = Catlass::GemmShape<128, 256, 256>;
+            using L0TileShape = Catlass::GemmShape<128, 256, 64>;
+            constexpr uint32_t workspaceStages = 2;
+            constexpr uint32_t preloadStages = 1;
+            constexpr uint32_t l1Stages = 2;
+            constexpr uint32_t l0AStages = 2;
+            constexpr uint32_t l0BStages = 2;
+            constexpr uint32_t l0CStages = 1;
+            constexpr bool enableUnitFlag = false;
+            constexpr bool enableShuffleK = true;
+            using DispatchPolicy = Catlass::Gemm::MmadAtlasA2PreloadAsyncWithCallback<
+                preloadStages, l1Stages, l0AStages, l0BStages, l0CStages, enableUnitFlag, enableShuffleK>;
+            
+            using BlockMmad = Catlass::Gemm::Block::BlockMmad<DispatchPolicy, L1TileShape, L0TileShape, AType, BType, MatMulType>;
+            // --------- BlockMmad
+
+            // --------- Kernel
+            using ElementScale = float;
+            using ElementPerTokenScale = float;
+
+            LayoutScale layoutScale{n};
+            LayoutPerTokenScale layoutPerTokenScale{m};
+            
+            using MatmulKernel = Catlass::Gemm::Kernel::W8A8MatmulPerTokenPerChannelDequant<
+                BlockMmad, BlockEpilogue, BlockScheduler, workspaceStages, ElementScale, LayoutScale>;
+            typename MatmulKernel::Params params{
+                problemShape, 
+                gmA, layoutA, 
+                gmB, layoutB,  
+                gmScale, layoutScale, 
+                gmPerTokenScale, layoutPerTokenScale, 
+                gmC, layoutC, 
+                gmWQuant,
+                ptrDump};
+            // call a kernel
+            MatmulKernel matmul;
+            // --------- Kernel
+            matmul(params, resource);
         }
     }
 private:
