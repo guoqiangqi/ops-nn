@@ -27,78 +27,124 @@ constexpr size_t INDEX_DATAFORMAT = 0;
 constexpr size_t NCDHW_DIM_NUM = 5;
 constexpr size_t CDHW_DIM_NUM = 4;
 
+/**
+ * @brief 提取的输入合法性校验辅助函数
+ * @param context 推理上下文，用于日志输出和节点信息获取
+ * @param gradShape y_grad输入的shape指针
+ * @param xShape x输入的shape指针
+ * @param dataFormatStr 数据格式字符串（NCDHW/NDHWC）
+ * @return ge::GRAPH_SUCCESS 校验通过；ge::GRAPH_FAILED 校验失败（含详细日志）
+ */
+static ge::graphStatus CheckInputValidity(gert::InferShapeContext* context, 
+                                         const gert::Shape* gradShape, 
+                                         const gert::Shape* xShape, 
+                                         const std::string& dataFormatStr) {
+    // 1. 校验数据格式合法性
+    if (!(dataFormatStr == "NCDHW" || dataFormatStr == "NDHWC")) {
+        OP_LOGE(context->GetNodeName(), 
+                "ATTR dataFormat is %s, expect [NDHWC] or [NCDHW].", 
+                dataFormatStr.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    // 2. 校验输入维度数合法性
+    size_t gradDimNum = gradShape->GetDimNum();
+    size_t xDimNum = xShape->GetDimNum();
+    bool dimNumValid = ((xDimNum == NCDHW_DIM_NUM) && (gradDimNum == NCDHW_DIM_NUM)) ||
+                       ((xDimNum == CDHW_DIM_NUM) && (gradDimNum == CDHW_DIM_NUM));
+    if (!dimNumValid) {
+        OP_LOGE(context->GetNodeName(),
+                "Input dim num should be %lu or %lu, actual: xDim=%lu, gradDim=%lu",
+                NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum);
+        return ge::GRAPH_FAILED;
+    }
+
+    // 3. 校验NC维度一致性
+    uint32_t cPosIdx = (dataFormatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
+    uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetDim(0);
+    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetDim(0);
+    
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
+            "wyh-debug: xDimNum(%lu), cPosIdx(%lu), gradNDim(%lu), xNDim(%lu)", 
+            xDimNum, cPosIdx, gradNDim, xNDim);
+
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
+            "wyh-debug: ygrad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)",  
+            gradShape->GetDim(0),gradShape->GetDim(1),gradShape->GetDim(2),gradShape->GetDim(3),gradShape->GetDim(4),
+            xShape->GetDim(0),xShape->GetDim(1),xShape->GetDim(2),xShape->GetDim(3),xShape->GetDim(4));
+    
+    uint64_t xCDim = xShape->GetDim(cPosIdx);
+    uint64_t gradCDim = gradShape->GetDim(cPosIdx);
+    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
+            "NC: grad(%lu,%lu), x(%lu,%lu)", gradNDim, gradCDim, xNDim, xCDim);
+
+    if ((xNDim != gradNDim) || (xCDim != gradCDim)) {
+        OP_LOGE(context->GetNodeName(), 
+                "Input N/C dim mismatch: grad(N=%lu,C=%lu), x(N=%lu,C=%lu)",
+                gradNDim, gradCDim, xNDim, xCDim);
+        return ge::GRAPH_FAILED;
+    }
+
+    // 所有校验通过
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace
 
 namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext* context)
 {
-    // input 1, y_grad shape
+    // input 1: y_grad shape
     OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: enter infershape");
     const gert::Shape* gradShape = context->GetInputShape(Y_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
-    // input 2, x shape
-    const gert::Shape* xShape = context->GetInputShape(X_INDEX);  // 1
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape); 
+
+    // input 2: x shape
+    const gert::Shape* xShape = context->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
     // output shape
-    gert::Shape* xGradShape = context->GetOutputShape(X_GRAD_INDEX);  // 1
+    gert::Shape* xGradShape = context->GetOutputShape(X_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xGradShape);
 
     // attributes ptr
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    // check dataFormat
+    // 获取数据格式属性
     const char* dataFormat = attrs->GetAttrPointer<char>(INDEX_DATAFORMAT);
     OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
     std::string dataFormatStr = dataFormat;
-    OP_CHECK_IF(!(dataFormatStr == "NCDHW" || dataFormatStr == "NDHWC"),
-            OP_LOGE(context->GetNodeName(), "ATTR dataFormat is %s ,expect [NDHWC] or [NCDHW].", dataFormatStr),
-            return false);
 
-    // get y_gard, x shapes
-    size_t gradDimNum = gradShape->GetDimNum();
+
+    
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        ge::graphStatus checkStatus = CheckInputValidity(context, gradShape, xShape, dataFormatStr);
+        if (checkStatus != ge::GRAPH_SUCCESS) {
+            OP_LOGE(context->GetNodeName(), "Input validity check failed!");
+            return GRAPH_FAILED;
+        }
+    }
+
+    // 维度数赋值
     size_t xDimNum = xShape->GetDimNum();
-
-    // xDimNum should be 5 or 4
-    OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
-            ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
-            OP_LOGE(context->GetNodeName(),
-                    "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
-                    NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
-            return false);
-
     xGradShape->SetDimNum(xDimNum);
 
-    // Input NCDim should be equal
-    uint32_t cPosIdx = (dataFormatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
-    uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetDim(0);
-    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetDim(0);
-    std::cout << "data format is " << dataFormatStr << std::endl;
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: xDimNum(%lu), cPosIdx(%lu), gradNDim(%lu), xNDim(%lu)", xDimNum, cPosIdx, gradNDim, xNDim);
-
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: ygrad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)",  
-        gradShape->GetDim(0),gradShape->GetDim(1),gradShape->GetDim(2),gradShape->GetDim(3),gradShape->GetDim(4),
-        xShape->GetDim(0),xShape->GetDim(1),xShape->GetDim(2),xShape->GetDim(3),xShape->GetDim(4));
-    uint64_t xCDim = xShape->GetDim(cPosIdx);
-    uint64_t gradCDim = gradShape->GetDim(cPosIdx);
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "NC: grad(%lu,%lu), x(%lu,%lu)", gradNDim, gradCDim, xNDim, xCDim);
-    OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
-                OP_LOGE(context->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
-                        gradNDim, gradCDim, xNDim, xCDim),
-                return false);
-
+    // 未知rank处理
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: entering IsUnknownRank");
         Ops::Base::SetUnknownRank(*xGradShape);
         return ge::GRAPH_SUCCESS;
     }
 
+    // 输出shape赋值+0维度校验
     for (size_t i = 0; i < xDimNum; ++i) {
         OP_CHECK_IF(xShape->GetDim(i) == 0,
-                    OP_LOGE(context->GetNodeName(), "Input x shape cannot be 0."), return false);
+                    OP_LOGE(context->GetNodeName(), "Input x shape dim %lu is 0.", i), 
+                    return GRAPH_FAILED);
         xGradShape->SetDim(i, xShape->GetDim(i));
     }
+
     OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: about to success");
     return GRAPH_SUCCESS;
 }
@@ -107,15 +153,18 @@ static graphStatus InferDtype4AdaptiveAvgPool3dGrad(gert::InferDataTypeContext* 
 {   
     auto gradDataType = context->GetInputDataType(Y_GRAD_INDEX);
     auto xDataType = context->GetInputDataType(X_INDEX);
-    // 校验 grad dtype 和 x
-    OP_CHECK_IF(
-        xDataType != gradDataType,
-        OP_LOGE(context->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
-        return GRAPH_FAILED);
-    OP_CHECK_IF(
-        (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
-        OP_LOGE(context->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
-        return ge::GRAPH_FAILED);
+    
+    // 校验输入数据类型一致性
+    OP_CHECK_IF(xDataType != gradDataType,
+                OP_LOGE(context->GetNodeName(), "Data type mismatch: x(%d) != grad(%d)",
+                        xDataType, gradDataType),
+                return GRAPH_FAILED);
+    
+    // 校验数据类型合法性
+    OP_CHECK_IF((xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
+                OP_LOGE(context->GetNodeName(), "Data type invalid: x(%d), expect fp32/fp16/bf16.",
+                        xDataType),
+                return ge::GRAPH_FAILED);
     
     context->SetOutputDataType(X_GRAD_INDEX, xDataType);
     OP_LOGI("InferDtype4AdaptiveAvgPool3dGrad", "wyh-debug:  data type checked");
