@@ -36,7 +36,7 @@ public:
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value);
-    __aicore__ inline void Process();
+    __aicore__ inline void Process(__gm__ T* y);
 
 private:
     __aicore__ inline void CopyTensor();
@@ -128,7 +128,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process()
+__aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T* y)
 {
     // 将x复制搬运到y上
     CopyTensor();
@@ -151,7 +151,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process()
     GetUintDivMagicAndShift(magic_q, shift_q, q);
 
     // 执行index_fill核心逻辑
-    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, (__gm__ T*)yGm_.GetPhyAddr(),
+    AscendC::Simt::VF_CALL<IndexFillSimtCompute<T, INDEX_TYPE, COM_T>>(AscendC::Simt::Dim3{THREAD_NUM}, y,
         (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
 }
 

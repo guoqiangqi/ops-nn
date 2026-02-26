@@ -33,12 +33,12 @@ extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
-        op.Process();
+        op.Process((__gm__ DTYPE_Y*)y);
     } else if (TILING_KEY_IS(INDEX_FILL_SIMT_INT64_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10012", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
-        op.Process();
+        op.Process((__gm__ DTYPE_Y*)y);
     }
 }
