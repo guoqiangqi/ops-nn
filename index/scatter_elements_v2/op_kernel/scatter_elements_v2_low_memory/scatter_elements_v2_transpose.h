@@ -35,13 +35,11 @@
 #define SCATTER_ELEMENTS_TRANSPOSE_H
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "transpose_tile_forward.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
-constexpr uint32_t CACHE_CAPACITY = 16384;
-constexpr uint32_t BYTE_ALIGNMENT = 32;
-constexpr uint32_t BASE_TILE_SIZE = 128;
 
 template <typename T, typename U, const uint32_t MODE>
 class ScatterElementsBatchTranspose {

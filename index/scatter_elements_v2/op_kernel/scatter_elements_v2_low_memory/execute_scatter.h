@@ -34,7 +34,6 @@ public:
         this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
         this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
         this->workspace = workspace;
-        this->x = x;
 
         this->batchSize = tilingData->batchSize;
         this->xDim0 = tilingData->xDim0;
@@ -43,9 +42,9 @@ public:
         this->indicesDim1 = tilingData->indicesDim1;
         this->updatesDim0 = tilingData->updatesDim0;
         this->updatesDim1 = tilingData->updatesDim1;
-        this->modeFlag = tilingData->modeFlag;
+        this->mode = tilingData->mode;
         this->coreNums = tilingData->coreNums;
-        this->dim = tilingData->dim;
+        this->dim = tilingData->realDim;
         this->updatesIsScalar = tilingData->updatesIsScalar;
         
         TPipe* pipe = tPipe;
@@ -66,7 +65,7 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
-            this->ProcessMiddleDimBatchSizeN();
+            // this->ProcessMiddleDimBatchSizeN();
         }
     }
 
@@ -132,8 +131,6 @@ public:
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
             transposeDataTileBackward.Process();
-
-
         }
 
     }
@@ -150,7 +147,6 @@ public:
     }
 
 private:
-    GM_ADDR x;
     GM_ADDR workspace;
     GlobalTensor<T> xGm;
     GlobalTensor<T> updatesGm;
@@ -162,7 +158,7 @@ private:
     uint64_t indicesDim1 = 0; // indices.shape[1]
     uint64_t updatesDim0 = 0; // updates.shape[0]
     uint64_t updatesDim1 = 0; // updates.shape[1]
-    uint32_t modeFlag; // 0: scatter, 1: scatter_add
+    uint32_t mode; // 0: scatter, 1: scatter_add
     uint32_t coreNums;
     uint32_t dim; // 1: 中间轴scatter 2: 最后轴scatter
     uint32_t updatesIsScalar;// 0: 非scalar 1: scalar
