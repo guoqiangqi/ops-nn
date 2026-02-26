@@ -75,6 +75,11 @@ void MaxPool3DGradNCDHWBigKernelTiling::DoUBTiling()
     // isSigOut_ = (inputData.outShape[D_DIM] == 1 && inputData.outShape[H_DIM] == 1 && inputData.outShape[W_DIM] == 1) ? 1 : 0;
 }
 
+void MaxPool3DGradNCDHWBigKernelTiling::SetTilingData()
+{
+    tilingData_
+}
+
 ge::graphStatus MaxPool3DGradNCDHWBigKernelTiling::DoOpTiling()
 {
     return base->DoOpTiling(context_);

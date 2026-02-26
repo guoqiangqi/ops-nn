@@ -20,7 +20,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/load_store_utils.h"
-#include "../max_pool3d_grad_tiling_struct.h"
+#include "../max_pool3d_grad_struct.h"
 #include "../max_pool3d_grad_big_kernel_impl_simd.h"
 
 namespace MaxPool3DGradBigKernel

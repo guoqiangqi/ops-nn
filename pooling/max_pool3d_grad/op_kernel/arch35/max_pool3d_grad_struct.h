@@ -9,12 +9,15 @@
  */
 
  /* !
- * \file max_pool3d_grad_tiling_struct.h
+ * \file max_pool3d_grad_struct.h
  * \brief max_pool3d_grad  tiling data
  */
 
-#ifndef MAX_POOL_3D_GRAD_TILING_DATA_H
-#define MAX_POOL_3D_GRAD_TILING_DATA_H
+#ifndef MAX_POOL_3D_GRAD_STRUCT_H
+#define MAX_POOL_3D_GRAD_STRUCT_H
+
+#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace MaxPool3DGradTiling{
 class MaxPool3DGradNCDHWBigKernelTilingData {
@@ -73,3 +76,4 @@ public:
     int64_t wDilation = 0;
 };
 }
+#endif //MAX_POOL_3D_GRAD_STRUCT_H
