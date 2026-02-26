@@ -51,7 +51,8 @@ public:
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(U) + CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<uint32_t>();
+        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t) + CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
+        // gatherIndices固定使用后面的1/3 UB
     }
     
     /**
@@ -77,8 +78,8 @@ public:
     }
 
     __aicore__ inline void Process() {
-        this->InitGatherIndices();
-        this->PIPE_V_S();
+        // this->InitGatherIndices();
+        // this->PIPE_V_S();
         if (this->tileCols >= this->rows) { // 该块transpose时，列数大于等于行数，按列分核
             this->CoreSplitByColumns();
         } else {

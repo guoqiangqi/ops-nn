@@ -50,7 +50,7 @@ public:
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<T>(); // 在有需要时原地cast
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<T>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(T) + CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<uint32_t>();
+        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t) + CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
     }
     
     /**
@@ -76,8 +76,8 @@ public:
     }
 
     __aicore__ inline void Process() {
-        this->InitGatherIndices();
-        this->PIPE_V_S();
+        // this->InitGatherIndices();
+        // this->PIPE_V_S();
         if (this->cols >= this->rows) { 
             // workspace上的列数超过行数，按列分核
             this->CoreSplitByColumns();

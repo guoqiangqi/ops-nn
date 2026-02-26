@@ -82,7 +82,8 @@ public:
         ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
         ScatterElementsV2NS::TransposeTileBackward<T, T> transposeDataTileBackward; // 用于将var和updates从workspace转置回来
         ScatterElementsV2NS::ScatterElementsMteBase<T, U> scatterElementsMteBase; // 用于scatter
-        
+        this->InitGatherIndices();
+
         uint32_t coreId = 0;
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
@@ -144,6 +145,34 @@ public:
         scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
         scatterElementsMteBase.SetCoreNums(this->coreNums);
         scatterElementsMteBase.Process();
+    }
+
+    /**
+     * @brief 初始化gatherIndices，用于transpose时的gather操作，固定操作128 * 128
+     */
+    __aicore__ inline void InitGatherIndices() {
+        // rows = 128, cols = 128
+        uint32_t taskRows = BASE_TILE_SIZE;
+        uint32_t taskCols = BASE_TILE_SIZE;
+        uint32_t ubStart = CACHE_CAPACITY * sizeof(int32_t) + CACHE_CAPACITY * sizeof(int32_t);
+        auto offsetLocal = this->allUbLocal[ubStart].template ReinterpretCast<int32_t>();
+        Duplicate(offsetLocal, 0, taskRows * taskCols);
+        PipeBarrier<PIPE_V>();
+        CreateVecIndex(offsetLocal, 0, taskRows);
+        PipeBarrier<PIPE_V>();
+        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
+        PipeBarrier<PIPE_V>();
+        for (uint64_t i = 1; i < taskCols; i++) {
+            Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
+            PipeBarrier<PIPE_V>();
+            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
+            PipeBarrier<PIPE_V>();
+        }
+
+        // 等待初始化完成
+        event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIDVToS);
+        WaitFlag<HardEvent::V_S>(eventIDVToS);
     }
 
 private:
