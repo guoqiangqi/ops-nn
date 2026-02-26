@@ -53,7 +53,7 @@ protected:
     uint64_t InferHiL1(uint64_t hoL1, int64_t hi) const;
     void SetPBufferRes();
     void PrintRanges(std::vector<uint64_t> inputRanges, std::string rangeName) const;
-    bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0);
+    bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0) const;
     ConvTilingBase* tilingIns_ = nullptr;
     PBufferParams dbValue;
     uint64_t fMapDTypeSize = 0;
