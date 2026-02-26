@@ -91,8 +91,21 @@ public:
             coreRows * scaleNumAlign);
         xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * mPerCore * numN, coreRows * numN);
 
-        // Init buffers for tile processing
-        uint64_t yBufPerTile = isFp4 ? (baseNAlign / 2) : baseNAlign;
+        // Init buffers for tile processing.
+        // For FP4: vfComputeDataFP4 writes dataLoopNum*2*OUT_ELE_NUM_ONE_BLK bytes per call via DIST_PACK4_B32
+        // (minimum 2*64=128 bytes when dataLoopNum=1). When baseNAlign/2 < 128 (e.g., baseN=64 -> 32 bytes),
+        // the actual write exceeds the nominal buffer size, causing UB overflow.
+        // Note: normOut is always bfloat16_t in this kernel.
+        uint64_t yBufPerTile;
+        if (isFp4) {
+            uint32_t vlForBF16_r = VL_SIZE / sizeof(bfloat16_t);
+            uint16_t dataLoopNum_r = static_cast<uint16_t>((baseN + vlForBF16_r * 2 - 1) / (vlForBF16_r * 2));
+            uint64_t fp4WriteStride_r = static_cast<uint64_t>(dataLoopNum_r) * 2 * OUT_ELE_NUM_ONE_BLK;
+            uint64_t fp4NominalStride_r = baseNAlign / 2;
+            yBufPerTile = (fp4WriteStride_r > fp4NominalStride_r) ? fp4WriteStride_r : fp4NominalStride_r;
+        } else {
+            yBufPerTile = baseNAlign;
+        }
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(inQueueGamma, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));

@@ -173,13 +173,20 @@ __simd_vf__ inline void vfComputeMaxExp(
     RegTensor<uint16_t> emaskFP16, emaskBF16;
     Duplicate(emaskFP16, FP16_EMASK_AND_INF_VAL);
     Duplicate(emaskBF16, BF16_EMASK_AND_INF_VAL);
-    MaskReg maskAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
+    // mask0: covers valid positions of x0 after DIST_DINTLV_B16 (first xElemNum/2 positions)
+    // mask1: covers valid positions of x1 after DIST_DINTLV_B16 (next xElemNum/2 positions)
+    // Using MaskDeInterleave (same pattern as vfComputeMaxExpCeilAlg) to create per-half masks
+    // that exclude stale deinterleaved data in positions xElemNum/2..xElemNum-1.
     MaskReg mask0, mask1, mask0FP16NanInf, mask1FP16NanInf;
     UnalignReg uReg;
-    RegTensor<uint16_t> zeroExp;
-    Duplicate(zeroExp, static_cast<uint16_t>(0));
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
+        // Consume two UpdateMask entries (matching the DataCopy load stride of vlForT*2),
+        // then split into per-half masks via MaskDeInterleave.
+        // After DIST_DINTLV_B16, x0[0..xElemNum/2-1] hold even-indexed valid data and
+        // x1[0..xElemNum/2-1] hold odd-indexed valid data.  MaskDeInterleave produces
+        // mask0 covering positions 0..xElemNum/2-1 and mask1 covering the same range
+        // but offset appropriately, so Max/ReduceMaxWithDataBlock only see valid elements.
         mask0 = UpdateMask<T>(xElemNum);
         mask1 = UpdateMask<T>(xElemNum);
         MaskDeInterleave<T>(mask0, mask1, mask0, mask1);
@@ -198,17 +205,13 @@ __simd_vf__ inline void vfComputeMaxExp(
             Select(exp0, emaskBF16, exp0, mask0FP16NanInf);
             Select(exp1, emaskBF16, exp1, mask1FP16NanInf);
         } else {
+            // BF16 path: use per-half masks to avoid stale deinterleaved positions.
             And(exp0, (RegTensor<uint16_t>&)x0, emaskBF16, mask0);
             And(exp1, (RegTensor<uint16_t>&)x1, emaskBF16, mask1);
         }
-        // Zero inactive lanes to prevent stale data from corrupting ReduceMax.
-        // After Select, inactive lanes in exp0/exp1 are zero.
-        // Use maskAllB16 for Max so maxExp inactive lanes also become zero
-        // (max(0,0)=0), preventing stale maxExp data from corrupting ReduceMaxWithDataBlock.
-        Select(exp0, exp0, zeroExp, mask0);
-        Select(exp1, exp1, zeroExp, mask1);
-        Max(maxExp, exp0, exp1, maskAllB16);
-        ReduceMaxWithDataBlock(maxExp, maxExp, maskAllB16);
+        // Max and ReduceMax use mask0 (covers valid half): stale positions are not included.
+        Max(maxExp, exp0, exp1, mask0);
+        ReduceMaxWithDataBlock(maxExp, maxExp, mask0);
         DataCopyUnAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxExpOutAddr, maxExp, uReg, numVRegBlocks);
     }
     DataCopyUnAlignPost(maxExpOutAddr, uReg, 0);

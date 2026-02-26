@@ -164,8 +164,18 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     uint64_t flMaxExpBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
     uint64_t flInvScaleBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
 
-    // FP4 output: y is numColAlign/2 bytes per row; FP8: numColAlign bytes per row
-    uint64_t yBytesPerRow = isFp4 ? (numColAlign / 2) : numColAlign;
+    // FP4 output: y UB stride per row.
+    // The kernel's vfComputeDataFP4 writes dataLoopNum*2*OUT_ELE_NUM_ONE_BLK bytes per row via
+    // DIST_PACK4_B32 (minimum 2*64=128 bytes). normOut is always bf16, so vlForBF16=vRegSize/2.
+    // For small numCol (e.g., 96 -> nominal 48 bytes), the actual write exceeds numColAlign/2,
+    // so use the larger value to avoid UB overflow in rowFactor computation.
+    constexpr uint64_t OUT_ELE_NUM_ONE_BLK_HOST = 64;
+    uint64_t vlForBF16_host = vRegSize / 2; // bfloat16_t is 2 bytes
+    uint64_t dataLoopNum_host = CeilDiv(numCol, vlForBF16_host * 2);
+    uint64_t fp4WriteStride_host = dataLoopNum_host * 2 * OUT_ELE_NUM_ONE_BLK_HOST;
+    uint64_t fp4NominalStride_host = numColAlign / 2;
+    uint64_t yBytesPerRow = isFp4 ? (fp4WriteStride_host > fp4NominalStride_host ? fp4WriteStride_host : fp4NominalStride_host)
+                                   : numColAlign;
 
     // Per-row cost (buffers multiplied by rowFactor):
     uint64_t fullLoadPerRow =
@@ -244,8 +254,18 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
             uint64_t maxExpBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
             uint64_t invScaleBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
 
-            // FP4 output: baseNAlign/2 bytes per tile; FP8: baseNAlign bytes per tile
-            uint64_t yTileBufSize = isFp4 ? (baseNAlign / 2) : baseNAlign;
+            // FP4 output: actual y UB bytes per tile (accounting for DIST_PACK4_B32 minimum write).
+            // normOut is always bf16, so vlForBF16=vRegSize/2.
+            uint64_t yTileBufSize;
+            if (isFp4) {
+                uint64_t vlForBF16_r = vRegSize / 2;
+                uint64_t dataLoopNum_r = CeilDiv(nextBaseN, vlForBF16_r * 2);
+                uint64_t fp4WriteStride_r = dataLoopNum_r * 2 * OUT_ELE_NUM_ONE_BLK_HOST;
+                uint64_t fp4NominalStride_r = baseNAlign / 2;
+                yTileBufSize = fp4WriteStride_r > fp4NominalStride_r ? fp4WriteStride_r : fp4NominalStride_r;
+            } else {
+                yTileBufSize = baseNAlign;
+            }
 
             uint64_t neededUb =
                 baseNAlign * curElementByte * DOUBLE_BUFFER_NUM * 2 + // x1+x2 double buffer

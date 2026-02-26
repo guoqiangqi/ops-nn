@@ -74,8 +74,25 @@ public:
         uint16_t binAddQuotientLoop = (binAddQuotient + VL_FP32 - 1) / VL_FP32;
         uint32_t binAddBufLen = (binAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32 * sizeof(float);
 
-        // y buffer size per row depends on FP4 vs FP8
-        uint64_t yBufPerRow = isFp4 ? (numColAlign / 2) : numColAlign;
+        // y buffer size per row depends on FP4 vs FP8.
+        // For FP4: vfComputeDataFP4 uses DIST_PACK4_B32 DataCopy which writes a minimum of
+        // 2 * OUT_ELE_NUM_ONE_BLK = 128 bytes per VF-loop iteration (2 calls x 64 bytes each).
+        // When numColAlign/2 < 128 (e.g., numCol=96 -> numColAlign/2=48), the actual UB bytes
+        // written per row exceed the nominal stride, corrupting adjacent rows' y data.
+        // Fix: use the actual write stride as the y UB stride per row.
+        // Note: normOut is always bfloat16_t in this kernel, so vlForT = VL_SIZE/2.
+        uint64_t yBufPerRow;
+        if (isFp4) {
+            uint32_t vlForBF16 = VL_SIZE / sizeof(bfloat16_t);
+            uint16_t dataLoopNum = static_cast<uint16_t>((numCol + vlForBF16 * 2 - 1) / (vlForBF16 * 2));
+            uint64_t fp4WriteStride = static_cast<uint64_t>(dataLoopNum) * 2 * OUT_ELE_NUM_ONE_BLK;
+            uint64_t fp4NominalStride = numColAlign / 2;
+            yBufPerRow = (fp4WriteStride > fp4NominalStride) ? fp4WriteStride : fp4NominalStride;
+        } else {
+            yBufPerRow = numColAlign;
+        }
+        // Store yUbStride for MxQuantize and CopyOutY.
+        yUbStride = yBufPerRow;
 
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
@@ -398,8 +415,11 @@ private:
             }
 
             // Quantize data
+            // For FP4: use yUbStride (not numColAlign/2) as the per-row UB offset.
+            // vfComputeDataFP4 writes 2*OUT_ELE_NUM_ONE_BLK*dataLoopNum bytes via DIST_PACK4_B32;
+            // using numColAlign/2 would cause rows to overlap when numColAlign/2 < 128.
             if constexpr (IsSameType<U, fp4x2_e2m1_t>::value || IsSameType<U, fp4x2_e1m2_t>::value) {
-                __local_mem__ uint8_t* curY = (__local_mem__ uint8_t*)yLocal.GetPhyAddr() + row * (numColAlign / 2);
+                __local_mem__ uint8_t* curY = (__local_mem__ uint8_t*)yLocal.GetPhyAddr() + row * yUbStride;
                 vfComputeDataFP4<bfloat16_t, U>(curNormOut, invScaleAddr, curY, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
             } else {
                 __local_mem__ int8_t* curY = (__local_mem__ int8_t*)yLocal.GetPhyAddr() + row * numColAlign;
@@ -411,11 +431,26 @@ private:
     __aicore__ inline void CopyOutXOut(uint64_t offset, uint32_t curRows)
     {
         LocalTensor<T> xOutLocal = outQueueXOut.DeQue<T>();
-        DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(numCol * sizeof(T)),
-            static_cast<uint32_t>((numColAlign - numCol) * sizeof(T)),
-            0, 0};
-        DataCopyPad(xOutGm[offset], xOutLocal, copyParams);
+        uint32_t colBytes = static_cast<uint32_t>(numCol * sizeof(T));
+        uint32_t colAlignBytes = static_cast<uint32_t>(numColAlign * sizeof(T));
+        if (colBytes % BLOCK_SIZE == 0) {
+            // len is block-aligned: use multi-row DataCopyPad directly (fast path).
+            DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
+                colBytes,
+                colAlignBytes - colBytes,
+                0, 0};
+            DataCopyPad(xOutGm[offset], xOutLocal, copyParams);
+        } else {
+            // len is NOT block-aligned: multi-row DataCopyPad with unaligned blockLen
+            // silently corrupts rows beyond the first on Ascend950.
+            // Fall back to one-row-at-a-time copies which are always safe.
+            for (uint32_t r = 0; r < curRows; r++) {
+                uint64_t gmRowOffset = offset + r * numCol;
+                uint64_t ubRowOffset = r * numColAlign;
+                DataCopyExtParams copyParams{1, colBytes, 0, 0, 0};
+                DataCopyPad(xOutGm[gmRowOffset], xOutLocal[ubRowOffset], copyParams);
+            }
+        }
         outQueueXOut.FreeTensor(xOutLocal);
     }
 
@@ -424,11 +459,26 @@ private:
         LocalTensor<uint8_t> yLocal = outQueueY.DeQue<uint8_t>();
         if (isFp4) {
             uint64_t yGmOffset = offset / 2; // FP4 pack: 2 elems per byte
-            DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
-                static_cast<uint32_t>(numCol / 2),
-                static_cast<uint32_t>((numColAlign / 2 - numCol / 2)),
-                0, 0};
-            DataCopyPad(yGm[yGmOffset], yLocal, copyParams);
+            uint32_t validBytes = static_cast<uint32_t>(numCol / 2);
+            uint32_t nominalStride = static_cast<uint32_t>(numColAlign / 2);
+            if (yUbStride == static_cast<uint64_t>(nominalStride)) {
+                // UB stride equals nominal: safe to use multi-row DataCopyPad.
+                DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
+                    validBytes,
+                    nominalStride - validBytes,
+                    0, 0};
+                DataCopyPad(yGm[yGmOffset], yLocal, copyParams);
+            } else {
+                // UB stride > nominal: vfComputeDataFP4 wrote rows at yUbStride spacing.
+                // Multi-row DataCopyPad would read wrong UB positions for rows > 0.
+                // Fall back to per-row copies using the actual UB stride.
+                for (uint32_t r = 0; r < curRows; r++) {
+                    uint64_t gmOffset = yGmOffset + r * validBytes;
+                    uint64_t ubOffset = r * yUbStride;
+                    DataCopyExtParams copyParams{1, validBytes, 0, 0, 0};
+                    DataCopyPad(yGm[gmOffset], yLocal[ubOffset], copyParams);
+                }
+            }
         } else {
             DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
                 static_cast<uint32_t>(numCol * sizeof(uint8_t)),
@@ -494,6 +544,10 @@ private:
     uint64_t isFp4;
     int64_t roundMode;
     uint64_t hasBeta;
+    // yUbStride: actual UB bytes per row for the FP4 y output buffer.
+    // = max(numColAlign/2, dataLoopNum*2*OUT_ELE_NUM_ONE_BLK) to accommodate the minimum
+    // write granularity of DIST_PACK4_B32 (64 bytes per DataCopy call; 2 calls per loop).
+    uint64_t yUbStride;
 };
 
 } // namespace AddRmsNormDynamicMxQuant
