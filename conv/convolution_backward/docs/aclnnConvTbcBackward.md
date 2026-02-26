@@ -439,8 +439,7 @@ aclnnStatus aclnnConvTbcBackward(
         <ul>
         <li>枚举值为1：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
         <li>枚举值为2：当输入是BFLOAT16时不支持该选项。</li>
-        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。</li>
-        <li>当输入为其他数据类型时不支持该选项。</li>
+        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li>
         </ul>
      </td>
      <td>
