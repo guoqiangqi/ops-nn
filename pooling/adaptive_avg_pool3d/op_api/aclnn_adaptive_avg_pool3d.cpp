@@ -68,7 +68,7 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out)
         return false;
     }
     // ncdhw n = 0, cdhw c= 0 is ok!
-    for (size_t i = 1; i < inputDimNum; i++) {
+    for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0 ; i < inputDimNum; i++) {
         if (inputShape.GetDim(i) <= 0) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
