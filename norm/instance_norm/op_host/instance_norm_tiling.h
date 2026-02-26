@@ -118,8 +118,6 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
-    bool IsValidwelfordTileLength(int64_t welfordTileLength);
-    int64_t GammaBetaTypeSize = 1;
 private:
     InstanceNormReduceEmptyTilingData td_;
 };
@@ -159,7 +157,7 @@ protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling();
+    ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus PostTiling() override;
     bool IsValidwelfordTileLength(int64_t welfordTileLength);
     int64_t GammaBetaTypeSize = 1;
@@ -194,7 +192,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
     void SetInputInfo();
-    ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t theLeastAPerCore);
+    ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len);
 private:
     int64_t blockNum;   // 这个变量要合并到基类里面去
     InstanceNormARAWelfordTilingData td_;
