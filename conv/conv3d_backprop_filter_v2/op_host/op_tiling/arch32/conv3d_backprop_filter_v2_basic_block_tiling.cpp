@@ -121,9 +121,9 @@ bool Conv3DDWV2BasicBlockTiling::IsCapable() {
     if (context_->GetDeterministic()) {
         // 确定性计算优先走MN StreamK模板，仅支持NDC1HWC0
         std::cout<<"GetStorageFormat: " << ge::TypeUtils::FormatToSerialString(context_->GetInputDesc(X_INDEX)->GetStorageFormat()).c_str() << std::endl;
-        // 需要使用主数据类型，这里直接暂时返回true就行
-        bool isFormatSupport = true;//context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NDC1HWC0;
-        // 需要使用主数据类型，这里直接暂时返回true就行
+        bool isFormatSupport = context_->GetInputDesc(X_INDEX)->GetStorageFormat() != ge::FORMAT_NCDHW;
+        // TODO
+        // float32 类型待确认
         bool isDtypeSupport = (runInfo_.a_dtype == ge::DT_BF16 || runInfo_.a_dtype == ge::DT_FLOAT16 ||
             runInfo_.a_dtype == ge::DT_FLOAT);
         std::cout<<"Deterministic Conv3DDWV2BasicBlockTiling isFormatSupport: " << isFormatSupport
@@ -184,7 +184,7 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     blockTiling_.streamkType = NO_STREAMK_CALC;
     blockTiling_.coreStreamK = 0;
 
-    if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() != ge::FORMAT_NDC1HWC0) {
+    if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
         return;
     }
     if (blockTiling_.coreBindDirection != SPLIT_M_N) {
@@ -197,6 +197,8 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     }
 
     uint32_t coreStreamK = static_cast<uint32_t>(blockTiling_.usedCoreNum / tailCnt);
+    // 需要根据partial K的大小, 来判断是否需要切这么多份
+    // 需要增加STREAMK_BATCH_DOUT 分支
     if (coreStreamK <= 1) {
         return;
     }
