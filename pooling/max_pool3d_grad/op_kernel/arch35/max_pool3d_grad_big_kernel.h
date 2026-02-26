@@ -196,11 +196,11 @@ private:
     }
 
     TPipe* pipe_;
-    TBuf<QuePosition::VECIN, BUFFER_NUM> inputQue_;     // 输出从GM -> ub -> VF，先不开doublebuffer
+    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;     // 输出从GM -> ub -> VF,先不开doublebuffer
     TBuf<QuePosition::VECIN> gradBuf_;                  // 存储梯度值
     TBuf<QuePosition::VECIN> maxBuf_;                   // max从GM -> ub
     TBuf<QuePosition::VECOUT> indicesBuf_;              // 存储最大值索引
-    TBuf<QuePosition::VECOUT, BUFFER_NUM> OutputQue_;               // 预留和输入一样大小的空间，用于刷回GM，这个实际上就是输出y
+    TBuf<QuePosition::VECOUT> OutputBuf_;               // 预留和输入一样大小的空间，用于刷回GM，这个实际上就是输出y
 
 
     GlobalTensor<T1> xGm_;  // 输入的原始tensor
@@ -244,7 +244,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Init(GM_ADDR ori
     pipe_->InitBuffer(maxBuf_, OUT_BUFFER_LEN * sizeof(T1));
     pipe_->InitBuffer(indicesBuf_, OUT_BUFFER_LEN * sizeof(TINDEX));
     pipe_->InitBuffer(gradBuf_, OUT_BUFFER_LEN * sizeof(T1));
-    pipe_->InitBuffer(OutputQue_, BUFFER_NUM, tilingData_->maxCount * sizeof(T1));
+    pipe_->InitBuffer(OutputBuf_, tilingData_->maxCount * sizeof(T1));
 }
 
 template <typename T1, typename TINDEX>
@@ -424,6 +424,11 @@ template <bool SPLIT_KERNEL>
 __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::Backward(int64_t curIdx)
 {
     LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
+    LocalTensor<TI> gradLocal = gradBuf_.Get<T1>();
+    LocalTensor<T1> outLocal = outputBuf_.Get<T1>();
+    int32_t idx = indexLocal.GetValue(curIdx);  // 取到正向算出的idx
+    T1 grad = gradLocal.GetValue(curIdx);
+    outLocal->SetValue(idx, grad);      // 这是无overleap的情况，单块算完直接把梯度刷回
 }
 
 // copyout需要将最终的输出y刷回GM中，而不是输出max和indices了
@@ -436,6 +441,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyOut(int64_t 
     if (localCurIdx == maxLocalLen - ONE || curIdx == endIdx_ - ONE) {  // 当存储到1024个元素或计算完最后一个窗口
         LocalTensor<T1> maxOutLocal = maxBuf_.Get<T1>();
         LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
+        LocalTensor<T1> OutLocal = outputBuf_.Get<T1>();
 
         DataCopyExtParams extParams;
         extParams.blockCount = ONE;
@@ -445,9 +451,9 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::CopyOut(int64_t 
         event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));  // MET3等V，等待计算完毕之后再搬出
         SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-        DataCopyPad(maxGm_[curIdx - localCurIdx], maxOutLocal, extParams);
+        // DataCopyPad(maxGm_[curIdx - localCurIdx], maxOutLocal, extParams);
         extParams.blockLen = (localCurIdx + ONE) * sizeof(TINDEX);
-        DataCopyPad(indicesGm_[curIdx - localCurIdx], indexLocal, extParams);
+        DataCopyPad(yGm_[curIdx - localCurIdx], OutLocal, extParams);
     }
 }
 
@@ -552,10 +558,11 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::InitOutBuffer(in
     // LocalTensor<TINDEX> indexLocal = indicesBuf_.Get<TINDEX>();
     // __local_mem__ TINDEX* indexAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
     // constexpr uint32_t repeatIndexElm = platform::GetVRegSize() / sizeof(TINDEX);
-    uint16_t repeatIndexTimes = (maxLocalLen + static_cast<int64_t>(repeatIndexElm) - 1) / static_cast<int64_t>(repeatIndexElm);
-    __local_mem__ T1* OutAddr = (__local_mem__ T1*)OutputQue_.GetPhyAddr();
-     constexpr uint32_t repeatOutputElm = platform::GetVRegSize() / sizeof(T1);
-
+    // uint16_t repeatIndexTimes = (maxLocalLen + static_cast<int64_t>(repeatIndexElm) - 1) / static_cast<int64_t>(repeatIndexElm);
+    LocalTensor<T1> OutLocal = OutputBuf_.Get<T1>();
+    __local_mem__ T1* OutAddr = (__local_mem__ T1*)OutLocal.GetPhyAddr();
+    constexpr uint32_t repeatOutputElm = platform::GetVRegSize() / sizeof(T1);
+    uint16_t repeatOutTimes = (maxLocalLen + static_cast<int64_t>(repeatOutputElm) - 1) / static_cast<int64_t>(repeatOutputElm);
     // uint32_t maxNum = maxLocalLen;
     // uint32_t indexNum = maxLocalLen;
     uint32_t outputNum = maxLocalLen;   // 这里不是maxLocalLen，而是输入的总数据量
@@ -579,9 +586,9 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::InitOutBuffer(in
         // }
         MicroAPI::RegTensor<T1> v0;
         SetAllNegInfReg<T1>(defaultOutput);
-        for (uint16_t i = 0; i < repeatOutputElm; i++) {
+        for (uint16_t i = 0; i < repeatOutTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(outputNum);
-            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
+            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatOutputElm);
             MicroAPI::DataCopy(OutAddr, v0, offsetReg, p0);
         }
     }
@@ -625,7 +632,7 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::ComputeSingleBlo
         MicroAPI::MaskReg cmpMaskReg;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg pregzero = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::VL1>();
-        LoadOneNum<T1, T1>(MaxLocalAddr, maximum, pregzero, localCurIdx);   // 从max的ub中加载一个数到reg
+        // LoadOneNum<T1, T1>(MaxLocalAddr, maximum, pregzero, localCurIdx);   // 从max的ub中加载一个数到reg
 
         MicroAPI::Duplicate(resIndex, padIndex);    // resIndex = -1， res为-inf
         MicroAPI::Duplicate(res, minValue.f);
