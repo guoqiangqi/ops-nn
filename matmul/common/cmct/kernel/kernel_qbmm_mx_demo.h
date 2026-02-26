@@ -267,8 +267,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     gmBias_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr) + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)), layoutBias);
     //}
     //TODO
-    auto layoutX1Scale = AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32));
-    auto layoutX2Scale = AscendC::Te::MakeRowMajorLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n);
+    auto layoutX1Scale = AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32));
+    auto layoutX2Scale = AscendC::Te::MakeScaleBNDLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n);
     gmX1scale_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
     gmX2scale_ = AscendC::Te::MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
 }
