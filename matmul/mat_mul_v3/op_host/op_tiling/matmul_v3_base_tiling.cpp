@@ -392,18 +392,15 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
 {
     // get transpose
     if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
-        OP_LOGI(args.opName, "=== is GemmV3 === \n");
+        // GemmV3 OP_ATTR: alpha, beta, transposeX1, transposeX2, ...
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2);
         args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3);
     } else {
-        OP_LOGI(args.opName, "=== non GemmV3 === \n");
+        // Other OP_ATTR: transposeX1, transposeX2, ...
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(0);
         args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(1);
     }
     
-    OP_LOGI(args.opName, "=== args.isATrans === : %d\n", args.isATrans);
-    OP_LOGI(args.opName, "=== args.isBTrans === : %d\n", args.isBTrans);
-
     // get (m, k, n)
     int64_t mkDims[TWO_BATCH_DIM];
     int64_t knDims[TWO_BATCH_DIM];
