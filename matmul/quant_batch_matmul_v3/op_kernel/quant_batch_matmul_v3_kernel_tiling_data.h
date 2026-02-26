@@ -82,7 +82,7 @@ struct alignas(8) SlidingWindowParam{
 
 #pragma pack(push, 8)
 // 8 means 8 bytes aligned
-struct alignas(8) PpMatmulTilingDataQuant
+struct alignas(8) PpMatmulTilingData
 {
     uint32_t batch;
     uint32_t m;
@@ -111,7 +111,7 @@ struct alignas(8) QuantBatchMatmulV3TilingData{
   TCubeTiling matmulTiling;
   L2cacheTileParam tileL2cacheTiling;
   SlidingWindowParam adaptiveSlidingWin;
-  PpMatmulTilingDataQuant ppmatmulData;
+  PpMatmulTilingData ppmatmulData;
 };
 #pragma pack(pop)
 

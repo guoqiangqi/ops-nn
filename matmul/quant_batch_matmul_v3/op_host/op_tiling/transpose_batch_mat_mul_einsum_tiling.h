@@ -17,6 +17,7 @@
 
 #include "tiling_base/tiling_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "pp_matmul_default.h"
 
 
 namespace optiling {

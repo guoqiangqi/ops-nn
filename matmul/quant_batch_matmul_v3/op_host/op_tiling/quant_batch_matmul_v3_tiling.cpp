@@ -30,7 +30,7 @@
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
 #include "platform_util.h"
-#include "../../../transpose_batch_mat_mul/op_host/op_tiling/transpose_batch_mat_mul_einsum_tiling.h"
+#include "transpose_batch_mat_mul_einsum_tiling.h"
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
