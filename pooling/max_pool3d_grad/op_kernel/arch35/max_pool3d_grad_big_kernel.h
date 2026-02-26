@@ -642,4 +642,5 @@ __aicore__ inline void MaxPool3DGradNCDHWBigKernel<T1, TINDEX>::ComputeSingleBlo
     inputQue_.FreeTensor<T1>(xLocal);
 }
 }
+#endif // MAX_POOL3D_GRAD_BIG_KERNEL_H_
 
