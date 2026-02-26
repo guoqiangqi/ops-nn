@@ -176,6 +176,8 @@ __simd_vf__ inline void vfComputeMaxExp(
     MaskReg maskAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
     MaskReg mask0, mask1, mask0FP16NanInf, mask1FP16NanInf;
     UnalignReg uReg;
+    RegTensor<uint16_t> zeroExp;
+    Duplicate(zeroExp, static_cast<uint16_t>(0));
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         mask0 = UpdateMask<T>(xElemNum);
@@ -199,7 +201,13 @@ __simd_vf__ inline void vfComputeMaxExp(
             And(exp0, (RegTensor<uint16_t>&)x0, emaskBF16, mask0);
             And(exp1, (RegTensor<uint16_t>&)x1, emaskBF16, mask1);
         }
-        Max(maxExp, exp0, exp1, mask0);
+        // Zero inactive lanes to prevent stale data from corrupting ReduceMax.
+        // After Select, inactive lanes in exp0/exp1 are zero.
+        // Use maskAllB16 for Max so maxExp inactive lanes also become zero
+        // (max(0,0)=0), preventing stale maxExp data from corrupting ReduceMaxWithDataBlock.
+        Select(exp0, exp0, zeroExp, mask0);
+        Select(exp1, exp1, zeroExp, mask1);
+        Max(maxExp, exp0, exp1, maskAllB16);
         ReduceMaxWithDataBlock(maxExp, maxExp, maskAllB16);
         DataCopyUnAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxExpOutAddr, maxExp, uReg, numVRegBlocks);
     }
@@ -229,36 +237,39 @@ __simd_vf__ inline void vfComputeScale(
     RegTensor<uint16_t> specialMinE8M0;
     Duplicate(specialMinE8M0, FP8_E8M0_SPECIAL_MIN);
 
-    MaskReg maskLoop, maskValid;
+    // Use a single mask per loop iteration (matching reference dynamic_mx_quant).
+    // Two consecutive UpdateMask calls exhaust the internal counter, leaving
+    // the second mask empty. Padding positions have maxExp=0, so the maskZero
+    // check will correctly zero them out in the mxScale output.
+    MaskReg mask;
     MaskReg maskInfBF16, maskZero, maskLowExp, maskSpecialMin;
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
-        maskLoop = UpdateMask<uint16_t>(scaleElemNum);
-        maskValid = UpdateMask<uint16_t>(validScaleElemNum);
+        mask = UpdateMask<uint16_t>(scaleElemNum);
 
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxExp, maxExpInAddr, vlForT);
 
-        Compare<uint16_t, CMPMODE::LE>(maskLowExp, maxExp, expLowerBound, maskValid);
+        Compare<uint16_t, CMPMODE::LE>(maskLowExp, maxExp, expLowerBound, mask);
         Select<uint16_t>(maxExp, expLowerBound, maxExp, maskLowExp);
 
-        Sub(sharedExp, maxExp, expLowerBound, maskValid);
-        ShiftRights(mxScale, sharedExp, BF16_EXP_SHR_BITS, maskValid);
+        Sub(sharedExp, maxExp, expLowerBound, mask);
+        ShiftRights(mxScale, sharedExp, BF16_EXP_SHR_BITS, mask);
 
-        Compare<uint16_t, CMPMODE::EQ>(maskInfBF16, maxExp, infBF16, maskValid);
+        Compare<uint16_t, CMPMODE::EQ>(maskInfBF16, maxExp, infBF16, mask);
         Select<uint16_t>(mxScale, nanForE8M0, mxScale, maskInfBF16);
-        Compare<uint16_t, CMPMODE::EQ>(maskZero, maxExp, zeroB16, maskValid);
+        Compare<uint16_t, CMPMODE::EQ>(maskZero, maxExp, zeroB16, mask);
         Select<uint16_t>(mxScale, zeroB16, mxScale, maskZero);
 
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
-            mxScaleOutAddr, mxScale, vlForT / 2, maskLoop);
+            mxScaleOutAddr, mxScale, vlForT / 2, mask);
 
-        Sub<uint16_t>(invScale, invSub, sharedExp, maskValid);
+        Sub<uint16_t>(invScale, invSub, sharedExp, mask);
         Select<uint16_t>(invScale, nanBF16, invScale, maskInfBF16);
         Select<uint16_t>(invScale, zeroB16, invScale, maskZero);
-        Compare<uint16_t, CMPMODE::EQ>(maskSpecialMin, invSub, sharedExp, maskValid);
+        Compare<uint16_t, CMPMODE::EQ>(maskSpecialMin, invSub, sharedExp, mask);
         Select<uint16_t>(invScale, specialMinE8M0, invScale, maskSpecialMin);
 
-        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(invScaleOutAddr, invScale, vlForT, maskLoop);
+        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(invScaleOutAddr, invScale, vlForT, mask);
     }
 }
 
@@ -535,22 +546,22 @@ __simd_vf__ inline void vfComputeScaleCeilAlg(
     RegTensor<float> invMaxReg;
     Duplicate(invMaxReg, invDtypeMax);
 
-    MaskReg maskLoop, maskValid;
+    // Use single mask per loop iteration (same fix as vfComputeScale).
+    MaskReg mask;
     MaskReg maskZero, maskCeil, maskManGt0, maskExpLt254, maskManGtHalf, maskExpEq0;
 
     MaskReg maskAllB32 = CreateMask<float, MaskPattern::ALL>();
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
-        maskLoop = UpdateMask<uint16_t>(scaleElemNum);
-        maskValid = UpdateMask<uint16_t>(validScaleElemNum);
+        mask = UpdateMask<uint16_t>(scaleElemNum);
 
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxAbsB16, maxAbsInAddr, vlForT);
 
         // Check for zero
-        Compare<uint16_t, CMPMODE::EQ>(maskZero, maxAbsB16, zeroB16, maskValid);
+        Compare<uint16_t, CMPMODE::EQ>(maskZero, maxAbsB16, zeroB16, mask);
 
         // Cast maxAbs (BF16 format) to FP32
-        Cast<float, bfloat16_t, traitB16ToB32Layout0>(maxFP32, (RegTensor<bfloat16_t>&)maxAbsB16, maskValid);
+        Cast<float, bfloat16_t, traitB16ToB32Layout0>(maxFP32, (RegTensor<bfloat16_t>&)maxAbsB16, mask);
 
         // S = amax / dtype_max
         Mul(sVal, maxFP32, invMaxReg, maskAllB32);
@@ -587,17 +598,17 @@ __simd_vf__ inline void vfComputeScaleCeilAlg(
 
         // Write mxScale
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
-            mxScaleOutAddr, mxScale, vlForT / 2, maskLoop);
+            mxScaleOutAddr, mxScale, vlForT / 2, mask);
 
         // Compute invScale: reconstruct BF16 from E8M0 exponent
         // invScale_exp = bias * 2 - mxScale_exp shifted to BF16 exponent position
-        ShiftLefts(mxScale, mxScale, BF16_EXP_SHR_BITS, maskValid);
+        ShiftLefts(mxScale, mxScale, BF16_EXP_SHR_BITS, mask);
         RegTensor<uint16_t> invSub;
         Duplicate(invSub, BF16_EXP_INVSUB);
-        Sub<uint16_t>(invScaleB16, invSub, mxScale, maskValid);
+        Sub<uint16_t>(invScaleB16, invSub, mxScale, mask);
         Select<uint16_t>(invScaleB16, zeroB16, invScaleB16, maskZero);
 
-        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(invScaleOutAddr, invScaleB16, vlForT, maskLoop);
+        DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(invScaleOutAddr, invScaleB16, vlForT, mask);
     }
 }
 
