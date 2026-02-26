@@ -38,6 +38,8 @@
 using namespace Adx;
 #endif
 
+namespace AscendC {
+
 using PaddingTag = Catlass::Gemm::Kernel::PaddingTag;
 
 // template <
@@ -460,5 +462,7 @@ private:
         pipe_->InitBuffer(broadcastFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
     }
 };
+
+}  // namespace AscendC
 
 #endif  // QUANT_BATCH_MATMUL_V3_CATLASS_NEW_H
