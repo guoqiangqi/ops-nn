@@ -17,6 +17,8 @@
 #define EXECUTE_SCATTER_H
 #include "scatter_elements_v2_mte_base.h"
 #include "scatter_elements_v2_transpose.h"
+#include "transpose_tile_forward.h"
+#include "transpose_tile_backward.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
@@ -31,8 +33,9 @@ public:
         this->xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
         this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
-        this->workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(workspace));
-        
+        this->workspace = workspace;
+        this->x = x;
+
         this->batchSize = tilingData->batchSize;
         this->xDim0 = tilingData->xDim0;
         this->xDim1 = tilingData->xDim1;
@@ -53,14 +56,86 @@ public:
     
     __aicore__ inline void Process() {
         if (this->dim == 1) {
-            ProcessMiddleDim();
+            this->ProcessMiddleDim();
         } else {
-            ProcessLastDim();
+            this->ProcessLastDim();
         }
     }
 
     __aicore__ inline void ProcessMiddleDim() {
+        if (this->batchSize == 1) {
+            this->ProcessMiddleDimBatchSizeOne();
+        } else {
+            this->ProcessMiddleDimBatchSizeN();
+        }
+    }
+
+    __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
+        // 二维场景，先分块，再转置，再scatter，再转置回来
+        auto targetParts = this->indicesDim1 / this->coreNums; // 一份coreNum，可切成多少份
+        targetParts = targetParts > 0 ? targetParts : 1;
+        targetParts = targetParts > 5 ? 5 : targetParts;
+        auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
+        auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
         
+        ScatterElementsV2NS::TransposeTileForward<T, T> transposeVarTileForward; // 用于转置var到workspace
+        ScatterElementsV2NS::TransposeTileForward<T, T> transposeUpdatesTileForward; // 用于转置updates到workspace
+        ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
+        ScatterElementsV2NS::TransposeTileBackward<T, T> transposeDataTileBackward; // 用于将var和updates从workspace转置回来
+        ScatterElementsV2NS::ScatterElementsMteBase<T, U> scatterElementsMteBase; // 用于scatter
+
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraSize == 0) {
+                break;
+            }
+            auto tileSize = (i == targetParts) ? extraSize : partSize;
+            GlobalTensor<T> xDstGm;
+            GlobalTensor<U> indicesDstGm;
+            GlobalTensor<T> updatesDstGm;
+            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+            // todo:是按照T fp32, U int32进行编程的
+            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace) + partSize * this->xDim0);
+            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace) + partSize * this->xDim0 + partSize * this->indicesDim0);
+            uint32_t coreId = 0;
+            // 先转置var
+            transposeVarTileForward.SetCoreId(coreId);
+            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
+            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+            transposeVarTileForward.SetCoreNums(this->coreNums);
+            transposeVarTileForward.Process();
+            // 再转置indices
+            transposeIndicesTileForward.SetCoreId(coreId);
+            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
+            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+            transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            transposeIndicesTileForward.Process();
+            // 最后转置updates
+            transposeUpdatesTileForward.SetCoreId(coreId);
+            transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
+            transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+            transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+            transposeUpdatesTileForward.Process();
+            SyncAll(); // todo: tiling里需要做相应的设置
+            // 最后scatter
+            ScatterElementsV2NS::ScatterElementsMteBase<T, int32_t> scatterElementsMteBase;
+            scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElementsMteBase.SetXInfo(tileSize, this->xDim0);
+            scatterElementsMteBase.SetIndicesInfo(tileSize, this->indicesDim0);
+            scatterElementsMteBase.SetUpdatesInfo(tileSize, this->updatesDim0);
+            scatterElementsMteBase.SetCoreNums(this->coreNums);
+            scatterElementsMteBase.Process();
+            SyncAll();
+            // 最后转置回来
+            coreId = 0;
+            transposeDataTileBackward.SetCoreId(coreId);
+            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
+            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
+            transposeDataTileBackward.SetCoreNums(this->coreNums);
+            transposeDataTileBackward.Process();
+
+
+        }
+
     }
 
     __aicore__ inline void ProcessLastDim() {
@@ -75,10 +150,11 @@ public:
     }
 
 private:
+    GM_ADDR x;
+    GM_ADDR workspace;
     GlobalTensor<T> xGm;
     GlobalTensor<T> updatesGm;
     GlobalTensor<U> indicesGm;
-    GlobalTensor<uint8_t> workspaceGm;
     uint32_t batchSize;
     uint64_t xDim0 = 0; // x.shape[0]
     uint64_t xDim1 = 0; // x.shape[1]

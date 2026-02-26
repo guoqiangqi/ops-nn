@@ -38,6 +38,12 @@ class TransposeTileForward {
 public:
     __aicore__ inline TransposeTileForward() {}
 
+    /**
+     * @brief 初始化transpose_tile_forward，为transpose_tile_forward分配ub空间
+     * @param srcGm 待转置Tensor的地址，非待转置切块的起始地址
+     * @param dstGm 切块转置后的起始地址
+     * @param allUbLocal 所有ub本地内存
+     */
     __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<U>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
         this->dstGm = dstGm;
@@ -48,6 +54,13 @@ public:
         this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(U) + CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<uint32_t>();
     }
     
+    /**
+     * @brief 设置transpose_tile_forward的参数
+     * @param rows 待转置Tensor的行数
+     * @param cols 待转置Tensor的列数
+     * @param tileStartCol 待转置切块的起始列
+     * @param tileCols 待转置切块的列数
+     */
     __aicore__ inline void SetShape(uint32_t rows, uint32_t cols, uint32_t tileStartCol,uint32_t tileCols) {
         this->rows = rows;
         this->cols = cols;
