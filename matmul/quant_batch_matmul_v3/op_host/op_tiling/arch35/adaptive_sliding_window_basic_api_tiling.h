@@ -44,7 +44,6 @@ public:
 
 protected:
     bool IsCapable() override;
-    uint64_t GetKernelType() const override;
     uint64_t GetBatchCoreCnt() const override;
     bool AnalyseSlidingWinInfo() override;
     void IsAFullLoad() override;

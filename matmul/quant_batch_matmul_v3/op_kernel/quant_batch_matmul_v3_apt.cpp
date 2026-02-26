@@ -157,7 +157,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if CUBE_TEMPLATE_ND && !CUBE_TEMPLATE_INT4
+#if CUBE_TEMPLATE_ND
 #define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                           \
     do {                                                                                                    \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
@@ -165,18 +165,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
     } while (0)
-#endif
-
-#if CUBE_TEMPLATE_ND && CUBE_TEMPLATE_INT4
-#define QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
- 	     do {                                                                                                     \
- 	         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);   \
- 	         /* 使用user1作为workspaceConverted存储转换后的int8数据 */                                             \
- 	         /* 调用预处理函数将int4输入转换为int8后调用cube matmul */                                              \
- 	         QbmmInt4ToInt8PreprocessKernel<int8_t, int8_t, DTYPE_SCALE, DTYPE_Y,              \
- 	             DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,    \
- 	             user1, &tilingData);                                                                             \
- 	     } while (0)
 #endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE>
@@ -195,6 +183,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
+    if constexpr (A4W4) {
+        GM_ADDR x1_out, GM_ADDR x2_out;
+        Int4ToInt8Op op;
+        op.Init(x1, x2, x1_out, x2_out, x1_len, x2_len, workspace, pipe);
+        op.process();
+        SyncAll();
+        x1=x1_out;
+        x2=x2_out;
+        pipe.reset();
+    }
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {         // Bias Mode = 0;
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 2;
@@ -367,20 +365,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
-#endif
-#if CUBE_TEMPLATE_ND && CUBE_TEMPLATE_INT4
-    if constexpr (AscendC::IsSameType<AscendC::int4b_t, DTYPE_X2>::value &&
-                TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_INT4_PREPROCESS && TPL_ATRANS == 0) {
-        if constexpr (TPL_BTRANS == 0) {
-            QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
-                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
-                Cmct::Gemm::layout::RowMajorAlign, 0);
-        } else if constexpr (TPL_BTRANS == 1) {
-            QUANT_BMMV3_INT4_PREPROCESS_IMPL_CLASS(
-                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
-                Cmct::Gemm::layout::RowMajorAlign, 0);
-        }
-    }
 #endif
         }
     }
