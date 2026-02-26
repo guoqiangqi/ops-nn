@@ -290,7 +290,9 @@ public:
 
             Catlass::GemmCoord problemShape(m, n, k);
 
-            uint64_t strideA, strideB, strideC;
+            uint64_t strideA = 0;
+            uint64_t strideB = 0;
+            uint64_t strideC = 0;
             
             if (aTrans) {
                 using LayoutA = Catlass::layout::ColumnMajor;
