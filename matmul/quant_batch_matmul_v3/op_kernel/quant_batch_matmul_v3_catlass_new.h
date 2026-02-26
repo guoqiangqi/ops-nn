@@ -281,7 +281,7 @@ public:
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData *__restrict tilingData, 
                                 TPipe *tPipe)
     {
-        pipe_ = tPipe;
+        // pipe_ = tPipe;
         // mm_.Init(&(tilingData->matmulTiling), pipe_);
         InitTilingData(tilingData);
 
@@ -463,6 +463,9 @@ private:
     // }
 private:
     // TPipe *pipe_;
+    uint32_t m_;
+    uint32_t n_;
+    uint32_t ka_;
     uint64_t offsetWorkspaceC_ = 0;
     uint32_t blockIdx_;
     uint32_t baseM_;
