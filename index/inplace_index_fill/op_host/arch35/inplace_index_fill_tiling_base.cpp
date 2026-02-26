@@ -32,6 +32,7 @@ static const std::set<ge::DataType> X_SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_DOUB
                                                        ge::DT_INT8,  ge::DT_UINT8,  ge::DT_INT16,   ge::DT_INT32,
                                                        ge::DT_INT64, ge::DT_BOOL};
 static const std::set<ge::DataType> INDICES_SUPPORT_DTYPE = {ge::DT_INT32, ge::DT_INT64};
+constexpr uint64_t DACHE_SIZE = 32 * 1024;
 
 // 校验数据类型
 inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
@@ -152,6 +153,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetPlatformInfo()
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = static_cast<uint64_t>(ubSizePlatform);
+        ubSize = ubSize - DACHE_SIZE;
     }
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
