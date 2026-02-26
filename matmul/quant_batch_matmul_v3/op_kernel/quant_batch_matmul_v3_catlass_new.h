@@ -42,22 +42,6 @@ namespace AscendC {
 
 using PaddingTag = Catlass::Gemm::Kernel::PaddingTag;
 
-// template <
-//     /// Tag indicating architecture
-//     class ArchTag,
-//     /// GemmType for A matrix operand
-//     class AType,
-//     /// GemmType type for B matrix operand
-//     class BType,
-//     /// GemmType type for C matrix operand
-//     class CType,
-//     /// GemmType type for Bias operand
-//     class BiasType = void>
-// struct TileCopyDynamicOptimized : public Catlass::Gemm::Tile::TileCopy<ArchTag, AType, BType, CType, BiasType> {
-//     using CopyGmToL1A = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, AType>;
-//     using CopyGmToL1B = typename Catlass::Gemm::Tile::CopyGmToL1DynamicOptimized<ArchTag, BType>;
-// };
-
 // template <class ArchTag, class ElementA, class LayoutA, class ElementB, class LayoutB, class ElementC, class LayoutC,
 //     PaddingTag paddingTagA, PaddingTag paddingTagB,  PaddingTag paddingTagC>
 //  CATLASS_GLOBAL void PaddingPerTokenMatmulKernel(uint64_t fftsAddr, __gm__ uint8_t *__restrict__ gmA,
@@ -281,12 +265,8 @@ public:
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData *__restrict tilingData, 
                                 TPipe *tPipe)
     {
-        // pipe_ = tPipe;
-        // mm_.Init(&(tilingData->matmulTiling), pipe_);
         InitTilingData(tilingData);
-
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
-        // InitLocalBuffers();
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;    
     }
 
@@ -299,19 +279,42 @@ public:
             // TODO    
             // PaddingPerTokenMatmulKernel<ArchTag, ElementA, LayoutA, ElementB, LayoutB, ElementC, LayoutC, paddingTagA, paddingTagB, paddingTagC>
             //     <<<tilingParams.blockDim, nullptr, stream>>>(fftsAddr, dA, dB, dC, dwQuant, dWA, dWB, dWC, dScale, dPerTokenScale, dTilingParams);
+
+            using ArchTag = Catlass::arch::AtlasA2;
+            
             uint32_t m = m_;
             uint32_t n = n_;
             uint32_t k = ka_;
-            // uint32_t m1 = baseM_;
-            // uint32_t n1 = baseN_;
-            // uint32_t k1 = k1_;
             uint32_t swizzleOffset = 3;
             uint32_t swizzleDirection = 0;
 
             Catlass::GemmCoord problemShape(m, n, k);
+            int64_t strideA = static_cast<int64_t>(tiling->strideA);
+            int64_t strideB = static_cast<int64_t>(tiling->strideB);
+            int64_t strideC = static_cast<int64_t>(tiling->strideC);
             LayoutA layoutA{m, k, strideA};
             LayoutB layoutB{k, n, strideB};
             LayoutC layoutC{m, n, strideC};
+
+            if (aTrans) {
+                using LayoutA = Catlass::layout::ColumnMajor;
+            } else {
+                using LayoutA = Catlass::layout::RowMajor;
+            }
+
+            if (bTrans) {
+                using LayoutB = Catlass::layout::ColumnMajor;
+            } else {
+                using LayoutB = Catlass::layout::RowMajor;
+            }
+
+            using LayoutC = Catlass::layout::RowMajor;
+
+            using ElementA = int8_t;
+            using ElementB = int8_t;
+            using ElementC = half;
+
+
 
             using AType = Catlass::Gemm::GemmType<ElementA, LayoutA>;
             using BType = Catlass::Gemm::GemmType<ElementB, LayoutB>;
@@ -445,24 +448,7 @@ private:
         mmOutGm_.SetGlobalBuffer((__gm__ int32_t *)workSpace, BUFFER_NUM * usedCoreNum_ * baseM_ * baseN_);
     }
 
-    // __aicore__ inline void InitLocalBuffers()
-    // {
-    //     pipe_->InitBuffer(vecQueSrc_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(int32_t));
-    //     pipe_->InitBuffer(vecQueTmp_, ubTmpBuffer_);
-    //     pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(yType));
-    //     if (biasDtype_ != DT_INT32) {
-    //         pipe_->InitBuffer(biasFp32Tmp_, ubCalcN_ * sizeof(float));
-    //         pipe_->InitBuffer(vecQueBias_, BUFFER_NUM, ubCalcN_ * biasDtypeSize_);
-    //     }
-    //     if (!isPerTensor_) {
-    //         pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubCalcN_ * sizeof(scaleType));
-    //     }
-    //     pipe_->InitBuffer(outFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
-    //     pipe_->InitBuffer(vecQuePertokenScale_, BUFFER_NUM, DequantBmm::Align(ubCalcM_, 8U) * sizeof(float));
-    //     pipe_->InitBuffer(broadcastFp32Tmp_, ubCalcM_ * ubCalcN_ * sizeof(float));
-    // }
 private:
-    // TPipe *pipe_;
     uint32_t m_;
     uint32_t n_;
     uint32_t ka_;
