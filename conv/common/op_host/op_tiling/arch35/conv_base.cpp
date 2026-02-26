@@ -49,7 +49,7 @@ ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeA
     return ShapeAttrSynthesisCheckAux(oriShapeAttrInfo, context);
 }
 
-ge::graphStatus ShapeAttrSynthesisCheckAux(ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo,
+ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo,
                                            gert::TilingContext* context)
 {
     // 0 means INPUT_FMAP_INDEX
@@ -253,7 +253,7 @@ bool ConvBase::IsFp32InputFp32Output()
         descInfo_.outDtype == ge::DataType::DT_FLOAT;
  
     if (flagInfo_.hasBias) {
-        ret &= descInfo_.biasDtype == ge::DataType::DT_FLOAT;
+        ret = descInfo_.biasDtype == ge::DataType::DT_FLOAT;
     }
     return ret;
 }
