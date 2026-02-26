@@ -29,6 +29,12 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
         OP_LOGD(args_.opName, "IterBatch model is not supported for this shape");
         return false;
     }
+    if (args_.hasX3Input) {
+        if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
+            OP_LOGD(args_.opName, "FusedMatMul IterBatch model only support aivNum >= aicNum *2");
+            return false;
+        }
+    }
     OP_LOGI(args_.opName, "FusedMatMul tiling enable iterbatch basic api");
     return true;
 }
