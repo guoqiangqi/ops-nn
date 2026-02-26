@@ -62,7 +62,7 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
         perLoopMaxIndicesElements = (static_cast<int64_t>(aicoreParams_.ubSize)) / static_cast<int64_t>(elemSize) /
                                     BUFFER_NUM;
     }
-
+    // 核间切分计算
     blockNum_ = Ops::Base::CeilDiv(totalLength * elemSize, SINGLE_AIV_CORE_THREFOLD_BYTES);
     if (blockNum_ > aivNum) {
         blockNum_ = aivNum;
@@ -78,7 +78,7 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
     int64_t perCoreLastLoopElements = perCoreElements;
 
     OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling DoOpTiling: class member ubBlockSize is %lu !", ubBlockSize);
-    // 非全载pre核核内切分计算
+    // 核内切分计算（头核）
     perCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxIndicesElements, perCoreElements), ubBlockSize / elemSize);
     perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoopElements);
     perCoreLastLoopElements = perCoreElements - (perCoreLoops - 1) * perCorePerLoopElements;
@@ -91,7 +91,7 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
     int64_t lastCorePerLoopElements = lastCoreElements;
     int64_t lastCoreLastLoopElements = lastCoreElements;
 
-    // 非全载尾核核内切分计算
+    // 尾核核内切分计算
     lastCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxIndicesElements, lastCoreElements), ubBlockSize / elemSize);
     lastCoreLoops = Ops::Base::CeilDiv(lastCoreElements, lastCorePerLoopElements);
     lastCoreLastLoopElements = lastCoreElements - (lastCoreLoops - 1) * lastCorePerLoopElements;
