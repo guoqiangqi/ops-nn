@@ -521,7 +521,7 @@ int main()
             fprintf(fp, "dst_type=%ld\n", dstType);
             fprintf(fp, "input_dtype=%s\n", useFp16Input ? "fp16" : "bf16");
             fprintf(fp, "quant_alg=%ld\n", quantAlg);
-            fprintf(fp, "round_mode=%s\n", roundMode);
+            fprintf(fp, "round_mode=%s\n", /mnt/workspace/code/ascendc-agent/output/add_rms_norm_dynamic_mx_quant/golden_add_rms_norm_dynamic_mx_quant.pyroundMode);
             fprintf(fp, "use_beta=%d\n", useBeta ? 1 : 0);
             fclose(fp);
             LOG_PRINT("\nSaved test_meta.txt\n");
