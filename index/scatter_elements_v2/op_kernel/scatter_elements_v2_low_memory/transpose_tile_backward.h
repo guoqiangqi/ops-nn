@@ -101,12 +101,12 @@ private:
         PipeBarrier<PIPE_V>();
         CreateVecIndex(offsetLocal, 0, taskRows);
         PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
+        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(T)), taskRows);
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < taskCols; i++) {
             Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
             PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
+            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(T)), taskRows);
             PipeBarrier<PIPE_V>();
         }
     }
@@ -194,7 +194,8 @@ private:
                 }
                 uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE); 
                 // 计算当前块的起始地址
-                uint32_t srcOffset = startCol;
+                uint32_t srcOffset = (startRow + rowBlockIdx * BASE_TILE_SIZE) * this->cols +
+                                      startCol + colBlockIdx * BASE_TILE_SIZE;
                 // 先定位到原始tensor的行号，再定位到列号
                 uint32_t dstOffset = (startCol + colBlockIdx * BASE_TILE_SIZE) * this->tensorCols +
                                       this->tileStartCol + startRow + rowBlockIdx * BASE_TILE_SIZE;
