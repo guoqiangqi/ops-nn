@@ -722,39 +722,41 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
 
             __VEC_SCOPE__
             {
+                AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+                AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+                AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+                if constexpr (IS_CHECK_RANGE == 1) {
+                    AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
+                    AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
+                    AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
+                }
+
+                AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+                AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
+                AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
+                AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
+
+                AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+                AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
+                AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
+                AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
+                AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
+                if constexpr (COUNT_PAD == 0) {
+                    AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                }
+
+                AscendC::MicroAPI::MaskReg allMaskU32 =
+                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                
+                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+
+                T3 hGradOffset = hIdx + hGradActualStart;
+                AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
+
                 // 尾段整batch  用不满mask
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
-                    AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
-                    AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
-                    if constexpr (IS_CHECK_RANGE == 1) {
-                        AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
-                        AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
-                        AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
-                    }
-
-                    AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
-                    AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
-                    AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
-                    AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
-
-                    AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
-                    AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
-                    AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
-                    AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
-                    AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
-                    if constexpr (COUNT_PAD == 0) {
-                        AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
-                    }
-
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    
-                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
-
-                    T3 hGradOffset = hIdx + hGradActualStart;
                     T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
                     uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + hIdx * wGradActual) *
                                     cOutputAligned + nGradOffset;
@@ -762,7 +764,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, IS_PAD, HAS_DIVISOR, IS_C
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
                     AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskU32);
-                    AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
                     GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                         divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
                         padRightW, kH, kW, divisorOverride, mask1);
