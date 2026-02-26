@@ -20,7 +20,8 @@ namespace AvgPoolV2Grad {
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 3072;
+constexpr uint32_t HELP_BUFFER = 1024;
+constexpr uint32_t HELP_BUFFER_T3 = 2048;
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
@@ -178,6 +179,7 @@ __aicore__ inline void GradientAcc(
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
     AscendC::MicroAPI::DataCopyScatter(
         yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
 template <typename T1>
