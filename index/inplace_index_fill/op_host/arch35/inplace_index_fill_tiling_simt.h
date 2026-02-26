@@ -23,8 +23,8 @@
 
 namespace optiling 
 {
-const uint64_t MAX_THREAD_NUM = 1024;    // 最大线程数
-const uint64_t MIN_THREAD_NUM = 129;     // 最小线程数
+const uint64_t MAX_THREAD_NUM = 2048;    // 最大线程数
+const uint64_t MIN_THREAD_NUM = 128;     // 最小线程数
 const uint32_t TILING_KEY_SIMT_INT32 = 10001;   // int32_t对应的tilingKey
 const uint32_t TILING_KEY_SIMT_INT64 = 10002;   // int64_t对应的tilingKey
 
