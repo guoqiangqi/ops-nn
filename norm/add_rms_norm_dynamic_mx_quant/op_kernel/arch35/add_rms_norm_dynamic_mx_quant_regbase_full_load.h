@@ -365,6 +365,8 @@ private:
 
         uint16_t expLowerBound = GetExpLowerBound<U>();
 
+        uint64_t scaleUbStride = CeilDiv(scaleNumAlign, static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+
         for (uint32_t row = 0; row < curRows; row++) {
             uint32_t xElemNum = numCol;
             uint32_t scaleElemNum = scaleNumAlign;
@@ -375,7 +377,7 @@ private:
             uint16_t dataLoopNum = maxExpLoopNum;
 
             __local_mem__ bfloat16_t* curNormOut = normOutAddr + row * numColAlign;
-            __local_mem__ uint8_t* curYScale = mxscaleAddr + row * scaleNumAlign;
+            __local_mem__ uint8_t* curYScale = mxscaleAddr + row * scaleUbStride;
 
             if constexpr (CeilExp) {
                 // quant_alg=1: ceil exponent (FP8 only)
@@ -440,11 +442,18 @@ private:
     __aicore__ inline void CopyOutYScale(uint32_t rowRepeat, uint32_t curRows)
     {
         LocalTensor<uint8_t> mxscaleLocal = outQueueYScale.DeQue<uint8_t>();
-        uint64_t gmOffset = rowRepeat * rowFactor * scaleNumAlign;
-        DataCopyExtParams copyParams{static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(scaleNumAlign * sizeof(uint8_t)),
-            0, 0, 0};
-        DataCopyPad(mxscaleGm[gmOffset], mxscaleLocal, copyParams);
+        uint64_t scaleUbStride = CeilDiv(scaleNumAlign, static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+        uint64_t gmBaseOffset = rowRepeat * rowFactor * scaleNumAlign;
+        // Use single-row DMA to avoid potential MTE alignment issues with
+        // small len (scaleNumAlign < BLOCK_SIZE) in multi-repeat mode.
+        for (uint32_t r = 0; r < curRows; r++) {
+            uint64_t gmOffset = gmBaseOffset + r * scaleNumAlign;
+            uint64_t ubOffset = r * scaleUbStride;
+            DataCopyExtParams copyParams{1,
+                static_cast<uint32_t>(scaleNumAlign * sizeof(uint8_t)),
+                0, 0, 0};
+            DataCopyPad(mxscaleGm[gmOffset], mxscaleLocal[ubOffset], copyParams);
+        }
         outQueueYScale.FreeTensor(mxscaleLocal);
     }
 

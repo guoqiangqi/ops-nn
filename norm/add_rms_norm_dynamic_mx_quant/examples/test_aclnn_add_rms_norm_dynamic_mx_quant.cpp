@@ -233,37 +233,7 @@ int main()
     if (envRows) numRows = std::atol(envRows);
     if (envCols) numCols = std::atol(envCols);
 
-    // scale_dim = ceil_align(ceil(numCols/32), 2)
-    int64_t scaleDim = ((numCols + 31) / 32);
-    scaleDim = ((scaleDim + 1) / 2) * 2;
-
-    LOG_PRINT("Test shape: [%ld, %ld], scaleDim=%ld\n", numRows, numCols, scaleDim);
-    fflush(stdout);
-
-    // Debug: print critical environment variables
-    const char* envVars[] = {"ASCEND_HOME_PATH", "ASCEND_OPP_PATH", "ASCEND_CUSTOM_OPP_PATH",
-                              "ASCEND_TOOLKIT_HOME", "LD_LIBRARY_PATH", nullptr};
-    for (int i = 0; envVars[i]; i++) {
-        const char* val = std::getenv(envVars[i]);
-        LOG_PRINT("ENV %s=%s\n", envVars[i], val ? val : "(null)");
-    }
-    fflush(stdout);
-
-    std::vector<int64_t> xShape     = {numRows, numCols};
-    std::vector<int64_t> gammaShape = {numCols};
-    std::vector<int64_t> yShape      = {numRows, numCols};
-    std::vector<int64_t> mxscaleShape = {numRows, scaleDim};
-    std::vector<int64_t> xOutShape   = {numRows, numCols};
-
-    // Optional beta shape (same as gamma)
-    std::vector<int64_t> betaShape = {numCols};
-    bool useBeta = false;
-    const char* envBeta = std::getenv("TEST_BETA");
-    if (envBeta && std::string(envBeta) == "1") {
-        useBeta = true;
-    }
-
-    // Attributes
+    // Attributes (must be parsed before shape computation)
     double  epsilon  = 1e-6;
     int64_t dstType  = 36;   // ACL_FLOAT8_E4M3FN
     int64_t quantAlg = 0;    // standard MX floor-log2
@@ -286,8 +256,48 @@ int main()
         useFp16Input = true;
         inputAclType = aclDataType::ACL_FLOAT16;
     }
-    LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, quant_alg=%ld, round_mode=%s\n",
-              dstType, useFp16Input ? "fp16" : "bf16", quantAlg, roundMode);
+
+    // Optional beta
+    bool useBeta = false;
+    const char* envBeta = std::getenv("TEST_BETA");
+    if (envBeta && std::string(envBeta) == "1") {
+        useBeta = true;
+    }
+
+    LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, quant_alg=%ld, round_mode=%s, beta=%d\n",
+              dstType, useFp16Input ? "fp16" : "bf16", quantAlg, roundMode, useBeta ? 1 : 0);
+
+    // scale_dim computation depends on output dtype
+    int64_t scaleNum = ((numCols + 31) / 32);  // ceil(numCols / MX_BLOCK_SIZE)
+
+    LOG_PRINT("Test shape: [%ld, %ld], scaleNum=%ld, isFp4=%d\n",
+              numRows, numCols, scaleNum, isFp4);
+    fflush(stdout);
+
+    // Debug: print critical environment variables
+    const char* envVars[] = {"ASCEND_HOME_PATH", "ASCEND_OPP_PATH", "ASCEND_CUSTOM_OPP_PATH",
+                              "ASCEND_TOOLKIT_HOME", "LD_LIBRARY_PATH", nullptr};
+    for (int i = 0; envVars[i]; i++) {
+        const char* val = std::getenv(envVars[i]);
+        LOG_PRINT("ENV %s=%s\n", envVars[i], val ? val : "(null)");
+    }
+    fflush(stdout);
+
+    std::vector<int64_t> xShape     = {numRows, numCols};
+    std::vector<int64_t> gammaShape = {numCols};
+    std::vector<int64_t> yShape      = {numRows, numCols};
+    // FP4: mxscale shape = [numRows, ceil(scaleNum/2), 2]
+    // FP8: mxscale shape = [numRows, ceil_align(scaleNum, 2)]
+    std::vector<int64_t> mxscaleShape;
+    if (isFp4) {
+        int64_t scaleGroupDim = (scaleNum + 1) / 2;
+        mxscaleShape = {numRows, scaleGroupDim, 2};
+    } else {
+        int64_t scaleDim = ((scaleNum + 1) / 2) * 2;  // ceil_align(scaleNum, 2)
+        mxscaleShape = {numRows, scaleDim};
+    }
+    std::vector<int64_t> xOutShape   = {numRows, numCols};
+    std::vector<int64_t> betaShape   = {numCols};
 
     int64_t xShapeSize     = GetShapeSize(xShape);
     int64_t gammaShapeSize = GetShapeSize(gammaShape);
@@ -506,7 +516,8 @@ int main()
         if (fp) {
             fprintf(fp, "rows=%ld\n", numRows);
             fprintf(fp, "cols=%ld\n", numCols);
-            fprintf(fp, "scale_dim=%ld\n", scaleDim);
+            fprintf(fp, "scale_num=%ld\n", scaleNum);
+            fprintf(fp, "is_fp4=%d\n", isFp4 ? 1 : 0);
             fprintf(fp, "dst_type=%ld\n", dstType);
             fprintf(fp, "input_dtype=%s\n", useFp16Input ? "fp16" : "bf16");
             fprintf(fp, "quant_alg=%ld\n", quantAlg);
