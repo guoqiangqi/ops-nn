@@ -12,6 +12,9 @@
 #define MHC_SINKHORN_STRUCT_H
 
 class MhcSinkhornTilingData {
+    float eps{0};
+    int64_t num_iters{0};
+    int64_t out_flag{0};
     int64_t T{0};
     int64_t n{0};
     int64_t usedCoreNum{0};

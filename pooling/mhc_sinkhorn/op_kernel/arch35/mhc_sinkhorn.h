@@ -140,7 +140,7 @@ __aicore__ inline void CalcSoftmax(
 
 __aicore__ inline void CalcCol(
     LocalTensor<float>& inputLocal, LocalTensor<uint32_t>& maskTensor, LocalTensor<float>& maxTensor, uint32_t dataLen,
-    uint32_t n)
+    uint32_t n, float eps)
 {
     __local_mem__ float* inputAddr = (__local_mem__ float*)inputLocal.GetPhyAddr();
     __local_mem__ float* maskAddr = (__local_mem__ float*)maskTensor.GetPhyAddr();
@@ -152,9 +152,7 @@ __aicore__ inline void CalcCol(
     MicroAPI::LoadAlign(maskReg, maskAddr);
 
     MicroAPI::RegTensor<float> gatherReg;
-    MicroAPI::RegTensor<float> maxReg;
-    MicroAPI::RegTensor<float> sumReg;
-    MicroAPI::RegTensor<float> softmaxReg;
+    MicroAPI::RegTensor<float> resReg;
     MicroAPI::RegTensor<uint32_t> indexReg;
     MicroAPI::RegTensor<uint32_t> orderReg;
     MicroAPI::MaskReg indexMask = MicroAPI::UpdateMask<uint32_t>(dataLen);
@@ -175,24 +173,16 @@ __aicore__ inline void CalcCol(
     MicroAPI::Add(indexReg, tmpReg2, tmpReg3, indexMaskValue);
     MicroAPI::DataCopyGather(gatherReg, inputAddr, indexReg, indexMask);
 
-    MicroAPI::ReduceMaxWithDataBlock<float, sprMode>(maxReg, gatherReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, maxReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::DIST_E2B_B32>(maxReg, maxAddr);
+    MicroAPI::ReduceSumWithDataBlock<float, sprMode>(resReg, gatherReg, maskReg);
+    MicroAPI::Adds(resReg, eps, maskReg);
+    MicroAPI::Div(resReg, sumReg, gatherReg)
 
-    MicroAPI::Sub(softmaxReg, gatherReg, maxReg, maskReg);
-    MicroAPI::Exp(softmaxReg, softmaxReg, maskReg);
-
-    MicroAPI::ReduceSumWithDataBlock<float, sprMode>(sumReg, softmaxReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::DIST_E2B_B32>(sumReg, maxAddr);
-    MicroAPI::Div(softmaxReg, softmaxReg, sumReg, maskReg);
-
-    MicroAPI::DataCopyScatter(inputAddr, softmaxReg, indexReg, maskReg);
+    MicroAPI::DataCopyScatter(inputAddr, resReg, indexReg, maskReg);
 }
 
 __aicore__ inline void CalcRow(
     LocalTensor<float>& inputLocal, LocalTensor<uint32_t>& maskTensor, LocalTensor<float>& maxTensor, uint32_t dataLen,
-    uint32_t n)
+    uint32_t n, float eps)
 {
     __local_mem__ float* inputAddr = (__local_mem__ float*)inputLocal.GetPhyAddr();
     __local_mem__ float* maskAddr = (__local_mem__ float*)maskTensor.GetPhyAddr();
@@ -204,9 +194,7 @@ __aicore__ inline void CalcRow(
     MicroAPI::LoadAlign(maskReg, maskAddr);
 
     MicroAPI::RegTensor<float> gatherReg;
-    MicroAPI::RegTensor<float> maxReg;
-    MicroAPI::RegTensor<float> sumReg;
-    MicroAPI::RegTensor<float> softmaxReg;
+    MicroAPI::RegTensor<float> resReg;
     MicroAPI::RegTensor<uint32_t> indexReg;
     MicroAPI::RegTensor<uint32_t> orderReg;
     MicroAPI::MaskReg indexMask = MicroAPI::UpdateMask<uint32_t>(dataLen);
@@ -226,19 +214,11 @@ __aicore__ inline void CalcRow(
     MicroAPI::Add(indexReg, tmpReg2, tmpReg3, indexMaskValue);
     MicroAPI::DataCopyGather(gatherReg, inputAddr, indexReg, indexMask);
 
-    MicroAPI::ReduceMaxWithDataBlock<float, sprMode>(maxReg, gatherReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, maxReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::DIST_E2B_B32>(maxReg, maxAddr);
+    MicroAPI::ReduceSumWithDataBlock<float, sprMode>(resReg, gatherReg, maskReg);
+    MicroAPI::Adds(resReg, eps, maskReg);
+    MicroAPI::Div(resReg, sumReg, gatherReg)
 
-    MicroAPI::Sub(softmaxReg, gatherReg, maxReg, maskReg);
-    MicroAPI::Exp(softmaxReg, softmaxReg, maskReg);
-
-    MicroAPI::ReduceSumWithDataBlock<float, sprMode>(sumReg, softmaxReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, maskReg);
-    MicroAPI::DataCopy<float, MicroAPI::DIST_E2B_B32>(sumReg, maxAddr);
-    MicroAPI::Div(softmaxReg, softmaxReg, sumReg, maskReg);
-
-    MicroAPI::DataCopyScatter(inputAddr, softmaxReg, indexReg, maskReg);
+    MicroAPI::DataCopyScatter(inputAddr, resReg, indexReg, maskReg);
 }
 
 
@@ -270,8 +250,8 @@ __aicore__ inline void MhcSinkhorn::Process()
         LocalTensor<uint32_t> maxTensor = maxBuffer_.Get<float>();
         Duplicate(maskTensor, mask, MASK_NUM);
         CalcSoftmax(inputLocal, maskTensor, maxTensor, loopSize, static_cast<uint32_t>(n_));
-        CalcCol();
-        CalcRow();
+        CalcCol(inputLocal, maskTensor, maxTensor, loopSize, static_cast<uint32_t>(n_), tilingData_.eps);
+        CalcRow(inputLocal, maskTensor, maxTensor, loopSize, static_cast<uint32_t>(n_));
     }
 }
 
