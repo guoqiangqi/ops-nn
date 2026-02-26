@@ -74,5 +74,24 @@ public:
     int64_t countIncludePad = 0;
     int64_t tilingKey = 0;
 };
+class AvgPoolV2GradSimtTilingData {
+public:
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t hPooledDim = 0;
+    int64_t wPooledDim = 0;
+    int64_t kSizeH = 0;
+    int64_t kSizeW = 0;
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+    int64_t padHLeft = 0;
+    int64_t padHRight = 0;
+    int64_t padWLeft = 0;
+    int64_t padWRight = 0;
+    int64_t countIncludePad = 0;
+    int64_t divisorOverride = 0;
+};
 } // namespace AvgPoolV2Grad
 #endif // AVG_POOL_V2_GRAD_STRUCT_H
