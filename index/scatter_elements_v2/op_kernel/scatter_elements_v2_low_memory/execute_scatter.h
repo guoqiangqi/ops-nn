@@ -83,7 +83,8 @@ public:
         ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
         ScatterElementsV2NS::TransposeTileBackward<T, T> transposeDataTileBackward; // 用于将var和updates从workspace转置回来
         ScatterElementsV2NS::ScatterElementsMteBase<T, U> scatterElementsMteBase; // 用于scatter
-
+        
+        uint32_t coreId = 0;
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
                 break;
@@ -96,7 +97,6 @@ public:
             // todo:是按照T fp32, U int32进行编程的
             indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace) + partSize * this->xDim0);
             updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace) + partSize * this->xDim0 + partSize * this->indicesDim0);
-            uint32_t coreId = 0;
             // 先转置var
             transposeVarTileForward.SetCoreId(coreId);
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
