@@ -148,30 +148,5 @@ uint64_t InstanceNormARAFullReduceTiling::GetTilingKey() const
     return TILINGKEY_ARA_FULL_REDUCE;
 }
 
-ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
-{
-    context_->SetBlockDim(blockNum_);
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        sizeof(td_) > rawTilingData->GetCapacity(),
-        OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(td_),
-            rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
-    auto capSize = rawTilingData->GetCapacity();
-    void* ptrData = rawTilingData->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
-    void* ptrStruct = static_cast<void*>(&td_);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
-    OP_CHECK_IF(
-        memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
-        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(td_));
-    return ge::GRAPH_SUCCESS;
-}
-
 REGISTER_OPS_TILING_TEMPLATE(InstanceNorm, InstanceNormARAFullReduceTiling, IN_ARA_FULL_REDUCE_PRIORITY);
 } // namespace optiling
