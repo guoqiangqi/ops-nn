@@ -295,21 +295,22 @@ public:
             uint64_t strideC = 0;
             
             if (aTrans) {
-                using LayoutA = Catlass::layout::ColumnMajor;
+                // using LayoutA = Catlass::layout::ColumnMajor;
                 strideA = static_cast<int64_t>(m);
             } else {
-                using LayoutA = Catlass::layout::RowMajor;
+                // using LayoutA = Catlass::layout::RowMajor;
                 strideA = static_cast<int64_t>(k);
             }
 
             if (bTrans) {
-                using LayoutB = Catlass::layout::ColumnMajor;
+                // using LayoutB = Catlass::layout::ColumnMajor;
                 strideB = static_cast<int64_t>(k);
             } else {
-                using LayoutB = Catlass::layout::RowMajor;
+                // using LayoutB = Catlass::layout::RowMajor;
                 strideB = static_cast<int64_t>(n);
             }
-
+            using LayoutA = Catlass::layout::RowMajor;
+            using LayoutB = Catlass::layout::RowMajor;
             using LayoutC = Catlass::layout::RowMajor;
             strideC = static_cast<int64_t>(n);
 
