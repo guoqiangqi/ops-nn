@@ -1186,7 +1186,6 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
                                            const aclIntArray *dilation, int groups, const aclIntArray *outputPadding,
                                            bool useHf32, aclTensor *&output, aclOpExecutor *executor)
 {
-    L0_DFX(ConvTranspose3dWithFlag, input, weight, bias, stride, padding, dilation, groups, outputPadding, useHf32);
     const char *dataFormat = "NCDHW"; // 由于transpose中infershape的逻辑只支持dataformat为‘NCHW’,而不是input的GetOriginalForamt
     const int64_t hf32 = useHf32 ? 0x40 : 0x00;
     aclIntArray *stride5;
@@ -1228,6 +1227,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
+    L0_DFX(ConvTranspose3dWithFlag, input, weight, bias, stride, padding, dilation, groups, outputPadding, useHf32);
 
     if (CheckN2HEnable(input, weight, stride5, dilation5, pad5, groups)) {
         ret = N2HOptimize(input, output, stride5, outputPad5, executor);

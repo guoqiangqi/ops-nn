@@ -2113,7 +2113,6 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
                                               const aclIntArray *padding, const aclIntArray *dilation, int groups,
                                               int64_t useHf32Flag, aclTensor *&output, aclOpExecutor *executor)
 {
-  L0_DFX(Conv3DBackpropInputWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output);
   AdaptParam adptParams = {0};
   GetConv3DBackpropAdapterParam(input, stride, padding, dilation, executor, &adptParams);
   aclIntArray *stride5 = adptParams.adaptStride;   // Conv3d stride维度为5
@@ -2139,6 +2138,8 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   }
   // useHf32Flag的值为0x40 : 表示HF32
   uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+
+  L0_DFX(Conv3DBackpropInputWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output);
 
   if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(weight, output, stride5, dilation5, pad6, groups)) {
       ret = N2HOptimize(weight, outBackprop, output, stride5, executor);
