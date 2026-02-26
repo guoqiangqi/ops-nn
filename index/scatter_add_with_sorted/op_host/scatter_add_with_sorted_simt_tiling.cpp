@@ -19,9 +19,9 @@
 namespace optiling {
 
 static constexpr int64_t SIMT_INNER_THRES = 128;
-static constexpr int64_t COL_TILING_THRES = 8 * 1024;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TEN = 10;
+static constexpr int64_t HUNDRED = 100;
 static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
 
 bool ScatterAddWithSortedSimtTiling::IsCapable() 
@@ -41,7 +41,6 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->varShape[1] = varShape_[1];
     tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->tailBlockIndices = tailBlockIndices_;
-    tilingData_->isDeterminTemplate = isDeterminTemplate_;
     tilingData_->usedCoreNum = usedCoreNum_;
 
     return;
@@ -63,11 +62,11 @@ uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
     uint32_t sizeAddrType = ((varShape_[1] * indicesNum_ > INT32_MAX) || (varSize_ > INT32_MAX)) ? 1 : 0;
 
     uint64_t tilingKey = SIMT_SCATTER_ADD_WITH_SORTED_KEY;
-    return tilingKey + sizeAddrType * TEN + isUpdateScalar_;
+    return tilingKey + isDeterminTemplate_ * HUNDRED + sizeAddrType * TEN + isUpdateScalar_;
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
-{ 
+{
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     workspacesSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     if (isDeterminTemplate_) {
@@ -101,7 +100,7 @@ void ScatterAddWithSortedSimtTiling::DumpTilingInfo()
     info << ", varShape[0]: " << tilingData_->varShape[0];
     info << ", varShape[1]: " << tilingData_->varShape[1];
     info << ", normBlockIndices: " << tilingData_->normBlockIndices;
-    info << ", indicesNum: " << tilingData_->tailBlockIndices;
+    info << ", tailBlockIndices: " << tilingData_->tailBlockIndices;
 
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
