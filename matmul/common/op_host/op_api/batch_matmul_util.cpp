@@ -1204,5 +1204,58 @@ const aclTensor* ExecFusedmmOp(
         executor);
     return bmmOpOut;
 }
+
+bool CheckGemmV3WithAlphaBeta(
+    const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta,
+    int8_t cubeMathType)
+{   
+    // cubeMathType需要为USE_FP32_ADDMM
+    if (cubeMathType != USE_FP32_ADDMM) {
+        return false;
+    }
+    // 仅支持fp16、bf16输入
+    if (!(bias->GetDataType() != op::DataType::DT_FLOAT16 && self->GetDataType() != op::DataType::DT_FLOAT16 &&
+        mat2->GetDataType() != op::DataType::DT_FLOAT16) && !(bias->GetDataType() != op::DataType::DT_BF16 && self->GetDataType() != op::DataType::DT_BF16 &&
+        mat2->GetDataType() != op::DataType::DT_BF16)) {
+        return false;
+    }
+    OP_LOGI("Check GemmV3WithAlphaBeta success.");
+    return true;
+}
+
+const aclTensor* ExecGemmV3WithAlphaBetaOp(
+    const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta, 
+    int8_t cubeMathType, aclOpExecutor* executor)
+{   
+    auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+    auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
+    // 左输入非连续转连续
+    auto contiguousSelf = self;
+    if (transposeSelf) {
+        contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()), self->GetViewOffset());
+    } else {
+        contiguousSelf = l0op::Contiguous(self, executor);
+    }
+    CHECK_RET(contiguousSelf != nullptr, nullptr);
+    // 右输入非连续转连续
+    auto contiguousMat2 = mat2;
+    if (transposeMat2) {
+        contiguousMat2 =
+            executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
+    } else {
+        contiguousMat2 = l0op::Contiguous(mat2, executor);
+    }
+    CHECK_RET(contiguousMat2 != nullptr, nullptr);
+
+    // bias非连续转连续以及转换dtype
+    auto contiguousBias = bias;
+    contiguousBias = l0op::Contiguous(bias, executor);
+    CHECK_RET(contiguousBias != nullptr, nullptr);
+    
+    // 执行GemmV3NdWithAlphaBeta l0接口
+    OP_LOGI("Entering l0op::GemmV3NdWithAlphaBeta.");
+    const aclTensor* gemmV3OpOut = l0op::GemmV3NdWithAlphaBeta(contiguousSelf, contiguousMat2, contiguousBias, alpha, beta, transposeSelf, transposeMat2, false, executor);
+    return gemmV3OpOut;
+}
 }  // namespace Ops
 }  // namespace NN

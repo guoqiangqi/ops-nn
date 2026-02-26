@@ -266,6 +266,12 @@ public:
             convOut = bmmOut;
             return ACLNN_SUCCESS;
         }
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, alpha, beta, cubeMathType)) {
+            const aclTensor* bmmOut = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
+            CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = bmmOut;
+            return ACLNN_SUCCESS;
+        }
         // self(bias) * beta
         const aclTensor* selfContiguous = l0op::Contiguous(bias, executor);
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -292,13 +298,13 @@ public:
         const aclTensor* addOut = nullptr;
         bool isInplace = bias->GetData() == output->GetData();
         if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
-            // alpha == 0
+            // alpha == 1
             // addOut = mulOutCasted + bmmOutCasted
             addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
                 l0op::AddInplace(mulOutCasted, bmmOutCasted, executor) :
                 l0op::Add(mulOutCasted, bmmOutCasted, executor);
         } else {
-            // alpha != 0
+            // alpha != 1
             // addOut = mulOutCasted + bmmOutCasted * alpha
             addOut = reinterpret_cast<void*>(l0op::AxpyInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
                 l0op::AxpyInplace(mulOutCasted, bmmOutCasted, alpha->ToFloat(), executor) :
