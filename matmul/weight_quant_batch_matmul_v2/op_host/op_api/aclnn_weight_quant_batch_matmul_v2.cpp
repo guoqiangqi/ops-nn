@@ -1181,12 +1181,26 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
     return ACLNN_SUCCESS;
 }
 
+static bool CheckXDimValue(const aclTensor* x)
+{
+    CHECK_RET(IsDimSupport(x, DIM_RANGE_WITHOUT_BATCH, "x"), false);
+    size_t kDimX = x->GetViewShape().GetDimNum() - 1;
+    int64_t kX = x->GetViewShape().GetDim(kDimX);
+    int64_t mX = x->GetViewShape().GetDim(kDimX - 1);
+    if (kX < 1 || mX < 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m,k shouldn't be smaller than %d, actual m is %ld, k is %ld.", 1, mX, kX);
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus ContiguousCheck(
     const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
     const aclTensor* antiquantOffsetOptional, const aclTensor* y)
 {
     bool transposeX = IsTransposeLastTwoDims(x);
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        CHECK_RET(CheckXDimValue(x), ACLNN_ERR_PARAM_INVALID);
         OP_CHECK(
             !transposeX && IsContiguous(x),
             OP_LOGE(
