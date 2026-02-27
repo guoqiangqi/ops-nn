@@ -23,6 +23,8 @@
 #include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_fixpipe_opti.h"
 #include "arch35/mat_mul_input_k_eq_zero_clear_output.h"
+//#include "arch35/mat_mul_pingpong_basic_cmct.h"
+#include "arch35/mat_mul_pingpong_basic_demo.h"
 #include "arch35/mat_mul_streamk_basic_cmct.h"
 #include "arch35/mat_mul_fixpipe_opti_basic_cmct.h"
 #endif
@@ -96,13 +98,13 @@ __global__ __aicore__ void mat_mul_v3(
 
     if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
