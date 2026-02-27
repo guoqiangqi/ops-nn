@@ -483,6 +483,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndAr
                             AscendC::MicroAPI::Duplicate(argmaxResVreg, T2(-1));
                         }
 
+                        AscendC::MicroAPI::Arange(argmaxUpdateVreg, scopeHWCOffset);
                         for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(hKernel); ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(wKernel); wKernelIdx++) {
                                 AscendC::MicroAPI::DataCopy(
@@ -502,7 +503,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndAr
                                     AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT4, computeMaskT1);
                                 }
 
-                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, scopeHWCOffset + (hKernelIdx * wInput + wKernelIdx) * cInput_);
+                                AscendC::MicroAPI::Adds(argmaxUpdateVreg, argmaxUpdateVreg, (hKernelIdx * wInput + wKernelIdx) * cInput_, computeMaskT2);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
@@ -636,6 +637,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndAr
                             AscendC::MicroAPI::Duplicate(argmaxResVreg, T2(-1));
                         }
 
+                        AscendC::MicroAPI::Arange(argmaxUpdateVreg, kernelStartArgmaxOffset);
                         for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(correctHKernel);
                              ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(correctWKernel);
@@ -657,7 +659,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD>::MaxPoolAndAr
                                     AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMaskT4, computeMaskT1);
                                 }
 
-                                AscendC::MicroAPI::Arange(argmaxUpdateVreg, (hKernelIdx * wInput + wKernelIdx) * cInput_ + kernelStartArgmaxOffset);
+                                AscendC::MicroAPI::Adds(argmaxUpdateVreg, argmaxUpdateVreg, (hKernelIdx * wInput + wKernelIdx) * cInput_, computeMaskT2);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
