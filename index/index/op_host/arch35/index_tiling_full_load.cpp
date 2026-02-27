@@ -20,8 +20,9 @@
 #include "util/math_util.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
-#include "../../../op_kernel/arch35/index_tiling_key.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 
+using namespace Index;
 namespace optiling {
 static constexpr size_t X_INPUT_IDX = 0;
 static constexpr size_t MASK_INPUT_IDX = 1;
@@ -43,10 +44,6 @@ static constexpr int64_t TILING_KEY_MIDDLE_RATE = 10;
 static constexpr uint8_t MASK_MODE_0 = 0;
 static constexpr uint8_t MASK_MODE_1 = 1;
 static constexpr uint8_t MASK_MODE_INVALID = 127;
-
-static constexpr uint32_t FULL_LOAD_1D = 1;
-static constexpr uint32_t FULL_LOAD_2D_MASK_0 = 2;
-static constexpr uint32_t FULL_LOAD_2D_MASK_1 = 3;
 
 static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
                                                      ge::DT_BOOL,  ge::DT_BF16,    ge::DT_INT8,  ge::DT_UINT8};

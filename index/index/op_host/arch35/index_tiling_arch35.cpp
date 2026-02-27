@@ -22,9 +22,10 @@
 #include "util/math_util.h"
 #include "index_tiling.h"
 #include "index_tiling_arch35.h"
-#include "../../../op_kernel/arch35/index_tiling_key.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace AscendC;
+using namespace Index;
 
 namespace optiling {
 // tilingkey

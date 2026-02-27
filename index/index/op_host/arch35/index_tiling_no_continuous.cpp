@@ -15,7 +15,7 @@
  */
 
 #include "index_tiling_no_continuous.h"
-#include "../../../op_kernel/arch35/index_tiling_key.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -26,6 +26,7 @@
 #include "index_tiling.h"
 
 using namespace AscendC;
+using namespace Index;
 
 namespace optiling
 {

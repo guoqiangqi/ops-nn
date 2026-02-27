@@ -21,9 +21,10 @@
 #include "op_common/atvoss/broadcast/broadcast_tiling.h"
 #include "index_tiling.h"
 #include "index_tiling_simd.h"
-#include "../../../op_kernel/arch35/index_tiling_key.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace AscendC;
+using namespace Index;
 
 namespace optiling {
 
