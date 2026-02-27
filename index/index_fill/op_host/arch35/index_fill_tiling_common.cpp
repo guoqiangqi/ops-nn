@@ -107,7 +107,7 @@ ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 {
-    auto compileInfo = context_->GetCompiledInfo<IndexFillCompileInfoArch35>();
+    auto compileInfo = context_->GetCompileInfo<IndexFillCompileInfoArch35>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
 
     auto platformPtr = context_->GetPlatformInfo();
