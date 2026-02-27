@@ -1089,6 +1089,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         selfCast = executor->CreateView(
             self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
         selfCast = SetTensorToNDFormat(selfCast);
+        CHECK_RET(selfCast != nullptr, nullptr);
     } else {
         selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCast != nullptr, nullptr);
