@@ -63,7 +63,7 @@ public:
     bool isNdFormat_{true};
     bool isFp32_{false};
     bool isSplitSingleK_{false};
-    int64_t blk_{0};
+    int64_t blkK_{0};
     int64_t splitSingleKRound_{0};
     int64_t splitSingleK_{0};
     int64_t splitSingleKTail_{0};
@@ -141,7 +141,7 @@ public:
         sliceM_ = params.tilingData->sliceM;
         srcNdStride_ = params.tilingData->srcNdStride;
         isSlice_ = srcNdStride_ != 1 && sliceM_ != 0;
-        blk_ = k_;
+        blkK_ = k_;
         // 连续场景切K
         if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > FP32_SPLIT_K_THRESHOLD) {
             isSplitSingleK_ = true;
@@ -283,7 +283,7 @@ public:
         }
         if (isSplitSingleK_) {
             splitSingleKIdx_ = CeilDiv(kOffset, splitSingleK_);
-            blk_ = splitSingleKIdx_ == (splitSingleKRound_ - 1) ? splitSingleKTail_ : splitSingleK_;
+            blkK_ = splitSingleKIdx_ == (splitSingleKRound_ - 1) ? splitSingleKTail_ : splitSingleK_;
         }
         int64_t mL0 = blkM;
         int64_t nL0 = blkN;
@@ -291,7 +291,7 @@ public:
             // mL1, nL1, k, batch, mL0, nL0
             mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, blkM), blkM - mOffset);
             nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, blkN), blkN - nOffset);
-            return {blkM, blkN, splitSingleK_, batch_, mL0, nL0};
+            return {blkM, blkN, blkK_, batch_, mL0, nL0};
         }
         // SplitM and SplitN
         int64_t splitBlkM = CeilDiv(blkM, mTailCnt_);
@@ -305,13 +305,13 @@ public:
         mSplitOffset_ = mSplitIdx * splitBlkM;
         nSplitOffset_ = nSplitIdx * splitBlkN;
         if (mSplitOffset_ >= blkM || nSplitOffset_ >= blkN) {
-            return {0, 0, splitSingleK_, batch_, 0, 0};
+            return {0, 0, blkK_, batch_, 0, 0};
         }
         splitBlkM = AscendC::Std::min(blkM - mSplitOffset_, splitBlkM);
         splitBlkN = AscendC::Std::min(blkN - nSplitOffset_, splitBlkN);
         mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, splitBlkM), splitBlkM - mOffset);
         nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, splitBlkN), splitBlkN - nOffset);
-        return {splitBlkM, splitBlkN, splitSingleK_, batch_, mL0, nL0};
+        return {splitBlkM, splitBlkN, blkK_, batch_, mL0, nL0};
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)
@@ -346,6 +346,26 @@ public:
         int64_t mOffsetNonContiguous = mTileIdx_ * (ndNum * (srcNdStride_ / k_)) + mSplitOffset_;
         // 当前不切k, 使用kOffset传递非连续场景mOffset
         return {mTileIdx_, nTileIdx_, mOffsetNonContiguous, batchIdx};
+    }
+
+    __aicore__ inline BlockCoord GetSplitKBlockCoord(int tileIdx)
+    {
+        UpdateMNTileIdx(tileIdx);
+        int64_t batchIdx = 0;
+        if (batch_ > 1) {
+            batchIdx = tileIdx / tileNum_;
+        }
+        int64_t mOffset = mTileIdx_ * mL1_ + mSplitOffset_;
+        int64_t nOffset = nTileIdx_ * nL1_ + nSplitOffset_;
+        int64_t kOffset = splitSingleKIdx_ * splitSingleK_;
+        if (mTileIdx_ > mL1NormCnt_) {
+            mOffset = mL1NormCnt_ * mL1_ + (mTileIdx_ - mL1NormCnt_) * mL1TailMain_ + mSplitOffset_;
+        }
+        if (nTileIdx_ > nL1NormCnt_) {
+            nOffset = nL1NormCnt_ * nL1_ + (nTileIdx_ - nL1NormCnt_) * nL1TailMain_ + nSplitOffset_;
+        }
+        // 连续场景切K
+        return {mOffset, nOffset, kOffset, batchIdx};
     }
 
     __aicore__ inline Shape<int64_t, int64_t> GetSplitOffset()

@@ -253,17 +253,20 @@ public:
                 // nIter
                 for (uint64_t nOffset = 0; nOffset < curNL1; nOffset += Get<1>(tileL0)) {
                     // kIter
-                    for (uint64_t kOffset = 0; kOffset < bs.k_; kOffset += bs.blk_) {
+                    for (uint64_t kOffset = 0; kOffset < bs.k_; kOffset += bs.blkK_) {
                         TupleL1L0Shape blockShape =
                             bs.template GetBlockShape<BlockMmadBuilder::formatB, transB, BType>(tileIdx, mOffset, nOffset, kOffset);
                         auto blockCoord = bs.GetBlockCoord(tileIdx);
                         if constexpr (BlockMmadBuilder::formatB == CubeFormat::NZ) {
                             blockCoord = bs.GetSingleBlockCoord(tileIdx);
                         }
+                        if (bs.isSplitSingleK_) {
+                            blockCoord = bs.GetSplitKBlockCoord(tileIdx);
+                        }
                         // cal offset between blocks
                         auto blockOffset = GetOffsetWithoutLayout<BlockCoord, TupleShape, BlockMmadBuilder::formatB, BType>(
                             blockCoord, problemShape_, transA, transB, isBias_, bs.GetSliceParams(), blockShape,
-                            tileL1, bs.GetSplitOffset(), bs.GetTailParams(), bs.splitSingleKIdx_);
+                            tileL1, bs.GetSplitOffset(), bs.GetTailParams(), bs.isSplitSingleK_);
                         if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
                             UnsetHf32(isHf32);
                             return;
@@ -275,7 +278,7 @@ public:
                         offsetC += mOffset * n + nOffset;
                         blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
                             cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
-                            mOffset, nOffset, tileIdx == curBlockIdx, false, bs.blk_, bs.splitSingleKIdx_ == 0,
+                            mOffset, nOffset, tileIdx == curBlockIdx, false, bs.blkK_, bs.splitSingleKIdx_ == 0,
                             bs.splitSingleKIdx_ == (bs.splitSingleKRound_ -1));
                     }
                 }

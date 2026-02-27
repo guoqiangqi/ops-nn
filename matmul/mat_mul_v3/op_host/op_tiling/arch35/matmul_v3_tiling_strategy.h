@@ -30,8 +30,6 @@ constexpr int32_t MATMUL_INPUT_K_EQUAL_ZERO = 0;
 constexpr int32_t BASIC_STREAM_K = 1;
 constexpr int32_t STREAM_K = 2;
 constexpr int32_t BASIC_ASWT = 3;
-constexpr int32_t FULL_LOAD_BASE = 4;
-constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> MatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,

@@ -66,7 +66,7 @@ public:
     uint64_t m_{1};
     uint64_t n_{1};
     uint64_t k_{1};
-    uint64_t oriK_{1};
+    uint64_t blkK_{1};
     uint64_t kAlign_{1};
     uint64_t l1BufNum_{1};
     uint64_t kL1Iter_{0};
@@ -138,7 +138,7 @@ public:
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
-        oriK_ = Get<DIMENSION_K>(shape);
+        blkK_ = Get<DIMENSION_K>(shape);
         mL1_ = Get<DIMENSION_M>(tileL1);
         nL1_ = Get<DIMENSION_N>(tileL1);
         kL1_ = Get<DIMENSION_K>(tileL1);
@@ -146,7 +146,7 @@ public:
         baseM_ = Get<DIMENSION_M>(tileL0);
         baseN_ = Get<DIMENSION_N>(tileL0);
         baseK_ = Get<DIMENSION_K>(tileL0);
-        kAlign_ = Cmct::Gemm::Align(k_, AscendC::BLOCK_CUBE);
+        kAlign_ = Cmct::Gemm::Align(blkK_, AscendC::BLOCK_CUBE);
         isBias_ = isBias;
         l1BufNum_ = l1BufNum;
         enableL0cPingPong_ = l0cDB;
@@ -171,7 +171,7 @@ public:
             bL1OneBuffer_ = nL1_ * kL1_;
         }
         fullLoadMode_ = FULL_LOAD_MODE_;
-        kL1Iter_ = CeilDiv(k_, kL1_);
+        kL1Iter_ = CeilDiv(blkK_, kL1_);
         l0PingPong_ = 0;
         abL1LoopCnt_ = 0;
         l0cPingPong_ = 0;
@@ -207,7 +207,7 @@ public:
             nd2nzParams.nValue = nDim;
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 1;
-            nd2nzParams.srcDValue = AType::isTrans ? m_ : oriK_;
+            nd2nzParams.srcDValue = AType::isTrans ? m_ : k_;
             nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 1;
@@ -230,7 +230,7 @@ public:
             nd2nzParams.nValue = nDim;
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = 1;
-            nd2nzParams.srcDValue = BType::isTrans ? oriK_ : n_;
+            nd2nzParams.srcDValue = BType::isTrans ? k_ : n_;
             nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 1;
@@ -489,7 +489,7 @@ public:
     __aicore__ inline void operator()(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mOffset, uint64_t nOffset,
-        bool isFirstTile = false, bool isAllLoc2Ub = false, uint64_t blk = 0, bool isFirstSplitK = false,
+        bool isFirstTile = false, bool isAllLoc2Ub = false, uint64_t blkK = 0, bool isFirstSplitK = false,
         bool isEndSplitK = false)
     {
         if (fullLoadMode_ == A_FULL_LOAD_MODE) {
@@ -498,7 +498,7 @@ public:
             return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset);
         } else {
             return DoBFullLoadOrAswt<T, LayoutB>(
-                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile, blk, isFirstSplitK, isEndSplitK);
+                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile, blkK, isFirstSplitK, isEndSplitK);
         }
     }
 
@@ -616,12 +616,12 @@ public:
     __aicore__ inline void DoBFullLoadOrAswt(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset, bool isFirstTile,
-        uint64_t blk = 0, bool isFirstSplitK = false, bool isEndSplitK = false)
+        uint64_t blkK = 0, bool isFirstSplitK = false, bool isEndSplitK = false)
     {
         if (isSplitSingleK_) {
-            k_ = blk;
-            kAlign_ = Cmct::Gemm::Align(blk, AscendC::BLOCK_CUBE);
-            kL1Iter_ = CeilDiv(blk, kL1_);
+            blkK_ = blkK;
+            kAlign_ = Cmct::Gemm::Align(blkK, AscendC::BLOCK_CUBE);
+            kL1Iter_ = CeilDiv(blkK, kL1_);
             isFirstSplitK_ = isFirstSplitK;
             isEndSplitK_ = isEndSplitK;
         }
@@ -644,7 +644,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
         AscendC::LocalTensor<Bias_T> biasL1Local;
-        kL1_ = Min(k_, kL1_);
+        kL1_ = Min(blkK_, kL1_);
         uint64_t curKL1 = kL1_;
         bool isFirstLoopKL1Half = false;
         uint64_t kL1OffsetLength = 0;
@@ -655,7 +655,7 @@ public:
             curKL1Iter++;
         }
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
-            curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
+            curKL1 = (iter0 + 1 == curKL1Iter) ? (blkK_ - kL1OffsetLength) : kL1_;
             //前两轮将搬运量减半，提前mmad计算
             if (isFirstLoopKL1Half) {
                 if (iter0 == 0) {
@@ -728,7 +728,7 @@ public:
                                           0 :
                                           ((iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
                                                                                                NON_FINAL_ACCUMULATION);
-                if (isSplitSingleK_){
+                if (isSplitSingleK_) {
                     mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !(isBias_ && isFirstSplitK_));
                 } else {
                     mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
@@ -844,7 +844,6 @@ public:
                                           : ((iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION
                                                                                              : NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
-
                 // mmad
                 Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * (abL1LoopCnt_ & 0x1), NeedBias(iter0, iter1));
 
