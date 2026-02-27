@@ -305,6 +305,9 @@ private:
             ReduceMax(tmpLocal, tmpLocal, tmpLocal, basicColLen, false);
             PipeBarrier<PIPE_V>();
 
+            AscendC::Max(tmpLocal, tmpLocal, MIN_VALUE, MAX_VALUE_NUM);
+            PipeBarrier<PIPE_V>();
+            
             Div(tmpLocal, constScale, tmpLocal, MAX_VALUE_NUM);
             PipeBarrier<PIPE_V>();
 
