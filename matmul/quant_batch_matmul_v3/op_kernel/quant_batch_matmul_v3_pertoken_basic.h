@@ -246,7 +246,7 @@ private:
             if (++loop_ > 2) {  // 2表示跳过第一次ping和第一次pong
                 WaitEvent(v2cSyncFlag);
             }
-            BasicMMCompute(CurAicM, CurAicN);
+            BasicMMCompute(CurAicM, CurAicN); // -> blockmmad()
             NotifyEvent<PIPE_FIX>(c2vSyncFlag);
         }
 
