@@ -350,4 +350,4 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
 
 }
 
-#endif  //ADAPTIVE_AVG_POOL3D_GRAD_SIMT_H  
+#endif  //ADAPTIVE_AVG_POOL3D_GRAD_SIMT_H   
