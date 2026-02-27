@@ -633,7 +633,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeWProcVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr)
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
+    __local_mem__ T3* helpAddrT3)
 {
     int64_t hOutput = tilingData_->hOutput;
     int64_t wOutput = tilingData_->wOutput;
@@ -676,12 +677,158 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
     uint32_t mask0 = concurrencyCount * cOutputActual;
     uint32_t mask1 = wRemainBatch * cOutputActual;
     uint32_t mask2 = 1 * cOutputActual;
-    uint32_t one = 1;
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
         uint32_t nGradOffset = nIdx * hGradActual * wGradActual * cOutputAligned;
         for (uint16_t hIdx = 0; hIdx < hGradActual; hIdx++) {
+            __VEC_SCOPE__
+            {
+                AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+                AscendC::MicroAPI::MaskReg allMask =
+                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg allMaskT3 =
+                    AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL>();
+
+                GenInitial3DIndices<int32_t>(
+                    (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, 1, wGradActual,
+                    wFullBatchCount, cOutputActual, cOutputAligned);
+                GenRepeatIndices<T3, Trait>(initialWRegIdx, wProBatchSize, cOutputActual);
+                AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
+                AscendC::MicroAPI::DataCopy(helpAddrT3, initialWRegIdx, allMaskT3);
+            }
+
+            for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                    __VEC_SCOPE__
+                    {
+                        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+                        AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+                        AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+                        if constexpr (IS_CHECK_RANGE == 1) {
+                            AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
+                            AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
+                            AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
+                        }
+
+                        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+                        AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
+                        AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
+                        AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
+
+                        AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+                        AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
+                        AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
+                        AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
+                        AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
+                        if constexpr (COUNT_PAD == 0) {
+                            AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                        }
+
+                        AscendC::MicroAPI::MaskReg allMask =
+                            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::MaskReg allMaskT3 =
+                            AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL>();
+
+                        AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                        AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+
+                        T3 hGradOffset = hIdx + hGradActualStart;
+                        T3 wGradOffset = wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + wGradActualStart;
+                        uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + hIdx * wGradActual) *
+                                          cOutputAligned + nGradOffset;
+
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMask);
+                        AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
+                        AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
+
+                        AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
+
+                        GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                            divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
+                            padRightW, kH, kW, divisorOverride, mask0);
+                        ComputeStridedIndices<T3, Trait>(
+                            outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex),
+                            T3(padW));
+                        ComputeOutWHIndex<T3, Trait>(
+                            wIndexReg, hIndexReg, outWStart, outHStart, T3(curWIndex), T3(curHIndex),
+                            T3(cOutputAligned), padH, padW, mask0);
+
+                        DoMulCNhwc<T1, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, parallelRegIndex, mask0, nOffset, wOutputActual, cOutputAligned,
+                            zeroConstReg, wMaxReg, hMaxReg, kH, kW, divisorReg, wIndexReg, hIndexReg,
+                            (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
+                    }
+                }
+            }
+
+            // 尾段整batch  用不满mask
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                __VEC_SCOPE__
+                {
+                    AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+                    AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+                    AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+                    if constexpr (IS_CHECK_RANGE == 1) {
+                        AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
+                        AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
+                        AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
+                    }
+
+                    AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                    AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+                    AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
+                    AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
+                    AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
+
+                    AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
+                    if constexpr (COUNT_PAD == 0) {
+                        AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                    }
+
+                    AscendC::MicroAPI::MaskReg allMask =
+                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg allMaskT3 =
+                        AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL>();
+
+                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+
+                    T3 hGradOffset = hIdx + hGradActualStart;
+                    T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
+                    uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + hIdx * wGradActual) *
+                                    cOutputAligned + nGradOffset;
+
+                    AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMask);
+                    AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
+                    AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
+
+                    AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
+
+                    GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                        divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
+                        padRightW, kH, kW, divisorOverride, mask1);
+                    ComputeStridedIndices<T3, Trait>(
+                        outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex),
+                        T3(padW));
+                    ComputeOutWHIndex<T3, Trait>(
+                        wIndexReg, hIndexReg, outWStart, outHStart, T3(curWIndex), T3(curHIndex), T3(cOutputAligned),
+                        padH, padW, mask1);
+
+                    DoMulCNhwc<T1, IS_CHECK_RANGE>(
+                        yAddr, gradAddr, parallelRegIndex, mask1, nOffset, wOutputActual, cOutputAligned, zeroConstReg,
+                        wMaxReg, hMaxReg, kH, kW, divisorReg, wIndexReg, hIndexReg,
+                        (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
+                }
+            }
+
+            // 尾段零散点
             __VEC_SCOPE__
             {
                 AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -692,9 +839,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::Duplicate(wMaxReg, int32_t(wOutputActual));
                     AscendC::MicroAPI::Duplicate(hMaxReg, int32_t(hOutputActual));
                 }
-
-                AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
-                AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
 
                 AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
@@ -713,63 +857,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
                 AscendC::MicroAPI::MaskReg allMaskU32 =
                     AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                GenInitial3DIndices<int32_t>(
-                    (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, 1, wGradActual,
-                    wFullBatchCount, cOutputActual, cOutputAligned);
-                GenRepateIndices<T3, Trait>(initialWRegIdx, wProBatchSize, cOutputActual);
+
+                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
 
                 T3 hGradOffset = hIdx + hGradActualStart;
                 AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
-                for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T3 wGradOffset = wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + wGradActualStart;
-                        uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + hIdx * wGradActual) *
-                                        cOutputAligned + nGradOffset;
 
-                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
-                        AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskU32);
-                        GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                            divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
-                            padRightW, kH, kW, divisorOverride, mask0);
-                        ComputeStridedIndices<T3, Trait>(
-                            outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex));
-                        ComputeOutWHIndex<T3, Trait>(
-                            wIndexReg, hIndexReg, outWStart, outHStart, T3(curWIndex), T3(curHIndex),
-                            T3(cOutputAligned), padH, padW, mask0);
-
-                        DoMulCNhwc<T1, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, parallelRegIndex, mask0, nOffset, wOutputActual, cOutputAligned,
-                            zeroConstReg, wMaxReg, hMaxReg, kH, kW, divisorReg, wIndexReg, hIndexReg,
-                            (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
-                    }
-                }
-
-                // 尾段整batch  用不满mask
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
-                    uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + hIdx * wGradActual) *
-                                    cOutputAligned + nGradOffset;
-
-                    AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskU32);
-                    AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskU32);
-                    GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                        divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
-                        padRightW, kH, kW, divisorOverride, mask1);
-                    ComputeStridedIndices<T3, Trait>(
-                            outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex));
-                    ComputeOutWHIndex<T3, Trait>(
-                        wIndexReg, hIndexReg, outWStart, outHStart, T3(curWIndex), T3(curHIndex), T3(cOutputAligned),
-                        padH, padW, mask1);
-
-                    DoMulCNhwc<T1, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, parallelRegIndex, mask1, nOffset, wOutputActual, cOutputAligned, zeroConstReg,
-                        wMaxReg, hMaxReg, kH, kW, divisorReg, wIndexReg, hIndexReg,
-                        (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
-                }
-
-                // 尾段零散点
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     uint32_t wGradOffset = wBatchIdx + wRemainBatch * wProBatchSize +
                                         repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
@@ -784,7 +878,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
                         padRightW, kH, kW, divisorOverride, mask2);
                     ComputeStridedIndices<T3, Trait>(
-                            outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex));
+                        outWStart, tmplWRegIdx, T3(strideW), T3(cOutputActual), T3(cOutputAligned), T3(curWIndex),
+                        T3(padW));
                     ComputeOutWHIndex<T3, Trait>(
                         wIndexReg, hIndexReg, outWStart, outHStart, T3(curWIndex), T3(curHIndex), T3(cOutputAligned),
                         padH, padW, mask2);
