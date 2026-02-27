@@ -17,7 +17,7 @@
 #include <cstdint>
 #include "log/log.h"
 #include "util/math_util.h"
-#include "max_pool3d_grad_tiling_constants.h"
+// #include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_constants.h"
 
 namespace optiling {
 
