@@ -62,7 +62,7 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t> GetOffset(
 template <class BlockCoord, class ProblemShape>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetForNDLayout(
     BlockCoord blockCoord, ProblemShape problemShape, bool transA, bool transB, bool isBias,
-    AscendC::Shape<int64_t, int64_t> sliceParams, TupleL1L0Shape& blockShape,int64_t splitSingleKIdx = 0)
+    AscendC::Shape<int64_t, int64_t> sliceParams, TupleL1L0Shape& blockShape, bool isSplitSingleK = 0)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);
@@ -80,15 +80,16 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetFo
     int64_t offsetB = Get<MNK_B>(blockCoord) * n * k;
     int64_t offsetC = Get<MNK_B>(blockCoord) * m * n + Get<0>(blockCoord) * n + Get<1>(blockCoord);
     int64_t offsetBias = 0;
+    int64_t kOffset = isSplitSingleK ? Get<2>(blockCoord) : 0;
     if (transA) {
-        offsetA += Get<0>(blockCoord) + splitSingleKIdx * Get<MNK_K>(blockShape) * realM;
+        offsetA += Get<0>(blockCoord) + kOffset * realM;
     } else {
-        offsetA += realMOffset * k + splitSingleKIdx * Get<MNK_K>(blockShape); // get mOffsetNew from kTileIdx
+        offsetA += realMOffset * k + kOffset; // get mOffsetNew from kTileIdx
     }
     if (transB) {
-        offsetB += Get<1>(blockCoord) * k + splitSingleKIdx * Get<MNK_K>(blockShape);
+        offsetB += Get<1>(blockCoord) * k + kOffset;
     } else {
-        offsetB += Get<1>(blockCoord) +  splitSingleKIdx * Get<MNK_K>(blockShape) * n;
+        offsetB += Get<1>(blockCoord) +  kOffset * n;
     }
     if (isBias) {
         offsetBias = Get<1>(blockCoord);
@@ -156,11 +157,11 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetWi
     AscendC::Shape<int64_t, int64_t, int64_t, int64_t> tileL1 = {0, 0, 0, 0},
     AscendC::Shape<int64_t, int64_t> SplitOffset = {0, 0},
     AscendC::Shape<int64_t, int64_t, int64_t, int64_t> tailParams = {0, 0, 0, 0},
-    int64_t splitSingleKIdx = 0)
+    bool isSplitSingleK = 0)
 {
     if constexpr (LayoutB == CubeFormat::ND) {
         return GetOffsetForNDLayout(blockCoord, problemShape, transA, transB, isBias, sliceParams, 
-            blockShape, splitSingleKIdx);
+            blockShape, isSplitSingleK);
     } else {
         return GetOffsetForNZLayout<BlockCoord, ProblemShape, B_T>(
             blockCoord, problemShape, transA, transB, isBias, tileL1, SplitOffset, tailParams);
