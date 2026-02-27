@@ -95,8 +95,9 @@ uint64_t AvgPoolV2GradCommonNHWCTiling::GetTilingKey() const
     uint64_t schMode = TILING_KEY_NHWC;
     uint64_t format = FORMAT_NHWC;
     uint64_t countIncludePad = inputData.countIncludePad;
+    uint64_t isPad = 0;
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
+        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), isPad,
         static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor)
     );
 
