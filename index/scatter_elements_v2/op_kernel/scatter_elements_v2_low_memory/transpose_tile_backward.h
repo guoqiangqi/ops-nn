@@ -87,28 +87,6 @@ public:
     }
 
 private:
-    /**
-     * @brief 初始化gatherIndices，用于transpose时的gather操作，固定操作128 * 128
-     */
-    __aicore__ inline void InitGatherIndices() {
-        // rows = 128, cols = 128
-        uint32_t taskRows = BASE_TILE_SIZE;
-        uint32_t taskCols = BASE_TILE_SIZE;
-        auto offsetLocal = this->gatherIndices.template ReinterpretCast<int32_t>();
-        Duplicate(offsetLocal, 0, taskRows * taskCols);
-        PipeBarrier<PIPE_V>();
-        CreateVecIndex(offsetLocal, 0, taskRows);
-        PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(T)), taskRows);
-        PipeBarrier<PIPE_V>();
-        for (uint64_t i = 1; i < taskCols; i++) {
-            Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
-            PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(T)), taskRows);
-            PipeBarrier<PIPE_V>();
-        }
-    }
-
     __aicore__ inline void GetNextCore(uint32_t& coreId) {
         coreId += 1;
         if (coreId == this->coreNums) {
@@ -237,19 +215,18 @@ private:
      * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
      */
     __aicore__ inline void DoTranspose(uint32_t colSize) {
-        // // 如果colSize大于HALF_TILE_SIZE，需要分两次gather
-        // uint32_t halfTile = HALF_TILE_SIZE;
-        // uint32_t nums = colSize > HALF_TILE_SIZE ? halfTile * BASE_TILE_SIZE : colSize * BASE_TILE_SIZE;
-        // Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, nums);
-        // PipeBarrier<PIPE_V>();
-        // if (colSize > HALF_TILE_SIZE) {
-        //     Gather(this->dstUbLocal[halfTile * BASE_TILE_SIZE], this->srcUbLocal, this->gatherIndices[halfTile * BASE_TILE_SIZE], 0, nums);
-        //     PipeBarrier<PIPE_V>();
-        // }
-        this->TransposeByte4(this->dstUbLocal, this->srcUbLocal, 128, 128);
+        if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
+            LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
+            LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
+            this->TransposeFloat(dstLocal, srcLocal, 128, 128); // todo: 测试下colSize放左边放右边
+        } else if constexpr (is_same<U, half>::value) {
+            LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
+            LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
+            this->TransposeHalf(dstLocal, srcLocal, 128, 128);
+        }
     }
 
-    __aicore__ inline void TransposeByte4(
+    __aicore__ inline void TransposeFloat(
         LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
     {
         uint64_t srcList[16];
@@ -265,6 +242,33 @@ private:
                 dstList[i] =
                     (uint64_t)(dstLocal[j * 16 + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
                                    .GetPhyAddr());
+            }
+            TransDataTo5HDParams transDataParams;
+            transDataParams.repeatTimes = wAlign / blockNum;
+            if (transDataParams.repeatTimes == 1) {
+                transDataParams.srcRepStride = 0;
+                transDataParams.dstRepStride = 0;
+            } else {
+                transDataParams.srcRepStride = 1;
+                transDataParams.dstRepStride = hAlign;
+            }
+            TransDataTo5HD<T>(dstList, srcList, transDataParams);
+        }
+    }
+
+    __aicore__ inline void TransposeHalf(
+        LocalTensor<half>& dstLocal, LocalTensor<half>& srcLocal, const uint64_t& h, const uint64_t& w)
+    {
+        uint64_t srcList[16];
+        uint64_t dstList[16];
+        uint64_t hAlign = (h + 16 - 1) / 16 * 16;
+        uint64_t blockNum = BLOCK_SIZE / BYTE2;
+        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+
+        for (size_t j = 0; j < hAlign / 16; j++) {
+            for (size_t i = 0; i < 16; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * 16 * wAlign + i * wAlign].GetPhyAddr());
+                dstList[i] = (uint64_t)(dstLocal[j * 16 + i * hAlign].GetPhyAddr());
             }
             TransDataTo5HDParams transDataParams;
             transDataParams.repeatTimes = wAlign / blockNum;
