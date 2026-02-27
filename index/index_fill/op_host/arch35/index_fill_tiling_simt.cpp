@@ -78,8 +78,15 @@ void IndexFillSimtTiling::DoUBTiling()
         inputData.loopsPerTailCore = loopsPerTailCore;
     }
 
-    // 使用的核数以simt为准还是以simd为准.
-    usedCoreNum_ = simdUsedCoreNum;
+    uint64_t threadNum = MAX_THREAD_NUM;
+    uint64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
+        threadNum = threadNum / 2;
+        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    }
+
+    // 使用的核数取simdUsedCoreNum和simtUsedCoreNum的最大值
+    usedCoreNum_ = std::max(simdUsedCoreNum, simtUsedCoreNum);
 }
 
 ge::graphStatus IndexFillSimtTiling::DoOpTiling()
