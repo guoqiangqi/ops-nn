@@ -35,7 +35,6 @@ public:
 protected:
  	InplaceIndexFill::InplaceIndexFillSimdTilingData* tilingData_ = 
  	    context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimdTilingData>();
-
  	 
 protected:
  	bool IsCapable() override;
