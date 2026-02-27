@@ -157,7 +157,16 @@ private:
     uint32_t tilingKey_= 0;
     int64_t paramIndexedSizesIdx_ = 0;
     int64_t paramIndicesIdx_ = 0;
+    uint32_t xDType = 1;
+    uint32_t fullLoadMode = 0;
+    uint32_t isPerf = 0;
+    uint32_t isSimd = 0;
+    uint32_t isSimt = 0;
+    uint32_t isNoCon = 0;
+    uint32_t isOverlength = 0;
+    uint32_t isIndexInt64 = 0;
 
+uint32_t dType = 1;
     gert::Shape xShape_;
     gert::Shape indexShape_;
     gert::Shape valueShape_;

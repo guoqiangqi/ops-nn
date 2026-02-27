@@ -43,6 +43,10 @@ static constexpr uint8_t MASK_MODE_0 = 0;
 static constexpr uint8_t MASK_MODE_1 = 1;
 static constexpr uint8_t MASK_MODE_INVALID = 127;
 
+static constexpr uint32_t FULL_LOAD_1D = 1;
+static constexpr uint32_t FULL_LOAD_2D_MASK_0 = 2;
+static constexpr uint32_t FULL_LOAD_2D_MASK_1 = 3;
+
 static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT64,
                                                      ge::DT_BOOL,  ge::DT_BF16,    ge::DT_INT8,  ge::DT_UINT8};
 inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
@@ -272,7 +276,15 @@ ge::graphStatus IndexFullLoadTiling::SetMaskMode()
 uint64_t IndexFullLoadTiling::GetTilingKey() const
 {
     // base + dim_num * 10 + maskMode
-    return TILING_KEY_FULL_LOAD_BASE + inputShape_.GetDimNum() * TILING_KEY_MIDDLE_RATE + maskMode_;
+    uint32_t fullLoadMode = 0;
+    if (inputShape_.GetDimNum() == 1) {
+        fullLoadMode = FULL_LOAD_1D;
+    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_0) {
+        fullLoadMode = FULL_LOAD_2D_MASK_0;
+    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
+        fullLoadMode = FULL_LOAD_2D_MASK_1;
+    }
+    return GET_TPL_TILING_KEY(1, fullLoadMode, 0, 1, 0, 0, 0);;
 }
 
 ge::graphStatus IndexFullLoadTiling::GetWorkspaceSize()
