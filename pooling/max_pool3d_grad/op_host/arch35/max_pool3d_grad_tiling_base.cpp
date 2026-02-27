@@ -175,6 +175,7 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrVal()
                             i, stridesVector[i]),
                     return ge::GRAPH_FAILED);
     }
+    auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
     for (uint32_t i = 0; i < (uint32_t)padsDimNum; i++) {
         OP_CHECK_IF((padsVector[i] < 0),
                     OP_LOGE(context_->GetNodeName(), "Attr value invalid, pads[%u] is %ld, should bigger or equal 0.",
