@@ -87,7 +87,7 @@ public:
         ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward; // 用于转置updates到workspace
         ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
         ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward; // 用于将var从workspace转置回来
-        ScatterElementsV2NS::ScatterElementsMteBase<T, int32_t> scatterElementsMteBase; // 用于scatter
+        ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
 
         uint32_t coreId = 0;
         for (uint32_t i = 0; i <= targetParts; i++) {
@@ -95,13 +95,13 @@ public:
                 break;
             }
             auto tileSize = (i == targetParts) ? extraSize : partSize;
-            GlobalTensor<T> xDstGm;
-            GlobalTensor<U> indicesDstGm;
-            GlobalTensor<T> updatesDstGm;
-            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+            GlobalTensor<Q> xDstGm;
+            GlobalTensor<int32_t> indicesDstGm;
+            GlobalTensor<Q> updatesDstGm;
+            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
             // todo:是按照T fp32, U int32进行编程的
             indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace) + partSize * this->xDim0);
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace) + partSize * this->xDim0 + partSize * this->indicesDim0);
+            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace) + partSize * this->xDim0 + partSize * this->indicesDim0);
             // 先转置var
             transposeVarTileForward.SetCoreId(coreId);
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
@@ -122,7 +122,6 @@ public:
             transposeUpdatesTileForward.Process();
             SyncAll(); // todo: tiling里需要做相应的设置
             // 最后scatter
-            ScatterElementsV2NS::ScatterElementsMteBase<T, int32_t> scatterElementsMteBase;
             scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
             scatterElementsMteBase.SetXInfo(tileSize, this->xDim0);
             scatterElementsMteBase.SetIndicesInfo(tileSize, this->indicesDim0);
