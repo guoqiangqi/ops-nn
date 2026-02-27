@@ -130,7 +130,7 @@ const float weightDecay = 0.1;
 const float eps = 0.01;
 const float gnormScale = 0.1;
 const int64_t blockSize = 256;
-std::string quantModeOptional = "BLOCKWISE";
+char* quantModeOptional = "BLOCKWISE";
 
 // 创建gradOutput aclTensor
 ret = CreateAclTensor(inputVarHostData, VarRefShape, &VarRefDeviceAddr, aclDataType::ACL_FLOAT, &varRef);
@@ -164,7 +164,7 @@ CHECK_RET(ret == ACL_SUCCESS, return FAILED);
 uint64_t workspaceSize = 0;
 aclOpExecutor* executor;
 // 调用aclnnApplyAdamWQuantGetWorkspaceSize第一段接口
-ret = aclnnApplyAdamWQuantGetWorkspaceSize(varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, lr, beta1, beta2, weightDecay, eps, gnormScale, quantModeOptional.c_str(), blockSize, &workspaceSize, &executor);
+ret = aclnnApplyAdamWQuantGetWorkspaceSize(varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, lr, beta1, beta2, weightDecay, eps, gnormScale, quantModeOptional, blockSize, &workspaceSize, &executor);
 CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnApplyAdamWQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 // 根据第一段接口计算出的workspaceSize申请device内存
 void* workspaceAddr = nullptr;
