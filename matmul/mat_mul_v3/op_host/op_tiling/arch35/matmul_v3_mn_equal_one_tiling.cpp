@@ -27,9 +27,6 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3MNEqOneTiling, DAV_3510, MN_EQUAL_
 
 bool MatMulV3MNEqOneTiling::IsCapable()
 {
-    if (args_.hasBias) {
-        return false;
-    }
     // m=1 || n=1
     if (args_.mValue != 1UL || args_.nValue != 1UL) {
         return false;
@@ -44,24 +41,18 @@ bool MatMulV3MNEqOneTiling::IsCapable()
 
 ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
 {
-    runInfo_.totalDataAmount = args_.mValue * args_.nValue;
-    runInfo_.usedCoreNum = compileInfo_.aivNum;
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatMulV3MNEqOneTiling::GetNumBlocks() const
-{
-    return compileInfo_.aivNum;
-}
 
 uint64_t MatMulV3MNEqOneTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     return tilingKey.SetTrans(false, false)
-        .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetModel(MatMulV3Model::K_EQUAL_ZERO)
+        .SetModel(MatMulV3Model::MN_EQUAL_ONE)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
         .GetTilingKey();
