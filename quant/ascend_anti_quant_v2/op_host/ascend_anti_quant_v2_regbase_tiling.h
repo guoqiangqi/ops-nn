@@ -56,6 +56,11 @@ protected:
     void CalcTiling();
     void CalcTilingKey();
     void CalcPerHeadTiling();
+<<<<<<< HEAD
+=======
+    void CalcPerHeadBlockFactor();
+    void CalcPerHeadUBFactor(int64_t cacheLineNum);
+>>>>>>> add AscendAntiQuantV2
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     int64_t CalcPerChannelNddmaMaxN(int64_t ubSize, int64_t base) const;
