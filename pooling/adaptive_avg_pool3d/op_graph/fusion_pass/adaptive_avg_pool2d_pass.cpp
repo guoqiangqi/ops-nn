@@ -73,10 +73,10 @@ public:
 
 protected:
     bool IsTargetPlatform(){
- 	     PlatformInfo platform_info;
- 	     OptionalInfo optional_info;
- 	     const string soc = platform_info.str_info.short_soc_version;
- 	     bool is_platform910B = soc == "Ascend910B";
+ 	    //  PlatformInfo platform_info;
+ 	    //  OptionalInfo optional_info;
+ 	    //  const string soc = platform_info.str_info.short_soc_version;
+ 	    //  bool is_platform910B = soc == "Ascend910B";
  	     return true;
  	 }
 
@@ -84,7 +84,6 @@ protected:
     bool MeetRequirements(const GNode &matched_node) override {
         std::cout << "Define MeetRequirements for AdaptiveAvgPool2dPass" << std::endl;
         if (!IsTargetPlatform()) {
- 	         OPS_LOG_I(pass_name.c_str(), "Check platform fail");
  	         return false;
  	     }
         return true;
