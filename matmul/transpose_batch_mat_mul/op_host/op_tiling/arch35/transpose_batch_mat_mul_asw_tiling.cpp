@@ -102,13 +102,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
         isNeedLoadBalance) {
         BaseLoadBalance();
     }
-    //传入可用的L1空间
-    uint64_t availableL1Size = compileInfo_.l1Size;
-    if (context_->GetOptionalInputShape(SCALE_IDX) != nullptr) {
-        availableL1Size -= runInfo_.baseN * sizeof(uint64_t);
-        OP_LOGI("tbmm", "Quant function is activated.");
-    }
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, availableL1Size);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
     return ge::GRAPH_SUCCESS;
 }

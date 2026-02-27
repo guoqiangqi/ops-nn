@@ -272,6 +272,10 @@ ge::graphStatus TransposeBatchMatMulTiling::DoTiling()
     OP_TILING_CHECK((GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
+    if (context_->GetOptionalInputShape(SCALE_IDX) != nullptr) {
+        args_.hasScale = true;
+        OP_LOGI(args_.opName, "Quant function is activated.");
+    }
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     NpuArch npuArch =
