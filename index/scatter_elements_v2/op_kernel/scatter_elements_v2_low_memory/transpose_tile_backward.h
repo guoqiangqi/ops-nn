@@ -215,11 +215,11 @@ private:
      * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
      */
     __aicore__ inline void DoTranspose() {
-        if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
+        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
             this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (is_same<U, half>::value) {
+        } else if constexpr (is_same<T, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
             this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);

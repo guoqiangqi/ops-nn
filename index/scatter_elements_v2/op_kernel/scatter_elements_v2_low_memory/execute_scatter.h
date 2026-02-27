@@ -15,6 +15,7 @@
 
 #ifndef EXECUTE_SCATTER_H
 #define EXECUTE_SCATTER_H
+#include <type_traits>
 #include "scatter_elements_v2_mte_base.h"
 #include "scatter_elements_v2_transpose.h"
 #include "transpose_tile_forward.h"
@@ -29,7 +30,7 @@ class ExecuteScatter {
 public:
     __aicore__ inline ExecuteScatter() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
-                                const ScatterElementsV2TilingData* tilingData, TPipe* tPipe, GM_ADDR workspace) {
+                                const ScatterElementsDebugTilingData* tilingData, TPipe* tPipe, GM_ADDR workspace) {
         this->xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
         this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
@@ -77,11 +78,16 @@ public:
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
         
-        ScatterElementsV2NS::TransposeTileForward<T, T> transposeVarTileForward; // 用于转置var到workspace
-        ScatterElementsV2NS::TransposeTileForward<T, T> transposeUpdatesTileForward; // 用于转置updates到workspace
+        using Q = typename std::conditional<
+            std::is_same<T, float>::value || std::is_same<T, int32_t>::value,
+            T,
+            float
+        >::type;
+        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeVarTileForward; // 用于转置var到workspace
+        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward; // 用于转置updates到workspace
         ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
-        ScatterElementsV2NS::TransposeTileBackward<T, T> transposeDataTileBackward; // 用于将var和updates从workspace转置回来
-        ScatterElementsV2NS::ScatterElementsMteBase<T, U> scatterElementsMteBase; // 用于scatter
+        ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward; // 用于将var从workspace转置回来
+        ScatterElementsV2NS::ScatterElementsMteBase<T, int32_t> scatterElementsMteBase; // 用于scatter
 
         uint32_t coreId = 0;
         for (uint32_t i = 0; i <= targetParts; i++) {
