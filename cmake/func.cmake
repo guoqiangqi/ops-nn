@@ -30,6 +30,7 @@ function(add_opbase_modules)
   if(TARGET opbase_infer_objs OR TARGET opbase_tiling_objs OR TARGET opbase_util_objs)
     return()
   endif()
+  message(STATUS "add_opbase_modules")
   file(GLOB_RECURSE OPS_BASE_INFER_SRC
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_broadcast_util.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_elewise_util.cpp
