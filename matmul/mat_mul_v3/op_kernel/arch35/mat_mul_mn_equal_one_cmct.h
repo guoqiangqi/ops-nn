@@ -44,16 +44,16 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
+<<<<<<< HEAD
     using BlockScheduler = BuiltInOneScheduler;
 
     // 定义MMAD类型
-    using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         MatmulMNEqualOne<>>;
+=======
+    using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 
-    // 定义Fusion类型
-    using FusionOp = Block::DefaultFusion<OutType, OutType>;
-
+    // 定义MMAD类型
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueEmpty;
     
@@ -61,12 +61,20 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
+<<<<<<< HEAD
     using MatmulKernel = Kernel::KernelMatmulMNEqualOne<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+=======
+    using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+>>>>>>> 51dda409d (增加tiling侧代码)
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, yGM, biasGM},                           // gm addr
+<<<<<<< HEAD
         {},                                     // epilogue and fusion args
+=======
+        {yGM},                                     // epilogue and fusion args
+>>>>>>> 51dda409d (增加tiling侧代码)
         {&tilingData}};
    
     MatmulKernel mm;
