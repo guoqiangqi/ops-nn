@@ -80,10 +80,10 @@ void IndexFillSimtTiling::DoUBTiling()
     }
 
     int64_t threadNum = MAX_THREAD_NUM;
-    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    int64_t simtUsedCoreNum = std::min(static_cast<int64_t>(coreNum_), inputData.numel / threadNum);
     while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
         threadNum = threadNum / 2;
-        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+        simtUsedCoreNum = std::min(static_cast<int64_t>(coreNum_), inputData.numel / threadNum);
     }
 
     // 使用的核数取simdUsedCoreNum和simtUsedCoreNum的最大值
