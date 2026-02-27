@@ -39,7 +39,7 @@
 #endif
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
 ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
-#include "arch35/qbmm_int4_to_int8_preprocess_cmct.h"
+#include "arch35/qbmm_int4_to_int8_preprocess.h"
 #endif
 #ifdef __CCE_KT_TEST__
 #define UT_STATIC static
@@ -100,10 +100,14 @@ using namespace matmul;
 #define CUBE_TEMPLATE_ND false
 #endif
 
-#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4)
-#define CUBE_TEMPLATE_INT4  (ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4)
-#else
-#define CUBE_TEMPLATE_INT4 false
+#if defined(ORIG_DTYPE_X1) && defined(DT_INT4) && ORIG_DTYPE_X1 == DT_INT4 
+#undef DTYPE_X1
+#define DTYPE_X1 int8_t
+#endif
+
+#if defined(ORIG_DTYPE_X2) && defined(DT_INT4) && ORIG_DTYPE_X2 == DT_INT4 
+#undef DTYPE_X2
+#define DTYPE_X2 int8_t
 #endif
 
 #if defined(FORMAT_X1) && FORMAT_X1 == FORMAT_FRACTAL_NZ
@@ -183,16 +187,18 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
-    if constexpr (A4W4) {
-        GM_ADDR x1_out, GM_ADDR x2_out;
-        Int4ToInt8Op op;
-        op.Init(x1, x2, x1_out, x2_out, x1_len, x2_len, workspace, pipe);
-        op.process();
+#if defined(ORIG_DTYPE_x1) && defined(ORIG_DTYPE_x2) && defined(DT_INT4) && \
+    ORIG_DTYPE_x1 == DT_INT4 && ORIG_DTYPE_x2 == DT_INT4
+    { 
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QbmmInt4toInt8Preprocess preprocessOp;
+        preprocessOp.init(x1, x2, user1, &tilingData, tPipe);
+        preprocessOp.Process();
         SyncAll();
-        x1=x1_out;
-        x2=x2_out;
-        pipe.reset();
+        x1 = preprocessOp.GetX1Out();
+        x2 = preprocessOp.GetX2Out();
     }
+
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {         // Bias Mode = 0;
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 2;
