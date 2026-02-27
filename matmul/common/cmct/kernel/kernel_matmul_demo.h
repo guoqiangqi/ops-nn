@@ -194,9 +194,9 @@ public:
             TileShape tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             TileCoord tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
             auto gmBlockA = gmA(MakeCoord(Get<0>(tileCoord), 0), MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
-            auto gmBlockB = gmA(MakeCoord(0, Get<1>(tileCoord)), MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
+            auto gmBlockB = gmB(MakeCoord(0, Get<1>(tileCoord)), MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
             auto gmBlockC =
-                gmA(MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)), MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
+                gmC(MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)), MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
             blockMmadOp(gmBlockC, gmBlockA, gmBlockB, tileShape);
         }
         SetMMLayoutTransform(false);
