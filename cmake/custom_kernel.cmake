@@ -51,6 +51,17 @@ function(add_custom_kernel_library ascendc_kernels)
             TILING_LIBRARY cust_opmaster)
 
         npu_op_kernel_options(ascendc_kernels_lib ALL OPTIONS --save-temp-files)
+        # 如果设置了TILING_KEY参数，则为每个算子类型添加tiling_key编译选项
+        if(TILING_KEY AND NOT "${TILING_KEY}" STREQUAL "")
+            foreach(i RANGE ${last_index})
+                list(GET op_name_list ${i} op_name_tmp)
+                list(GET op_type_list ${i} op_type_tmp)
+                
+                # 为特定算子类型设置tiling_key编译选项
+                npu_op_kernel_options(ascendc_kernels_lib ${op_name_tmp} OPTIONS --tiling_key="${TILING_KEY}")
+            endforeach()
+        endif()
+
         foreach(i RANGE ${last_index})
             list(GET op_name_list ${i} op_name_tmp)
             list(GET op_type_list ${i} op_type_tmp)
