@@ -193,7 +193,7 @@ public:
             nd2nzParams.dValue = dDim;
             nd2nzParams.srcNdMatrixStride = srcNdStride_;
             nd2nzParams.srcDValue = k_;
-            nd2nzParams.dstNzC0Stride = Cmct::Gemm::Align(curML1, AscendC::BLOCK_CUBE);
+            nd2nzParams.dstNzC0Stride = (curML1 + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = sliceM_ * C0_SIZE;
         } else if (innerBatch_ > 1) {
