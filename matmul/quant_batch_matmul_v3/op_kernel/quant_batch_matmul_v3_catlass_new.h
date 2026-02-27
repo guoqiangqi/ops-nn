@@ -33,10 +33,6 @@
 #include "catlass/gemm/kernel/w8a8_matmul_per_token_per_channel_dequant.hpp"
 #include "catlass/gemm/gemm_type.hpp"
 
-#if defined(ENABLE_ASCENDC_DUMP)
-#include "catlass/debug.hpp"
-using namespace Adx;
-#endif
 
 namespace AscendC {
 
@@ -385,17 +381,16 @@ public:
                 BlockMmad, BlockEpilogue, BlockScheduler, workspaceStages, ElementScale, LayoutScale>;
             typename MatmulKernel::Params params{
                 problemShape, 
-                gmA, layoutA, 
-                gmB, layoutB,  
-                gmScale, layoutScale, 
-                gmPerTokenScale, layoutPerTokenScale, 
-                gmC, layoutC, 
-                gmWQuant,
-                ptrDump};
+                x1, layoutA, 
+                x2, layoutB,  
+                scale, layoutScale, 
+                pertokenScale, layoutPerTokenScale, 
+                y, layoutC, 
+                workSpace};
             // call a kernel
             MatmulKernel matmul;
             // --------- Kernel
-            matmul(params, resource);
+            matmul(params);
         }
     }
 private:
@@ -462,6 +457,14 @@ private:
     uint32_t blockIdx_;
     uint32_t baseM_;
     uint32_t baseN_;
+    bool isPerTensor_;
+    uint32_t batchA_ = 1;
+    uint32_t batchB_ = 1;
+    uint32_t batch_ = 1;
+    uint32_t biasThreeDim_;
+    uint32_t hasBias_;
+    uint32_t biasDtype_ = 0;
+    uint32_t biasDtypeSize_ = 0;
 
 };
 
