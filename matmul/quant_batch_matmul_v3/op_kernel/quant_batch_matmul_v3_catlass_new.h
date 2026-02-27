@@ -385,8 +385,8 @@ public:
                 weightGm_, layoutB,  
                 scaleGm_, layoutScale, 
                 pertokenScaleGm_, layoutPerTokenScale, 
-                mmOutGm_, layoutC, 
-                offsetWorkspaceC_};
+                yGm_, layoutC, 
+                mmOutGm_};
             // call a kernel
             MatmulKernel matmul;
             // --------- Kernel
