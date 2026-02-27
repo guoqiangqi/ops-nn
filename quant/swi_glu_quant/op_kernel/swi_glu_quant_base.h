@@ -32,6 +32,7 @@ constexpr float SWI_GLU_QUANT_INT8_SYM_SCALE = 127.0;
 constexpr float SWI_GLU_QUANT_INT4_SYM_SCALE = 7.0;
 constexpr uint32_t MAX_VALUE_NUM = 8;
 constexpr uint32_t SMOOTH_INDEX_UPBOUND = 65536;
+constexpr float MIN_VALUE = 1e-8;
 
 // 单输入场景，一个tile需要的偏置参数
 struct XxGluSingleTileOffsetParam {
