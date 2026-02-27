@@ -32,6 +32,8 @@ else()
 
   set(OPBASE_SOURCE_PATH ${CANN_3RD_LIB_PATH}/opbase)
 
+  message(STATUS "download code to ${CANN_3RD_LIB_PATH}/opbase")
+
   if(EXISTS ${OPBASE_SOURCE_PATH}/include)
     file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/include)
   endif()
