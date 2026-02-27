@@ -174,8 +174,9 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     uint64_t dataLoopNum_host = CeilDiv(numCol, vlForBF16_host * 2);
     uint64_t fp4WriteStride_host = dataLoopNum_host * 2 * OUT_ELE_NUM_ONE_BLK_HOST;
     uint64_t fp4NominalStride_host = numColAlign / 2;
+    uint64_t fp8WriteStride_host = dataLoopNum_host * 4 * OUT_ELE_NUM_ONE_BLK_HOST; // FP8: 4 calls×64B/loop
     uint64_t yBytesPerRow = isFp4 ? (fp4WriteStride_host > fp4NominalStride_host ? fp4WriteStride_host : fp4NominalStride_host)
-                                   : numColAlign;
+                                   : fp8WriteStride_host;
 
     // Per-row cost (buffers multiplied by rowFactor):
     uint64_t fullLoadPerRow =
@@ -256,15 +257,16 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
 
             // FP4 output: actual y UB bytes per tile (accounting for DIST_PACK4_B32 minimum write).
             // normOut is always bf16, so vlForBF16=vRegSize/2.
+            uint64_t vlForBF16_r = vRegSize / 2;
+            uint64_t dataLoopNum_r = CeilDiv(nextBaseN, vlForBF16_r * 2);
             uint64_t yTileBufSize;
             if (isFp4) {
-                uint64_t vlForBF16_r = vRegSize / 2;
-                uint64_t dataLoopNum_r = CeilDiv(nextBaseN, vlForBF16_r * 2);
                 uint64_t fp4WriteStride_r = dataLoopNum_r * 2 * OUT_ELE_NUM_ONE_BLK_HOST;
                 uint64_t fp4NominalStride_r = baseNAlign / 2;
                 yTileBufSize = fp4WriteStride_r > fp4NominalStride_r ? fp4WriteStride_r : fp4NominalStride_r;
             } else {
-                yTileBufSize = baseNAlign;
+                // FP8: vfComputeDataFP8 writes 4 DataCopy calls × 64B per loop = 256B/loop
+                yTileBufSize = dataLoopNum_r * 4 * OUT_ELE_NUM_ONE_BLK_HOST;
             }
 
             uint64_t neededUb =
