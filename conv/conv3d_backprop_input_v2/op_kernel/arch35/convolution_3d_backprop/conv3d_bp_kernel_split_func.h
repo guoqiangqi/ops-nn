@@ -390,7 +390,7 @@ struct IterateAllForKernelSplit {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
         while (self->template Iterate<sync>()) {
-            if ASCEND_IS_AIC {
+            if ASCEND_IS_AIC_SCALAR {
                 if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
@@ -399,7 +399,7 @@ struct IterateAllForKernelSplit {
                     CrossCoreCSeitVForKS<Intf>(self);
                 }
             }
-            if ASCEND_IS_AIV {
+            if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() != 0) {
                     continue;
                 }
