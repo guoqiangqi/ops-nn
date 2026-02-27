@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "index_fill_tiling_arch35.h"
 #include "index_fill_tiling_common.h"
 
 namespace optiling
