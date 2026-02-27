@@ -274,7 +274,7 @@ ge::graphStatus IndexTilingSimd::DoLibApiTiling()
 
 uint64_t IndexTilingSimd::GetTilingKey() const
 {
-    return SIMD_TILING_KEY;
+    return GET_TPL_TILING_KEY(1, 0, 0, 1, 0, 0, 0);
 }
 
 ge::graphStatus IndexTilingSimd::GetWorkspaceSize()

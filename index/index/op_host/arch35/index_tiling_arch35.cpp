@@ -62,19 +62,18 @@ constexpr uint32_t INDEX_SUPPORT_INT64_TILING_KEY = 10000;
 uint64_t GetDataTypeInByte(gert::TilingContext* context)
 {
     auto paramsDtype = context->GetInputDesc(0)->GetDataType();
-    uint64_t tilingKey{0};
     if (paramsDtype == ge::DT_INT64) {
-        tilingKey = INPUT_DTYPE_B64;
+        xDType = INPUT_DTYPE_B64;
     } else if ((paramsDtype == ge::DT_INT32) || (paramsDtype == ge::DT_FLOAT)) {
-        tilingKey = INPUT_DTYPE_B32;
+        xDType = INPUT_DTYPE_B32;
     } else if ((paramsDtype == ge::DT_FLOAT16) || (paramsDtype == ge::DT_BF16)) {
-        tilingKey = INPUT_DTYPE_B16;
+        xDType = INPUT_DTYPE_B16;
     } else if ((paramsDtype == ge::DT_INT8) || (paramsDtype == ge::DT_UINT8) || (paramsDtype == ge::DT_BOOL)) {
-        tilingKey = INPUT_DTYPE_B8;
+        xDType = INPUT_DTYPE_B8;
     } else {
         OP_LOGE("IndexSimt", "input x dtype bytes error!");
     }
-    return tilingKey;
+    return xDType;  
 }
 
 uint32_t IndexSimtTiling::ParamsDtypeImprove(uint32_t lastDimSize, uint32_t dataTypeBytes)
@@ -230,23 +229,22 @@ ge::graphStatus IndexSimtTiling::GenerateTilingKey()
     auto firstInput = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, firstInput);
     auto paramsDtype = firstInput->GetDataType();
-    uint64_t tilingKey;
     if (paramsDtype == ge::DT_INT64) {
-        tilingKey = DTYPE_INT64;
+        xDType = DTYPE_INT64;
     } else if (paramsDtype == ge::DT_INT32) {
-        tilingKey = DTYPE_INT32;
+        xDType = DTYPE_INT32;
     } else if (paramsDtype == ge::DT_FLOAT) {
-        tilingKey = DTYPE_F32;
+        xDType = DTYPE_F32;
     } else if (paramsDtype == ge::DT_FLOAT16) {
-        tilingKey = DTYPE_F16;
+        xDType = DTYPE_F16;
     } else if (paramsDtype == ge::DT_BF16) {
-        tilingKey = DTYPE_BF16;
+        xDType = DTYPE_BF16;
     } else if (paramsDtype == ge::DT_INT8) {
-        tilingKey = DTYPE_INT8;
+        xDType = DTYPE_INT8;
     } else if (paramsDtype == ge::DT_BOOL) {
-        tilingKey = DTYPE_BOOL;
+        xDType = DTYPE_BOOL;
     } else if (paramsDtype == ge::DT_UINT8) {
-        tilingKey = 0;
+        xDType = 0;
     } else {
         OP_LOGE("IndexSimt", "input x dtype error!");
         return ge::GRAPH_FAILED;
@@ -255,17 +253,17 @@ ge::graphStatus IndexSimtTiling::GenerateTilingKey()
     if (factor == 0) {
         OP_LOGE("IndexSimt", "get index flag failed!");
     }
-    if ((tilingKey == 0 || tilingKey == DTYPE_BOOL) && factor != 1) {
-        tilingKey_ = factor;
+    if ((xDType_ == 0 || xDType_ == DTYPE_BOOL) && factor != 1) {
+        xDType_ = factor;
     } else {
-        tilingKey_ = tilingKey * factor;
+        xDType_ = xDType * factor;
     }
-    OP_LOGD("IndexSimt", "tiling key is %u", tilingKey_);
+    OP_LOGD("IndexSimt", "xDtype is %u", xDType_);
     auto idxInput = context_->GetInputDesc(isIndexPut_ ? INDICES_IDX + 1 : INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, idxInput);
     auto idxDtype = idxInput->GetDataType();
     if (idxDtype == ge::DT_INT64) {
-        tilingKey_ += IDX_TYPE_TILING_KEY_WEIGHT;
+        isIdxInt64_ = true;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -273,25 +271,24 @@ ge::graphStatus IndexSimtTiling::GenerateTilingKey()
 ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
 {
     if (isPerfTemplate_) {
-        tilingKey_ = INDEX_PERF_TILING_KEY;
-        tilingKey_ += GetDataTypeInByte(context_);
+        isPerf = 1;
+        xDType_ = GetDataTypeInByte(context_);
         if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
-            tilingKey_ += INDEX_SUPPORT_INT64_TILING_KEY;
+            isOverlength = 1;
         }
         return ge::GRAPH_SUCCESS;
     }
     auto firstInput = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, firstInput);
     auto paramsDtype = firstInput->GetDataType();
-    uint64_t tilingKey;
     if (paramsDtype == ge::DT_INT64) {
-        tilingKey = DTYPE_INT64;
+        xDType_ = DTYPE_INT64;
     } else if (paramsDtype == ge::DT_INT32 || paramsDtype == ge::DT_FLOAT) {
-        tilingKey = DTYPE_INT32;
+        xDType_ = DTYPE_INT32;        
     } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16) {
-        tilingKey = DTYPE_F16;
+        xDType_ = DTYPE_F16;
     } else if (paramsDtype == ge::DT_INT8 || paramsDtype == ge::DT_BOOL || paramsDtype == ge::DT_UINT8) {
-        tilingKey = DTYPE_INT8;
+        xDType_ = DTYPE_INT8;
     } else {
         OP_LOGE("IndexSimt", "input x dtype error!");
         return ge::GRAPH_FAILED;
@@ -300,17 +297,17 @@ ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
     if (factor == 0UL) {
         OP_LOGE("IndexSimt", "get index flag failed!");
     }
-    tilingKey_ = static_cast<uint32_t>(tilingKey * factor);
+    xDType_ = static_cast<uint32_t>(xDType_ * factor);
     if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
-        tilingKey_ += INDEX_SUPPORT_INT64_TILING_KEY;
+        isOverlength = 1;
     }
-    OP_LOGI("IndexSimt", "tiling key is %u", tilingKey_);
+    OP_LOGI("IndexSimt", "tiling key is %u", xDType_);
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t IndexSimtTiling::GetTilingKey() const
 {
-    return tilingKey_;
+    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isOverlength, isIndexInt64);
 }
 
 ge::graphStatus IndexSimtTiling::GetWorkspaceSize()

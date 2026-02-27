@@ -64,6 +64,7 @@ constexpr uint64_t DTYPE_INT32 = 4;
 constexpr uint64_t DTYPE_F32 = 5;
 constexpr uint64_t DTYPE_INT64 = 8;
 constexpr uint64_t DTYPE_UINT8 = 0;
+
 std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
                                             {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
                                             {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
@@ -499,24 +500,25 @@ void IndexNonContinuousTiling::GenIndexTilingKey() {
     auto firstInput = context_->GetInputDesc(0);
     auto paramsDtype = firstInput->GetDataType();
     int32_t dtypeSize = ge::GetSizeByDataType(paramsDtype);
-    contigKey = static_cast<uint64_t>(dtypeSize);
+    xDType = static_cast<uint64_t>(dtypeSize);
 
     auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
     auto idxDtype = idxInput->GetDataType();
     if (idxDtype == ge::DT_INT64) {
-        contigKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
+        isIndexInt64 = 1;
     }
 
     if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
-        contigKey += INDEX_SUPPORT_INT64_TILING_KEY; // +10000
+        isOverlength = 1;
     }
 
     if (inputDimNum_ == tensorNum_ && inputDimNum_ != 1) {
-        contigKey += IS_PERF_TILING_KEY; // +1000
+        isPerf = 1;
     }
 
-    tilingKey_ = contigKey + NON_CONTIG_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
-    OP_LOGI("IndexNonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);   
+    isNoCon = 1;
+    // tilingKey_ = contigKey + NON_CONTIG_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
+    // OP_LOGI("IndexNonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);   
 }
 
 void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
@@ -528,7 +530,7 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
     uint64_t tilingKey;
 
     if (typeMap.find(paramsDtype) != typeMap.end()) {
-        tilingKey = typeMap[paramsDtype];
+        xDType = typeMap[paramsDtype];
     } else {
         OP_LOGE("IndexPutV2Simt", "input x dtype error!");
     }
@@ -536,14 +538,12 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
     auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
     auto idxDtype = idxInput->GetDataType();
     if (idxDtype == ge::DT_INT64) {
-        tilingKey += IDX_TYPE_TILING_KEY_WEIGHT;
+        isIndexInt64 = 1;
     }
-    tilingKey_ = tilingKey + NON_CONTIG_OFFSET;
-    OP_LOGI("IndexPutV2NonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);
 }
 
 uint64_t IndexNonContinuousTiling::GetTilingKey() const {
-    return tilingKey_;
+    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isOverlength, isIndexInt64);
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
