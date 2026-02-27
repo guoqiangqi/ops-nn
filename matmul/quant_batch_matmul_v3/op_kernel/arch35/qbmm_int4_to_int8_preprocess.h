@@ -253,16 +253,6 @@ __aicore__ inline void QbmmInt4ToInt8PreprocessKernel(
             bDataOffset += currentChunkSize;
         }
     }
-
-    // ========== SyncAll: Wait for all cores to complete conversion ==========
-    AscendC::printf("!!!!! Before SyncAll !!!!!!\n");
-    SyncAll();
-    AscendC::printf("!!!!! After SyncAll, all cores have completed conversion !!!!!!\n");
-
-    // ========== Call the cube matmul kernel with converted int8 inputs ==========
-    // All cores proceed to cube matmul with fully converted int8 data
-    QbmmCubeBasicApiKernel<A_TYPE_CONVERTED, B_TYPE_CONVERTED, SCALE_TYPE, C_TYPE, BIAS_TYPE,
-        aLayout, bLayout, cLayout, FULL_LOAD_MODE>(aConvertedGm, bConvertedGm, scale, bias, perTokenScale, cGM, tilingData);
 }
 
 #endif // QBMM_INT4_TO_INT8_PREPROCESS_CMCT_H
