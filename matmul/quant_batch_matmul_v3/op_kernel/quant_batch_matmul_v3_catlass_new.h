@@ -381,12 +381,12 @@ public:
                 BlockMmad, BlockEpilogue, BlockScheduler, workspaceStages, ElementScale, LayoutScale>;
             typename MatmulKernel::Params params{
                 problemShape, 
-                x1, layoutA, 
-                x2, layoutB,  
-                scale, layoutScale, 
-                pertokenScale, layoutPerTokenScale, 
-                y, layoutC, 
-                workSpace};
+                xGm_, layoutA, 
+                weightGm_, layoutB,  
+                scaleGm_, layoutScale, 
+                pertokenScaleGm_, layoutPerTokenScale, 
+                mmOutGm_, layoutC, 
+                offsetWorkspaceC_};
             // call a kernel
             MatmulKernel matmul;
             // --------- Kernel
@@ -450,6 +450,17 @@ private:
     }
 
 private:
+    GlobalTensor<x1Type> xGm_;
+    GlobalTensor<x2Type> weightGm_;
+    GlobalTensor<int32_t> biasGmInt32_;
+    GlobalTensor<bfloat16_t> biasGmBf16_;
+    GlobalTensor<half> biasGmFp16_;
+    GlobalTensor<float> biasGmFp32_;
+    GlobalTensor<yType> yGm_;
+    GlobalTensor<scaleType> scaleGm_;
+    GlobalTensor<float> pertokenScaleGm_;
+    GlobalTensor<int32_t> mmOutGm_;
+
     uint32_t m_;
     uint32_t n_;
     uint32_t ka_;
@@ -465,6 +476,12 @@ private:
     uint32_t hasBias_;
     uint32_t biasDtype_ = 0;
     uint32_t biasDtypeSize_ = 0;
+
+    uint32_t ubCalcM_;
+    uint32_t ubCalcN_;
+    uint32_t ubTmpBuffer_;
+
+    scaleType scaleScalar_;
 
 };
 
