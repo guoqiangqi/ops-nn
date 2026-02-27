@@ -12,8 +12,8 @@
  * \file adaptive_avg_pool3d_grad_proto.h
  * \brief
  */
-#ifndef OPS_POOLING_ADAPTIVE_AVG_POOL3D_PROTO_H_
-#define OPS_POOLING_ADAPTIVE_AVG_POOL3D_PROTO_H_
+#ifndef OPS_POOLING_ADAPTIVE_AVG_POOL3D_GRAD_PROTO_H_
+#define OPS_POOLING_ADAPTIVE_AVG_POOL3D_GRAD_PROTO_H_
 
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
@@ -25,7 +25,7 @@ namespace ge {
 
 * @par Inputs:
 * One input, including:
-* @li x: A Tensor. Must be one of the following data types:
+* @li y_grad: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
 
 * @par Inputs:
@@ -34,7 +34,7 @@ namespace ge {
 *     float16, bfloat16, float32. \n
 
 * @par Outputs:
-* @li y: A Tensor. Has the same data type as "x" \n
+* @li x_grad: A Tensor. Has the same data type as "x" \n
 
 * @li data_format: An optional string, Specify the data format of the input and
 * output data. With the default format "NDHWC" . \n
