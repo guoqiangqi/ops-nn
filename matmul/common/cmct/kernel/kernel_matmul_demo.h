@@ -19,7 +19,6 @@
 #define ASCENDC_CUBE_ONLY
 
 #include "kernel_basic_intf.h" // asc devkit
-
 #include "lib/matmul_intf.h" // ?
 
 #include "../utils/common_utils.h"
@@ -176,7 +175,7 @@ public:
         int64_t m = Get<MNK_M>(problemShape_);
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
-        // 默认NDFormat 连续 false false
+        // 默认ND Format 连续 false false
         auto layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k));
         auto layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n));
         auto layoutC = AscendC::MakeLayout(AscendC::MakeShape(m, n));
@@ -198,15 +197,6 @@ public:
             auto gmBlockC =
                 gmA(MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)), MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
             blockMmadOp(gmBlockC, gmBlockA, gmBlockB, tileShape);
-            // cal offset between blocks
-            // int64_t offsetA = Get<0>(blockOffset);
-            // int64_t offsetB = Get<1>(blockOffset);
-            // int64_t offsetC = Get<2>(blockOffset);
-            // int64_t offsetBias = Get<3>(blockOffset);
-            // offsetC += mOffset * n + nOffset;
-            // blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
-            //     cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape,
-            //     mOffset, nOffset, tileIdx == curBlockIdx);
         }
         SetMMLayoutTransform(false);
         UnsetHf32(isHf32);
