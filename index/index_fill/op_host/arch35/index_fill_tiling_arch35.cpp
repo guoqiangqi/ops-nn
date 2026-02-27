@@ -46,7 +46,7 @@ private:
   TilingDataStructIndexFillArch35 tilingData;
 };
 
-static ge::graphStatus IndexFillTilingArch35Func(gert::TilingContext* context)
+static ge::graphStatus IndexFillTilingForArch35(gert::TilingContext* context)
 {
   OP_LOGD(context->GetNodeName(), "Tiling for IndexFill start.");
   ge::graphStatus result = optiling::Tiling4IndexFillArch35(context);
@@ -75,6 +75,6 @@ ge::graphStatus TilingArch35PrepareForIndexFill(gert::TilingParseContext* contex
 }
 
 IMPL_OP_OPTILING(IndexFill)
-    .Tiling(IndexFillTilingArch35Func)
+    .Tiling(IndexFillTilingForArch35)
     .TilingParse<IndexFillCompileInfoArch35>(TilingArch35PrepareForIndexFill);
 }
