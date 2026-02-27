@@ -19,7 +19,8 @@
 #include "es_math_ops.h"
 #include "ge/fusion/pass/decompose_pass.h"
 #include "ge/ge_utils.h"
-
+#include "platform/platform_info.h"
+#include "adaptive_avg_pool2d_pass.h"
 using namespace ge;
 using namespace fusion;
 
@@ -72,18 +73,10 @@ public:
 
 protected:
     bool IsTargetPlatform(){
- 	     OPS_LOG_I(pass_name.c_str(), "Begin check platform information");
  	     PlatformInfo platform_info;
  	     OptionalInfo optional_info;
- 	     OP_LOGE_IF(
- 	         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
- 	         false, pass_name.c_str(), "Get platform_info failed.");
  	     const string soc = platform_info.str_info.short_soc_version;
  	     bool is_platform910B = soc == "Ascend910B";
- 	     OPS_LOG_I(pass_name.c_str(), "Platform short soc: %s", soc.c_str());
- 	     OP_LOGE_IF(
- 	         !is_platform910B, false,
- 	         pass_name.c_str(), "Platform is not support, only work on Ascend910B.");
  	     return true;
  	 }
 
