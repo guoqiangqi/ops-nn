@@ -261,6 +261,7 @@ public:
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData *__restrict tilingData, 
                                 TPipe *tPipe)
     {
+        usedCoreNum_ = tilingData->matmulTiling.usedCoreNum;
         InitTilingData(tilingData);
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;    
@@ -461,6 +462,7 @@ private:
     GlobalTensor<float> pertokenScaleGm_;
     GlobalTensor<int32_t> mmOutGm_;
 
+    uint32_t usedCoreNum_;
     uint32_t m_;
     uint32_t n_;
     uint32_t ka_;
