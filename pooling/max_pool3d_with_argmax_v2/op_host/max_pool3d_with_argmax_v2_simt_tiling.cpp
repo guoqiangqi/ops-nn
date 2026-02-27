@@ -43,7 +43,7 @@ static const gert::Shape& EnsureNotScalar(const gert::Shape &inShape) {
 
 bool MaxPool3DWithArgmaxV2TilingSIMT::IsCapable()
 {
-    return true;
+    return true; 
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetPlatformInfo()
