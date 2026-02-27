@@ -59,4 +59,5 @@ bash build.sh --help
 | --oom            | 可选     | 开启kernel侧oom内存检测功能。                                                   |
 | --dump_cce       | 可选     | 开启kernel侧dump预编译文件功能。                                                      |
 | --cann_3rd_lib_path| 可选   | 离线编译场景下第三方库存放的目录。                                                   |
+| --bisheng_flags  | 可选     | 指定毕昇编译器编译参数，多个编译参数用英文逗号“,”分隔，不可与--mssanitizer、--oom、--dump_cce同时使用。     |
 | --tiling-key     | 可选     | 指定编译kernel时的tilingkey，多个tilingkey用英文逗号“,”分隔，与--ops同时使用且只能指定一个算子。     |

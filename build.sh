@@ -159,7 +159,7 @@ usage() {
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
+        echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling key for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
@@ -181,7 +181,7 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --no_force             Don't force dependency installation"
         echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
+        echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling (comma-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
@@ -364,7 +364,7 @@ usage() {
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
-  echo "    --tiling_key Specify tiling key, like: --tiling_key=<TILING_KEY>, use ',' to separate different tiling key"
+  echo "    --tiling_key Specify tiling key, like: --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY, use ',' to separate different tiling key"
   echo "to be continued ..."
 }
 
@@ -471,16 +471,6 @@ check_param() {
     if [[ -z "${COMPILED_OPS}" || "$COMPILED_OPS" == *","* ]]; then
       echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
       exit 1
-    fi
-    # 校验tiling key
-    echo "正在校验tiling key..."
-    tiling_validator_script="${BASE_PATH}/scripts/kernel/binary_tilingKey_mapping/validate_tiling_keys.sh"
-    if [ -f "$tiling_validator_script" ]; then
-      bash "$tiling_validator_script" --ops="$COMPILED_OPS" --tiling_key="$TILING_KEY" --ops_dir="${BASE_PATH}"
-      if [ $? -ne 0 ]; then
-        echo "[ERROR] tiling key校验失败"
-        exit 1
-      fi
     fi
   fi
 }
@@ -620,6 +610,7 @@ checkopts() {
   EXAMPLE_NAME=""
   EXAMPLE_MODE=""
   USE_CMD="$*"
+  BISHENG_FLAGS=""
   TILING_KEY=""
 
   BUILD_TYPE="Release"
@@ -782,9 +773,6 @@ checkopts() {
           VENDOR_NAME=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
           ;;
-        tiling_key=*)
-          TILING_KEY=${OPTARG#*=}
-          ;;
         cann_3rd_lib_path=*)
           CANN_3RD_LIB_PATH="$(realpath ${OPTARG#*=})"
           ;;
@@ -795,6 +783,12 @@ checkopts() {
         mssanitizer) ENABLE_MSSANITIZER=FALSE ;;
         oom) ENABLE_OOM=TRUE ;;
         dump_cce) ENABLE_DUMP_CCE=TRUE ;;
+        bisheng_flags=*)
+          BISHENG_FLAGS=${OPTARG#*=}
+          ;;
+        tiling_key=*)
+          TILING_KEY=${OPTARG#*=}
+          ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
         noaicpu) NO_AICPU=TRUE ;;
         cov) ENABLE_COVERAGE=TRUE;;
