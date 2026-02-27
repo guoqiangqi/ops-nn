@@ -200,7 +200,6 @@ usage() {
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --tiling_key=<TILING_KEY>      Specify tiling key for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul"

@@ -25,7 +25,7 @@ main() {
   local enable_oom=$5
   local dump_cce=$6
   local tiling_key="${7#*=}"
-  local bisheng_flags=$8
+  local bisheng_flags="${8#*=}"
   local workdir=$(
     cd $(dirname $0)
     pwd
