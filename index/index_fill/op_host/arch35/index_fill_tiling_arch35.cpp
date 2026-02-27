@@ -70,6 +70,11 @@ ge::graphStatus TilingArch35PrepareForIndexFill(gert::TilingParseContext* contex
                     OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
                     return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
+
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    compileInfo->sysWorkspaceSize = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
+    OP_LOGD(context->GetNodeName(), "sysWorkspaceSize is %lu.", compileInfo->sysWorkspaceSize);
+
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill end.");
     return ge::GRAPH_SUCCESS;
 }

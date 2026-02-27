@@ -115,12 +115,16 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         OP_LOGD(context_->GetNodeName(), "Entering into get core num from compile info.");
         coreNum_ = compileInfo->totalCoreNum;
         ubSize_ = static_cast<int64_t>(compileInfo->ubSizePlatForm);
+        sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize_ = static_cast<uint64_t>(ubSizePlatform);
+
+        uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+        sysWorkspaceSize_ = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
     }
 
     OP_TILING_CHECK(coreNum_ == 0,

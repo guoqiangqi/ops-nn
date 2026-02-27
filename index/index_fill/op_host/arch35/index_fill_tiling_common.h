@@ -77,6 +77,7 @@ public:
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
     int64_t availableUb_ = 0;
+    uint32_t sysWorkspaceSize_ = 0;
     int64_t totalSliceNum;
 
 protected:

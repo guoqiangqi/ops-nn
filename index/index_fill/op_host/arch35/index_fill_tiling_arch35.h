@@ -37,6 +37,7 @@ struct TilingDataStructIndexFillArch35 {
 struct IndexFillCompileInfoArch35 {
   int32_t totalCoreNum = 0;
   uint64_t ubSizePlatForm = 0;
+  uint32_t sysWorkspaceSize = 0;
 };
 }
 #endif // INDEX_FILL_TILING_ARCH35_H

@@ -99,10 +99,9 @@ ge::graphStatus IndexFillSimtTiling::DoOpTiling()
 
 ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = sysWorkspaceSize_;
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
