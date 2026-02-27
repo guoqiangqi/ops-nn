@@ -27,9 +27,6 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3MNEqOneTiling, DAV_3510, MN_EQUAL_
 
 bool MatMulV3MNEqOneTiling::IsCapable()
 {
-    if (args_.hasBias) {
-        return false;
-    }
     // m=1 || n=1
     if (args_.mValue != 1UL || args_.nValue != 1UL) {
         return false;
@@ -44,15 +41,9 @@ bool MatMulV3MNEqOneTiling::IsCapable()
 
 ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
 {
-    runInfo_.totalDataAmount = args_.mValue * args_.nValue;
-    runInfo_.usedCoreNum = compileInfo_.aivNum;
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatMulV3MNEqOneTiling::GetNumBlocks() const
-{
-    return compileInfo_.aivNum;
-}
 
 uint64_t MatMulV3MNEqOneTiling::GetTilingKey() const
 {
