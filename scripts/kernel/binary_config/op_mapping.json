@@ -266,12 +266,77 @@
 
       ]
     },
-    "QuantBatchMatmulV3": {
+    "matmul_compress": {
+      "无kernel文件"
+    },
+    "mv": {
+      "无kernel文件"
+    },
+    "quant_batch_matmul_inplace_add": {
       "tiling_key": [
-        "TPL_ATRANS",
-        "TPL_BTRANS",
-        "TPL_BIASMODE",
-        "TPL_KERNELTYPE"
+        "matmul\quant_batch_matmul_inplace_add\op_kernel\quant_batch_matmul_inplace_add_apt.cpp"
+
+      ]
+    },
+    "quant_batch_matmul_v3": {
+      "tiling_key": [
+        "matmul\quant_batch_matmul_v3\op_kernel\quant_batch_matmul_v3_apt.cpp"
+
+        "matmul\quant_batch_matmul_v3\op_kernel\quant_batch_matmul_v3.cpp"
+      ]
+    }
+    "quant_batch_matmul_v4": {
+      "tiling_key": [
+        "matmul\quant_batch_matmul_v4\op_kernel\quant_batch_matmul_v4_apt.cpp"
+
+        "matmul\quant_batch_matmul_v4\op_kernel\quant_batch_matmul_v4.cpp"
+      ]
+    },
+    "quant_matmul": {
+      "无kernel文件"
+    },
+    "quant_matmul_dequant": {
+      "无kernel文件"
+    },
+    "quant_matmul_reduce_sum": {
+      "tiling_key": [
+        "0",
+        "1"
+      ]
+    },
+    "sparse_tensor_dense_mat_mul": {
+      "tiling_key": [
+        "matmul\sparse_tensor_dense_mat_mul\op_kernel\sparse_tensor_dense_mat_mul_apt.cpp"
+      ]
+    },
+    "sparse4to2quant_matmul": {
+      "tiling_key": [
+        "无tilingKey分支判断",
+        "matmul\sparse4to2quant_matmul\op_kernel\sparse4to2quant_matmul.cpp"
+      ]
+    },
+    "transpose_batch_mat_mul": {
+      "tiling_key": [
+        "matmul\transpose_batch_mat_mul\op_kernel\transpose_batch_mat_mul_apt.cpp",
+        "matmul\transpose_batch_mat_mul\op_kernel\transpose_batch_mat_mul.cpp"
+      ]
+    },
+    "transpose_quant_batch_mat_mul": {
+      "tiling_key": [
+        "无tilingKey分支判断",
+        "matmul\transpose_quant_batch_mat_mul\op_kernel\transpose_quant_batch_mat_mul_apt.cpp"
+      ]
+    },
+    "weight_quant_batch_matmul": {
+      "tiling_key": [
+        "无kernel代码"
+      ]
+    },
+    "weight_quant_batch_matmul_v2": {
+      "tiling_key": [
+        "matmul\weight_quant_batch_matmul_v2\op_kernel\weight_quant_batch_matmul_v2_apt.cpp"
+
+        "matmul\weight_quant_batch_matmul_v2\op_kernel\weight_quant_batch_matmul_v2.cpp"
       ]
     }
 }
