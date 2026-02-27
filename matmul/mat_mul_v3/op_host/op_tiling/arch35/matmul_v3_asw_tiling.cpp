@@ -510,7 +510,7 @@ ge::graphStatus MatMulV3AswTiling::DoNormOpTiling()
     FormulateBasicBlock();
     OptimizeEdgeBasicBlock();
     CalcTailBasicBlock();
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -522,7 +522,7 @@ ge::graphStatus MatMulV3AswTiling::DoOpTiling()
         OptimizeEdgeBasicBlock();
     }
     CalcTailBasicBlock();
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_, compileInfo_.l1Size);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     return ge::GRAPH_SUCCESS;
 }
 

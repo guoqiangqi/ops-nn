@@ -22,15 +22,19 @@ using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
 // ------------------------------ CalL1Tiling -------------------------------------------//
-void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
+void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
 {
+    uint64_t totalL1Size = compileInfo.l1Size;
+    if (args.hasScale) {
+        totalL1Size -= runInfo.baseN * sizeof(uint64_t);
+    }
     uint64_t reserveBTSize = args.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0UL;
-    runInfo.depthA1 = availableL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
-    runInfo.depthB1 = availableL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
+    runInfo.depthA1 = totalL1Size / NUM_TWO / runInfo.baseM / runInfo.baseK / args.aDtypeSize;  // 2: half of l1
+    runInfo.depthB1 = totalL1Size / NUM_TWO / runInfo.baseN / runInfo.baseK / args.bDtypeSize;  // 2: half of l1
 
     uint64_t depthASize = runInfo.depthA1 * runInfo.baseM * runInfo.baseK * args.aDtypeSize;
     uint64_t depthBSize = runInfo.depthB1 * runInfo.baseN * runInfo.baseK * args.bDtypeSize;
-    if (depthASize + depthBSize > availableL1Size - reserveBTSize) {
+    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
         if (runInfo.baseM <= runInfo.baseN) {
             runInfo.depthA1 = std::max(runInfo.depthA1 / NUM_TWO, 1UL);  // 2: adjust deptch for l1 buffer
         } else {
@@ -60,7 +64,7 @@ void CalL1TilingDefault(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, cons
     return;
 }
 
-void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
+void CalL1Tiling310P(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
 {
     runInfo.stepM = 1UL;
     runInfo.stepN = 1UL;
@@ -79,7 +83,7 @@ void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const u
         // ka全载
         if (args.mValue <= runInfo.baseM) {
             runInfo.baseM = args.mValue;
-            if (runInfo.baseM * args.kValue * args.aDtypeSize < (availableL1Size / NUM_TWO)) {
+            if (runInfo.baseM * args.kValue * args.aDtypeSize < (compileInfo.l1Size / NUM_TWO)) {
                 runInfo.depthA1 = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
                 runInfo.stepKa = runInfo.depthA1;
             }
@@ -87,7 +91,7 @@ void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const u
         // kb全载
         if (args.nValue <= runInfo.baseN) {
             runInfo.baseN = args.nValue;
-            if (runInfo.baseN * args.kValue * args.bDtypeSize < (availableL1Size / NUM_TWO)) {
+            if (runInfo.baseN * args.kValue * args.bDtypeSize < (compileInfo.l1Size / NUM_TWO)) {
                 runInfo.depthB1 = MathUtil::CeilDivision(args.kValue, runInfo.baseK);
                 runInfo.stepKb = runInfo.depthB1;
             }
@@ -96,7 +100,7 @@ void CalL1Tiling310P(const MatMulV3Args &args, MatMulV3RunInfo &runInfo, const u
     return;
 }
 
-using CalL1TilingFunc = void (*)(const MatMulV3Args &, MatMulV3RunInfo &, const uint64_t availableL1Size);
+using CalL1TilingFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
 
 const static std::map<NpuArch, CalL1TilingFunc> CalL1TilingFuncMap = {
     {NpuArch::DAV_2002, CalL1Tiling310P},
@@ -223,12 +227,12 @@ void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo &compileInfo, con
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
-                                       MatMulV3RunInfo &runInfo, const uint64_t availableL1Size)
+                                       MatMulV3RunInfo &runInfo)
 {
     auto iter = (CalL1TilingFuncMap.find(compileInfo.npuArch) == CalL1TilingFuncMap.end())
                     ? CalL1TilingDefault
                     : CalL1TilingFuncMap.at(compileInfo.npuArch);
-    iter(args, runInfo, availableL1Size);
+    iter(compileInfo, args, runInfo);
 }
 
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
@@ -296,7 +300,7 @@ void MatMulV3TilingHelper::ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo)
     runInfo.tailInfo.nTailMain = 0UL;
 }
 
-bool MatMulV3TilingHelper::IsSelfNonContiguous(gert::TilingContext* context)
+bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
 {
     auto selfShape = context->GetInputShape(0)->GetOriginShape();
     auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
