@@ -16,6 +16,7 @@
 #include "common/runtime2_util.h"
 #include "op_util.h"
 #include "log/log.h"
+#include "op_common/log/log.h"
 #include "error_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "index_fill_tiling_arch35.h"
@@ -33,7 +34,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     ge::DataType yDtype = outputDesc->GetDataType();
-    OP_TILING_CHECK(xDtype != yDtype,
+    OP_CHECK_IF(xDtype != yDtype,
                     OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
                     return ge::GRAPH_FAILED);
 
@@ -44,8 +45,8 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
-    OP_TILING_CHECK(xShape != yShape,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "x and y should have same shape, please check."),
+    OP_CHECK_IF(xShape != yShape,
+                    OP_LOGE(context->GetNodeName(), "x and y should have same shape, please check."),
                     return ge::GRAPH_FAILED);
     inputData.dtype = xDtype;
     inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
@@ -54,7 +55,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
     ge::DataType valueDtype = valueDesc->GetDataType();
-    OP_TILING_CHECK(xDtype != valueDtype,
+    OP_CHECK_IF(xDtype != valueDtype,
                     OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
                     return ge::GRAPH_FAILED);
 
@@ -63,8 +64,8 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
-    // TODO dim如果不在[0, xDims)这个范围内，是否需要校验报错
-    OP_TILING_CHECK(dim < 0 || dim >= xDims,
+    // dim如果不在[0, xDims)这个范围内，需要校验报错
+    OP_CHECK_IF(dim < 0 || dim >= xDims,
                     OP_LOGE(context->GetNodeName(), "Dim value error, abs(input dim) is greater than the dim of x, please check."),
                     return ge::GRAPH_FAILED);
 
@@ -119,9 +120,7 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         sysWorkspaceSize_ = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
     }
 
-    OP_TILING_CHECK(coreNum_ == 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "coreNum is 0"),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

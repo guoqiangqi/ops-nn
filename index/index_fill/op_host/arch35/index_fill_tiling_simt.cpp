@@ -14,10 +14,11 @@
  */
 
 #include "common/runtime2_util.h"
-#include "util/platform_util.h"
-#include "util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/util/math_util.h"
 #include "op_util.h"
 #include "log/log.h"
+#include "op_common/log/log.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "index_fill_tiling_simt.h"
 
