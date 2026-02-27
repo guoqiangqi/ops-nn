@@ -30,7 +30,6 @@ TILING_DATA_FIELD_DEF(uint64_t, inputLength);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(IndexSimtTilingData)
-TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
 TILING_DATA_FIELD_DEF(uint64_t, inputLength);
 TILING_DATA_FIELD_DEF(uint64_t, outputLength);
 TILING_DATA_FIELD_DEF(uint64_t, indexSize);
@@ -38,6 +37,7 @@ TILING_DATA_FIELD_DEF(uint32_t, inputDimNum);
 TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
 TILING_DATA_FIELD_DEF(uint32_t, indexedSizesNum);
 TILING_DATA_FIELD_DEF(uint32_t, accumulateMode);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(IndexPerfSimtTilingData)
@@ -94,13 +94,13 @@ protected:
     ge::graphStatus GenIndexTilingKey();
 
 private:
-    bool accumulateMode_;
+    bool accumulateMode_ = false;
     uint64_t inputShapes_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    uint64_t inputLength_;
-    uint32_t inputDimNum_;
-    uint64_t outputLength_;
-    uint32_t indexedDimNum_;
-    uint32_t tilingKey_;
+    uint64_t inputLength_ = 0;
+    uint32_t inputDimNum_ = 0;
+    uint64_t outputLength_ = 0;
+    uint32_t indexedDimNum_ = 0;
+    uint32_t tilingKey_ = 0;
     bool isPerfTemplate_{false};
     IndexSimtTilingData tilingData_;
     IndexPerfSimtTilingData PerfTilingData_;

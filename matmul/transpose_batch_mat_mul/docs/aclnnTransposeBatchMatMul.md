@@ -7,6 +7,9 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
+| <term>Atlas 推理系列产品 </term>                             |    ×    |
+| <term>Atlas 训练系列产品</term>                              |    ×    |
 
 
 ## 功能说明
@@ -23,25 +26,25 @@
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(
-    const aclTensor*   aclTensor* x1,
-    const aclTensor*   aclTensor* x2,
-    const aclTensor*   aclTensor* bias,
-    const aclTensor*   aclTensor* scale,
-    const aclIntArray* permX1,
-    const aclIntArray* permX2,
-    const aclIntArray* permY,
+    const aclTensor    *x1,
+    const aclTensor    *x2,
+    const aclTensor    *bias,
+    const aclTensor    *scale,
+    const aclIntArray  *permX1,
+    const aclIntArray  *permX2,
+    const aclIntArray  *permY,
     int8_t             cubeMathType,
     const int32_t      batchSplitFactor,
-    aclTensor*         out,
-    uint64_t*          workspaceSize,
-    aclOpExecutor**    executor)
+    aclTensor          *out,
+    uint64_t           *workspaceSize,
+    aclOpExecutor      **executor)
 ```
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMul(
-    void              *workspace,
-    uint64_t          workspaceSize,
-    aclOpExecutor     *executor,
-    const aclrtStream stream)
+    void               *workspace,
+    uint64_t           workspaceSize,
+    aclOpExecutor      *executor,
+    const aclrtStream  stream)
 ```
 ## aclnnTransposeBatchMatMulGetWorkSpaceSize
 
@@ -122,11 +125,10 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <tr>
       <td>scale</td>
         <td>输入（可选）</td>
-        <td>表示量化输入，Device侧aclTensor。</td>
+        <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时使能，Device侧aclTensor。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>shape仅支持二维且需要满足与mat1相乘条件。</li>
+            <li>shape仅支持一维且需要满足且等于[b*n]。</li>
         </ul>
         </td>
         <td>INT64、UINT64</td>
@@ -212,9 +214,11 @@ aclnnStatus aclnnTransposeBatchMatMul(
           <li> 当scale有值时，输出shape为(M, 1, B * N)。</li>
         </ul>
         <ul>
-          当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。
-          <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
-          <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li></ul>
+          <li>当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。</li>
+          <ul>
+            <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
+            <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
+          </ul>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32、INT8</td>
@@ -257,9 +261,6 @@ aclnnStatus aclnnTransposeBatchMatMul(
     </tr>
     <tr>
       <td>x1或x2的维度大小不等于3。</td>
-    </tr>
-    <tr>
-      <td>x2的第二维或x2的第三维不能被128整除。</td>
     </tr>
     <tr>
       <td>scale的数据类型不在支持的范围内。</td>
@@ -331,12 +332,12 @@ aclnnStatus aclnnTransposeBatchMatMul(
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性说明：
-  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnTransposeBatchMatMul默认确定性实现。
+- 确定性说明：aclnnTransposeBatchMatMul默认确定性实现。
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
     - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
+    - x2的第二维或x2的第三维不能被16整除。
     - permX2仅支持输入[0, 1, 2]。
     - 当scale不为空时，B与N的乘积小于65536, 且仅支持输入为FLOAT16和输出为INT8的类型推导。
 - <term>Ascend 950PR/Ascend 950DT</term>：

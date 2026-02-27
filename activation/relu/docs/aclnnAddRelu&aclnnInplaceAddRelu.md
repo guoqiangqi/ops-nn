@@ -12,7 +12,6 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品 </term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -76,9 +75,9 @@
 - **参数说明：**
   
   <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
-    <col style="width: 149px">
+    <col style="width: 249px">
     <col style="width: 121px">
-    <col style="width: 264px">
+    <col style="width: 164px">
     <col style="width: 253px">
     <col style="width: 262px">
     <col style="width: 148px">
@@ -98,64 +97,64 @@
       </tr></thead>
     <tbody>
       <tr>
-        <td>self</td>
-        <td>输入</td>
-        <td>公式中的输入self，表示待转换的目标张量。</td>
-        <td><ul><li>shape需要与other满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+      <td>self（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的输入self，表示待转换的目标张量。</td>
+      <td><ul><li>shape需要与other满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
       </tr>
       <tr>
-        <td>other</td>
-        <td>输入</td>
-        <td>公式中的输入other。</td>
-        <td><ul><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+      <td>other（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的输入other。</td>
+      <td><ul><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
       </tr>
       <tr>
-        <td>alpha</td>
-        <td>输入</td>
-        <td>公式中的alpha。</td>
-        <td>数据类型需要可转换成self与other推导后的数据类型。</td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>alpha（aclScalar*）</td>
+      <td>输入</td>
+      <td>公式中的alpha。</td>
+      <td>数据类型需要可转换成self与other推导后的数据类型。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
-        <td>输出</td>
-        <td>公式中的out。</td>
-        <td>数据类型需要是self与other推导之后可转换的数据类型，shape需要是self与other broadcast之后的shape。</td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+      <td>out（aclTensor*）</td>
+      <td>输出</td>
+      <td>公式中的out。</td>
+      <td>数据类型需要是self与other推导之后可转换的数据类型，shape需要是self与other broadcast之后的shape。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
-        <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>workspaceSize（uint64_t*）</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
-        <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>executor（aclOpExecutor**）</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
     </tbody></table>
 
@@ -251,9 +250,9 @@
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
-    <col style="width: 149px">
+    <col style="width: 249px">
     <col style="width: 121px">
-    <col style="width: 264px">
+    <col style="width: 164px">
     <col style="width: 253px">
     <col style="width: 262px">
     <col style="width: 148px">
@@ -273,54 +272,54 @@
       </tr></thead>
     <tbody>
       <tr>
-        <td>selfRef</td>
-        <td>输入|输出</td>
-        <td>公式中的self与out，表示待转换的目标张量。</td>
-        <td>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>），且需要是推导之后可转换的数据类型。</td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+      <td>selfRef（aclTensor*）</td>
+      <td>输入|输出</td>
+      <td>公式中的self与out，表示待转换的目标张量。</td>
+      <td>与other的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>），且需要是推导之后可转换的数据类型。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
       </tr>
       <tr>
-        <td>other</td>
-        <td>输入</td>
-        <td>公式中的输入other。</td>
-        <td><ul><li>shape需要与selfRef满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与selfRef的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+      <td>other（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的输入other。</td>
+      <td><ul><li>shape需要与selfRef满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>与selfRef的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
       </tr>
       <tr>
-        <td>alpha</td>
-        <td>输入</td>
-        <td>公式中的alpha。</td>
-        <td>数据类型需要可转换成selfRef与other推导后的数据类型。</td>
-        <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>alpha（aclScalar*）</td>
+      <td>输入</td>
+      <td>公式中的alpha。</td>
+      <td>数据类型需要可转换成selfRef与other推导后的数据类型。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
-        <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>workspaceSize（uint64_t*）</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
-        <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+      <td>executor（aclOpExecutor**）</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
       </tr>
     </tbody></table>
 
@@ -552,6 +551,35 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
+    
+  // aclnnInplaceAddRelu接口调用示例  
+  // 3. 调用CANN算子库API
+  LOG_PRINT("\ntest aclnnInplaceAddRelu\n");
+  // 调用aclnnInplaceAddRelu第一段接口
+  ret = aclnnInplaceAddReluGetWorkspaceSize(self, other, alpha, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceAddReluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 根据第一段接口计算出的workspaceSize申请device内存
+  if (workspaceSize > 0) {
+    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  }
+  // 调用aclnnInplaceAddRelu第二段接口
+  ret = aclnnInplaceAddRelu(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceAddRelu failed. ERROR: %d\n", ret); return ret);
+
+  // 4. （固定写法）同步等待任务执行结束
+  ret = aclrtSynchronizeStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  for (int64_t i = 0; i < size; i++) {
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+  }  
+     
+    
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(other);

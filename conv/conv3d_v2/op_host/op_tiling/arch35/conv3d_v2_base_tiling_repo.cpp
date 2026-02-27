@@ -21,15 +21,12 @@ namespace conv_ops_tiling {
 bool Conv3dBaseTilingV2::GetTilingFromRepo()
 {
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    auto compileInfoPtr =
-        static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
     std::shared_ptr<void> inputArgs = nullptr;
     std::size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
-
-    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DV2", opInfo_tmp.socVersion,
+    auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DV2", compileInfoPtr->socVersion,
         opInfo_->aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
@@ -205,7 +202,7 @@ uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2T
         hiAL1Max = hiAL1Max > convRepoTiling->orgHi ? convRepoTiling->orgHi : hiAL1Max;
 
         uint64_t wiAL1Max = 0;
-        if (convRepoTiling->isC04Flag && convRepoTiling->singleCoreWo == convRepoTiling->woL1) {
+        if ((convRepoTiling->isC04Flag == 1) && convRepoTiling->singleCoreWo == convRepoTiling->woL1) {
             wiAL1Max = convRepoTiling->orgWi;
 
             aL1SpaceSize = ConvAlignB(hiAL1Max * wiAL1Max, C0_SIZE /

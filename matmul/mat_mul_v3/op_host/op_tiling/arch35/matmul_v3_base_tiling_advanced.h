@@ -403,6 +403,8 @@ protected:
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
         iterbatchTilingBasicData.baseK = runInfo_.baseK;
         iterbatchTilingBasicData.innerBatch = runInfo_.innerBatch;
+        iterbatchTilingBasicData.batchX3 = args_.batchX3;
+        iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
         return ge::GRAPH_SUCCESS;
@@ -442,6 +444,8 @@ private:
         { ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16 },
         { ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT },
         { ge::DT_BF16, matmul_tiling::DataType::DT_BF16 },
+        { ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2 },
+        { ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN }
     };
 };
 } // namespace matmul_v3

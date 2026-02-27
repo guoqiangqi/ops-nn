@@ -22,10 +22,19 @@ namespace conv_ops_tiling {
 bool Conv2dBaseTiling::GetTilingFromRepo()
 {
     string nodeType = context_->GetNodeType();
+    string tmpSocVer;
     if (nodeType == "QuantConv2D") {
-        return GetQuantConv2DTilingFromRepo();
+        auto compileInfoPtr = static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+        auto quantConvOpInfoTmp = *compileInfoPtr;
+        tmpSocVer = quantConvOpInfoTmp.socVersion;
+    } else {
+        auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+        auto convOpInfoTmp = *compileInfoPtr;
+        tmpSocVer = convOpInfoTmp.socVersion;
     }
-    return GetConv2DTilingFromRepo();
+    return QueryTilingBank(tmpSocVer, opInfo_->aicoreNum);
 }
 
 bool Conv2dBaseTiling::QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum)
@@ -40,26 +49,6 @@ bool Conv2dBaseTiling::QueryTilingBank(std::string socHardWareVersion, uint32_t 
         return false;
     }
     return TranslateRepoTiling(tuningTiling);
-}
-
-bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
-{
-    auto compileInfoPtr =
-        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
-
-    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
-}
-
-bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
-{
-    auto compileInfoPtr =
-        static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
-
-    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
 }
 
 void Conv2dBaseTiling::GetTilingInputArgs(shared_ptr<void> &inputArgs, size_t &size)
@@ -166,7 +155,11 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
     tilingData_.conv2dApiTiling.set_hf32Enable(convRepoTiling->hf32Enable);
     tilingData_.conv2dApiTiling.set_hf32TransMode(convRepoTiling->hf32TransMode);
     tilingData_.conv2dApiTiling.set_roundMode(attrInfo_.roundMode);
-    tilingData_.conv2dApiTiling.set_enlarge(optGroupInfo_.enlarge);
+    if (convRepoTiling->enlarge > 0) {
+        tilingData_.conv2dApiTiling.set_enlarge(convRepoTiling->enlarge);
+    } else {
+        tilingData_.conv2dApiTiling.set_enlarge(optGroupInfo_.enlarge);
+    }
     tilingData_.conv2dApiTiling.set_innerBatch(convRepoTiling->innerBatch);
 }
 
@@ -218,10 +211,14 @@ void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2Tu
     tilingData_.conv2dApiTiling.set_aL1SpaceSize(CalcAL1SpaceSize(convRepoTiling));
     tilingData_.conv2dApiTiling.set_hasBias(static_cast<uint8_t>(flagInfo_.hasBias));
     tilingData_.conv2dApiTiling.set_hasScale(static_cast<uint8_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag));
-    uint64_t singleGroups = flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV ?
-        optGroupInfo_.enlarge : 0;
-    uint64_t singleGroupOpt = flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV ?
-        ConvCeilDiv(optGroupInfo_.groupOpt, convRepoTiling->groupDim) : 0;
+    uint64_t singleGroups = 0;
+    uint64_t singleGroupOpt = 0;
+    if (flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV) {
+        singleGroups = convRepoTiling->enlarge > 0 ? convRepoTiling->enlarge : optGroupInfo_.enlarge;
+        singleGroupOpt = convRepoTiling->enlarge > 0 ?
+            ConvCeilDiv(ConvCeilDiv(convRepoTiling->groups, convRepoTiling->enlarge), convRepoTiling->groupDim) :
+            ConvCeilDiv(optGroupInfo_.groupOpt, convRepoTiling->groupDim);
+    }
 
     tilingData_.conv2dApiTiling.set_singleCoreGroups(singleGroups);
     tilingData_.conv2dApiTiling.set_singleCoreGroupOpt(singleGroupOpt);
@@ -302,10 +299,17 @@ void Conv2dBaseTiling::TranslateRunInfo(shared_ptr<tuningtiling::Conv2DV2TunnerT
     tilingData_.conv2dRunInfo.set_padLeft(convRepoTiling->padLeft);
     tilingData_.conv2dRunInfo.set_hasBias(flagInfo_.hasBias);
     tilingData_.conv2dRunInfo.set_groups(convRepoTiling->groups);
-    tilingData_.conv2dRunInfo.set_cinOpt(optGroupInfo_.cinOpt);
-    tilingData_.conv2dRunInfo.set_coutOpt(optGroupInfo_.coutOpt);
-    tilingData_.conv2dRunInfo.set_groupOpt(optGroupInfo_.groupOpt);
-    tilingData_.conv2dRunInfo.set_enlarge(optGroupInfo_.enlarge);
+    if (convRepoTiling->enlarge > 0) {
+        tilingData_.conv2dRunInfo.set_cinOpt(oriGroupInfo_.ciPerGroup * convRepoTiling->enlarge);
+        tilingData_.conv2dRunInfo.set_coutOpt(oriGroupInfo_.coPerGroup * convRepoTiling->enlarge);
+        tilingData_.conv2dRunInfo.set_groupOpt(ConvCeilDiv(convRepoTiling->groups, convRepoTiling->enlarge));
+        tilingData_.conv2dRunInfo.set_enlarge(convRepoTiling->enlarge);
+    } else {
+        tilingData_.conv2dRunInfo.set_cinOpt(optGroupInfo_.cinOpt);
+        tilingData_.conv2dRunInfo.set_coutOpt(optGroupInfo_.coutOpt);
+        tilingData_.conv2dRunInfo.set_groupOpt(optGroupInfo_.groupOpt);
+        tilingData_.conv2dRunInfo.set_enlarge(optGroupInfo_.enlarge);
+    }
     tilingData_.conv2dRunInfo.set_groupDim(convRepoTiling->groupDim);
 }
 
@@ -321,11 +325,15 @@ uint32_t Conv2dBaseTiling::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv2DV2Tun
     }
 
     if (convRepoTiling->mMode == 1) {
-        uint64_t mL1Max = convRepoTiling->hoL1 < convRepoTiling->singleCoreHo ? convRepoTiling->hoL1 : convRepoTiling->singleCoreHo;
-        uint64_t hoL1Max = std::min(mL1Max / convRepoTiling->orgWo + 2, convRepoTiling->orgHo);
-        uint64_t hiAL1Max = ConvInferHiL1(hoL1Max, convRepoTiling->orgHi, convRepoTiling->kernelH, convRepoTiling->dilationH,
-            convRepoTiling->strideH);
-        aL1SpaceSize = tilingData_.conv2dApiTiling.get_cinAInCore() * hiAL1Max * convRepoTiling->orgWi;
+        if (static_cast<bool>(convRepoTiling->isC04Flag) && convRepoTiling->innerBatch > 1) {
+            aL1SpaceSize = C04_CIN_SIZE * convRepoTiling->orgHi * convRepoTiling->orgWi;
+        } else {
+            uint64_t mL1Max = convRepoTiling->hoL1 < convRepoTiling->singleCoreHo ? convRepoTiling->hoL1 : convRepoTiling->singleCoreHo;
+            uint64_t hoL1Max = std::min(mL1Max / convRepoTiling->orgWo + 2, convRepoTiling->orgHo);
+            uint64_t hiAL1Max = ConvInferHiL1(hoL1Max, convRepoTiling->orgHi, convRepoTiling->kernelH, convRepoTiling->dilationH,
+                convRepoTiling->strideH);
+            aL1SpaceSize = tilingData_.conv2dApiTiling.get_cinAInCore() * hiAL1Max * convRepoTiling->orgWi;
+        }
     } else {
         uint64_t hiAL1Max = ConvInferHiL1(convRepoTiling->hoL1, convRepoTiling->orgHi, convRepoTiling->kernelH, convRepoTiling->dilationH,
             convRepoTiling->strideH);
@@ -339,7 +347,7 @@ uint32_t Conv2dBaseTiling::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv2DV2Tun
             aL1SpaceSize = tilingData_.conv2dApiTiling.get_cinAInCore() * hiAL1Max * wiAL1Max;
         }
     }
-    aL1SpaceSize = ConvAlignB(aL1SpaceSize * fmapSize * convRepoTiling->innerBatch, C0_SIZE);
+    aL1SpaceSize = ConvAlignB(aL1SpaceSize * fmapSize , C0_SIZE) * convRepoTiling->innerBatch;
 
     return static_cast<uint32_t>(aL1SpaceSize);
 }

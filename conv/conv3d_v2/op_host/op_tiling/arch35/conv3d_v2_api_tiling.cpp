@@ -59,7 +59,7 @@ int64_t Conv3dTiling::GetTiling(Ops::NN::Conv3dV2::TConv3DTiling &tiling)
     InferCubeInfo();
     Infer5hdShape();
 
-    platformInfo.abL1mte2BandWidthCof = GetBandWidthCof(platformInfo.socVersion);
+    platformInfo.abL1mte2BandWidthCof = GetBandWidthCof();
     int64_t ret = Compute();
     if (ret == RET_FAIL) {
         TILING_LOG_ERROR("conv3d api tiling compute failed.");
@@ -110,16 +110,9 @@ void Conv3dTiling::Infer5hdShape()
 
 bool Conv3dTiling::CheckInputFormat()
 {
-    std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet;
-    if (platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND950) {
-        conv3dSupportFormatSet = {
-            {ConvFormat::NCDHW, ConvFormat::NCDHW}, {ConvFormat::NDHWC, ConvFormat::DHWCN}
-        };
-    } else if (platformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_55) {
-        conv3dSupportFormatSet = {
-            {ConvFormat::NCDHW, ConvFormat::NCDHW}
-        };
-    }
+    std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet = {
+        {ConvFormat::NCDHW, ConvFormat::NCDHW}, {ConvFormat::NDHWC, ConvFormat::DHWCN}
+    };
 
     if (conv3dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
         conv3dSupportFormatSet.end()) {
@@ -456,10 +449,7 @@ bool Conv3dTiling::CheckInputShape()
 
 bool Conv3dTiling::CheckSoc()
 {
-    static unordered_set<platform_ascendc::SocVersion> supportedSoc = {platform_ascendc::SocVersion::ASCEND910B,
-                                                                       platform_ascendc::SocVersion::ASCEND950,
-                                                                       platform_ascendc::SocVersion::ASCEND910_55};
-    if (supportedSoc.find(this->platformInfo.socVersion) == supportedSoc.end()) {
+    if (this->platformInfo.npuArch != NpuArch::DAV_3510) {
         TILING_LOG_ERROR("current Soc Version is not support");
         return false;
     }
@@ -492,7 +482,7 @@ bool Conv3dTiling::CheckInputParam()
     return true;
 }
 
-bool Conv3dTiling::CheckAlgorithmLimit()
+bool Conv3dTiling::CheckAlgorithmLimit() const
 {
     if (isC04Flag) {
         TILING_LOG_ERROR("conv3d temporarily unSupport C04 format.");
@@ -817,7 +807,7 @@ void Conv3dTiling::SetRoundMode(int8_t roundMode)
 void Conv3dTiling::SetShape(optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
                             optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                             optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
-                            optiling::conv_ops_tiling::BlockDimRes blockDimRes)
+                            optiling::conv_ops_tiling::NumBlocksRes numBlocksRes)
 {
     SetOrgWeightShape(static_cast<int64_t>(convShapeInfo.co), static_cast<int64_t>(convShapeInfo.kd),
                                        static_cast<int64_t>(convShapeInfo.kh), static_cast<int64_t>(convShapeInfo.kw));
@@ -829,16 +819,16 @@ void Conv3dTiling::SetShape(optiling::conv_ops_tiling::ConvAscendcTilingFlag fla
                                           static_cast<int64_t>(convShapeInfo.kh), static_cast<int64_t>(convShapeInfo.kw));
 
     uint64_t curCo = convShapeInfo.co;
-    int64_t singleCoreCo = ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams.n0), blockDimRes.nDim);
-    int64_t singleCoreDo = ConvCeilDiv(convShapeInfo.dout, blockDimRes.doDim);
-    int64_t singleCoreBatch = ConvCeilDiv(convShapeInfo.batch, blockDimRes.batchDim);
+    int64_t singleCoreCo = ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams.n0), numBlocksRes.nDim);
+    int64_t singleCoreDo = ConvCeilDiv(convShapeInfo.dout, numBlocksRes.doDim);
+    int64_t singleCoreBatch = ConvCeilDiv(convShapeInfo.batch, numBlocksRes.batchDim);
     int64_t singleCoreHo = 0;
     int64_t singleCoreMo = 0;
     if (flagInfo.mSplitModeFlag) {
-        singleCoreMo = ConvCeilDiv(ConvAlignB(convShapeInfo.ho * convShapeInfo.wo, convOpsConstParams.m0), blockDimRes.mDim);
+        singleCoreMo = ConvCeilDiv(ConvAlignB(convShapeInfo.ho * convShapeInfo.wo, convOpsConstParams.m0), numBlocksRes.mDim);
         SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreBatch);
     } else {
-        singleCoreHo = ConvCeilDiv(convShapeInfo.ho, blockDimRes.hoDim);
+        singleCoreHo = ConvCeilDiv(convShapeInfo.ho, numBlocksRes.hoDim);
         SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo,
             static_cast<int64_t>(convShapeInfo.wo), singleCoreBatch);
     }
@@ -849,10 +839,10 @@ int64_t Conv3dTiling::GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrIn
                                     optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
                                     optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                                     optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
-                                    optiling::conv_ops_tiling::BlockDimRes blockDimRes,
+                                    optiling::conv_ops_tiling::NumBlocksRes numBlocksRes,
                                     Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData)
 {
-    SetShape(flagInfo, convShapeInfo, convOpsConstParams, blockDimRes);
+    SetShape(flagInfo, convShapeInfo, convOpsConstParams, numBlocksRes);
     bool hf32TransModeEnable = false;
     bool isHF32 = (convAttrInfo.hf32Mode == 1);
     if (isHF32) {

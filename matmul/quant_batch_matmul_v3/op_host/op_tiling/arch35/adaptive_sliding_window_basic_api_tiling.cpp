@@ -88,9 +88,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
-    return (isMxfp8 || (inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor ||
-            isCubePerChannel || inputParams_.isPerBlock) &&
-           inputParams_.bFormat == ge::FORMAT_ND;
+    return (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel ||
+             inputParams_.isPerBlock) &&
+            inputParams_.bFormat == ge::FORMAT_ND) ||
+           isMxfp8;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
@@ -116,6 +117,10 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoOpTiling()
         AdaptiveSlidingWindowTiling::CalcUbTiling();
     }
     SetTilingData();
+    if (!CheckCoreNum()) {
+        OP_LOGE(inputParams_.opName, "CheckCoreNum fail.");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -159,7 +164,6 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Perblock()
     uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
     uint64_t fourBufUsedL1Size =
         GetSizeWithDataType((basicTiling_.baseM + basicTiling_.baseN) * kAL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
-
     if (tilingData_.matmulTiling.stepKa == tilingData_.matmulTiling.stepKb &&
         fourBufUsedL1Size <= aicoreParams_.l1Size && kAL1 * L1_TWO_BUFFER < inputParams_.kSize) {
         tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
@@ -268,6 +272,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad();
+            // 切低阶api大于1轮时，A全载的mBlockCnt超过1时不能使能尾块切分，否则以当前blocksch会有精度问题
+            if (adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && adaptiveWin_.mBlockCnt != 1UL) {
+                adaptiveWin_.nTailTile = 1UL;
+            }
         } else {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlock();
         }

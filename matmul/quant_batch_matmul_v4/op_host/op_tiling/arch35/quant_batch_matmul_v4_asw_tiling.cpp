@@ -324,7 +324,7 @@ bool AdaptiveSlidingWindowTilingV4::Is4BitInput(ge::DataType dtype, bool isLut) 
         // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
         is4BitInput = (dtype == ge::DT_INT2 || dtype == ge::DT_UINT1);
     } else {
-        is4BitInput = (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4);
+        is4BitInput = (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4);
     }
     return is4BitInput;
 }
@@ -365,6 +365,12 @@ uint64_t AdaptiveSlidingWindowTilingV4::GetTilingKey() const
         trans, static_cast<uint64_t>(QuantType::NONE),
         static_cast<uint64_t>(false), static_cast<uint64_t>(true),
         static_cast<uint64_t>(kernelType));
+}
+
+bool AdaptiveSlidingWindowTilingV4::CheckCoreNum() const
+{
+    // 预留校验接口
+    return true;
 }
 
 }  // namespace optiling
