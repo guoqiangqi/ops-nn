@@ -341,4 +341,5 @@ ge::graphStatus IndexSimtTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexSimtTiling, 30);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexSimtTiling, 30);
 } // namespace optiling
