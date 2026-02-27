@@ -35,7 +35,7 @@ void IndexFillSimtTiling::DoUBTiling()
     int64_t numelForTailCore = 0;
     int64_t blockSize = 0;
     int64_t tailBlockSize = 0;
-    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个元素, 则以阈值大小为准，重新计算需要多少核来搬运.
+    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个字节, 则以阈值大小为准，重新计算需要多少核来搬运.
     if (numelPerCore < BLOCK_SPLIT_THREHOLD) {
         numelPerCore = BLOCK_SPLIT_THREHOLD;
         blockSize = numelPerCore;
@@ -55,7 +55,7 @@ void IndexFillSimtTiling::DoUBTiling()
         // 判断numelPerCore是否超过ub大小，进行ub切分
         int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;
         // maxUbAvailable表示ub最大能承载的元素数
-        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - UB_RESVERVED_SIZE) / inputData.dtypeSize), oneBlockNum);
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - SIMT_DCACHE_SIZE - UB_RESVERVED_SIZE) / inputData.dtypeSize), oneBlockNum);
         int64_t ubFactor = numelPerCore;
         while (ubFactor > maxUbAvailable) {
             // 如果一个批次搬运的数据量numelPerCore大于ub最大可承载元素数，则需要进一步进行ub切分
