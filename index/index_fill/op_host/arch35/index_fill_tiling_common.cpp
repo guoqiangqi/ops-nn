@@ -93,7 +93,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     // 获取总处理数据
     auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    uint64_t indicesNum = indicesShape->GetStorageShape().GetDim(0);
+    uint64_t indicesNum = indicesShape->GetStorageShape().GetShapeSize();
     inputData.indicesNum = indicesNum;
     inputData.numel = xShape.GetShapeSize();
 
