@@ -80,7 +80,6 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_
 template <typename X_T, typename INDICES_T> 
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process() 
 {
-
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }

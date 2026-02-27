@@ -82,7 +82,6 @@ void InplaceIndexFillTilingSimd::UBTiling()
         qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
         qLoopSize_ = Ops::Base::CeilDiv(qBlockFactor_, qUbFactor_);
         
-        //TODO :kernel侧需要区分, tilings还是否还必须
         qUbTailFactor_ = qBlockFactor_ - (qLoopSize_ -1) * qUbFactor_;
     }
 }
