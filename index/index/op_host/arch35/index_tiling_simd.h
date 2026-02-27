@@ -27,24 +27,24 @@ constexpr int64_t MAX_DIM_NUM = 8;
 /////////////////////////////////////
 // tilingdata define
 /////////////////////////////////////
-BEGIN_TILING_DATA_DEF(IndexSimdTilingData)
-TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
-TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, mergeInputShape);
-TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, mergeInputIndexed);
-TILING_DATA_FIELD_DEF(uint32_t, mergeInputShapeDim);
-TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, mergeOutputShape);
-TILING_DATA_FIELD_DEF_ARR(int32_t, MAX_DIM_NUM, mergeOutToInput);
-TILING_DATA_FIELD_DEF_ARR(int32_t, MAX_DIM_NUM, indicesToInput);
-TILING_DATA_FIELD_DEF(uint32_t, mergeOutputShapeDim);
-TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, perCoreElements);
-TILING_DATA_FIELD_DEF(int64_t, lastCoreElements);
-TILING_DATA_FIELD_DEF(int64_t, maxElement);
-TILING_DATA_FIELD_DEF(int64_t, indiceUbSize);
-TILING_DATA_FIELD_DEF(int64_t, inputDtypeSize);
-TILING_DATA_FIELD_DEF(uint64_t, indexSize);
-TILING_DATA_FIELD_DEF(int32_t, isZeroOneZero);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexSimdTilingData)
+// TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
+// TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, mergeInputShape);
+// TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, mergeInputIndexed);
+// TILING_DATA_FIELD_DEF(uint32_t, mergeInputShapeDim);
+// TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, mergeOutputShape);
+// TILING_DATA_FIELD_DEF_ARR(int32_t, MAX_DIM_NUM, mergeOutToInput);
+// TILING_DATA_FIELD_DEF_ARR(int32_t, MAX_DIM_NUM, indicesToInput);
+// TILING_DATA_FIELD_DEF(uint32_t, mergeOutputShapeDim);
+// TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
+// TILING_DATA_FIELD_DEF(int64_t, perCoreElements);
+// TILING_DATA_FIELD_DEF(int64_t, lastCoreElements);
+// TILING_DATA_FIELD_DEF(int64_t, maxElement);
+// TILING_DATA_FIELD_DEF(int64_t, indiceUbSize);
+// TILING_DATA_FIELD_DEF(int64_t, inputDtypeSize);
+// TILING_DATA_FIELD_DEF(uint64_t, indexSize);
+// TILING_DATA_FIELD_DEF(int32_t, isZeroOneZero);
+// END_TILING_DATA_DEF;
 
 // simt template ascendc tools
 REGISTER_TILING_DATA_CLASS(Index_3001, IndexSimdTilingData);

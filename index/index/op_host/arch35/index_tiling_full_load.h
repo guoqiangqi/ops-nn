@@ -22,27 +22,27 @@
 namespace optiling {
 static constexpr int64_t MAX_DIM_NUM = 8;
 
-BEGIN_TILING_DATA_DEF(IndexFullLoadTilingData)
-TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, inputStride);
-TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, inputShape);
-TILING_DATA_FIELD_DEF(uint32_t, indicesNum);
-TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, eachCoreSize);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreLoop);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreTail);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreLoop);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreTail);
-TILING_DATA_FIELD_DEF(int64_t, lastDimSize);
-TILING_DATA_FIELD_DEF(int64_t, inputQueSize);
-TILING_DATA_FIELD_DEF(int64_t, indicesQueSize);
-TILING_DATA_FIELD_DEF(int64_t, outputQueSize);
-TILING_DATA_FIELD_DEF(int64_t, ubIndices);
-TILING_DATA_FIELD_DEF(int64_t, inputShapeSize);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexFullLoadTilingData)
+// TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, inputStride);
+// TILING_DATA_FIELD_DEF_ARR(uint32_t, MAX_DIM_NUM, inputShape);
+// TILING_DATA_FIELD_DEF(uint32_t, indicesNum);
+// TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
+// TILING_DATA_FIELD_DEF(int64_t, eachCoreSize);
+// TILING_DATA_FIELD_DEF(int64_t, normalCoreLoop);
+// TILING_DATA_FIELD_DEF(int64_t, normalCoreTail);
+// TILING_DATA_FIELD_DEF(int64_t, tailCoreLoop);
+// TILING_DATA_FIELD_DEF(int64_t, tailCoreTail);
+// TILING_DATA_FIELD_DEF(int64_t, lastDimSize);
+// TILING_DATA_FIELD_DEF(int64_t, inputQueSize);
+// TILING_DATA_FIELD_DEF(int64_t, indicesQueSize);
+// TILING_DATA_FIELD_DEF(int64_t, outputQueSize);
+// TILING_DATA_FIELD_DEF(int64_t, ubIndices);
+// TILING_DATA_FIELD_DEF(int64_t, inputShapeSize);
+// END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(Index_211, IndexFullLoadTilingData)
-REGISTER_TILING_DATA_CLASS(Index_220, IndexFullLoadTilingData)
-REGISTER_TILING_DATA_CLASS(Index_221, IndexFullLoadTilingData)
+// REGISTER_TILING_DATA_CLASS(Index_211, IndexFullLoadTilingData)
+// REGISTER_TILING_DATA_CLASS(Index_220, IndexFullLoadTilingData)
+// REGISTER_TILING_DATA_CLASS(Index_221, IndexFullLoadTilingData)
 
 class IndexFullLoadTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:

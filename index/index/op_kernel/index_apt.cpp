@@ -20,6 +20,7 @@
 #include "arch35/index_no_continuous.h"
 #include "arch35/index_perf_no_continuous.h"
 #include "arch35/index_tiling_key.h"
+#include "arch35/index_tiling_data.h"
 
 using namespace Index;
 #define INDEX_PERF_B8 1001
