@@ -130,7 +130,7 @@ const float weightDecay = 0.1;
 const float eps = 0.01;
 const float gnormScale = 0.1;
 const int64_t blockSize = 256;
-const std::string quantModeOptional = "BLOCKWISE";
+std::string quantModeOptional = "BLOCKWISE";
 
 // 创建gradOutput aclTensor
 ret = CreateAclTensor(inputVarHostData, VarRefShape, &VarRefDeviceAddr, aclDataType::ACL_FLOAT, &varRef);
