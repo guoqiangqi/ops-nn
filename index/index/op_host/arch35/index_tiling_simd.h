@@ -48,7 +48,7 @@ constexpr int64_t MAX_DIM_NUM = 8;
 // END_TILING_DATA_DEF;
 
 // simt template ascendc tools
-REGISTER_TILING_DATA_CLASS(Index_3001, IndexSimdTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_3001, IndexSimdTilingData);
 
 class IndexTilingSimd : public IndexTilingCommon {
 public:

@@ -23,6 +23,7 @@
 #include "index_tiling_common.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../../op_kernel/arch35/index_tiling_data.h"
 
 namespace optiling {
 

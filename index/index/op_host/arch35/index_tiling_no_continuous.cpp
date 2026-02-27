@@ -368,14 +368,14 @@ void IndexNonContinuousTiling::PrintTilingData()
         "indexSize = %ld, indexedDimNum = %ld, indexedSizesNum = %ld, "
         "inputDimNum = %ld, inputLength = %ld, outputLength = %ld, "
         "accumulateMode = %ld, valueDimNum=%ld",
-        m_tilingData_.get_indexSize(),
-        m_tilingData_.get_indexedDimNum(),
-        m_tilingData_.get_indexedSizesNum(),
-        m_tilingData_.get_inputDimNum(),
-        m_tilingData_.get_inputLength(),
-        m_tilingData_.get_outputLength(),
-        m_tilingData_.get_accumulateMode(),
-        m_tilingData_.get_valueDimNum());
+        m_tilingData_.indexSize,
+        m_tilingData_.indexedDimNum,
+        m_tilingData_.indexedSizesNum,
+        m_tilingData_.inputDimNum,
+        m_tilingData_.inputLength,
+        m_tilingData_.outputLength,
+        m_tilingData_.accumulateMode,
+        m_tilingData_.valueDimNum);
 
     for (int64_t i = 0; i < ARRAY_LEN_FOUR; i++) {
         OP_LOGI(opName_, 
@@ -383,16 +383,16 @@ void IndexNonContinuousTiling::PrintTilingData()
             "indexStride1[%ld] = %ld, indexStride2[%ld] = %ld, indexStride3[%ld] = %ld, "
             "indexStride4[%ld] = %ld, valueStride[%ld] = %ld, yStride[%ld] = %ld",
             i,
-            i, m_tilingData_.get_xShape()[i],
-            i, m_tilingData_.get_indexShape()[i],
-            i, m_tilingData_.get_valueShape()[i],
-            i, m_tilingData_.get_xStride()[i],
-            i, m_tilingData_.get_indexStride1()[i],
-            i, m_tilingData_.get_indexStride2()[i],
-            i, m_tilingData_.get_indexStride3()[i],
-            i, m_tilingData_.get_indexStride4()[i],
-            i, m_tilingData_.get_valueStride()[i],
-            i, m_tilingData_.get_yStride()[i]);
+            i, m_tilingData_.xShape[i],
+            i, m_tilingData_.indexShape[i],
+            i, m_tilingData_.valueShape[i],
+            i, m_tilingData_.xStride[i],
+            i, m_tilingData_.indexStride1[i],
+            i, m_tilingData_.indexStride2[i],
+            i, m_tilingData_.indexStride3[i],
+            i, m_tilingData_.indexStride4[i],
+            i, m_tilingData_.valueStride[i],
+            i, m_tilingData_.yStride[i]);
     }
 }
 
