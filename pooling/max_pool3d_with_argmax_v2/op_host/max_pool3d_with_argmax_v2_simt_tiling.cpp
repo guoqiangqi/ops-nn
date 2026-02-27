@@ -33,11 +33,11 @@ using namespace ge;
 namespace optiling{
 
 static const gert::Shape g_vec_1_shape = {1};
-constexpr uint64_t N_POS = 0;
-constexpr uint64_t D_POS = 1;
-constexpr uint64_t H_POS = 2;
-constexpr uint64_t W_POS = 3;
-constexpr uint64_t C_POS = 4;
+static const int32_t MP_MAX_3D_DIM_ZERO = 0;
+static const int32_t MP_MAX_3D_DIM_ONE = 1;
+static const int32_t MP_MAX_3D_DIM_TWO = 2;
+static const int32_t MP_MAX_3D_DIM_THREE = 3;
+static const int32_t MP_MAX_3D_DIM_FOUR = 4;
 constexpr uint64_t H_LOCATION = 1;
 constexpr uint64_t W_LOCATION = 2;
 
@@ -116,11 +116,11 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetShapeAttrsInfo()
     }
 
     if (inputData.data_format == "ndhwc") {
-        nDimPos = N_POS;
-        cDimPos = C_POS;
-        dDimPos = D_POS;
-        hDimPos = H_POS;
-        wDimPos = W_POS;
+        nDimPos = MP_MAX_3D_DIM_ZERO;
+        cDimPos = MP_MAX_3D_DIM_FOUR;
+        dDimPos = MP_MAX_3D_DIM_ONE;
+        hDimPos = MP_MAX_3D_DIM_TWO;
+        wDimPos = MP_MAX_3D_DIM_THREE;
     }
     inputData.inputShape =
         array<uint64_t, NCDHW_DIMS>{uint64_t(inputShape.GetDim(nDimPos)), uint64_t(inputShape.GetDim(cDimPos)),
