@@ -133,6 +133,8 @@ ops-nn:
       - pooling/max_pool3d_with_argmax_v2/op_graph/max_pool3d_with_argmax_v2_proto.h
       - pooling/max_pool3d_with_argmax_v2/op_host/common_dtype.h
       - index/embedding_bag/op_host/embedding_bag_def.cpp
+      - pooling/adaptive_max_pool2d/op_kernel/adaptive_max_pool2d.cpp
+      - pooling/adaptive_max_pool2d/op_kernel/arch35/adaptive_max_pool2d_simt.h
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_small_pool.h
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_big_pool.h
@@ -412,8 +414,6 @@ HPTG1@ops-nn:
                 - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_infershape.cpp
                 - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_tiling_arch35.cpp
                 - ops/ops-nn/quant/dequant_swiglu_quant/op_kernel/arch35/
-                - ops/ops-nn/norm/kv_rms_norm_rope_cache/op_host/
-                - ops/ops-nn/norm/kv_rms_norm_rope_cache/op_kernel/
                 - ops/ops-nn/norm/rms_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/rms_norm_grad/op_host/rms_norm_grad_regbase_tiling.cpp
                 - ops/ops-nn/norm/rms_norm_grad/op_kernel/arch35/
@@ -511,7 +511,6 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/arch35
         - ops/ops-nn/conv/common/op_host/op_tiling/arch35
         - ops/ops-nn/conv/common/op_kernel/arch35
-        - ops/ops-nn/conv/common/op_host/conv_forward_infershape.cpp
         - ops/ops-nn/conv/convolution_forward/op_host/op_api/
       opensource_style: null
       kernel_style: null
@@ -525,7 +524,6 @@ convolution_backprop@ops-nn:
       style:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_graph
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling.cpp
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h
@@ -544,7 +542,8 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_transpose_v2/tests
         - ops/ops-nn/conv/conv3d_backprop_input_v2/tests
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests
-      non_delivery: null
+      non_delivery:
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling.cpp
       open_source: null
 activation-c@ops-nn:
   src:
@@ -988,9 +987,9 @@ HPTG5@ops-nn:
   src:
     release:
       style:
-        - ops-nn/foreach/foreach_div_scalar_list/op_host/foreach_div_scalar_list_def.cpp
-        - ops-nn/activation/swi_glu/op_host/swi_glu_def.cpp
-        - ops-nn/norm/group_norm_silu/op_host/group_norm_silu_def.cpp
+        - ops/ops-nn/foreach/foreach_div_scalar_list/op_host/foreach_div_scalar_list_def.cpp
+        - ops/ops-nn/activation/swi_glu/op_host/swi_glu_def.cpp
+        - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_def.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1256,7 +1255,7 @@ VC1@ops-nn:
         #- ops/ops-nn/activation/gelu/examples/
         #- ops/ops-nn/activation/gelu/tests/
         #- ops/ops-nn/activation/gelu_grad/examples/
-        - ops/ops-nn/activation/gelu_grad/tests/
+        #- ops/ops-nn/activation/gelu_grad/tests/
         #- ops/ops-nn/activation/gelu_grad_v2/examples/
         #- ops/ops-nn/activation/gelu_grad_v2/tests/
         #- ops/ops-nn/activation/gelu_quant/examples/
@@ -1329,8 +1328,10 @@ VC6@ops-nn:
     release:
       style:
         - ops/ops-nn/index/non_zero/
-        - ops/ops-nn/index/index/
-        - ops/ops-nn/index/index_put_v2/
+        - ops/ops-nn/index/index/op_kernel/
+        - ops/ops-nn/index/index/op_host/
+        - ops/ops-nn/index/index_put_v2/op_kernel/
+        - ops/ops-nn/index/index_put_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1355,8 +1356,11 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_grad_with_argmax_v3/op_kernel/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_host/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_kernel/
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/
-        - ops/ops-nn/pooling/avg_pool3_d/op_kernel/
+        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_def.cpp
+        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_infershape.cpp
+        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.cpp
+        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.h
+        - ops/ops-nn/pooling/avg_pool3_d/op_kernel/avg_pool3_d_apt.cpp
         - ops/ops-nn/pooling/max_pool3_d/op_host/
         - ops/ops-nn/pooling/max_pool3_d/op_kernel/
         - ops/ops-nn/pooling/max_pool_v2/op_host/
@@ -1373,8 +1377,8 @@ VC7@ops-nn:
         - ops/ops-nn/index/masked_scatter_with_position/op_host/
         - ops/ops-nn/pooling/avg_pool3_d_grad/op_host/
         - ops/ops-nn/pooling/avg_pool3_d_grad/op_kernel/
-        - ops/ops-nn/pooling/pool_3d/op_host/arch35/
-        - ops/ops-nn/pooling/pool_3d/op_kernel/arch35/
+        - ops/ops-nn/pooling/pool_3d_common/op_host/arch35/
+        - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch35/
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_kernel/
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_host/
@@ -1389,7 +1393,6 @@ VC7@ops-nn:
         - ops/ops-nn/index/embedding_dense_grad_v2/op_host/
         - ops/ops-nn/index/embedding_bag/op_host/
         - ops/ops-nn/index/embedding_bag/op_kernel/arch35/
-        - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/
         - ops/ops-nn/pooling/max_pool_with_argmax/op_kernel/
         - ops/ops-nn/pooling/max_pool_with_argmax/op_host/
       opensource_style: null
