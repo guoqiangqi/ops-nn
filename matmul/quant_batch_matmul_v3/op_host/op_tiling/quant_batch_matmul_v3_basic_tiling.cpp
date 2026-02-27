@@ -1315,6 +1315,7 @@ bool QuantBatchMatmulV3BasicTiling::IsTilingDataInvalid() const
 
 void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
 {
+    printf("[cwj_log] ===========SetMatmulTilingFromBasicTiling \n");
     tilingData_.matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
     tilingData_.matmulTiling.N = inputParams_.nSize;
     tilingData_.matmulTiling.Ka = inputParams_.kSize;
