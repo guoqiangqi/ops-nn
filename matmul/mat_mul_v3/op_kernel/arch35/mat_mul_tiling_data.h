@@ -165,4 +165,11 @@ struct MatMulV3KEqZeroBasicTilingData {
     uint64_t aivNum = 1;
 };
 #pragma pack(pop)
+
+#pragma pack(push, 8)
+struct MatMulV3MNEqOneBasicTilingData {
+    
+};
+#pragma pack(pop)
+
 #endif // __OP_KERNEL_MATMUL_TILING_DATA_H__
