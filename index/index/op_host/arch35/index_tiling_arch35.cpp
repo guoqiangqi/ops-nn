@@ -12,7 +12,7 @@
  * \file index_tiling.cc
  * \brief ac index tiling cpp
  */
-
+#include <string_view>
 #include "tiling_base/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -188,6 +188,10 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
 
 ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 {
+    const char *op_type = context_->GetNodeType();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
+    isIndexPut_ = std::string_view(op_type) == "IndexPutV2" ? true : false;
+
     if (!isIndexPut_) {
         accumulateMode_ = false;
         tilingData_.set_accumulateMode(0);
