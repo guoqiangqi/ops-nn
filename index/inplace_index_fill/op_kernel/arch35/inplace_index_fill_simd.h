@@ -64,6 +64,9 @@ private:
 template <typename X_T, typename INDICES_T>
 __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
+        return;
+    }
     blockIdx_ = GetBlockIdx();
     xGm_.SetGlobalBuffer((__gm__ X_T*)(x));
     indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
@@ -132,6 +135,16 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
         start_ = blockOffsetBase_;
         end_ = blockOffsetBase_ + currentBlockElements_;
         copyInIndicesCount_ = tilingData_.indicesUbFactor;
+
+        int64_t startPIdx = start_ / tilingData_.m;
+        int64_t endPIdx = end_ / tilingData_.m;
+        if (startPIdx == endPIdx) {
+            int64_t startMIdx = start_ % tilingData_.m;
+            int64_t endMIdx = end_ % tilingData_.m; 
+            if (copyInIndicesCount_ > endMIdx - startMIdx + 1) {
+                copyInIndicesCount_ = endMIdx - startMIdx + 1;
+            }
+        }
         
         // 设置初值
         indicesOffsetBase_ = -tilingData_.indicesUbFactor-1;

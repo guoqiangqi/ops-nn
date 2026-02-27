@@ -153,7 +153,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetPlatformInfo()
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = static_cast<uint64_t>(ubSizePlatform);
-        ubSize = ubSize - DACHE_SIZE;
     }
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
