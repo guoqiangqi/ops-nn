@@ -91,6 +91,7 @@ class CompressError(PackageError):
         super().__init__(package_name)
         self.package_name = package_name
 
+
 class InstallScriptNotInPackageInfo(PackageError):
     """package_info中没有配置install_script。"""
 

@@ -113,7 +113,7 @@ if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
 endif()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-  check_pkg_build_deps(${BUILD_COMPONENT})
+  check_pkg_build_deps("ops-nn")
 endif()
 add_version_info_targets()
 

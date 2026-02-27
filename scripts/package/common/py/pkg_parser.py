@@ -1108,7 +1108,6 @@ def parse_xml_config(filepath: str,
     except VersionInfoNotExist as ex:
         CommLog.cilog_error("The version.info file %s does not exist in %s!", str(ex), filepath)
         sys.exit(FAIL)
-    version, version_dir = read_version_info()
     if args.disable_multi_version:
         version_dir = None
     timestamp = get_timestamp(args)

@@ -759,11 +759,6 @@ macro(add_onnx_plugin_sources)
     message(STATUS "ONNX_PLUGIN_SRCS is empty")
   endif()
 endmacro()
-
-macro(replace_cur_major_minor_ver)
-  string(REPLACE CUR_MAJOR_MINOR_VER "${CANN_VERSION_${CANN_VERSION_CURRENT_PACKAGE}_VERSION_MAJOR_MINOR}" depend "${depend}")
-endmacro()
-
 # 设置包和版本号
 function(set_package name)
   cmake_parse_arguments(VERSION "" "VERSION" "" ${ARGN})
@@ -793,7 +788,7 @@ function(set_build_dependencies pkg_name depend)
   if(NOT depend)
       message(FATAL_ERROR "The depend parameter is not set in set_build_dependencies.")
   endif()
-  replace_cur_major_minor_ver()
+  
   list(APPEND CANN_VERSION_BUILD_DEPS "${pkg_name}" "${depend}")
   set(CANN_VERSION_BUILD_DEPS "${CANN_VERSION_BUILD_DEPS}" PARENT_SCOPE)
 endfunction()
@@ -809,7 +804,7 @@ function(set_run_dependencies pkg_name depend)
   if(NOT depend)
       message(FATAL_ERROR "The depend parameter is not set in set_run_dependencies.")
   endif()
-  replace_cur_major_minor_ver()
+  
   list(APPEND CANN_VERSION_RUN_DEPS "${pkg_name}" "${depend}")
   set(CANN_VERSION_RUN_DEPS "${CANN_VERSION_RUN_DEPS}" PARENT_SCOPE)
 endfunction()
@@ -817,7 +812,7 @@ endfunction()
 # 检查构建依赖
 function(check_pkg_build_deps pkg_name)
   execute_process(
-      COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_build_dependencies.py "${ASCEND_INSTALL_PATH}" ${CANN_VERSION_BUILD_DEPS}
+      COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_build_dependencies.py "${ASCEND_DIR}" ${CANN_VERSION_BUILD_DEPS}
       RESULT_VARIABLE result
   )
   if(result)
