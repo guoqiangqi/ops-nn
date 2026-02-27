@@ -26,12 +26,12 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
-template <typename TYPE_X, typename TYPE_SCALE, typename TYPE_Y>
+template <typename TYPE_X, typename TYPE_Y>
 class KernelSwish
 {
 public:
     __aicore__ inline KernelSwish() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale,GM_ADDR y, uint32_t smallCoreDataNum,
+    __aicore__ inline void Init(GM_ADDR x, float scale, GM_ADDR y, uint32_t smallCoreDataNum,
                                 uint32_t bigCoreDataNum, uint32_t finalBigTileNum,
                                 uint32_t finalSmallTileNum, uint32_t tileDataNum,
                                 uint32_t smallTailDataNum, uint32_t bigTailDataNum,
@@ -56,9 +56,8 @@ public:
         }
         xGm.SetGlobalBuffer((__gm__ TYPE_X *)x + globalBufferIndex, this->coreDataNum);
         yGm.SetGlobalBuffer((__gm__ TYPE_Y *)y + globalBufferIndex, this->coreDataNum);
-        SGM.SetGlobalBuffer((__gm__ TYPE_SCALE *)scale, 1);
 
-        this->scale = -1.0f * SGM.GetValue(0);
+        this->scale = -1.0f * scale;
         pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
         if constexpr (!std::is_same_v<TYPE_X, float>)
@@ -95,7 +94,7 @@ private:
         LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
         LocalTensor<TYPE_Y> yLocal = outQueueY.AllocTensor<TYPE_Y>();
         if constexpr (std::is_same_v<TYPE_X, float>){
-            Muls(yLocal, xLocal, (TYPE_SCALE)this->scale, this->processDataNum);
+            Muls(yLocal, xLocal, this->scale, this->processDataNum);
             Exp(yLocal, yLocal, this->processDataNum);
             Adds(yLocal, yLocal, (TYPE_X)1.0f, this->processDataNum);
             Div(yLocal, xLocal, yLocal, this->processDataNum);
@@ -128,7 +127,6 @@ private:
     TBuf<QuePosition::VECCALC> calcBuf2;
     GlobalTensor<TYPE_X> xGm;
     GlobalTensor<TYPE_Y> yGm;
-    GlobalTensor<TYPE_SCALE> SGM;
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;

@@ -18,13 +18,13 @@
 using namespace NsSwish;
 
 template <uint32_t schMode>
-__global__ __aicore__ void swish(GM_ADDR x,GM_ADDR scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void swish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwishTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwishTilingData, tiling_data, tiling);
 
-    KernelSwish<DTYPE_X, float, DTYPE_X> op;
-    op.Init(x, scale,y,tiling_data.smallCoreDataNum,
+    KernelSwish<DTYPE_X, DTYPE_X> op;
+    op.Init(x, tiling_data.scale, y, tiling_data.smallCoreDataNum,
         tiling_data.bigCoreDataNum, tiling_data.finalBigTileNum,
         tiling_data.finalSmallTileNum, tiling_data.tileDataNum,
         tiling_data.smallTailDataNum, tiling_data.bigTailDataNum,

@@ -25,5 +25,6 @@ struct SwishTilingData {
   uint32_t smallTailDataNum;
   uint32_t bigTailDataNum;
   uint32_t tailBlockNum;
+  float scale;
 };
 #endif
