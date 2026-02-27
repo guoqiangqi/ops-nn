@@ -179,7 +179,7 @@ private:
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
                 this->PIPE_MTE2_S();
-                this->DoTranspose(colSize);
+                this->DoTranspose();
                 this->PIPE_V_S();
                 // 存储当前块到全局内存
                 this->StoreDataToGm(dstOffset, rowSize, colSize);
@@ -214,33 +214,33 @@ private:
      * @brief 对128 * 128的srcUbLocal中的数据做转置，结果存储到dstUbLocal中
      * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
      */
-    __aicore__ inline void DoTranspose(uint32_t colSize) {
+    __aicore__ inline void DoTranspose() {
         if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
-            this->TransposeFloat(dstLocal, srcLocal, 128, 128); // todo: 测试下colSize放左边放右边
+            this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
         } else if constexpr (is_same<U, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
-            this->TransposeHalf(dstLocal, srcLocal, 128, 128);
+            this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
         }
     }
 
     __aicore__ inline void TransposeFloat(
         LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
     {
-        uint64_t srcList[16];
-        uint64_t dstList[16];
-        uint64_t hAlign = (h + 16 - 1) / 16 * 16;
-        uint64_t blockNum = 32 / 4;
+        uint64_t srcList[HALF_BYTE_ALIGNMENT];
+        uint64_t dstList[HALF_BYTE_ALIGNMENT];
+        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+        uint64_t blockNum = BYTE_ALIGNMENT / 4;
         uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
-        uint64_t blockPerTransLen = 16 / blockNum;
+        uint64_t blockPerTransLen = HALF_BYTE_ALIGNMENT / blockNum;
 
-        for (size_t j = 0; j < hAlign / 16; j++) {
-            for (size_t i = 0; i < 16; i++) {
-                srcList[i] = (uint64_t)(srcLocal[j * 16 * wAlign + i * wAlign].GetPhyAddr());
+        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
                 dstList[i] =
-                    (uint64_t)(dstLocal[j * 16 + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
+                    (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
                                    .GetPhyAddr());
             }
             TransDataTo5HDParams transDataParams;
@@ -259,16 +259,16 @@ private:
     __aicore__ inline void TransposeHalf(
         LocalTensor<half>& dstLocal, LocalTensor<half>& srcLocal, const uint64_t& h, const uint64_t& w)
     {
-        uint64_t srcList[16];
-        uint64_t dstList[16];
-        uint64_t hAlign = (h + 16 - 1) / 16 * 16;
-        uint64_t blockNum = BLOCK_SIZE / BYTE2;
+        uint64_t srcList[HALF_BYTE_ALIGNMENT];
+        uint64_t dstList[HALF_BYTE_ALIGNMENT];
+        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+        uint64_t blockNum = BYTE_ALIGNMENT / 2;
         uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
 
-        for (size_t j = 0; j < hAlign / 16; j++) {
-            for (size_t i = 0; i < 16; i++) {
-                srcList[i] = (uint64_t)(srcLocal[j * 16 * wAlign + i * wAlign].GetPhyAddr());
-                dstList[i] = (uint64_t)(dstLocal[j * 16 + i * hAlign].GetPhyAddr());
+        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
+                dstList[i] = (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i * hAlign].GetPhyAddr());
             }
             TransDataTo5HDParams transDataParams;
             transDataParams.repeatTimes = wAlign / blockNum;
