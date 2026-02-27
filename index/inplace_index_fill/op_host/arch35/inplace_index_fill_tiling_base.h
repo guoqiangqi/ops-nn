@@ -37,6 +37,7 @@ struct InplaceIndexFIllInputInfo {
     int64_t Q = 1;      // x在dim轴后面的轴维度乘积
     int64_t indicesNum; // indices的长度
     int64_t totalDataSize;   // 需处理的总数据量
+    int64_t xDataSize;  // x的总数据量
     int64_t xDtypeSize;
     int64_t indicesDtypeSize;
 };

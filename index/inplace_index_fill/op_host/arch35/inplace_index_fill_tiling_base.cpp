@@ -120,11 +120,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
     // dim处理
     auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
-    // 上述已进行dim范围判断，负值处理后无需额外判断
-    // // dim越界判定
-    // OP_CHECK_IF(curDim >= xDim, 
-    //             OP_LOGE(context_->GetNodeName(), "The dim value is out of bounds: dim is %d, range is [0, %d).", curDim, xDim), 
-    //             return ge::GRAPH_FAILED);
     inputData.dim = curDim;
     inputData.N = xShape.GetDim(curDim);
     CalculatePQ(xShape, curDim, xDim, inputData);
@@ -134,6 +129,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
     auto indicesShape = indicesShapePtr->GetStorageShape();
     inputData.indicesNum = indicesShape.GetDim(0);
     inputData.totalDataSize = inputData.P * inputData.indicesNum * inputData.Q;
+    inputData.xDataSize = inputData.P * inputData.N * inputData.Q;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -153,7 +149,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetPlatformInfo()
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = static_cast<uint64_t>(ubSizePlatform);
-        ubSize = ubSize - DACHE_SIZE;
     }
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -220,13 +215,6 @@ static ge::graphStatus InplaceIndexFillTilingArch35(gert::TilingContext* context
 
 ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context_)
 {
-    // OP_LOGD("InplaceIndexFillTiling", "Enter Tiling4InplaceIndexFillArch35");
-    // if (context_ == nullptr) {
-    //     OP_LOGE("InplaceIndexFillTiling", "Tiling context is nullptr");
-    //     return ge::GRAPH_FAILED;
-    // }
-
-    // OP_LOGD(context, "Enter ascendc InplaceIndexFillTiling");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context_);
 }
 

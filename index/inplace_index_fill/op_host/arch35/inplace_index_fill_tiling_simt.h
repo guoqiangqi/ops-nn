@@ -21,15 +21,13 @@
 #include "inplace_index_fill_tiling_base.h"
 #include "index/inplace_index_fill/op_kernel/arch35/inplace_index_fill_struct.h"
 
-namespace optiling 
-{
-const uint64_t MAX_THREAD_NUM = 2048;    // 最大线程数
-const uint64_t MIN_THREAD_NUM = 128;     // 最小线程数
-const uint32_t TILING_KEY_SIMT_INT32 = 10001;   // int32_t对应的tilingKey
-const uint32_t TILING_KEY_SIMT_INT64 = 10002;   // int64_t对应的tilingKey
+namespace optiling {
+const uint64_t MAX_THREAD_NUM = 2048;         // 最大线程数
+const uint64_t MIN_THREAD_NUM = 128;          // 最小线程数
+const uint32_t TILING_KEY_SIMT_INT32 = 10001; // int32_t对应的tilingKey
+const uint32_t TILING_KEY_SIMT_INT64 = 10002; // int64_t对应的tilingKey
 
-class InplaceIndexFillTilingSimt : public InplaceIndexFillTilingBase
-{
+class InplaceIndexFillTilingSimt : public InplaceIndexFillTilingBase {
 public:
     explicit InplaceIndexFillTilingSimt(gert::TilingContext* context) : InplaceIndexFillTilingBase(context)
     {}
@@ -37,19 +35,21 @@ public:
     {}
 
 protected:
-    InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData_ = 
-        context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimtTilingData>(); 
+    InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData_ =
+        context_->GetTilingData<InplaceIndexFill::InplaceIndexFillSimtTilingData>();
 
 protected:
     bool IsCapable() override;
-    void BlockTiling(uint64_t dataSize, uint64_t coreNum, uint64_t threadNum);
+    void BlockTiling(
+        uint64_t dataSize, uint64_t numCores, uint64_t& threadNum, uint64_t& perBlockData, uint64_t& usedCoreNum,
+        uint64_t& tailBlockData);
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-    void SetTilingData();
+    void SetTilingData(uint64_t threadNum, uint64_t perBlockData, uint64_t usedCoreNum_, uint64_t tailBlockData);
     void DumpTilingInfo() override;
     int64_t coreNum_ = 0;
 };
 
-}   // namespace optiling
+} // namespace optiling
 
-#endif  // INPLACE_INDEX_FILL_TILING_SIMT_H_
+#endif // INPLACE_INDEX_FILL_TILING_SIMT_H_
