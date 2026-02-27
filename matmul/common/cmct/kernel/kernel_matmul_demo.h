@@ -175,6 +175,7 @@ public:
         int64_t m = Get<MNK_M>(problemShape_);
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
+
         // 默认ND Format 连续 false false
         auto layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k));
         auto layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n));
@@ -185,10 +186,10 @@ public:
         if constexpr (transB) {
             layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n), AscendC::MakeStride(1, k));
         }
-        // aGm
+        // A,B,C Gm Tensor
         auto gmA = MakeTensor(MakeGmemPtr<AType>(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
         auto gmB = MakeTensor(MakeGmemPtr<BType>(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
-        auto gmA = MakeTensor(MakeGmemPtr<CType>(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
+        auto gmC = MakeTensor(MakeGmemPtr<CType>(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TileShape tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             TileCoord tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
