@@ -23,6 +23,7 @@
 #include "op_common/op_host/util/const_util.h"
 #include "util/math_util.h"
 #include "index_tiling.h"
+#include <string_view>
 
 using namespace AscendC;
 
@@ -390,6 +391,11 @@ void IndexNonContinuousTiling::PrintTilingData()
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
+    const char *op_type = context_->GetNodeType();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
+    OP_LOGD("IndexSimtTiling", "tiling for %s", op_type);
+    isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
+
     paramIndexedSizesIdx_ = isIndexPut_ ? INDEXPUT_INDEXSIZE_IDX : IN_INDEXSIZE_IDX;
     paramIndicesIdx_ = isIndexPut_ ? INDEXPUT_INDEX_IDX : IN_INDEX_IDX;
     auto xDesc = context_->GetRequiredInputDesc(IN_X_IDX);
