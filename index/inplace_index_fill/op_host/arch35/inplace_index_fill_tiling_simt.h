@@ -40,12 +40,10 @@ protected:
 
 protected:
     bool IsCapable() override;
-    void BlockTiling(
-        uint64_t dataSize, uint64_t numCores, uint64_t& threadNum, uint64_t& perBlockData, uint64_t& usedCoreNum,
-        uint64_t& tailBlockData);
+    void BlockTiling(uint64_t dataSize, uint64_t numCores, uint64_t threadNum);
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-    void SetTilingData(uint64_t threadNum, uint64_t perBlockData, uint64_t usedCoreNum_, uint64_t tailBlockData);
+    void SetTilingData();
     void DumpTilingInfo() override;
     int64_t coreNum_ = 0;
 };

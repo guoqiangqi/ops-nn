@@ -129,7 +129,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
     auto indicesShape = indicesShapePtr->GetStorageShape();
     inputData.indicesNum = indicesShape.GetDim(0);
     inputData.totalDataSize = inputData.P * inputData.indicesNum * inputData.Q;
-    inputData.xDataSize = inputData.P * inputData.N * inputData.Q;
 
     return ge::GRAPH_SUCCESS;
 }

@@ -24,14 +24,16 @@ bool InplaceIndexFillTilingSimt::IsCapable()
     return true;
 }
 
-void InplaceIndexFillTilingSimt::BlockTiling(
-    uint64_t dataSize, uint64_t numCores, uint64_t& threadNum, uint64_t& perBlockData, uint64_t& usedCoreNum,
-    uint64_t& tailBlockData)
+void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t numCores, uint64_t threadNum)
 {
-    perBlockData = (dataSize + numCores - 1) / numCores;
+    uint64_t perBlockData = (dataSize + numCores - 1) / numCores;
     perBlockData = ((perBlockData + threadNum - 1) / threadNum) * threadNum;
-    usedCoreNum_ = (dataSize + perBlockData - 1) / perBlockData;
-    tailBlockData = dataSize - (usedCoreNum - 1) * perBlockData;
+    uint64_t usedCoreNum = (dataSize + perBlockData - 1) / perBlockData;
+    uint64_t tailBlockData = dataSize - (usedCoreNum - 1) * perBlockData;
+
+    tilingData_->usedCoreNum = usedCoreNum;
+    tilingData_->perBlockData = perBlockData;
+    tilingData_->tailBlockData = tailBlockData;
 }
 
 ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
@@ -39,18 +41,9 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     coreNum_ = coreNum;
     uint64_t dataSize = inputData.totalDataSize;
     uint64_t threadNum = MAX_THREAD_NUM;
-    uint64_t perBlockData = 0;
-    uint64_t usedCoreNum_ = 0;
-    uint64_t tailBlockData = 0;
 
-    // x空tensor处理
-    if (inputData.xDataSize == 0) {
-        SetTilingData(threadNum, perBlockData, usedCoreNum_, tailBlockData);
-        tilingData_->totalDataSize = inputData.xDataSize;
-        return ge::GRAPH_SUCCESS;
-    }
-
-    BlockTiling(dataSize, coreNum_, threadNum, perBlockData, usedCoreNum_, tailBlockData);
+    BlockTiling(dataSize, coreNum_, threadNum);
+    tilingData_->threadNum = threadNum; // 先赋值，防止后续循环不进入，线程为0
 
     while (tilingData_->usedCoreNum <= coreNum_ / 2 && threadNum > MIN_THREAD_NUM) {
         threadNum /= 2;
@@ -62,10 +55,10 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
         info << "tilingData_->threadNum: " << tilingData_->threadNum << std::endl;
         OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 
-        BlockTiling(dataSize, coreNum_, threadNum, perBlockData, usedCoreNum_, tailBlockData);
+        BlockTiling(dataSize, coreNum_, threadNum);
     }
 
-    SetTilingData(threadNum, perBlockData, usedCoreNum_, tailBlockData);
+    SetTilingData();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -79,8 +72,7 @@ uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
     return TILING_KEY_SIMT_INT32;
 }
 
-void InplaceIndexFillTilingSimt::SetTilingData(
-    uint64_t threadNum, uint64_t perBlockData, uint64_t usedCoreNum_, uint64_t tailBlockData)
+void InplaceIndexFillTilingSimt::SetTilingData()
 {
     tilingData_->tilingKeySimt = GetTilingKey();
     tilingData_->p = inputData.P;
@@ -88,11 +80,7 @@ void InplaceIndexFillTilingSimt::SetTilingData(
     tilingData_->q = inputData.Q;
     tilingData_->indicesNum = inputData.indicesNum;
     tilingData_->totalDataSize = inputData.totalDataSize;
-    tilingData_->usedCoreNum = usedCoreNum_;
     usedCoreNum = tilingData_->usedCoreNum;
-    tilingData_->perBlockData = perBlockData;
-    tilingData_->tailBlockData = tailBlockData;
-    tilingData_->threadNum = threadNum;
 }
 
 void InplaceIndexFillTilingSimt::DumpTilingInfo()
