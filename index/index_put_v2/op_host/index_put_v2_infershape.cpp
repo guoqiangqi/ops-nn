@@ -18,6 +18,7 @@
 using namespace ge;
 namespace ops {
 [[maybe_unused]] static ge::graphStatus InferShapeForIndexPutV2(gert::InferShapeContext* context) {
+    OP_LOGD(TbeGetName(op), "Entering rumtime2.0 IndexPutV2InferShape");
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
