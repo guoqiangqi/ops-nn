@@ -147,8 +147,7 @@ ge::graphStatus MatMulV3Tiling::CheckInputTranspose(int64_t (&dims)[TWO_BATCH_DI
 {
     auto inputViewShape = context_->GetInputShape(idx)->GetOriginShape();
     const size_t oriDimNum = inputViewShape.GetDimNum();
-    const size_t dimNum = inputViewShape.GetDimNum();
-    if (dimNum != THREE_BATCH_DIM) {
+    if (oriDimNum != THREE_BATCH_DIM) {
         OP_LOGE(args_.opName, "non-contiguous transpose viewShape dim is not 3");
         return ge::GRAPH_FAILED;
     }
