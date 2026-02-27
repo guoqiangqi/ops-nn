@@ -46,11 +46,11 @@ struct IndexFillInputInfo {
     uint32_t tilingKey = 0;
     ge::DataType dtype;
     uint64_t dtypeSize = 0;
-    int64_t front_core_num;          // 前front_core_num个核每个多处理一个block分片
-    int64_t block_size;              // 表示切分的一个block分片中有多少个元素
-    int64_t tail_block_size;         // 表示尾块中有多少个元素
-    int64_t loops_per_front_core;    // 前front_core_num个核的单核循环次数
-    int64_t loops_per_tail_core;     // 尾部这(usedCoreNum-front_core_num)个核的单核循环次数
+    int64_t frontCoreNum;          // 前frontCoreNum个核每个多处理一个block分片
+    int64_t blockSize;              // 表示切分的一个block分片中有多少个元素
+    int64_t tailBlockSize;         // 表示尾块中有多少个元素
+    int64_t loopsPerFrontCore;    // 前frontCoreNum个核的单核循环次数
+    int64_t loopsPerTailCore;     // 尾部这(usedCoreNum-frontCoreNum)个核的单核循环次数
 };
 
 class IndexFillCommonTiling : public Ops::NN::Optiling::TilingBaseClass

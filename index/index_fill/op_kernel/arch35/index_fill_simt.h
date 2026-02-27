@@ -61,10 +61,10 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
     AscendC::printf("------------------------index_fill_init---------");
-    if (blockIdx_ < tilingData_->front_core_num) {
-        offset_ = blockIdx_ * tilingData_->loops_per_front_core * tilingData_->block_size;
+    if (blockIdx_ < tilingData_->frontCoreNum) {
+        offset_ = blockIdx_ * tilingData_->loopsPerFrontCore * tilingData_->blockSize;
     } else {
-        offset_ = (tilingData_->front_core_num * tilingData_->loops_per_front_core * tilingData_->block_size) + ((blockIdx_ - tilingData_->front_core_num) * tilingData_->loops_per_tail_core * tilingData_->block_size);
+        offset_ = (tilingData_->frontCoreNum * tilingData_->loopsPerFrontCore * tilingData_->blockSize) + ((blockIdx_ - tilingData_->frontCoreNum) * tilingData_->loopsPerTailCore * tilingData_->blockSize);
     }
 
     xGm_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
@@ -72,7 +72,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     fillValue = valueGm_.GetValue(0);
-    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->block_size * sizeof(T));
+    pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -109,19 +109,19 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyOut(int64_t 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
 {
-    int64_t loopSize = blockIdx_ < tilingData_->front_core_num ? tilingData_->loops_per_front_core : tilingData_->loops_per_tail_core;
+    int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopSize - 1; idx++) {
-        offset = idx * tilingData_->block_size;
-        CopyIn(offset, tilingData_->block_size);
-        CopyOut(offset, tilingData_->block_size);
+        offset = idx * tilingData_->blockSize;
+        CopyIn(offset, tilingData_->blockSize);
+        CopyOut(offset, tilingData_->blockSize);
     }
 
     // 尾块搬运
-    offset = (loopSize - 1) * tilingData_->block_size;
-    int64_t dataLen = tilingData_->block_size;
+    offset = (loopSize - 1) * tilingData_->blockSize;
+    int64_t dataLen = tilingData_->blockSize;
     if (blockIdx_ == blockNum_ - 1) {
-        dataLen = tilingData_->tail_block_size;
+        dataLen = tilingData_->tailBlockSize;
     }
     CopyIn(offset, dataLen);
     CopyOut(offset, dataLen);
@@ -139,7 +139,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
     COM_T p = static_cast<COM_T>(tilingData_->p);
     COM_T q = static_cast<COM_T>(tilingData_->q);
     COM_T n = static_cast<COM_T>(tilingData_->n);
-    COM_T process_num = static_cast<COM_T>(tilingData_->indices_num * p * q);
+    COM_T process_num = static_cast<COM_T>(tilingData_->indicesNum * p * q);
 
     COM_T slice_size = static_cast<COM_T>(p * q);
     COM_T shift = 0;
