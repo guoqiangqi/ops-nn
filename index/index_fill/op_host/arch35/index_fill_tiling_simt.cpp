@@ -79,8 +79,8 @@ void IndexFillSimtTiling::DoUBTiling()
         inputData.loopsPerTailCore = loopsPerTailCore;
     }
 
-    uint64_t threadNum = MAX_THREAD_NUM;
-    uint64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    int64_t threadNum = MAX_THREAD_NUM;
+    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
     while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
         threadNum = threadNum / 2;
         simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
