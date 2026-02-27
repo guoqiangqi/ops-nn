@@ -99,7 +99,6 @@ def scan_cmake_files(directory: Path) -> dict[str, list[str]]:
         urls = extract_urls_from_cmake(cmake_file)
         if urls:
             results[cmake_file.name] = urls
-            print(f"[{cmake_file.name}] Found {len(urls)} URL(s)")
         else:
             print(f"[{cmake_file.name}] No URLs found")
 
@@ -117,24 +116,7 @@ def get_all_urls(directory: Path) -> list[str]:
     return list(dict.fromkeys(all_urls))  # 去重保持顺序
 
 if __name__ == "__main__":
-    # my_urls = [
-    #     "https://gitcode.com/cann-src-third-party/googletest/releases/download/v1.14.0/googletest-1.14.0.tar.gz",
-    #     "https://gitcode.com/cann-src-third-party/json/releases/download/v3.11.3/include.zip",
-    #     ("https://gitcode.com/cann-src-third-party/makeself/releases/download/"
-    #     "release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz"),
-    #     "https://gitcode.com/cann-src-third-party/pybind11/releases/download/v2.13.6/pybind11-2.13.6.tar.gz",
-    #     "https://gitcode.com/cann-src-third-party/eigen/releases/download/5.0.0/eigen-5.0.0.tar.gz",
-    #     "https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz",
-    #     ("https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/"
-    #     "20230802.1/abseil-cpp-20230802.1.tar.gz")
-    # ]
-    cmake_dir = Path("cmake/third_party")
-    all_urls = get_all_urls(cmake_dir)
 
-    my_urls = "["
-    for i, url in enumerate(all_urls):
-        comma = "," if i < len(all_urls) - 1 else ""
-        print(f"  {url}{comma}")
-        my_urls += f'\n    "{url}"{comma}'
-    my_urls += "\n]"
-    down_files_native(my_urls)
+    cmake_dir = Path("../../cmake/third_party")
+    all_urls = get_all_urls(cmake_dir)
+    down_files_native(all_urls)
