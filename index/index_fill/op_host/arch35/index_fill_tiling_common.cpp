@@ -107,12 +107,21 @@ ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 {
+    auto compileInfo = context_->GetCompiledInfo<IndexFillCompileInfoArch35>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+
     auto platformPtr = context_->GetPlatformInfo();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-    coreNum_ = ascendcPlatform.GetCoreNumAiv();
-    uint64_t ubSizePlatform;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-    ubSize_ = static_cast<uint64_t>(ubSizePlatform);
+    if (platformPtr == nullptr) {
+        OP_LOGD(context_->GetNodeName(), "Entering into get core num from compile info.");
+        coreNum_ = compileInfo->totalCoreNum;
+        ubSize_ = static_cast<int64_t>(compileInfo->ubSizePlatForm);
+    } else {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        coreNum_ = ascendcPlatform.GetCoreNumAiv();
+        uint64_t ubSizePlatform;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize_ = static_cast<uint64_t>(ubSizePlatform);
+    }
 
     OP_TILING_CHECK(coreNum_ == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "coreNum is 0"),
