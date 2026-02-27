@@ -52,9 +52,12 @@ protected:
     ge::graphStatus WriteTilingData();
     void MergeInputShape(const gert::Shape& input);
     uint32_t GetCoreNum(int64_t factor, int64_t coreNum) const;
+    uint32_t GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const;
     void CalcTiling();
     void CalcTilingKey();
-    // void CalcPerHeadTiling();
+    void CalcPerHeadTiling();
+    void CalcPerHeadBlockFactor();
+    void CalcPerHeadUBFactor(int64_t cacheLineNum);
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     void CalcPerTensorBlockFactor(int64_t size);
