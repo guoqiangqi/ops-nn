@@ -299,17 +299,14 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount); //上取整，获取repeatCount的整数倍
     uint32_t totalNum = repeatTimes * repeatCount;
     uint32_t fillNum = totalNum - dataCount;
-    // curOffset = curOffset - this->curNc_ * this->inDHW_; 
-    // int64_t inHW = this->inHW_;
-    // int64_t wInDim = this->tilingData_.wInDim;
-    // int64_t curkHW = this->curkHW_;
-    // int64_t curkW = this->curkW_;
 
     __VEC_SCOPE__
     {
         PadZeroToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue); //填充0
         MicroAPI::RegTensor<U> vd0;
+        MicroAPI::RegTensor<U> vd1;
         MicroAPI::RegTensor<U> res;
+        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
         MicroAPI::MaskReg maskRegAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::Duplicate(res, minValue);
         // copyin xLocal to reg, calc max reg and index
@@ -317,7 +314,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum); //一次处理数量
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
             LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::ReduceSum()
+            MicroAPI::ReduceSum(vd1, vd0, p0);
+            MicroAPI::Add(res, res, vd1, sumMask);
         }
         // calc max value and temp index
         CalcMaxAndIndex<U, UINDEX>(res, dstIndex, res, resIndex, idxDefaultValue);
