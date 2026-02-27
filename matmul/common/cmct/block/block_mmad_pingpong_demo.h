@@ -408,7 +408,7 @@ public:
         uint64_t curNL0 = Get<MNK_N0>(tileShape);
         uint64_t ml1Align = Cmct::Gemm::Align(curML1, AscendC::BLOCK_CUBE);
         uint64_t nl1Align = Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
-        uint64_t kbL1Size = kL1_;
+
         AscendC::MmadParams mmadParams;
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
@@ -423,36 +423,41 @@ public:
         uint64_t curKL1 = kL1_;
         uint64_t kL1OffsetLength = 0;
         uint64_t curKL1Iter = kL1Iter_;
+        
+        // LoC搬出
+        auto layoutL0C = MakeL0CLayout<C_T>(curML0, curNL0); // 16*16
+        auto tensorL0C = MakeTensor(MakeL0CMemPtr((__cc__ float*)l0cOffset), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
             curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
-            // ND2Nz or DN2ZN or DN2NZ or ND2ZN
-            auto layoutAL1 = MakeNzLayout<AType_>(curML1, curKL1);
+            // A,B GM->L1
+            auto layoutAL1 = MakeNZLayout<A_T>(curML1, curKL1);
             if constexpr (AType::isTrans) {
-                layoutAL1 = MakeZnLayout<AType_>(curML1, curKL1);
+                layoutAL1 = MakeZNLayout<A_T>(curML1, curKL1);
             }
-            auto layoutBL1 = MakeNzLayout<BType_>(curKL1, curNL1);
-            if constexpr (AType::isTrans) {
-                layoutAL1 = MakeZnLayout<BType_>(curKL1, curKL1);
+            auto layoutBL1 = MakeNZLayout<B_T>(curKL1, curNL1);
+            if constexpr (BType::isTrans) {
+                layoutAL1 = MakeZNLayout<B_T>(curKL1, curNL1);
             }
-            auto tensorAL1 = MakeTensor(MakeL1memPtr<AType_>(0), layoutAL1);
-            auto tensorBL1 = MakeTensor(MakeL1memPtr<BType_>(256*128), layoutBL1);
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
-            uint64_t offsetA = AType::isTrans ? kL1OffsetLength * m_ : kL1OffsetLength;
             uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
+            // AL1 Tensor
+            auto tensorAL1 = MakeTensor(MakeL1memPtr((__cbuf__ A_T*)offsetAl1), layoutAL1);
             // 先slice 然后随路copy baseM* baseK
             auto gmTileA = gmBlockA(MakeCoord(0, iter0 * kL1_), MakeShape(curML1, curKL1));
+            // CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorAL1, gmTileA);
 
+            // B搬运数据到L1，开启4buffer
+            uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
+            // BL1 Tensor
+            auto tensorBL1 = MakeTensor(MakeL1memPtr((__cbuf__ B_T*)offsetBl1), layoutBL1);
             // 先slice 然后随路copy baseK* baseN
             auto gmTileB = gmBlockB(MakeCoord(iter0 * kL1, 0), MakeShape(curKL1, curNL1));
-            Copy(CopyAtom<CopyTraits<CopyGM2L1>>{}, tensorBL1, gmTileB);
-            
-            // CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             // CopyInB1<LayoutB>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
+            Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBL1, gmTileB);
 
             kL1OffsetLength += curKL1;
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -462,17 +467,23 @@ public:
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
                 // 搬运数据到L0 开启DB
-                // uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
-                // uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
-                // AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
+                uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
+                uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 // CopyInA2(l0aLocal_[l0Offset], l1Local_[offsetAl1], curML1, curKL1, curML0, curK0);
-                // offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
-                auto layoutAL0 = MakeNzLayout<AType_>(curML0, curKL0);
-                auto layoutBL0 = MakeZnLayout<BType_>(curML0, curKL0);
-                auto layoutL0C = MakeL0CLayout<CType_>(curML0, curNL0); // 16*16
-                auto tensorAL0 = MakeTensor(MakeL0AMemPtr<AType_>((l0PingPong_ & 0x1)), layoutAL0);
-                auto tensorBL0 = MakeTensor(MakeL0BMemPtr<BType_>((l0PingPong_ & 0x1)), layoutBL0);
-                auto tensorL0C = MakeTensor(MakeL0CMemPtr<CType_>((l0PingPong_ & 0x1)), layoutL0C);
+                offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
+                // A,B L1->L0
+                auto layoutAL0 = MakeNZLayout<A_T>(curML0, curKL0);
+                auto layoutBL0 = MakeZNLayout<B_T>(curML0, curKL0);
+                auto tensorAL0 = MakeTensor(MakeL0AMemPtr((__ca__ A_T)l0Offset), layoutAL0);
+                auto tensorBL0 = MakeTensor(MakeL0BMemPtr((__ca__ B_T)l0Offset), layoutBL0);
+                // 带坐标的Copy方式, 和先做slice后随路搬运等价
+                Copy(
+                    CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1,
+                    MakeCoord(0, iter1 * baseK_));
+                Copy(
+                    CopyAtom<CopyTraits<CopyGM2L1, LoadDataTraitDefault>>{}, tensorBL0, tensorBL1,
+                    MakeCoord(iter1 * baseK_, 0));
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
@@ -483,7 +494,8 @@ public:
                                                                                                NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 // Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId, NeedBias(iter0, iter1));
-                Mmad(tensorL0C, tensorAL0, tensorBL0, mmadParams);
+                // Todo: Tile Mmad
+                // Mmad(tensorL0C, tensorAL0, tensorBL0, mmadParams);
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
