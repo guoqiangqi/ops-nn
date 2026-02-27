@@ -103,6 +103,12 @@ static ge::graphStatus SwishTilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = (uint32_t)finalBigTileNum;
     tiling->tailBlockNum = (uint32_t)tailBlockNum;
 
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const float* scaleValueAttr = attrs->GetAttrPointer<float>(0);
+    float scale = scaleValueAttr == nullptr ? 1.0f : *scaleValueAttr;
+    tiling->scale = scale;
+
     context->SetBlockDim(coreNum);
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
