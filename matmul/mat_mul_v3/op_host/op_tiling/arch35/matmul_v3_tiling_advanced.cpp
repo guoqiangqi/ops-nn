@@ -178,25 +178,19 @@ bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int6
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // transpose非连续校验，根据storageshape 1d和右矩阵维度3d判断
-    bool isATransposeNonContiguous = context_->InputIsView(0) &&
-                                     (context_->GetInputShape(0)->GetStorageShape().GetDimNum() == 1) &&
-                                     (selfDimNum == THREE_BATCH_DIM);
-    bool isBTransposeNonContiguous = context_->InputIsView(1) &&
-                                     (context_->GetInputShape(1)->GetStorageShape().GetDimNum() == 1) &&
-                                     (mat2DimNum == THREE_BATCH_DIM);
+    bool isANonContiguous =
+        context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == THREE_BATCH_DIM);
+    bool isBTransposeNonContiguous =
+        context_->InputIsView(1) && (mat2StorageShape.GetDimNum() == 1) && (mat2DimNum == THREE_BATCH_DIM);
+    bool isASliceNonContiguous = isANonContiguous && mat2DimNum == 2;
+    bool isATransposeNonContiguous = isANonContiguous && mat2DimNum == 3;
     // createView with TensorV2 & 3D *2D & storageShape 1d -> support  slice
-    if (context_->InputIsView(0) && selfStorageShape.GetDimNum() == 1 && selfDimNum == 3 && mat2DimNum == 2) {
+    if (isASliceNonContiguous) {
         if (CheckSelfSlice(mkDims) != ge::GRAPH_SUCCESS) {
             return false;
         }
-    } else if (!isATransposeNonContiguous) {
-        if ((GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims) != ge::GRAPH_SUCCESS)) {
-            OP_LOGE(args_.opName, "invalid input dim num for self");
-            return false;
-        }
-    }
-    // transpose非连续校验，根据storageshape 1d 和右矩阵维度 3d 判断
-    if (isATransposeNonContiguous) { // only 3d support  transpose
+    } else if (isATransposeNonContiguous) { // only 3d support  transpose
+        // transpose非连续校验，根据storageshape 1d 和右矩阵维度 3d 判断
         if (CheckInputTranspose(mkDims, 0) != ge::GRAPH_SUCCESS) {
             return false;
         }
