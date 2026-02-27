@@ -80,54 +80,68 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
         }
 
         ADDR_T varGmOffset = varRow * totalCol + colIdx;
-        if (isCoreFirstIndices) {
-            if (flag1 & !flag2) {  // flag1 = 1, flag2 = 0
-                sumWorkspace[totalCol * TWO * blockIdx + colIdx] = sumRes;
-                if (colIdx == 0) {
-                    indexWorkspace[TWO * blockIdx] = varRow;
-                }
-            } else if (!flag1) {
-                Simt::AtomicAdd(var + varGmOffset, sumRes);
-                if (colIdx == 0) {
-                    indexWorkspace[TWO * blockIdx] = -1;
-                }
-            }
-        }
-        if (isCoreLastIndices) { // 待修改
+        U indexWorkspace1 = 0;
+        U indexWorkspace2 = 0;
+        if (isCoreFirstIndices && isCoreLastIndices) {
             if (flag1 && flag2) {  // 特殊场景，整个核处理的都是相同的索引，且与前后核相邻索引相同
                 sumWorkspace[totalCol * TWO * blockIdx + colIdx] = 0;
                 sumWorkspace[totalCol * (TWO * blockIdx + 1) + colIdx] = sumRes;
-                if (colIdx == 0) {
-                    indexWorkspace[TWO * blockIdx] = varRow;
-                    indexWorkspace[TWO * blockIdx + 1] = varRow;
-                }
-            } else if (flag2) {  // flag1 = 0, flag2 = 1
+                indexWorkspace1 = varRow;
+                indexWorkspace2 = varRow;
+            } else if (flag1) {
                 sumWorkspace[totalCol * TWO * blockIdx + colIdx] = sumRes;
-                if (colIdx == 0) {
-                    indexWorkspace[TWO * blockIdx + 1] = varRow;
-                }
-            } else { // flag2 = 0
+                indexWorkspace1 = varRow;
+                indexWorkspace2 = -1;
+            } else if (flag2) {
+                sumWorkspace[totalCol * (TWO * blockIdx + 1) + colIdx] = sumRes;
+                indexWorkspace1 = -1;
+                indexWorkspace2 = varRow;
+            } else {
                 Simt::AtomicAdd(var + varGmOffset, sumRes);
-                if (colIdx == 0) {
-                    indexWorkspace[TWO * blockIdx + 1] = -1;
-                }
+                indexWorkspace1 = -1;
+                indexWorkspace2 = -1;
             }
-        }
-        if (!(isCoreFirstIndices || isCoreLastIndices)) {
+            if (colIdx == 0) {
+                indexWorkspace[TWO * blockIdx] = indexWorkspace1;
+                indexWorkspace[TWO * blockIdx + 1] = indexWorkspace2;
+            }
+
+        } else if (isCoreFirstIndices) {
+            if (flag1) {
+                sumWorkspace[totalCol * TWO * blockIdx + colIdx] = sumRes;
+                indexWorkspace1 = varRow;
+            } else {
+                Simt::AtomicAdd(var + varGmOffset, sumRes);
+                indexWorkspace1 = -1;
+            }
+            if (colIdx == 0) {
+                indexWorkspace[TWO * blockIdx] = indexWorkspace1;
+            }
+
+        } else if (isCoreLastIndices) {
+            if (flag2) {
+                sumWorkspace[totalCol * (TWO * blockIdx + 1) + colIdx] = sumRes;
+                indexWorkspace2 = varRow;
+            } else {
+                Simt::AtomicAdd(var + varGmOffset, sumRes);
+                indexWorkspace2 = -1;
+            }
+            if (colIdx == 0) {
+                indexWorkspace[TWO * blockIdx + 1] = indexWorkspace2;
+            }
+        } else {
             Simt::AtomicAdd(var + varGmOffset, sumRes);
         }
     }
 }
 
-template <typename T, typename U, typename ADDR_T, bool isStartRowCore>
+template <typename T, typename U, typename ADDR_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWithSortedSimtDetermStep2(
     uint32_t totalCol, uint32_t blockIdx, uint32_t sumWorkspaceEnd, uint32_t magic, uint32_t shift, __gm__ T* var,
     __gm__ T* sumWorkspace, __gm__ U* indexWorkspace)
 {
-    if constexpr (!isStartRowCore) {
-        if (indexWorkspace[blockIdx * TWO - 1] == indexWorkspace[blockIdx * TWO + 1]) {
-            return;
-        }
+    if (indexWorkspace[blockIdx * TWO + 1] == indexWorkspace[blockIdx * TWO]) { // 当前核对应的2个workspace索引相等则跳过
+        return;
     }
     if (indexWorkspace[blockIdx * TWO + 1] == -1) {
         return;
@@ -140,7 +154,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
     uint32_t dataWorkspaceStart = totalCol * indicesStartOffset;
     for (uint32_t i = dataWorkspaceStart + Simt::GetThreadIdx(); i < sumWorkspaceEnd; i += Simt::GetThreadNum()) {
         uint32_t indiceRow = Simt::UintDiv(i, magic, shift);
-        ADDR_T colIdx = i - indiceRow * totalCol;
+        uint32_t colIdx = i - indiceRow * totalCol;
         ADDR_T varGmOffset = varRow * totalCol + colIdx;
         if (indexWorkspace[indiceRow] == varRow) {
             workspaceSumRes += sumWorkspace[i];
@@ -198,8 +212,6 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::Init(
     isEndRowCore_ = blockIdx_ == tilingData_.usedCoreNum - 1; // 尾核
 
     uint32_t workspaceIndicesOffset = tilingData_.usedCoreNum * TWO * tilingData_.varShape[1] * sizeof(T);
-    // sumWorkspace_.SetGlobalBuffer((__gm__ T*)workspace + blockIdx_ * TWO * tilingData_.varShape[1]);
-    // indexWorkspace_.SetGlobalBuffer((__gm__ U*)(workspace + workspaceIndicesOffset) + blockIdx_ * TWO);
     sumWorkspace_.SetGlobalBuffer((__gm__ T*)workspace);
     indexWorkspace_.SetGlobalBuffer((__gm__ U*)(workspace + workspaceIndicesOffset));
 
@@ -253,16 +265,10 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimt
     uint32_t magic = 0;
     uint32_t shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
-    // simt开totalCol个线程
-    if (isStartRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep2<T, U, ADDR_T, true>>(Simt::Dim3(totalCol),
-                totalCol, blockIdx, sumWorkspaceEnd, magic, shift, (__gm__ T*)(varGm_.GetPhyAddr()),
-                (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
-    } else {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep2<T, U, ADDR_T, false>>(Simt::Dim3(totalCol),
-                totalCol, blockIdx, sumWorkspaceEnd, magic, shift, (__gm__ T*)(varGm_.GetPhyAddr()),
-                (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
-    }
+
+    Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep2<T, U, ADDR_T>>(Simt::Dim3(totalCol),
+            totalCol, blockIdx, sumWorkspaceEnd, magic, shift, (__gm__ T*)(varGm_.GetPhyAddr()),
+            (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
 }
 
 template<typename T, typename U, typename ADDR_T>
