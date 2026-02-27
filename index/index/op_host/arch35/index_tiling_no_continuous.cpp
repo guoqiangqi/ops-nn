@@ -338,24 +338,28 @@ void IndexNonContinuousTiling::SetTilingData()
         valueShape[i] = valueShape_[i]; 
     }
     
-    m_tilingData_.set_xShape(xShape);
-    m_tilingData_.set_indexShape(indexShape);
-    m_tilingData_.set_valueShape(valueShape);
-    m_tilingData_.set_xStride(xStride);
-    m_tilingData_.set_indexStride1(indexStride1);
-    m_tilingData_.set_indexStride2(indexStride2);
-    m_tilingData_.set_indexStride3(indexStride3);
-    m_tilingData_.set_indexStride4(indexStride4);
-    m_tilingData_.set_valueStride(valueStride);
-    m_tilingData_.set_yStride(yStride);
+    for (int i = 0; i < 4; i++) {
+        m_tilingData_.xShape[i] = xShape[i];
+        m_tilingData_.indexShape[i] = indexShape[i];
+        m_tilingData_.xStride[i] = xStride[i];
+        m_tilingData_.indexStride1[i] = indexStride1[i];
+        m_tilingData_.indexStride2[i] = indexStride2[i];
+        m_tilingData_.indexStride3[i] = indexStride3[i];
+        m_tilingData_.indexStride4[i] = indexStride4[i];
+        m_tilingData_.yStride[i] = yStride[i];
+    }
+    for (int i = 0; i < 8; i++) {
+        m_tilingData_.valueShape[i] = valueShape[i];
+        m_tilingData_.valueStride[i] = valueStride[i];
+    }
 
-    m_tilingData_.set_indexSize(tensorNum_);
-    m_tilingData_.set_indexedDimNum(indexedDimNum_);
-    m_tilingData_.set_indexedSizesNum(indexedSizesNum_);
-    m_tilingData_.set_inputDimNum(inputDimNum_);
-    m_tilingData_.set_inputLength(inputLength_);
-    m_tilingData_.set_outputLength(outputLength_);
-    m_tilingData_.set_valueDimNum(valueDimNum_);
+    m_tilingData_.indexSize = tensorNum_;
+    m_tilingData_.indexedDimNum = indexedDimNum_;
+    m_tilingData_.indexedSizesNum = indexedSizesNum_;
+    m_tilingData_.inputDimNum = inputDimNum_;
+    m_tilingData_.inputLength = inputLength_;
+    m_tilingData_.outputLength = outputLength_;
+    m_tilingData_.valueDimNum = valueDimNum_;
 }
 
 void IndexNonContinuousTiling::PrintTilingData()
@@ -452,7 +456,7 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
 
     if (isIndexPut_ == false) {
         accumulateMode_ = false;
-        m_tilingData_.set_accumulateMode(0);
+        m_tilingData_.accumulateMode = 0;
         GetTensorInfo(yShape_, yStride_, OUT_Y_IDX, true);
         auto yDimNum = yShape_.GetDimNum();
         OP_LOGI("IndexNonContinuous", "y dim Num: %u", yDimNum);
@@ -465,12 +469,12 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
-            m_tilingData_.set_accumulateMode(1);
+            m_tilingData_.accumulateMode = 1;
             accumulateMode_ = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
             accumulateMode_ = false;
-            m_tilingData_.set_accumulateMode(0);
+            m_tilingData_.accumulateMode = 0;
             OP_LOGD("IndexPutV2", "accumulate mode disable.");
         }
         GetTensorInfo(valueShape_, valueStride_, INDEXPUT_VALUE_IDX, false);
@@ -556,8 +560,8 @@ ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling() {
   uint64_t usedThread = tensorNum_ >= MAX_SUPPORT_DIM_NUM ? LIMIT_THREAD : MAX_THREAD;  
-  m_tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-  context_->GetRawTilingData()->SetDataSize(m_tilingData_.GetDataSize());
+//   m_tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+//   context_->GetRawTilingData()->SetDataSize(m_tilingData_.GetDataSize());
   context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
   context_->SetLocalMemorySize(DCACHE_SIZE);
   return ge::GRAPH_SUCCESS;

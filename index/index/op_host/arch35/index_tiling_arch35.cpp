@@ -166,9 +166,9 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     }
     if (!isIndexPut_ && inputDimNum_ == static_cast<uint32_t>(DIM_2) && indicesNum == DIM_2) {
         isPerfTemplate_ = true;
-        PerfTilingData_.set_outputLength(outputLength_);
-        PerfTilingData_.set_inputShape0(inputShapes_[0]);
-        PerfTilingData_.set_inputShape1(inputShapes_[1]);
+        PerfTilingData_.outputLength = outputLength_;
+        PerfTilingData_.inputShape0 = inputShapes_[0];
+        PerfTilingData_.inputShape1 = inputShapes_[1];
     }
     const int64_t paramIndexedSizesIdx = isIndexPut_ ? INDEXED_SIZES_IDX + 1 : INDEXED_SIZES_IDX;
     auto const indexedSizes = context_->GetInputShape(paramIndexedSizesIdx);
@@ -176,14 +176,14 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     auto const indexedSizesShape = indexedSizes->GetStorageShape();
     auto const indexedSizesNum = indexedSizesShape.GetDim(0);
     OP_LOGI("IndexSimt", "input indexed_sizes size: %ld", indexedSizesNum);
-    tilingData_.set_indexedSizesNum(indexedSizesNum);
-    tilingData_.set_indexedDimNum(indicesNum);
+    tilingData_.indexedSizesNum = indexedSizesNum;
+    tilingData_.indexedDimNum = indicesNum;
     auto curIndexShape = context_->GetDynamicInputShape(paramIndicesIdx, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     uint64_t indexLength = indexSizeVal.GetShapeSize();
     // the length of index tensor since they shoud be the same for every dim
-    tilingData_.set_indexSize(indexLength);
+    tilingData_.indexSize = indexLength;
     OP_LOGD("IndexSimt", "indices number: %d, index length: %lu", indicesNum, indexLength);
     return ge::GRAPH_SUCCESS;
 }
@@ -192,18 +192,18 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 {
     if (!isIndexPut_) {
         accumulateMode_ = false;
-        tilingData_.set_accumulateMode(0);
+        tilingData_.accumulateMode = 0;
     } else {
         // attr
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
-            tilingData_.set_accumulateMode(1);
+            tilingData_.accumulateMode = 1;
             accumulateMode_ = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
             accumulateMode_ = false;
-            tilingData_.set_accumulateMode(0);
+            tilingData_.accumulateMode = 0;
         }
     }
 
@@ -322,20 +322,22 @@ ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
 
 ge::graphStatus IndexSimtTiling::PostTiling()
 {
-    tilingData_.set_inputShape(inputShapes_);
-    tilingData_.set_inputDimNum(inputDimNum_);
-    tilingData_.set_inputLength(inputLength_);
-    tilingData_.set_outputLength(outputLength_);
-    uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
-    if (isPerfTemplate_) {
-        usedThread = MAX_THREAD;
-        PerfTilingData_.SaveToBuffer(
-            context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-        context_->GetRawTilingData()->SetDataSize(PerfTilingData_.GetDataSize());
-    } else {
-        tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-        context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    for (int i = 0; i < 8; i++) {
+        tilingData_.inputShape[i] = inputShapes_[i];
     }
+    tilingData_.inputDimNum = inputDimNum_;
+    tilingData_.inputLength = inputLength_;
+    tilingData_.outputLength = outputLength_;
+    uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
+    // if (isPerfTemplate_) {
+    //     usedThread = MAX_THREAD;
+    //     PerfTilingData_.SaveToBuffer(
+    //         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    //     context_->GetRawTilingData()->SetDataSize(PerfTilingData_.GetDataSize());
+    // } else {
+    //     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    //     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    // }
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
     context_->SetLocalMemorySize(DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;

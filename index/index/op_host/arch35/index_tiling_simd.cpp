@@ -174,22 +174,24 @@ void IndexTilingSimd::CalcSimdTiling()
         needCoreNum_ = static_cast<int64_t>(coreNum_);
     }
 
-    simdTilingData_.set_needCoreNum(needCoreNum_);
-    simdTilingData_.set_perCoreElements(blockFactor);
-    simdTilingData_.set_lastCoreElements(tailBlockFactor);
-    simdTilingData_.set_maxElement(ubAviable);
-    simdTilingData_.set_indiceUbSize(indexedDimNum_ * INDICES_SIZE);
-    simdTilingData_.set_inputDtypeSize(inputDtypeSize_);
-    simdTilingData_.set_indexedDimNum(indexedDimNum_);
-    simdTilingData_.set_mergeInputShape(mergeInputShape_);
-    simdTilingData_.set_mergeInputIndexed(mergeInputIndexed_);
-    simdTilingData_.set_mergeInputShapeDim(mergeInputShapeDim_);
-    simdTilingData_.set_mergeOutputShape(mergeOutputShape_);
-    simdTilingData_.set_mergeOutToInput(mergeOutToInput_);
-    simdTilingData_.set_indicesToInput(indicesToInput_);
-    simdTilingData_.set_mergeOutputShapeDim(mergeOutputShapeDim_);
-    simdTilingData_.set_isZeroOneZero(isZeroOneZero_);
-    simdTilingData_.set_indexSize(indexSize_);
+    simdTilingData_.needCoreNum = needCoreNum_;
+    simdTilingData_.perCoreElements = blockFactor;
+    simdTilingData_.lastCoreElements = tailBlockFactor;
+    simdTilingData_.maxElement = ubAviable;
+    simdTilingData_.indiceUbSize = indexedDimNum_ * INDICES_SIZE;
+    simdTilingData_.inputDtypeSize = inputDtypeSize_;
+    simdTilingData_.indexedDimNum = indexedDimNum_;
+    for (int i = 0; i < 8; i++) {
+        simdTilingData_.mergeInputShape[i] = mergeInputShape_[i];
+        simdTilingData_.mergeInputIndexed[i] = mergeInputIndexed_[i];
+        simdTilingData_.mergeOutputShape[i] = mergeOutputShape_[i];
+        simdTilingData_.mergeOutToInput[i] = mergeOutToInput_[i];
+        simdTilingData_.indicesToInput[i] = indicesToInput_[i];
+    }
+    simdTilingData_.mergeInputShapeDim = mergeInputShapeDim_;
+    simdTilingData_.mergeOutputShapeDim = mergeOutputShapeDim_;
+    simdTilingData_.isZeroOneZero = isZeroOneZero_;
+    simdTilingData_.indexSize = indexSize_;
 }
 
 bool IndexTilingSimd::IsIndexContinue()
@@ -291,11 +293,11 @@ ge::graphStatus IndexTilingSimd::PostTiling()
 {
     context_->SetBlockDim(needCoreNum_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    if (simdTilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-    simdTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(simdTilingData_.GetDataSize());
+    // if (simdTilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
+    //     return ge::GRAPH_FAILED;
+    // }
+    // simdTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    // context_->GetRawTilingData()->SetDataSize(simdTilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexTilingSimd, 20);
