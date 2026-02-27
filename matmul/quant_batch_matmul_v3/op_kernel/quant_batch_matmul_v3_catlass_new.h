@@ -344,7 +344,7 @@ public:
                 Catlass::Epilogue::Tile::TileBroadcastOneBlk<ArchTag, BroadcastOneBlkType, EpilogueTileShape::ROW>;
             using TileOneBlkColumnBroadcastMul =
                 Catlass::Epilogue::Tile::TileOneBlkColumnBroadcastMul<ArchTag, OneBlkColumnBroadcastMulType, EpilogueTileShape>;
-            using TileCopy = Catlass::Epilogue::Tile::TileCopy<ArchTag, MatMulType, ScaleType, PerTokenScaleType, CType>;
+            using TileCopy = Catlass::Epilogue::Tile::TileCopyPerTokenDequant<ArchTag, MatMulType, ScaleType, PerTokenScaleType, CType>;
             using TileScheduler = Catlass::Epilogue::Tile::EpilogueHorizontalTileSwizzle;
 
             using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
