@@ -70,24 +70,15 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     inputData.dim = dim;
     inputData.xDims = xDims;
     inputData.N = xShape.GetDim(dim);
-    if (dim != xDims - 1) {
-        // 非尾轴场景，统一合轴为shape: (P, N, Q)
-        inputData.P = 1;
-        inputData.Q = 1;
-        for (int64_t i = 0; i < dim; i++) {
-            inputData.P *= xShape.GetDim(i);
-        }
-        for (int64_t i = dim + 1; i < xDims; i++) {
-            inputData.Q *= xShape.GetDim(i);
-        }
 
-    } else {
-        // 尾轴场景，统一合轴为shape: (P, N)；该shape可以看成是(P, N, 1)
-        inputData.P = 1;
-        for (int64_t i = 0; i < dim; i++) {
-            inputData.P *= xShape.GetDim(i);
-        }
-        inputData.Q = 1;
+    // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
+    inputData.P = 1;
+    inputData.Q = 1;
+    for (int64_t i = 0; i < dim; i++) {
+        inputData.P *= xShape.GetDim(i);
+    }
+    for (int64_t i = dim + 1; i < xDims; i++) {
+        inputData.Q *= xShape.GetDim(i);
     }
 
     // 获取总处理数据
