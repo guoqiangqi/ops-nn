@@ -20,6 +20,7 @@
 #include "util/math_util.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
+#include "../../../op_kernel/arch35/index_tiling_key.h"
 
 namespace optiling {
 static constexpr size_t X_INPUT_IDX = 0;

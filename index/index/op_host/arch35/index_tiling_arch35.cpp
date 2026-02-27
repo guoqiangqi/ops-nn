@@ -22,6 +22,7 @@
 #include "util/math_util.h"
 #include "index_tiling.h"
 #include "index_tiling_arch35.h"
+#include "../../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace AscendC;
 
@@ -64,17 +65,17 @@ uint64_t GetDataTypeInByte(gert::TilingContext* context)
     auto paramsDtype = context->GetInputDesc(0)->GetDataType();
     uint32_t xDtype = 0;
     if (paramsDtype == ge::DT_INT64) {
-        xDType = INPUT_DTYPE_B64;
+        xDtype = INPUT_DTYPE_B64;
     } else if ((paramsDtype == ge::DT_INT32) || (paramsDtype == ge::DT_FLOAT)) {
-        xDType = INPUT_DTYPE_B32;
+        xDtype = INPUT_DTYPE_B32;
     } else if ((paramsDtype == ge::DT_FLOAT16) || (paramsDtype == ge::DT_BF16)) {
-        xDType = INPUT_DTYPE_B16;
+        xDtype = INPUT_DTYPE_B16;
     } else if ((paramsDtype == ge::DT_INT8) || (paramsDtype == ge::DT_UINT8) || (paramsDtype == ge::DT_BOOL)) {
-        xDType = INPUT_DTYPE_B8;
+        xDtype = INPUT_DTYPE_B8;
     } else {
         OP_LOGE("IndexSimt", "input x dtype bytes error!");
     }
-    return xDType;  
+    return xDtype;  
 }
 
 uint32_t IndexSimtTiling::ParamsDtypeImprove(uint32_t lastDimSize, uint32_t dataTypeBytes)
@@ -264,7 +265,7 @@ ge::graphStatus IndexSimtTiling::GenerateTilingKey()
     OP_CHECK_NULL_WITH_CONTEXT(context_, idxInput);
     auto idxDtype = idxInput->GetDataType();
     if (idxDtype == ge::DT_INT64) {
-        isIdxInt64_ = true;
+        isIndexInt64 = true;
     }
     return ge::GRAPH_SUCCESS;
 }
