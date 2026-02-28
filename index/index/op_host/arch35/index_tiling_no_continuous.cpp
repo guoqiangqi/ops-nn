@@ -337,45 +337,55 @@ void IndexNonContinuousTiling::SetTilingData()
         valueStride[i] = valueStride_[i]; 
         valueShape[i] = valueShape_[i]; 
     }
+
+    IndexNonContinuousTilingData* tiling = context_->GetTilingData<IndexNonContinuousTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(IndexNonContinuousTilingData), 0, sizeof(IndexNonContinuousTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return);
     
     for (int i = 0; i < 4; i++) {
-        m_tilingData_.xShape[i] = xShape[i];
-        m_tilingData_.indexShape[i] = indexShape[i];
-        m_tilingData_.xStride[i] = xStride[i];
-        m_tilingData_.indexStride1[i] = indexStride1[i];
-        m_tilingData_.indexStride2[i] = indexStride2[i];
-        m_tilingData_.indexStride3[i] = indexStride3[i];
-        m_tilingData_.indexStride4[i] = indexStride4[i];
-        m_tilingData_.yStride[i] = yStride[i];
+        tiling->xShape[i] = xShape[i];
+        tiling->indexShape[i] = indexShape[i];
+        tiling->xStride[i] = xStride[i];
+        tiling->indexStride1[i] = indexStride1[i];
+        tiling->indexStride2[i] = indexStride2[i];
+        tiling->indexStride3[i] = indexStride3[i];
+        tiling->indexStride4[i] = indexStride4[i];
+        tiling->yStride[i] = yStride[i];
     }
     for (int i = 0; i < 8; i++) {
-        m_tilingData_.valueShape[i] = valueShape[i];
-        m_tilingData_.valueStride[i] = valueStride[i];
+        tiling->valueShape[i] = valueShape[i];
+        tiling->valueStride[i] = valueStride[i];
     }
 
-    m_tilingData_.indexSize = tensorNum_;
-    m_tilingData_.indexedDimNum = indexedDimNum_;
-    m_tilingData_.indexedSizesNum = indexedSizesNum_;
-    m_tilingData_.inputDimNum = inputDimNum_;
-    m_tilingData_.inputLength = inputLength_;
-    m_tilingData_.outputLength = outputLength_;
-    m_tilingData_.valueDimNum = valueDimNum_;
+    tiling->indexSize = tensorNum_;
+    tiling->indexedDimNum = indexedDimNum_;
+    tiling->indexedSizesNum = indexedSizesNum_;
+    tiling->inputDimNum = inputDimNum_;
+    tiling->inputLength = inputLength_;
+    tiling->outputLength = outputLength_;
+    tiling->valueDimNum = valueDimNum_;
+    tiling->accumulateMode = accumulateMode_ ? 1 : 0;
 }
 
 void IndexNonContinuousTiling::PrintTilingData()
 {
+    IndexNonContinuousTilingData* tiling = context_->GetTilingData<IndexNonContinuousTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
+
     OP_LOGI(opName_, 
         "indexSize = %ld, indexedDimNum = %ld, indexedSizesNum = %ld, "
         "inputDimNum = %ld, inputLength = %ld, outputLength = %ld, "
         "accumulateMode = %ld, valueDimNum=%ld",
-        m_tilingData_.indexSize,
-        m_tilingData_.indexedDimNum,
-        m_tilingData_.indexedSizesNum,
-        m_tilingData_.inputDimNum,
-        m_tilingData_.inputLength,
-        m_tilingData_.outputLength,
-        m_tilingData_.accumulateMode,
-        m_tilingData_.valueDimNum);
+        tiling->indexSize,
+        tiling->indexedDimNum,
+        tiling->indexedSizesNum,
+        tiling->inputDimNum,
+        tiling->inputLength,
+        tiling->outputLength,
+        tiling->accumulateMode,
+        tiling->valueDimNum);
 
     for (int64_t i = 0; i < ARRAY_LEN_FOUR; i++) {
         OP_LOGI(opName_, 
@@ -383,16 +393,16 @@ void IndexNonContinuousTiling::PrintTilingData()
             "indexStride1[%ld] = %ld, indexStride2[%ld] = %ld, indexStride3[%ld] = %ld, "
             "indexStride4[%ld] = %ld, valueStride[%ld] = %ld, yStride[%ld] = %ld",
             i,
-            i, m_tilingData_.xShape[i],
-            i, m_tilingData_.indexShape[i],
-            i, m_tilingData_.valueShape[i],
-            i, m_tilingData_.xStride[i],
-            i, m_tilingData_.indexStride1[i],
-            i, m_tilingData_.indexStride2[i],
-            i, m_tilingData_.indexStride3[i],
-            i, m_tilingData_.indexStride4[i],
-            i, m_tilingData_.valueStride[i],
-            i, m_tilingData_.yStride[i]);
+            i, tiling->xShape[i],
+            i, tiling->indexShape[i],
+            i, tiling->valueShape[i],
+            i, tiling->xStride[i],
+            i, tiling->indexStride1[i],
+            i, tiling->indexStride2[i],
+            i, tiling->indexStride3[i],
+            i, tiling->indexStride4[i],
+            i, tiling->valueStride[i],
+            i, tiling->yStride[i]);
     }
 }
 

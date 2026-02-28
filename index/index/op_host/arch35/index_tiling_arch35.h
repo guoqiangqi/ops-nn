@@ -103,8 +103,6 @@ private:
     uint32_t indexedDimNum_ = 0;
     uint32_t tilingKey_ = 0;
     bool isPerfTemplate_{false};
-    IndexSimtTilingData tilingData_;
-    IndexPerfSimtTilingData PerfTilingData_;
     uint32_t xDType = 1;
     uint32_t fullLoadMode = 0;
     uint32_t isPerf = 0;

@@ -185,8 +185,7 @@ uint32_t dType = 1;
     ge::DataType indexDtype_ = ge::DT_INT32;
     std::vector<gert::Stride> indexstrideList = {};
     
-    const char *opName_ = "Index";
-    IndexNonContinuousTilingData m_tilingData_; 
+    const char *opName_ = "Index"; 
 };
 
 } // namespace optiling

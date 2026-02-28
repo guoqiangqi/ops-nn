@@ -18,6 +18,7 @@
 #include "tiling_base/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../../op_kernel/arch35/index_tiling_data.h"
 
 namespace optiling {
 static constexpr int64_t MAX_DIM_NUM = 8;
@@ -78,7 +79,6 @@ private:
     int64_t blockSize_{0};
     uint8_t maskMode_{0};
     int64_t lastAxisSize_{1};
-    IndexFullLoadTilingData tilingData_;
 };
 } // namespace optiling
 #endif

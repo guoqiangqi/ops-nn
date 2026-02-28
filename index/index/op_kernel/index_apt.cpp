@@ -21,6 +21,9 @@
 #include "arch35/index_perf_no_continuous.h"
 #include "arch35/index_tiling_key.h"
 #include "arch35/index_tiling_data.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+
 
 using namespace Index;
 #define INDEX_PERF_B8 1001
@@ -98,6 +101,7 @@ extern "C" __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes
     return;
   }
   TPipe tPipe;
+  REGISTER_TILING_DEFAULT(IndexSimdTilingData);
   KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
   if constexpr (IS_SIMD == 1) {
     GET_TILING_DATA_WITH_STRUCT(IndexSimdTilingData, tilingData, tiling);
