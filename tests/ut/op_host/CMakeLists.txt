@@ -35,6 +35,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT)
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
         rt2_registry_static
+        opbase_ut_common
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
