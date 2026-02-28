@@ -175,7 +175,7 @@ public:
                 uint64_t aligned = 32 / sizeof(U);
                 uint64_t colAligned = (cols + aligned - 1) / aligned * aligned;
                 uint64_t src = i * colAligned;
-                uint64_t dst = i * ((colAligned * sizeof(U) + 32 - 1) / 32 * 32) / sizeof(int32_t);
+                uint64_t dst = i * ((colAligned * sizeof(int32_t) + 32 - 1) / 32 * 32) / sizeof(int32_t);
                 Cast(this->indicesLocalTensor[dst], indicesLocalTensorU[src], RoundMode::CAST_NONE, colAligned);
                 PipeBarrier<PIPE_V>();
             }
