@@ -289,6 +289,31 @@ protected:
         }
     }
 
+    __aicore__ inline void ClearWorkspace(const GlobalTensor<yType> &workspace)
+    {
+        for (int i = 0; i < 150; i++) {
+            event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+            WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+            int32_t clearSize = 60000;
+            LocalTensor<yType> tempBuf = this->dedx_.ctx.vecBuf_.template Get<yType>();
+            Duplicate(tempBuf, 0.0f, clearSize);
+            event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            DataCopyParams copyParams;
+            copyParams.blockCount = 1;
+            copyParams.blockLen = Ceil(clearSize * sizeof(float), ONE_BLOCK_SIZE);;
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            DataCopy(workspace[63488 * i], tempBuf, copyParams);
+            event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+            SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+        }
+    }
+ 	 
+
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
@@ -301,6 +326,13 @@ protected:
             InitKernelSplitStrideB();
             CalBasicBlockCoreForSplitH(blockIdx, blockNum);
         } else {
+            if ASCEND_IS_AIV {
+                if (unlikely(this->tiling_->wk == ONE_U32 && this->tiling_->hk == ONE_U32)) {
+                    if (GetAicBlockIdx() == 0 && GetSubBlockIdx() == 0) {
+                        ClearWorkspace(this->dedx_.ctx.l0cOutWorkspace_[0]);
+                    }
+                }
+            }
             this->CalBasicBlockCore(blockIdx, blockNum);
             if ASCEND_IS_AIC {
                 // dk等于1且B矩阵全载，则整个循环过程中B矩阵仅需要加载一次，在循环结束后释放

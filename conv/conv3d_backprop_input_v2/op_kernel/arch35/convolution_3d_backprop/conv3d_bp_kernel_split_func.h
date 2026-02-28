@@ -391,11 +391,13 @@ struct IterateAllForKernelSplit {
     {
         while (self->template Iterate<sync>()) {
             if ASCEND_IS_AIC {
-                if (self->ctx.rearrangeWIndex_ == 0) {
+                if (self->ctx.rearrangeWIndex_ == 0 && self->ctx.rearrangeHIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
-                self->template GetTensorC<sync>(output, enAtomic);
-                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
+                if (self->ctx.rearrangeWIndex_ == 0 && self->ctx.rearrangeHIndex_ == 0) {
+                    self->template GetTensorC<sync>(output, enAtomic);
+                }
+                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1 && self->ctx.rearrangeHIndex_ == 0) {
                     CrossCoreCSeitVForKS<Intf>(self);
                 }
             }
@@ -403,7 +405,7 @@ struct IterateAllForKernelSplit {
                 if (GetSubBlockIdx() != 0) {
                     continue;
                 }
-                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
+                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1 && self->ctx.rearrangeHIndex_ == 0) {
                     CrossCoreVWaitCForKS<Intf>(self);
                     if (self->ctx.needComputeFlag_) {
                         self->template VecPostProcess<sync>(output, enAtomic);
