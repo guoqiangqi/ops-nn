@@ -41,6 +41,7 @@
 #include "runtime/context.h"
 #include "convolution_backward_checker.h"
 #include "convtbc_backward_checker.h"
+#include "deformable_conv2d_backward_checker.h"
 
 using namespace op;
 using namespace l0op;
@@ -2902,6 +2903,129 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CalculateDeformableConv2dBackward(DeformableConv2dBackwardInputTensor &inputTensor,
+                                                      ConvolutionBackwardOutput &outputTensor,
+                                                      const aclTensor* offset_ori,
+                                                      DeformableConv2dBackwardParams &params,
+                                                      aclOpExecutor *executor) {
+  Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {outputTensor.gradInput, outputTensor.gradWeight,
+                                            outputTensor.gradBias, outputTensor.gradOffset};
+  OP_LOGD("begin stride is: %s", params.stride->ToString().GetString());
+  // Index 为 2：进行bias grad运算
+  aclnnStatus ret = CalculateBiasGrad(inputTensor, resultTensor, params, executor);
+  CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+  auto promoteType = CalcPromoteType(inputTensor);
+  CHECK_RET(InputTransProcess(inputTensor.gradOutput, "gradOutput", params, promoteType, executor) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
+
+  CHECK_RET(InputTransProcess(inputTensor.input, "input", params, promoteType, executor) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
+
+  CHECK_RET(InputTransProcess(inputTensor.offset_out_ori, "offset_out_ori", params, promoteType, executor) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
+
+  bool c04Flag = IsSupportV2(inputTensor, params);
+  CHECK_RET(InputTransProcess(inputTensor.weight, "weight", params, promoteType, executor, c04Flag) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
+
+  OP_LOGD("after InputTransProcess with input");
+  OP_LOGD("inputTensor.input is: %s", inputTensor.input->ToString().GetString());
+  OP_LOGD("inputTensor.weight is: %s", inputTensor.weight->ToString().GetString());
+  OP_LOGD("inputTensor.offset_out_ori is: %s", inputTensor.offset_out_ori->ToString().GetString());
+  OP_LOGD("inputTensor.gradOutput is: %s", inputTensor.gradOutput->ToString().GetString());
+
+
+  ConvolutionBackwardInputTensor bp_inputTensor = {inputTensor.gradOutput, inputTensor.offset_out_ori, inputTensor.weight};
+  ConvolutionBackwardOutput bp_outputTensor = {outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias};
+  outputMask = [true,true,true];
+  ConvolutionBackwardParams bp_params = {biasSizes,     stride, padding,    dilation,    transposed,
+                                        outputPadding, groups, outputMask, cubeMathType};
+  ret = CalculateConvolutionBackward(bp_inputTensor, bp_outputTensor, bp_params, executor);
+  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+  // 计算deformableoffset 反向
+  auto offsetOriContiguous = l0op::Contiguous(offset_ori, executor);
+  int64_t valuePerm[4] = {0, 2, 3, 1};
+  auto perm = executor->AllocIntArray(valuePerm, 4);
+  auto offsetTrans = l0op::Transpose(offsetOriContiguous, perm, executor);
+  auto deformableResult = l0op::DeformableOffsetsGrad(bp_outputTensor.gradInput, inputTensor.input,
+                                                      offsetTrans, params.stride,
+                                                      params.padding,  params.kernelSize,
+                                                      params.dilation, params.modulated,
+                                                      params.groups, executor);
+  const aclTensor *gradInput = std::get<0>(deformableResult);
+  const aclTensor *gradOffset = std::get<1>(deformableResult);
+  int64_t valuePermAfter[4] = {0, 3, 1, 2};
+  auto permAfter = executor->AllocIntArray(valuePermAfter, 4);
+  resultTensor.gradOffset = l0op::Transpose(gradOffset, permAfter, executor);
+  CHECK_RET(
+        ResultTrans(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS,
+        ACLNN_ERR_INNER_NULLPTR);
+  // Index 为 1：进行dw运算
+  OP_LOGD("Enter dw Calculate");
+  const aclTensor *gradWeightFZ = nullptr;
+
+  gradWeightFZ = bp_outputTensor.gradWeight;
+
+  OP_CHECK(gradWeightFZ != nullptr,
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                    "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
+  CHECK_RET(ResultTrans(resultTensor.gradWeight, gradWeightFZ, "gradWeight", params.groups, executor) ==
+                ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
+  auto res = ResultViewProcess(resultTensor, outputTensor, executor);
+  CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+  OP_LOGD("After CalculateConvolutionBackward");
+  
+  return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(const aclTensor *input_ori,
+                                                          const aclTensor *grad_output_ori,
+                                                          const aclTensor *offset_out_ori,
+                                                          const aclTensor *weight_ori,
+                                                          const aclTensor *offset_ori,
+                                                          int64_t groups,
+                                                          int64_t deformable_groups,
+                                                          bool modulated,
+                                                          const aclIntArray *kernel_size,
+                                                          const aclIntArray *stride,
+                                                          const aclIntArray *padding,
+                                                          const aclIntArray *dilation,
+                                                          aclTensor *gradInput,
+                                                          aclTensor *gradWeight,
+                                                          aclTensor *gradBias,
+                                                          aclTensor *gradOffset,
+                                                          uint64_t *workspaceSize,
+                                                          aclOpExecutor **executor) {
+  L2_DFX_PHASE_1(aclnnDeformableConv2dBackward, DFX_IN(groups, deformable_groups, modulated, kernel_size,
+                                                    stride, padding, dilation),
+                                             DFX_OUT(gradInput, gradWeight, gradBias));
+  // 固定写法，创建OpExecutor
+  auto uniqueExecutor = CREATE_EXECUTOR();
+  CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+  Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {grad_output_ori, input_ori, weight_ori, offset_out_ori};
+  Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};
+  bool transposed = false;
+  Ops::NN::Conv::DeformableConv2dBackwardParams params = {stride, padding, dilation, transposed, modulated,
+                                           groups, kernel_size};
+
+  OP_LOGD("begin stride is: %s", params.stride->ToString().GetString());
+  OP_LOGD("begin padding is: %s", params.padding->ToString().GetString());
+  OP_LOGD("begin dilation is: %s", params.dilation->ToString().GetString());
+  OP_LOGD("begin kernelSize is: %s", params.kernelSize->ToString().GetString());
+  OP_LOGD("Entering CalculateDeformableConv2dBackward");
+  auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset_ori, params, uniqueExecutor.get());
+  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+  // 固定写法，获取计算过程中需要使用的workspace大小
+  *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+  uniqueExecutor.ReleaseTo(executor);  // 需要把 uniqueExecutor持有executor转移给executor
+  return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnConvolutionBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                      const aclrtStream stream)
 {
@@ -2916,6 +3040,13 @@ aclnnStatus aclnnConvTbcBackward(void *workspace, uint64_t workspaceSize, aclOpE
     L2_DFX_PHASE_2(aclnnConvTbcBackward);
     OP_LOGD("Entering aclnnConvTbcBackward");
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnDeformableConv2dBackward(void *workspace, uint64_t workspaceSize,
+                                    aclOpExecutor *executor, aclrtStream stream) {
+  L2_DFX_PHASE_2(aclnnDeformableConv2dBackward);
+  // 固定写法，调用框架能力，完成计算
+  return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
 #ifdef __cplusplus
