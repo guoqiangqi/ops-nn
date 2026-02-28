@@ -134,13 +134,10 @@ ge::graphStatus MhcSinkhornTiling::CheckInputShape()
 
 ge::graphStatus MhcSinkhornTiling::DoOpTiling()
 {
-    //usedCoreNum计算
     OP_LOGD(opName_, "MhcSinkhorn tiling DoOpTiling.");
-    int64_t perCorePreBlockNum =  T_  / totalCoreNum_;
-    usedCoreNum_ = Ops::Base::CeilDiv(totalCoreNum_, (perCorePreBlockNum + 1));
-
     //普通核和尾核大小计算
     tNormCore_ = Ops::Base::CeilDiv(T_, totalCoreNum_);
+    usedCoreNum_ = Ops::Base::CeilDiv(totalCoreNum_, tNormCore_);
     tTailCore_ = T_ - tNormCore_ * (usedCoreNum_ - 1);
 
     //核内切分
@@ -182,6 +179,9 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
 void MhcSinkhornTiling::SetTilingData()
 {
     MhcSinkhornTilingData* tilingData = context_->GetTilingData<MhcSinkhornTilingData>();
+    tilingData->eps = eps_;
+    tilingData->num_iters = num_iters_;
+    tilingData->out_flag = out_flag_;
     tilingData->T = T_;
     tilingData->n = n_;
     tilingData->usedCoreNum = usedCoreNum_;
@@ -228,16 +228,19 @@ ge::graphStatus MhcSinkhornTiling::PostTiling()
 void MhcSinkhornTiling::DumpTilingInfo()
 {
     std::ostringstream info;
-    info << "T: " << T_;
-    info << "n: " << n_;
-    info << "tilingKey_: " << tilingKey_;
-    info << "usedCoreNum: " << usedCoreNum_;
-    info << "tNormCoreLoop: " << tNormCoreLoop_;
-    info << "tUbFactor: " << tUbFactor_;
-    info << "tUbFactorTail: " << tUbFactorTail_;
-    info << "tTailCoreLoop: " << tTailCoreLoop_;
-    info << "tUbTailTail: " << tUbTailTail_;
-    info << "tNormCore: " << tNormCore_;
+    info << "\n eps: " << eps_;
+    info << "\n num_iters: " << num_iters_;
+    info << "\n out_flag: " << out_flag_;
+    info << "\n T: " << T_;
+    info << "\n n: " << n_;
+    info << "\n tilingKey_: " << tilingKey_;
+    info << "\n usedCoreNum: " << usedCoreNum_;
+    info << "\n tNormCoreLoop: " << tNormCoreLoop_;
+    info << "\n tUbFactor: " << tUbFactor_;
+    info << "\n tUbFactorTail: " << tUbFactorTail_;
+    info << "\n tTailCoreLoop: " << tTailCoreLoop_;
+    info << "\n tUbTailTail: " << tUbTailTail_;
+    info << "\n tNormCore: " << tNormCore_;
     OP_LOGI(opName_, "%s", info.str().c_str());
 }
 
