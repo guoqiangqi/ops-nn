@@ -72,24 +72,25 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
-    InitializationVars();
-    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
-    {
-        return false;
-    }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
-        return false;
-    }
-    if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        return false;
-    }
-    // ub is not enough
-    splitData.highAxisInner = 1;
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    return false;
+    // InitializationVars();
+    // if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
+    // {
+    //     return false;
+    // }
+    // if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
+    //     return false;
+    // }
+    // if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+    //     return false;
+    // }
+    // // ub is not enough
+    // splitData.highAxisInner = 1;
+    // splitData.dOutputInner = 1;
+    // splitData.hOutputInner = 1;
+    // splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
+    // DoBufferCalculate();
+    // return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const

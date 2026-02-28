@@ -46,16 +46,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
-
-    // if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-    //     AscendC::printf("W");
-    // } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-    //     AscendC::printf("HW");
-    // } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
-    //    AscendC::printf("DHW");
-    // } else {
-    //     AscendC::printf("NC");
-    // }
+    
     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
     __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
     if (wConcurrentCount * DOUBLE * sizeof(T2) > V_REG_SIZE) {
