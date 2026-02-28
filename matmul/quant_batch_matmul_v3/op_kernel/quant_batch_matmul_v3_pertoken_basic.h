@@ -46,7 +46,9 @@ struct EpilogueTypeTraits<FusedOpType::GELU_ERF> {
 template <TemplateBasicTypeForClass>
 class BmmDequantPertokenBasic {
 public:
-    __aicore__ inline BmmDequantPertokenBasic() {}
+    __aicore__ inline BmmDequantPertokenBasic() 
+        : blockMmad_(catlassResource_) {}  // 显式初始化 blockMmad_
+    
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData *__restrict tilingData,
                                 TPipe *tPipe)
@@ -75,8 +77,9 @@ public:
         layoutB_ = CatlassBType::Layout::template MakeLayout<x2Type>(ka_, n_);
         layoutC_ = CatlassCType::Layout::template MakeLayout<int32_t>(m_, n_);
         
-        // Initialize BlockMmad
-        blockMmad_ = BlockMmadType(catlassResource_);
+        // Reinitialize BlockMmad with proper parameters if needed after initialization
+        // Note: If BlockMmadType requires specific initialization after Init(), 
+        // we might need to call Init again here if it was reset during construction
     }
 
     __aicore__ inline void UpdateBatchOffset(uint64_t batchIndex, QBmmBlockOffset &offset)
@@ -435,10 +438,12 @@ private:
     
     // Catlass related member variables
     Catlass::Arch::Resource<ArchTag> catlassResource_;
-    BlockMmadType blockMmad_;
     typename CatlassAType::Layout layoutA_;
     typename CatlassBType::Layout layoutB_;
     typename CatlassCType::Layout layoutC_;
+
+    // Initialize blockMmad_ in member initializer list to resolve the compilation error
+    BlockMmadType blockMmad_;
 
     TPipe *pipe_;
     // define the que
