@@ -16,7 +16,7 @@
 #include "arch35/index_fill_tiling_key.h"
 #include "arch35/index_fill_struct.h"
 
-using namespace IndexFillNS;
+using namespace IndexFill;
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE>
 extern "C" __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y,

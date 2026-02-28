@@ -20,7 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "index_fill_struct.h"
 
-namespace IndexFillNS {
+namespace IndexFill {
 using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
 constexpr uint8_t DB_BUFFER = 2;
@@ -186,6 +186,6 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
     }
 }
 
-} // namespace IndexFillNS
+} // namespace IndexFill
 
 #endif // CANN_INDEX_FILL_SIMT_H

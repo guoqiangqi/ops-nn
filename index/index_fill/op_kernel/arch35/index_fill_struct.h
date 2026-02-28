@@ -18,7 +18,7 @@
 
 #include <string>
 
-namespace IndexFillNS {
+namespace IndexFill {
 class IndexFillTilingData {
 public:
     uint32_t coreNum = 0;
@@ -71,6 +71,6 @@ public:
     }
 };
 
-} // namespace IndexFillNS
+} // namespace IndexFill
 
 #endif //INDEX_FILL_STRUCT_H

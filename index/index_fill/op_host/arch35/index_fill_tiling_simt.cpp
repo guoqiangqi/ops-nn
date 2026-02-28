@@ -24,6 +24,8 @@
 
 namespace optiling
 {
+using namespace IndexFill;
+
 bool IndexFillSimtTiling::IsCapable()
 {
     return true;
@@ -124,7 +126,7 @@ uint64_t IndexFillSimtTiling::GetTilingKey() const
 
 void IndexFillSimtTiling::SetTilingData()
 {
-    IndexFillNS::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFillNS::IndexFillSimtTilingData>();
+    IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
@@ -143,7 +145,7 @@ void IndexFillSimtTiling::SetTilingData()
 
 void IndexFillSimtTiling::DumpTilingInfo()
 {
-    IndexFillNS::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFillNS::IndexFillSimtTilingData>();
+    IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
 }
 
