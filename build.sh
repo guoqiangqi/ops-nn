@@ -167,7 +167,7 @@ usage() {
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=add --bisheng_flags=ccec_g,oom"
-        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_V3 --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --tiling_key=000001,020051"
         return
         ;;
       opkernel)
@@ -187,8 +187,8 @@ usage() {
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel --soc=ascend310p --ops=grid_sample --bisheng_flags=ccec_g,oom"
-        echo "    bash build.sh --opkernel --soc=ascend950 --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY"
+        echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --bisheng_flags=ccec_g,oom"
+        echo "    bash build.sh --opkernel --soc=ascend950 --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=000001,020051"
         return
         ;;
       opkernel_aicpu)
@@ -205,7 +205,7 @@ usage() {
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul --bisheng_flags=ccec_g,oom"
+        echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --bisheng_flags=ccec_g,oom"
         return
         ;;
       test)
@@ -363,7 +363,7 @@ usage() {
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
-  echo "    --tiling_key Specify tiling key, like: --tiling_key=API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY, use ',' to separate different tiling key"
+  echo "    --tiling_key Specify tiling key, like: --tiling_key=000001,020051"
   echo "to be continued ..."
 }
 
@@ -970,6 +970,12 @@ assemble_cmake_args() {
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_COMPUTE_UNIT"
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}"
+  if [[ "x$TILING_KEY" != "x" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DTILING_KEY=${TILING_KEY}"
+  fi
+  if [[ "x$BISHENG_FLAGS" != "x" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
+  fi
 }
 
 build_static_lib() {
@@ -1466,9 +1472,6 @@ main() {
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
     fi
-  fi
-  if [[ "x$TILING_KEY" != "x" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DTILING_KEY=${TILING_KEY}"
   fi
 }
 

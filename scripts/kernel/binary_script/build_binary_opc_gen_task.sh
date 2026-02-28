@@ -92,7 +92,7 @@ function get_simplified_key_config_file() {
 
 main() {
   echo "[INFO] excute file: $0"
-  if [ $# -lt 9 ]; then
+  if [ $# -lt 7 ]; then
     echo "[ERROR] input error"
     echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} bisheng_flags={bisheng_flags} tiling_key={tiling_key}"
     exit 1
