@@ -34,12 +34,11 @@ struct CopyL12L0MxScaleA3510 {
 
 // with方法返回的是trait的构造函数
 } // namespace Cmct::Gemm::Tile
-namespace AscendC {
-namespace Te {
+
 template <>
-struct CopyTraits<CopyL12L0MxScaleA3510> : public CopyTraits<
-                                               Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, LoadDataTraitDefault,
-                                               Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, LoadDataTraitDefault> {};
-} // namespace Te
-} // namespace AscendC
+struct AscendC::Te::CopyTraits<CopyL12L0MxScaleA3510>
+    : public CopyTraits<
+          Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, LoadDataTraitDefault, Cmct::Gemm::Tile::CopyL12L0MxScaleA3510,
+          LoadDataTraitDefault> {};
+
 #endif
