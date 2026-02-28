@@ -251,14 +251,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     }
 
     bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
-    OP_LOGD(isPadAlign, "YJN---DEBUG---isPadAlign");
+    OP_LOGD(opName_, "YJN---DEBUG---isPadAlign: %d",isPadAlign);
     if (!isPadAlign) {
         return false;
     }
 
     constexpr uint32_t bestBaseMN = 256; // kernel拆分M N最优基本块
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
-    OP_LOGD(runInfo_.dedy_cout1_g, "YJN---DEBUG---runInfo_.dedy_cout1_g");
+    OP_LOGD(opName_, "YJN---DEBUG---runInfo_.dedy_cout1_g: %d",runInfo_.dedy_cout1_g);
     if (mValue < bestBaseMN && runInfo_.dedy_cout1_g == 1) {
         return false; // 当输入shape较少时，拆分后还多了几次数据搬运，性能可能没有正收益
     }
