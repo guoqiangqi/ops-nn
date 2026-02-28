@@ -19,7 +19,7 @@
 #include "op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_simt.h"
 
 namespace optiling
