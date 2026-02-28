@@ -33,7 +33,7 @@ public:
         this->indicesGm = indices;
         this->updatesGm = updates;
         // ub内存分配
-        this->indicesLocalTensor = allUbLocal.ReinterpretCast<U>();
+        this->indicesLocalTensor = allUbLocal.ReinterpretCast<int32_t>();
         this->updatesLocalTensor = allUbLocal[INDICES_LOCAL_LENGTH * sizeof(U)].ReinterpretCast<T>();
     }
 
@@ -82,7 +82,7 @@ public:
             this->PIPE_V_S();
             this->CopyInUpdates(tasks, startTask, blockSize, startBlock);
             this->PIPE_MTE2_S();
-            //3.for for将updates单点搬出
+            
             this->CopyOutUpdates(tasks, startTask, blockSize, startBlock);
             this->PIPE_MTE3_S();
         }
@@ -90,15 +90,15 @@ public:
 
     __aicore__ inline void CopyOutUpdates(uint64_t rows, uint64_t startRow, uint64_t cols, uint64_t startCol) {
         // todo: 合行先不做
-        uint64_t aligned = 32 / sizeof(U);
+        uint64_t aligned = 32 / sizeof(int32_t);
         uint64_t indicesStride = ((cols + aligned - 1) / aligned) * aligned;
         aligned = 32 / sizeof(T);
         uint64_t updatesStride = cols * aligned;
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(T)),0, 0, 0};
         if (rows == 16) {
             for (uint64_t i = 0; i < cols; i++) {
-                U indicesCache [8];
-                auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
+                int32_t indicesCache [8];
+                auto indicesUbAddress = reinterpret_cast<__ubuf__ int32_t *>(this->indicesLocalTensor.GetPhyAddr(0));
                 auto xGmAddress = reinterpret_cast<__gm__ T*>(this->xGm.GetPhyAddr(0));
                 indicesCache[0] = *(indicesUbAddress + (i * rows + 0));
                 indicesCache[1] = *(indicesUbAddress + (i * rows + 1));
@@ -135,7 +135,7 @@ public:
         } else {
             uint64_t rowsAligned = ((rows + 8 - 1) / 8) * 8;
             for (uint64_t i = 0; i < cols; i++) {
-                auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
+                auto indicesUbAddress = reinterpret_cast<__ubuf__ int32_t *>(this->indicesLocalTensor.GetPhyAddr(0));
                 for (uint64_t j = 0; j < rows; j++) {
                     uint64_t indexValue = *(indicesUbAddress + (i * rowsAligned + j));
                     uint64_t src = j * updatesStride + i * aligned;
@@ -163,15 +163,21 @@ public:
 
     __aicore__ inline void CopyInIndices(uint64_t rows, uint64_t startRow, uint64_t cols, uint64_t startCol) {
         DataCopyExtParams copyParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(U)),
-                                     static_cast<uint32_t>(this->indicesDim1 * sizeof(U) - cols * sizeof(U)), 0, 0};
+                                    static_cast<uint32_t>(this->indicesDim1 * sizeof(U) - cols * sizeof(U)), 0, 0};
         DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
         uint64_t dst = 0;
         uint64_t src = startRow * this->indicesDim1 + startCol;
-        DataCopyPad(this->indicesLocalTensor[dst], this->indicesGm[src], copyParams, padParams);
+        auto indicesLocalTensorU = this->indicesLocalTensor.template ReinterpretCast<U>();
+        DataCopyPad(indicesLocalTensorU[dst], this->indicesGm[src], copyParams, padParams);
+        if constexpr (std::is_same<U, int64_t>::value) {
+            this->PIPE_MTE2_S();
+            Cast(this->indicesLocalTensor, indicesLocalTensorU, RoundMode::CAST_NONE, INDICES_LOCAL_LENGTH);
+            this->PIPE_V_S();
+        }
     }
 
     __aicore__ inline void PretreatIndices(uint64_t cols, uint64_t rows) { // rows已对齐
-        uint64_t aligned = 32 / sizeof(U);
+        uint64_t aligned = 32 / sizeof(int32_t);
         uint64_t colsAligned = ((cols + aligned - 1) / aligned) * aligned;
         auto dstLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>();
         auto offsetLocal = this->updatesLocalTensor.template ReinterpretCast<int32_t>()[rows * colsAligned];
@@ -204,7 +210,7 @@ public:
         this->tasksBlocks = this->coreTasks / this->tasksBlockSize;
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
-        uint64_t aligned = 32 / sizeof(U);
+        uint64_t aligned = 32 / sizeof(int32_t);
         this->rowBlockSize = INDICES_LOCAL_LENGTH / this->tasksBlockSize; // 用空间除以行数，得到一次可以搬入多长的索引块。
         this->rowBlockSize = ((this->rowBlockSize + aligned - 1) / aligned) * aligned;
         this->rowBlocks = this->indicesDim1 / this->rowBlockSize;
@@ -282,7 +288,7 @@ protected:
     uint64_t rowBlocks = 0;
     uint64_t rowLeft = 0;
 
-    LocalTensor<U> indicesLocalTensor;
+    LocalTensor<int32_t> indicesLocalTensor;
     LocalTensor<T> updatesLocalTensor;
 
 };
