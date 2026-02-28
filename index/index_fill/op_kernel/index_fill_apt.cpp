@@ -31,7 +31,7 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
         op.Process((__gm__ DTYPE_Y*)y);
-    } else if if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B64) {
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B64) {
         REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B64", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
         IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
