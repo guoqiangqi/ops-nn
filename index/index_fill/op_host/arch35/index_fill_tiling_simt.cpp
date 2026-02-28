@@ -112,11 +112,14 @@ ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimtTiling::GetTilingKey() const
 {
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT);
+    uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;
     if (totalDataSize > INT32_MAX) {
-        return INDEX_FILL_SIMT_INT64_TILING_KEY;
+        dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
-    return INDEX_FILL_SIMT_INT32_TILING_KEY;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    return tilingKey;
 }
 
 void IndexFillSimtTiling::SetTilingData()

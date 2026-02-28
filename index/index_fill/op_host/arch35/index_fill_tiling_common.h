@@ -18,6 +18,7 @@
 
 #include "op_host/tiling_base.h"
 #include "index/index_fill/op_kernel/arch35/index_fill_struct.h"
+#include "index/index_fill/op_kernel/arch35/index_fill_tiling_key.h"
 
 namespace optiling
 {
@@ -33,9 +34,6 @@ constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint32_t SIMT_DCACHE_SIZE = 32 * 1024;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
 constexpr uint64_t MIN_THREAD_NUM = 128;
-static constexpr uint64_t INDEX_FILL_SIMT_INT32_TILING_KEY = 10011;
-static constexpr uint64_t INDEX_FILL_SIMT_INT64_TILING_KEY = 10012;
-static constexpr uint64_t INDEX_FILL_SIMD_TILING_KEY = 10000;
 
 struct IndexFillInputInfo {
     int64_t xDims;
