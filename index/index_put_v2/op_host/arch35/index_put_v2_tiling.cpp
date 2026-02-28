@@ -35,13 +35,13 @@ static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context) {
   tilingObj.ubSize_ = compile_info->ub_max_size;  
   ge::graphStatus status = tilingObj.DoTiling();
   if (status != ge::GRAPH_PARAM_INVALID) {  
-    OP_LOGD(context->GetNodeName(), "IndexPutV2 NoContinuous");
+    OP_LOGD(context->GetNodeName(), "IndexPutV2 NoContinuous");;
     return status;
   } else {
     IndexSimtTiling tilingObj(context);
     tilingObj.isIndexPut_ = true;
     tilingObj.coreNum_ = compile_info->core_num;
-    tilingObj.ubSize_ = compile_info->ub_max_size;
+    tilingObj.ubSize_ = compile_info->ub_max_size;;
     OP_LOGD(context->GetNodeName(), "IndexPutV2 Continuous");
     return tilingObj.DoTiling();
   }
