@@ -19,7 +19,11 @@
 #define K_MAX_SHAPE_DIM 0
 #endif
 
+#if ASC_DEVKIT_MAJOR >=9
+#include "basic_api/kernel_vec_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 #include "op_kernel/platform_util.h"
 
 namespace gatherv2 {
@@ -158,7 +162,7 @@ __aicore__ inline INDICES_T Gatherv2Simd<INDICES_T>::GetIndex(int64_t idx, int64
           copyLen = startBIdx + maxBSize > endBIdx ? (endBIdx - startBIdx + 1) * gatherSize_ : maxBSize * gatherSize_;
           indicesOffsetBase_ = startBIdx * gatherSize_;
        } else {
-          copyLen = startGIdx + maxIndex_ >= gatherSize_ ? (endBIdx + 1) * gatherSize_ - idx: maxIndex_;
+          copyLen = startGIdx + maxIndex_ >= (endBIdx + 1) * gatherSize_ ? (endBIdx + 1) * gatherSize_ - idx: maxIndex_;
           indicesOffsetBase_ = idx;
        }
       curIndexSize_ = copyLen;

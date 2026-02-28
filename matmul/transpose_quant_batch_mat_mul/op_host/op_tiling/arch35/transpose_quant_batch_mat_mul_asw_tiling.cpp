@@ -23,7 +23,7 @@ using Ops::NN::MathUtil;
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, ASCEND950, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -89,7 +89,8 @@ void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
             nCore = MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tempBaseN));
         }
         uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
-        uint64_t kValueMax = compileInfo_.l0ASize / DB_SIZE / std::max(tempBaseM, tempBaseN);
+        uint64_t kValueMax =
+            ops::FloorDiv(ops::FloorDiv(compileInfo_.l0ASize, DB_SIZE), std::max(tempBaseM, tempBaseN));
         if (kValueMax >= baseKAlignNum) {
             runInfo_.baseM = tempBaseM;
             runInfo_.baseN = tempBaseN;

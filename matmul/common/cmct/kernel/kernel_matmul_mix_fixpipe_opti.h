@@ -17,7 +17,11 @@
 #define CMCT_INCLUDE_MATMUL_KERNEL_KERNEL_MATMUL_MIX_FIXPIPE_OPTI_H
 
 #define ASCENDC_CUBE_ONLY
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
@@ -35,7 +39,6 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 
-const int16_t FLAG_ID_MAX = 16;
 template <class ProblemShape, class BlockMmadBuilder, class BlockEpilogue, class BlockScheduler, typename Enable = void>
 class KernelMatmulMixFixpipeOpti;
 
