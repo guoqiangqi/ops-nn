@@ -307,28 +307,8 @@ main() {
         fi
         if [[ -n "$kernel_template_input" ]]; then
           echo "kernel_template_input is: ${kernel_template_input}"
-          cmd="${cmd} --kernel_template_input=${kernel_template_input}"
+          cmd="${cmd} --kernel-template-input=${kernel_template_input}"
         fi
-        # echo "bisheng_flags is: ${bisheng_flags}"
-        # if [[ -n "$bisheng_flags" ]]; then
-        #   cmd="${cmd} --op_debug_config=${bisheng_flags}"
-        # else
-        #   op_debug_configs=()
-        #   if [ "${enable_oom}" = "TRUE" ]; then
-        #     op_debug_configs+=("oom")
-        #   fi
-        #   if [ "${enable_dump_cce}" = "TRUE" ]; then
-        #     op_debug_configs+=("dump_cce")
-        #     cmd="${cmd} --debug_dir=${output_path}/kernel_metas"
-        #   fi
-        #   if [ ${#op_debug_configs[@]} -gt 0 ]; then
-        #     OLD_IFS="${IFS}"
-        #     IFS=','
-        #     cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
-        #     IFS="$OLD_IFS"
-        #   fi
-        # fi
-
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
         cmd="${python_arg} gen_output_json.py ${new_file} ${binary_bin_path} ${binary_compile_json_file}"
