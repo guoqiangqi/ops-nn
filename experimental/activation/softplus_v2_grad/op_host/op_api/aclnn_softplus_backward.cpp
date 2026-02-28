@@ -25,21 +25,17 @@ extern "C" {
 
 // gradOutput 和 gradInput 所支持的 Dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 // self 支持的 Dtype
 static const std::initializer_list<op::DataType> SELF_ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
-    op::DataType::DT_UINT8, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_DOUBLE,
-    op::DataType::DT_BOOL};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> SELF_ASCEND910B_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
-    op::DataType::DT_UINT8, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_DOUBLE,
-    op::DataType::DT_BOOL, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 // SoftplusV2Grad 所支持的 Dtype
 static const std::initializer_list<op::DataType> KERNEL_SUPPORT_LIST = {
@@ -135,31 +131,21 @@ aclnnStatus aclnnSoftplusBackwardGetWorkspaceSize(const aclTensor *gradOutput, c
         return ACLNN_SUCCESS;
     }
 
-    // 将输入转连续，并 cast 到 float
+    // 仅做连续化处理，不再做类型Cast（kernel内部已处理类型转换）
     auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 若不是float或float16，则转为算子所需 float 类型
-    auto gradOutputContiguousCasted = gradOutputContiguous;
-    auto selfContiguousCasted = selfContiguous;
-    auto goDtype = gradOutput->GetDataType();
-    auto selftype = self->GetDataType();
-    if (!CheckType(goDtype, KERNEL_SUPPORT_LIST) || !CheckType(selftype, KERNEL_SUPPORT_LIST) || goDtype != selftype) {
-        gradOutputContiguousCasted = l0op::Cast(gradOutputContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(gradOutputContiguousCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        selfContiguousCasted = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(selfContiguousCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-
     float betaVal = beta->ToFloat();
     float thresholdVal = threshold->ToFloat();
 
-    auto SoftplusV2GradOut = l0op::SoftplusV2Grad(gradOutputContiguousCasted, selfContiguousCasted,
+    // 直接传入原始类型的连续tensor，kernel内部处理类型转换
+    auto SoftplusV2GradOut = l0op::SoftplusV2Grad(gradOutputContiguous, selfContiguous,
                                                   betaVal, thresholdVal, uniqueExecutor.get());
     CHECK_RET(SoftplusV2GradOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 仅将输出转换为gradInput的目标类型（必要的输出类型对齐）
     auto SoftplusV2GradOutCast = l0op::Cast(SoftplusV2GradOut, gradInput->GetDataType(), uniqueExecutor.get());
     CHECK_RET(SoftplusV2GradOutCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(SoftplusV2GradOutCast, gradInput, uniqueExecutor.get());

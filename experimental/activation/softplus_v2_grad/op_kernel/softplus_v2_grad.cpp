@@ -126,7 +126,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
     uint32_t offset = progress * this->tileDataNum;
     
     // 0 --> float16
-    if (dataType == 0) {
+    if constexpr(dataType == 0) {
         LocalTensor<half> gradOutputLocal = gradOutputQueue.AllocTensor<half>();
         LocalTensor<half> selfLocal = selfQueue.AllocTensor<half>();
         // 直接使用实际长度，host侧已确保对齐
@@ -135,7 +135,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
         gradOutputQueue.EnQue(gradOutputLocal);
         selfQueue.EnQue(selfLocal);
     // 1 --> float32
-    } else if (dataType == 1) {
+    } else if constexpr(dataType == 1) {
         LocalTensor<float> gradOutputLocal = gradOutputQueue.AllocTensor<float>();
         LocalTensor<float> selfLocal = selfQueue.AllocTensor<float>();
         DataCopy(gradOutputLocal, gradOutputGmFloat[offset], copyLength);
@@ -143,7 +143,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
         gradOutputQueue.EnQue(gradOutputLocal);
         selfQueue.EnQue(selfLocal);
     // 2 --> bfloat16
-    } else if (dataType == 2) {
+    } else if constexpr(dataType == 2) {
         LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.AllocTensor<bfloat16_t>();
         LocalTensor<bfloat16_t> selfLocal = selfQueue.AllocTensor<bfloat16_t>();
         DataCopy(gradOutputLocal, gradOutputGmBf16[offset], copyLength);
@@ -159,17 +159,17 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
     uint32_t offset = progress * this->tileDataNum;
     
     // 0 --> float16
-    if (dataType == 0) {
+    if constexpr(dataType == 0) {
         LocalTensor<half> yLocal = gradInputQueue.DeQue<half>();
         DataCopy(gradInputGmHalf[offset], yLocal, copyLength);
         gradInputQueue.FreeTensor(yLocal);
     // 1 --> float32
-    } else if (dataType == 1) {
+    } else if constexpr(dataType == 1) {
         LocalTensor<float> yLocal = gradInputQueue.DeQue<float>();
         DataCopy(gradInputGmFloat[offset], yLocal, copyLength);
         gradInputQueue.FreeTensor(yLocal);
     // 2 --> bfloat16
-    } else if (dataType == 2) {
+    } else if constexpr(dataType == 2) {
         LocalTensor<bfloat16_t> yLocal = gradInputQueue.DeQue<bfloat16_t>();
         DataCopy(gradInputGmBf16[offset], yLocal, copyLength);
         gradInputQueue.FreeTensor(yLocal);
@@ -196,7 +196,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
 
     // 数据类型转换
     // 0 --> float16
-    if (dataType == 0) {
+    if constexpr(dataType == 0) {
         LocalTensor<half> gradOutputLocal = gradOutputQueue.DeQue<half>();
         LocalTensor<half> selfLocal = selfQueue.DeQue<half>();
         Cast(gradOutputFloat, gradOutputLocal, RoundMode::CAST_NONE, this->processDataNum);
@@ -204,7 +204,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
     // 1 --> float32
-    } else if (dataType == 1) {
+    } else if constexpr(dataType == 1) {
         LocalTensor<float> gradOutputLocal = gradOutputQueue.DeQue<float>();
         LocalTensor<float> selfLocal = selfQueue.DeQue<float>();
         DataCopy(gradOutputFloat, gradOutputLocal, this->processDataNum);
@@ -212,7 +212,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
     // 2 --> bfloat16
-    } else if (dataType == 2) {
+    } else if constexpr(dataType == 2) {
         LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.DeQue<bfloat16_t>();
         LocalTensor<bfloat16_t> selfLocal = selfQueue.DeQue<bfloat16_t>();
         Cast(gradOutputFloat, gradOutputLocal, RoundMode::CAST_NONE, this->processDataNum);
@@ -239,17 +239,17 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
 
     // 结果类型转换
     // 0 --> float16
-    if (dataType == 0) {
+    if constexpr(dataType == 0) {
         LocalTensor<half> outputLocal = gradInputQueue.AllocTensor<half>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
     // 1 --> float32
-    } else if (dataType == 1) {
+    } else if constexpr(dataType == 1) {
         LocalTensor<float> outputLocal = gradInputQueue.AllocTensor<float>();
         DataCopy(outputLocal, gradInputFloat, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
     // 2 --> float32
-    } else if (dataType == 2) {
+    } else if constexpr(dataType == 2) {
         LocalTensor<bfloat16_t> outputLocal = gradInputQueue.AllocTensor<bfloat16_t>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
