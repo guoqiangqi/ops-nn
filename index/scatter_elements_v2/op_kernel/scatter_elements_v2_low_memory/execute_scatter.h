@@ -79,8 +79,8 @@ public:
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
         
         using Q = typename std::conditional<
-            std::is_same<T, float>::value || std::is_same<T, int32_t>::value,
-            T,
+            std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+            half,
             float
         >::type;
         ScatterElementsV2NS::TransposeTileForward<T, Q> transposeVarTileForward; // 用于转置var到workspace
@@ -99,9 +99,9 @@ public:
             GlobalTensor<int32_t> indicesDstGm;
             GlobalTensor<Q> updatesDstGm;
             xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
-            // todo:是按照T fp32, U int32进行编程的
-            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace) + partSize * this->xDim0);
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace) + partSize * this->xDim0 + partSize * this->indicesDim0);
+            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(Q)));
+            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * this->xDim0 * sizeof(Q) +
+                                                                     partSize * this->indicesDim0 * sizeof(int32_t)));
             // 先转置var
             transposeVarTileForward.SetCoreId(coreId);
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
@@ -142,13 +142,13 @@ public:
 
     __aicore__ inline void ProcessLastDim() {
         // batchSize = 1
-        ScatterElementsMteBase<T, U> scatterElementsMteBase;
-        scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-        scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
-        scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-        scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-        scatterElementsMteBase.SetCoreNums(this->coreNums);
-        scatterElementsMteBase.Process();
+        // ScatterElementsMteBase<T, U> scatterElementsMteBase;
+        // scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+        // scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
+        // scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+        // scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+        // scatterElementsMteBase.SetCoreNums(this->coreNums);
+        // scatterElementsMteBase.Process();
     }
 
 private:
