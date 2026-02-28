@@ -17,6 +17,7 @@
 
 - 接口功能：完成[aclnnLogSoftmax](../../log_softmax_v2/docs/aclnnLogSoftmax.md)的反向传播。
 - 计算公式：
+
 $$
 out = gradOutput - sum(gradOutput) \cdot exp(output)
 $$
@@ -48,13 +49,13 @@ aclnnStatus aclnnLogSoftmaxBackward(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1477px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 247px">
   <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -70,7 +71,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
     </tr></thead>
   <tbody>
      <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播的梯度值，即上一层的输出梯度。公式中的gradOutput。</td>
       <td>支持空Tensor。</td>
@@ -80,7 +81,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>反向传播函数的维度。</td>
       <td>取值范围[-dim_num, dim_num]（dim_num为gradOutput的shape维度）。</td>
@@ -90,7 +91,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>-</td>
     </tr>
      <tr>
-      <td>output</td>
+      <td>output（aclTensor*）</td>
       <td>输入</td>
       <td>aclnnLogSoftmax函数的输出值。公式中的output。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与gradOutput保持一致。</li></ul></td>
@@ -100,7 +101,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值，即对输入进行求导后的结果。</td>
       <td><ul><li>shape需要与gradOutput，output一致。</li><li>FLOAT16、FLOAT32、BFLOAT16不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。</li></ul></td>
@@ -110,7 +111,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -120,7 +121,7 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -133,7 +134,6 @@ aclnnStatus aclnnLogSoftmaxBackward(
   </table>
   
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。
-
 
 - **返回值：**
 
@@ -213,7 +213,6 @@ aclnnStatus aclnnLogSoftmaxBackward(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 

@@ -35,7 +35,7 @@ using namespace ge;
 using namespace LogSigmoidOp;
 
 namespace optiling {
-const size_t LOG_SIGMOID_SYS_WORKSPACE = 16777216; // 16M
+const size_t LOG_SIGMOID_SYS_WORKSPACE = 0;
 
 ge::graphStatus LogSigmoidTiling::CheckDtype()
 {
