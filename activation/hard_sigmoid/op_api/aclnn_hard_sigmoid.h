@@ -18,12 +18,12 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnHardsigmoid的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnHardSigmoid的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  *
  * 算子功能：激活函数计算
  * $$
- * Hardsigmoid(x)=\begin{cases}
+ * HardSigmoid(x)=\begin{cases}
  * 1, & x\gt3 \\
  * 0, &  x\le -3 \\
  * x/6 + 1/2 , & otherwise
@@ -34,7 +34,7 @@ extern "C" {
  * ```mermaid
  * graph LR
  *     A[(self)] -->B([L0::Contiguous])
- *     B --> C([L0::Hardsigmoid])
+ *     B --> C([L0::HardSigmoid])
  *     C --> D([L0::ViewCopy])
  *     D --> E[(out)]
  * ```
@@ -48,14 +48,14 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnHardSigmoidGetWorkspaceSize(
     const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
 /**
- * @brief aclnnHardsigmoid的第二段接口，用于执行计算。
+ * @brief aclnnHardSigmoid的第二段接口，用于执行计算。
  *
  * 算子功能：激活函数计算
  * $$
- * Hardsigmoid(x)=\begin{cases}
+ * HardSigmoid(x)=\begin{cases}
  * 1, & x\gt3 \\
  * 0, &  x\le -3 \\
  * x/6 + 1/2 , & otherwise
@@ -66,26 +66,26 @@ ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
  * ```mermaid
  * graph LR
  *     A[(self)] -->B([L0::Contiguous])
- *     B --> C([L0::Hardsigmoid])
+ *     B --> C([L0::HardSigmoid])
  *     C --> D([L0::ViewCopy])
  *     D --> E[(out)]
  * ```
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnHardsigmoidGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnHardSigmoidGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+aclnnHardSigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 /**
- * @brief aclnnInplaceHardsigmoid的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnInplaceHardSigmoid的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  *
  * 算子功能：激活函数计算
  * $$
- * Hardsigmoid(x)=\begin{cases}
+ * HardSigmoid(x)=\begin{cases}
  * 1, & x\gt3 \\
  * 0, &  x\le -3 \\
  * x/6 + 1/2 , & otherwise
@@ -96,7 +96,7 @@ aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executo
  * ```mermaid
  * graph LR
  *     A[(self)] -->B([L0::Contiguous])
- *     B --> C([L0::Hardsigmoid])
+ *     B --> C([L0::HardSigmoid])
  *     C --> D([L0::ViewCopy])
  *     D --> E[(out)]
 ```
@@ -108,14 +108,14 @@ aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executo
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize, aclOpExecutor** executor);
+aclnnInplaceHardSigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnInplaceHardsigmoid的第二段接口，用于执行计算。
+ * @brief aclnnInplaceHardSigmoid的第二段接口，用于执行计算。
  *
  * 算子功能：激活函数计算
  * $$
- * Hardsigmoid(x)=\begin{cases}
+ * HardSigmoid(x)=\begin{cases}
  * 1, & x\gt3 \\
  * 0, &  x\le -3 \\
  * x/6 + 1/2 , & otherwise
@@ -127,20 +127,20 @@ aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspa
  * ```mermaid
  * graph LR
  *     A[(self)] -->B([L0::Contiguous])
- *     B --> C([L0::Hardsigmoid])
+ *     B --> C([L0::HardSigmoid])
  *     C --> D([L0::ViewCopy])
  *     D --> E[(out)]
  * ```
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu
- * device侧申请的workspace大小，由第一段接口aclnnInplaceHardsigmoidGetWorkspaceSize获取。
+ * device侧申请的workspace大小，由第一段接口aclnnInplaceHardSigmoidGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+aclnnInplaceHardSigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }
