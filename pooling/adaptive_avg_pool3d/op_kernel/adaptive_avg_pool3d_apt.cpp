@@ -42,6 +42,14 @@ __global__ __aicore__ void adaptive_avg_pool3d(
         AdaptivePool3DWithSimt::AdaptiveAvgPool3DSimt<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_0 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0 ){
+        REGISTER_TILING_FOR_TILINGKEY(
+            "TEMPLATE_MODE == TPL_MODE_0 && DYTPE_MODE == TPL_INT64_UINT64 && MULTI_MODE == TPL_MULTI_MODE_0",
+            AdaptivePool3DTiling::AdaptiveAvgPool3dParaPoolTiling);
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptiveAvgPool3dParaPoolTiling, tilingData, tiling);
+        AdaptivePool3d::AdaptiveAvgPool3dParaPool<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
+        op.Init(x, y);
+        op.Process();
     }
     return;
 }
