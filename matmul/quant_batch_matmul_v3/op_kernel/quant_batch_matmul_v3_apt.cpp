@@ -13,9 +13,12 @@
  * \brief
  */
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
+
+#ifndef IS_A4W4I
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
+#endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
@@ -36,6 +39,10 @@
 #include "kernel_basic_intf.h"
 #else
 #include "kernel_operator.h"
+#endif
+
+#ifdef IS_A4W4I
+#include "arch35/qbmm_int4_to_int8_preprocess.h"
 #endif
 
 #ifdef __CCE_KT_TEST__
@@ -174,6 +181,20 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
+#ifdef IS_A4W4I
+    {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm, tilingData, tiling);
+
+       QbmmInt4ToInt8Preprocess preprocessOp;
+       preprocessOp.Init(x1, x2, user1, &tilingData, tPipe); 
+       preprocessOp.Process();
+
+       SyncAll();
+       x1 = preprocessOp.GetX1Out();
+       x2 = preprocessOp.GetX2Out();
+    }
+#endif
+
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {         // Bias Mode = 0;
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 2;
@@ -191,6 +212,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     }
 #endif
 
+#ifndef IS_A4W4I
     if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
 #if IS_MXFP8
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
@@ -349,6 +371,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
         }
     }
+#endif
+
 #define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                           \
     do {                                                                                                              \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);            \
