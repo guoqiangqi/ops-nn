@@ -7,9 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "aclnn_hardsigmoid.h"
+#include "aclnn_hard_sigmoid.h"
 #include "aclnn_kernels/contiguous.h"
-#include "hardsigmoid.h"
+#include "hard_sigmoid.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -74,12 +74,12 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnHardSigmoidGetWorkspaceSize(
     const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnHardsigmoid, DFX_IN(self), DFX_OUT(out));
+    L2_DFX_PHASE_1(aclnnHardSigmoid, DFX_IN(self), DFX_OUT(out));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -113,24 +113,24 @@ aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnHardSigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnHardsigmoid);
+    L2_DFX_PHASE_2(aclnnHardSigmoid);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnInplaceHardSigmoidGetWorkspaceSize(
     const aclTensor* self, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto out = const_cast<aclTensor*>(self);
-    return aclnnHardsigmoidGetWorkspaceSize(self, out, workspaceSize, executor);
+    return aclnnHardSigmoidGetWorkspaceSize(self, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceHardsigmoid(
+aclnnStatus aclnnInplaceHardSigmoid(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnInplaceHardsigmoid);
+    L2_DFX_PHASE_2(aclnnInplaceHardSigmoid);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
