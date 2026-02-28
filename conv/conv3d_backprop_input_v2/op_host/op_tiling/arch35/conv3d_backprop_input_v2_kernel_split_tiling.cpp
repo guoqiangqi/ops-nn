@@ -262,7 +262,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     }
 
     constexpr int32_t kernelSplitStrideVal = 2; // 2:当前仅stride等于2的kernel拆分
-    constexpr uint32_t splitKernelSize2 = 1;    // 1:当前支持kernel等于1, stride等于2的kernel拆分
+    constexpr uint32_t splitKernelSize1 = 1;    // 1:当前支持kernel等于1, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize3 = 3;    // 3:当前支持kernel等于3, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize4 = 4;    // 4:当前支持kernel等于4, stride等于2的kernel拆分
