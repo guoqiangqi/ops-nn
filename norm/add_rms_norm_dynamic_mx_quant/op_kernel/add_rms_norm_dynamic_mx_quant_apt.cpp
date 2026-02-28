@@ -25,6 +25,8 @@
 #include "arch35/add_rms_norm_dynamic_mx_quant_regbase_full_load.h"
 #include "arch35/add_rms_norm_dynamic_mx_quant_regbase_recompute.h"
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 using namespace AscendC;
 using namespace AddRmsNormDynamicMxQuant;
 
@@ -35,6 +37,11 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
+
+#if (__NPU_ARCH__ == 3101)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
 
     // ===================== Full-load keys =====================
     if (TILING_KEY_IS(1000)) {
@@ -112,4 +119,8 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
         op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
         op.Process();
     }
+
+#if (__NPU_ARCH__ == 3101)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }

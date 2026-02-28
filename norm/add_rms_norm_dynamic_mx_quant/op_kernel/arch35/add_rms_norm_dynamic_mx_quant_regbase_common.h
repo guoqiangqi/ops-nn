@@ -530,81 +530,85 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
 }
 
 // Compute scale for ceil exponent algorithm (scale_alg=1)
-// Works in FP32 domain: S = amax/dtype_max, E = ceil(log2(S)), scale = 2^E
+// BF16-domain implementation: S = amax * invDtypeMax in BF16, then extract exponent/mantissa
+// from BF16 bit layout (1 sign + 8 exp + 7 mantissa). Since BF16 has the same 8-bit exponent
+// as FP32, the exponent extraction gives identical results. All operations on 128 B16 elements
+// avoids the Layout0/Layout1 split problem that occurs with FP32-domain processing.
 template <typename T, typename U>
 __simd_vf__ inline void vfComputeScaleCeilAlg(
     __ubuf__ uint16_t* maxAbsInAddr, __ubuf__ uint16_t* mxScaleOutAddr,
     __ubuf__ uint16_t* invScaleOutAddr, uint32_t scaleElemNum, uint32_t validScaleElemNum,
     uint16_t vfLoopNum, uint32_t vlForT, float invDtypeMax)
 {
-    RegTensor<uint16_t> maxAbsB16;
-    RegTensor<float> maxFP32, sVal;
-    RegTensor<uint32_t> expBits, manBits;
-    RegTensor<int32_t> mxScaleI32, mxScaleAdd1;
-    RegTensor<uint16_t> mxScale, invScaleB16;
+    RegTensor<uint16_t> maxAbsB16, sB16, expBits, manBits;
+    RegTensor<uint16_t> mxScale, mxScaleP1, invScaleB16;
+
+    // Constants (B16 domain)
     RegTensor<uint16_t> zeroB16;
     Duplicate(zeroB16, static_cast<uint16_t>(0));
-    RegTensor<uint32_t> manMask;
-    Duplicate(manMask, MAN_MASK_FP32);
-    RegTensor<float> invMaxReg;
-    Duplicate(invMaxReg, invDtypeMax);
+    RegTensor<uint16_t> manMaskBF16;
+    Duplicate(manMaskBF16, static_cast<uint16_t>(0x007F));   // BF16 7-bit mantissa mask
+    RegTensor<uint16_t> const254;
+    Duplicate(const254, static_cast<uint16_t>(254));
+    RegTensor<uint16_t> constHalfBF16;
+    Duplicate(constHalfBF16, static_cast<uint16_t>(0x0040)); // half of BF16 mantissa range (2^6)
+    RegTensor<uint16_t> negOneB16;
+    Duplicate(negOneB16, static_cast<uint16_t>(0xFFFF));     // -1 in uint16 for +1 via Sub
 
-    // Use single mask per loop iteration (same fix as vfComputeScale).
+    // Convert invDtypeMax (float) to BF16 bit pattern: BF16 = upper 16 bits of FP32
+    union { float f; uint32_t u; } fconv;
+    fconv.f = invDtypeMax;
+    uint16_t invMaxBF16Bits = static_cast<uint16_t>(fconv.u >> 16);
+    RegTensor<uint16_t> invMaxBF16;
+    Duplicate(invMaxBF16, invMaxBF16Bits);
+
     MaskReg mask;
-    MaskReg maskZero, maskCeil, maskManGt0, maskExpLt254, maskManGtHalf, maskExpEq0;
-
-    MaskReg maskAllB32 = CreateMask<float, MaskPattern::ALL>();
+    MaskReg maskZero, maskCeil, maskExpGt0, maskExpLt254, maskManGtHalf, maskExpEq0;
 
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         mask = UpdateMask<uint16_t>(scaleElemNum);
 
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(maxAbsB16, maxAbsInAddr, vlForT);
 
-        // Check for zero
+        // Check for zero input (B16 domain, covers all 128 elements)
         Compare<uint16_t, CMPMODE::EQ>(maskZero, maxAbsB16, zeroB16, mask);
 
-        // Cast maxAbs (BF16 format) to FP32
-        Cast<float, bfloat16_t, traitB16ToB32Layout0>(maxFP32, (RegTensor<bfloat16_t>&)maxAbsB16, mask);
+        // S = maxAbs * invDtypeMax (BF16 multiply, all 128 elements)
+        Mul((RegTensor<bfloat16_t>&)sB16, (RegTensor<bfloat16_t>&)maxAbsB16,
+            (RegTensor<bfloat16_t>&)invMaxBF16, mask);
 
-        // S = amax / dtype_max
-        Mul(sVal, maxFP32, invMaxReg, maskAllB32);
+        // Extract BF16 exponent: bits[14:7] (sign=0 since maxAbs is positive)
+        ShiftRights(expBits, sB16, BF16_EXP_SHR_BITS, mask);
+        // Extract BF16 mantissa: bits[6:0]
+        And(manBits, sB16, manMaskBF16, mask);
 
-        // Extract exponent: shift right 23 bits
-        ShiftRights(expBits, (RegTensor<uint32_t>&)sVal, SHR_NUM_FOR_FP32, maskAllB32);
+        // Ceil logic: if mantissa > 0 and 0 < exponent < 254, apply ceil (exponent + 1)
+        Compare<uint16_t, CMPMODE::GT>(maskExpGt0, expBits, zeroB16, mask);
+        Compare<uint16_t, CMPMODE::LT>(maskExpLt254, expBits, const254, mask);
+        Compare<uint16_t, CMPMODE::GT>(maskCeil, manBits, zeroB16, mask);
+        MaskAnd(maskCeil, maskCeil, maskExpLt254, mask);
+        MaskAnd(maskCeil, maskCeil, maskExpGt0, mask);
 
-        // Extract mantissa
-        And(manBits, (RegTensor<uint32_t>&)sVal, manMask, maskAllB32);
+        // Subnormal case: exp==0 and mantissa > half → ceil
+        Compare<uint16_t, CMPMODE::EQ>(maskExpEq0, expBits, zeroB16, mask);
+        Compare<uint16_t, CMPMODE::GT>(maskManGtHalf, manBits, constHalfBF16, mask);
+        MaskAnd(maskExpEq0, maskExpEq0, maskManGtHalf, mask);
+        MaskXor(maskCeil, maskCeil, maskExpEq0, mask);
 
-        // Check if mantissa > 0 and exp < 254 -> ceil needed
-        CompareScalar<uint32_t, CMPMODE::GT>(maskManGt0, expBits, NUMBER_ZERO, maskAllB32);
-        CompareScalar<uint32_t, CMPMODE::LT>(maskExpLt254, expBits, NUMBER_TWO_FIVE_FOUR, maskAllB32);
-        CompareScalar<uint32_t, CMPMODE::GT>(maskCeil, manBits, NUMBER_ZERO, maskAllB32);
-        MaskAnd(maskCeil, maskCeil, maskExpLt254, maskAllB32);
-        MaskAnd(maskCeil, maskCeil, maskManGt0, maskAllB32);
-
-        // Also ceil when exp==0 and mantissa > 0.5 (represented as NUMBER_HALF)
-        CompareScalar<uint32_t, CMPMODE::EQ>(maskExpEq0, expBits, NUMBER_ZERO, maskAllB32);
-        CompareScalar<uint32_t, CMPMODE::GT>(maskManGtHalf, manBits, NUMBER_HALF, maskAllB32);
-        MaskAnd(maskExpEq0, maskExpEq0, maskManGtHalf, maskAllB32);
-        MaskXor(maskCeil, maskCeil, maskExpEq0, maskAllB32);
-
-        // Ceil: exp += 1
-        mxScaleI32 = (RegTensor<int32_t>&)expBits;
-        Adds(mxScaleAdd1, mxScaleI32, 1, maskCeil);
-        Select(mxScaleI32, mxScaleAdd1, mxScaleI32, maskCeil);
-
-        // Pack to uint16_t
-        Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(mxScale, (RegTensor<uint32_t>&)mxScaleI32);
+        // mxScale = expBits + (1 if ceil else 0)
+        // Use Sub(x, negOne) = x - (-1) = x + 1 to avoid potential Adds type issues
+        mxScale = expBits;
+        Sub(mxScaleP1, mxScale, negOneB16, maskCeil);
+        Select(mxScale, mxScaleP1, mxScale, maskCeil);
 
         // Handle zero input -> scale = 0
         Select<uint16_t>(mxScale, zeroB16, mxScale, maskZero);
 
-        // Write mxScale
+        // Write mxScale (all 128 B16 positions valid — no Layout0/Layout1 issue)
         DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(
             mxScaleOutAddr, mxScale, vlForT / 2, mask);
 
         // Compute invScale: reconstruct BF16 from E8M0 exponent
-        // invScale_exp = bias * 2 - mxScale_exp shifted to BF16 exponent position
         ShiftLefts(mxScale, mxScale, BF16_EXP_SHR_BITS, mask);
         RegTensor<uint16_t> invSub;
         Duplicate(invSub, BF16_EXP_INVSUB);

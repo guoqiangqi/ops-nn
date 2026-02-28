@@ -62,8 +62,8 @@ public:
         uint64_t coreRows = (GetBlockIdx() < GetBlockNum() - 1) ? mPerCore : mLastCore;
         coreRowCount = coreRows;
 
-        // resultCacheID for inter-tile binary-add accumulation
-        resultCacheID = static_cast<uint32_t>(powerSplit - 1);
+        // resultCacheID for inter-tile binary-add accumulation (pre-computed on host)
+        resultCacheID = static_cast<uint32_t>(tiling->powerSplitLog2);
 
         uint64_t baseNBytes = baseN * sizeof(T);
         uint64_t baseNAlignBytes = CeilAlign(baseNBytes, static_cast<uint64_t>(BLOCK_SIZE));
@@ -833,6 +833,7 @@ private:
     uint64_t nUbLoops;
     uint64_t binAddQuotient;
     uint64_t powerSplit;
+    uint64_t powerSplitLog2;
     uint64_t mainFoldCount;
     uint64_t foldTail;
     uint64_t scaleNum;
