@@ -887,11 +887,11 @@ ge::graphStatus TilingForAvgPool3DGrad(gert::TilingContext* context)
         context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3DGrad", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    if (compileInfo->is_ascend_c) {
-        return TilingAvgPool3dGradVec(context);
-    } else {
-        return TilingForAvgPool3dGrad(context, kAvgPool3DGradDedyInputIdx);
-    }
+    // if (compileInfo->is_ascend_c) {
+    //     return TilingAvgPool3dGradVec(context);
+    // } else {
+    return TilingForAvgPool3dGrad(context, kAvgPool3DGradDedyInputIdx);
+    // }
 }
 
 static ge::graphStatus TilingPrepareForAvgPool3DGrad(gert::TilingParseContext* context)
@@ -899,11 +899,11 @@ static ge::graphStatus TilingPrepareForAvgPool3DGrad(gert::TilingParseContext* c
     std::unique_ptr<nlohmann::json> parsedObjectInfo = GetCompileInfoJson(context);
     const nlohmann::json& compileInfoJson = (*parsedObjectInfo)["_pattern"];
     bool isAscendC = compileInfoJson.empty();
-    if (isAscendC) {
-        return TilingPrepareForAvgPool3dGradVec(context);
-    } else {
-        return ParseCubeCompileInfo<AvgPool3DGradCubeCompileInfo, 4>(context); // 4: ndhw
-    }
+    // if (isAscendC) {
+    //     return TilingPrepareForAvgPool3dGradVec(context);
+    // } else {
+    return ParseCubeCompileInfo<AvgPool3DGradCubeCompileInfo, 4>(context); // 4: ndhw
+    // }
 }
 
 IMPL_OP_OPTILING(AvgPool3DGrad)
