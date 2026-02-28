@@ -61,6 +61,15 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
     AscendC::printf("------------------------index_fill_init---------");
+    valueGm_.SetGlobalBuffer((__gm__ T*)(value));
+    indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
+    fillValue = valueGm_.GetValue(0);
+
+    // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
+    if (blockIdx_ >= tilingData_->simdUsedCoreNum) {
+        return;
+    }
+
     if (blockIdx_ < tilingData_->frontCoreNum) {
         offset_ = blockIdx_ * tilingData_->loopsPerFrontCore * tilingData_->blockSize;
     } else {
@@ -69,9 +78,6 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
 
     xGm_.SetGlobalBuffer((__gm__ T*)(x) + offset_);
     yGm_.SetGlobalBuffer((__gm__ T*)(y) + offset_);
-    valueGm_.SetGlobalBuffer((__gm__ T*)(value));
-    indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    fillValue = valueGm_.GetValue(0);
     pipe_->InitBuffer(dataQueue_, DB_BUFFER, tilingData_->blockSize * sizeof(T));
 }
 
@@ -109,6 +115,10 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyOut(int64_t 
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
 {
+    if (blockIdx_ >= tilingData_->simdUsedCoreNum) {
+        return;
+    }
+
     int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
     int64_t offset = 0;
     for (int64_t idx = 0; idx < loopSize - 1; idx++) {
