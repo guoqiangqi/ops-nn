@@ -43,7 +43,9 @@ public:
     int64_t q;
     int64_t indicesNum;
     int64_t coreNum;
-    int64_t usedCoreNum;
+    int64_t usedCoreNum;           // 实际kernel使用的核数，为max(simdUsedCoreNum, simtUsedCoreNum)的取值.
+    int64_t simdUsedCoreNum;       // simd搬运tiling侧估算需使用的核数
+    int64_t simtUsedCoreNum;       // simt计算tiling侧估算需使用的核数
     int64_t frontCoreNum;          // 前frontCoreNum个核每个多处理一个block分片
     int64_t blockSize;             // 表示切分的一个block分片中有多少个元素
     int64_t tailBlockSize;         // 表示尾块中有多少个元素

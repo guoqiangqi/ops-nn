@@ -120,7 +120,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::CopyTensor()
     // 尾块搬运
     offset = (loopSize - 1) * tilingData_->blockSize;
     int64_t dataLen = tilingData_->blockSize;
-    if (blockIdx_ == blockNum_ - 1) {
+    if (blockIdx_ == tilingData_->simdUsedCoreNum - 1) {
         dataLen = tilingData_->tailBlockSize;
     }
     CopyIn(offset, dataLen);

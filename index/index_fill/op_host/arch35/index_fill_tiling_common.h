@@ -76,7 +76,7 @@ protected:
 public:
     ge::DataType dtype_;
     uint64_t dtypeSize_ = 0;
-    uint64_t coreNum_ = 1;
+    int64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
     int64_t availableUb_ = 0;
     uint32_t sysWorkspaceSize_ = 0;
@@ -84,7 +84,7 @@ public:
 
 protected:
     IndexFillInputInfo inputData;
-    uint64_t usedCoreNum_ = 0;
+    int64_t usedCoreNum_ = 0;
 };
 
 ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context);

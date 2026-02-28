@@ -80,14 +80,16 @@ void IndexFillSimtTiling::DoUBTiling()
     }
 
     int64_t threadNum = MAX_THREAD_NUM;
-    int64_t simtUsedCoreNum = std::min(static_cast<int64_t>(coreNum_), inputData.numel / threadNum);
+    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
     while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
         threadNum = threadNum / 2;
-        simtUsedCoreNum = std::min(static_cast<int64_t>(coreNum_), inputData.numel / threadNum);
+        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
     }
 
     // 使用的核数取simdUsedCoreNum和simtUsedCoreNum的最大值
-    usedCoreNum_ = std::max(simdUsedCoreNum, simtUsedCoreNum);
+    simdUsedCoreNum_ = simdUsedCoreNum;
+    simtUsedCoreNum_ = simtUsedCoreNum;
+    usedCoreNum_ = std::max(simdUsedCoreNum_, simtUsedCoreNum_);
 }
 
 ge::graphStatus IndexFillSimtTiling::DoOpTiling()
@@ -124,8 +126,10 @@ void IndexFillSimtTiling::SetTilingData()
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
     tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
-    tilingData->coreNum = static_cast<int64_t>(coreNum_);
-    tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
+    tilingData->coreNum = coreNum_;
+    tilingData->usedCoreNum = usedCoreNum_;
+    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
+    tilingData->simtUsedCoreNum = simtUsedCoreNum_;
     tilingData->frontCoreNum = inputData.frontCoreNum;
     tilingData->blockSize = inputData.blockSize;
     tilingData->tailBlockSize = inputData.tailBlockSize;

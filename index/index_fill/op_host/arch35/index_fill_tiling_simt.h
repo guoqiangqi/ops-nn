@@ -40,6 +40,10 @@ protected:
 
 private:
     void DoUBTiling();
+
+private:
+    int64_t simdUsedCoreNum_ = 0;
+    int64_t simtUsedCoreNum_ = 0;
 };
 
 ge::graphStatus Tiling4IndexFillSupportSimt(gert::TilingContext* context);
