@@ -185,13 +185,13 @@ static void Tiling4NLLLossSimd(gert::TilingContext* context, NLLLossACTilingPara
     }
     uint32_t remain = tilingParams.tailSize % ALIGN_SIZE;
     tilingParams.padSize = remain == 0 ? 0 : ALIGN_SIZE - remain;
-    tilingParams.loopNum1 = std::pow(POW, (int32_t)(log2(tilingParams.loopInCore + 1)));
+    tilingParams.loopNum1 = std::pow(POW, static_cast<int32_t>(log2(tilingParams.loopInCore + 1)));
     tilingParams.tailNum1 = tilingParams.loopInCore + 1 - tilingParams.loopNum1;
     tilingParams.tailMoveSize =
         tilingParams.tailNum1 == 0 ? tilingParams.tailSize : tilingParams.mainReduceSize + tilingParams.tailSize;
-    tilingParams.tailMainReduceSize = std::pow(POW, (int32_t)(log2(tilingParams.tailMoveSize + tilingParams.padSize)));
+    tilingParams.tailMainReduceSize = std::pow(POW, static_cast<int32_t>(log2(tilingParams.tailMoveSize + tilingParams.padSize)));
     tilingParams.tailRemainSize = tilingParams.tailMoveSize + tilingParams.padSize - tilingParams.tailMainReduceSize;
-    tilingParams.loopNum3 = std::pow(POW, (int32_t)(log2(tilingParams.loopInCore)));
+    tilingParams.loopNum3 = std::pow(POW, static_cast<int32_t>(log2(tilingParams.loopInCore)));
     tilingParams.tailNum3 = tilingParams.loopInCore - tilingParams.loopNum3;
 
     tilingParams.coreNum =

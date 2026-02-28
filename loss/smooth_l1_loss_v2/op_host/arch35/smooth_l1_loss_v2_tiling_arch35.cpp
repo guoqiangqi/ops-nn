@@ -153,7 +153,7 @@ ge::graphStatus SmoothL1LossV2Tiling::RunTiling(const SmoothL1LossV2CompileInfo*
 {
     OP_CHECK_IF(
         CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
-    tiling = tilingContext->GetTilingData<SmoothL1LossV2TilingData>();
+    tiling = tilingContext->GetTilingData<SmoothL1LossV2::SmoothL1LossV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
