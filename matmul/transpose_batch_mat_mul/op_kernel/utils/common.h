@@ -13,10 +13,8 @@
  * \brief
  */
 
-#ifndef INCLUDE_COMMON_H
-#define INCLUDE_COMMON_H
-
-#define CONST_2 2
+#ifndef INCLUDE_KERNEL_UTILS_COMMON_H
+#define INCLUDE_KERNEL_UTILS_COMMON_H
 
 #define SET_FLAG(trigger, waiter, e) AscendC::SetFlag<AscendC::HardEvent::trigger##_##waiter>((e))
 #define WAIT_FLAG(trigger, waiter, e) AscendC::WaitFlag<AscendC::HardEvent::trigger##_##waiter>((e))
@@ -26,4 +24,12 @@
 #define FORCE_INLINE inline __attribute__((always_inline))
 #endif
 
-#endif
+namespace PpMatMulNS {
+struct MatCoord {
+    uint64_t m{0};
+    uint64_t k{0};
+    uint64_t n{0};
+};
+} // namespace PpMatMulNS
+
+#endif // INCLUDE_KERNEL_UTILS_COMMON_H
