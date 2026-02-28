@@ -849,7 +849,7 @@ struct Iterate {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
-                    if (unlikely(this->tiling_->wk == ONE_U32 && this->tiling_->hk == ONE_U32)) {
+                    if (unlikely(this->tiling_->wk == 1 && this->tiling_->hk == 1)) {
                         return true;
                     }
                     Compute<Intf>(self);

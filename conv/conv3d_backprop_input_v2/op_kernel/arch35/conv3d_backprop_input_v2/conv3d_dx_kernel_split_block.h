@@ -327,7 +327,7 @@ protected:
             CalBasicBlockCoreForSplitH(blockIdx, blockNum);
         } else {
             if ASCEND_IS_AIV {
-                if (unlikely(this->tiling_->wk == ONE_U32 && this->tiling_->hk == ONE_U32)) {
+                if (unlikely(this->tiling_->wk == 1 && this->tiling_->hk == 1)) {
                     if (GetAicBlockIdx() == 0 && GetSubBlockIdx() == 0) {
                         ClearWorkspace(this->dedx_.ctx.l0cOutWorkspace_[0]);
                     }
