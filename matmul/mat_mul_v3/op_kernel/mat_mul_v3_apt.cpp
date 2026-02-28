@@ -84,111 +84,110 @@ __global__ __aicore__ void mat_mul_v3(
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
 
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
-    using bLayout = std::conditional_t<
-        (format_x2 == CubeFormat::NZ), std::conditional_t<bTran, layout::Zn, layout::Nz>,
-        std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor> >;
-#endif
-
     REGISTER_TILING_DEFAULT(MatMulV3TilingDataCopy);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
     if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_K_EQUAL_ZERO &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        TPipe pipe;
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, cGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载模板切换基础API kernel实现
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) { // Fixpipe A全载fp16场景act kernel
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp16场景act kernel
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) { // Fixpipe A全载fp32场景切换act kernel
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp32场景切换act kernel
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_AB_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-#endif
+        // 定义L1和L0的TileShape
+        using L1TileShape = AscendC::Shape<_0, _0, _0>;
+        using L0TileShape = AscendC::Shape<_0, _0, _0>;
+
+        // 定义矩阵的类型和布局
+        using DTypeA = DTYPE_X1;
+        using DTypeB = DTYPE_X2;
+        using DTypeBias = DTYPE_BIAS;
+        using DTypeC = DTYPE_Y;
+
+        // using LayoutA = A_LAYOUT;
+        // using LayoutB = B_LAYOUT;
+        // using LayoutC = C_LAYOUT;
+
+        // 默认NDFormat连续 false  false
+        auto layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k));
+        auto layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n));
+        auto layoutC = AscendC::MakeLayout(AscendC::MakeShape(m, n));
+        // 如果是非连续输入,transpose场景   slice场景如何处理？
+        // viewshape=(b, m, k)   stride=(b*k, k, 1)
+        // 如果是true，则构造DNFormat  tuple
+        if constexpr (aTran) {
+            layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k), AscendC::MakeStride(1, m));
+        }
+        if constexpr (bTran) {
+            layoutB = AscendC::MakeLayout(AscendC::MakeShape((AscendC::MakeShape(k0, k1), AscendC::MakeShape(n0,n1)), AscendC::MakeStride(1, k));
+        }
+        // (K1, M1, M0, K0) == (COL1, ROW1, ROW0, COL0)
+        // shape((ROW0, ROW1), (COL0, COL1))
+        // stride((col0, ROW0*COL0), (1, ))
+        auto gmA = AscendC::MakeTensor(AscendC::MakeGmemPtr<DTypeA>(aGM), layoutA);
+        auto gmB = MakeTensor(MakeGmemPtr<DTypeB>(bGM), layoutB);
+        auto gmC = MakeTensor(MakeGmemPtr<DTypeC>(cGM), layoutC);
+        uint64_t tileNum = bs.GetLoopNum();
+        uint64_t blockNum = bs.GetBlockNum();
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            TileShape tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
+            TileCoord tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
+            // 由于尾块负载均衡，有多个不同的基本块，坐标需要元素的idx，不能是tile块的idx
+            // slice操作，获取小块，更新shape和地址，stride不变
+            auto gmBlockA = gmA(MakeCoord(Get<0>(tileCoord), 0), MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
+            auto gmBlockB = gmB(MakeCoord(0, Get<1>(tileCoord)), MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
+            auto gmBlockC =
+                gmC(MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)), MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
+            BlockMmad(gmBlockC, gmBlockA, gmBlockB, tileShape);
+        }
     }
+}
+BlockMmad(gmBlockC, gmBlockA, gmBlockB, tileShape)
+{
+    uint64_t curML1 = Get<MNK_M>(tileShape);
+    uint64_t curNL1 = Get<MNK_N>(tileShape);
+    uint64_t curML0 = Get<MNK_M0>(tileShape);
+    uint64_t curNL0 = Get<MNK_N0>(tileShape);
+    kL1_ = Min(k_, kL1_);
+
+    for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
+        curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
+        // L1用哪种layout，需要用户自己选择
+        // (ND2NZ) or (DN2ZN) or (DN2NZ) or (ND2ZN)
+        auto layoutAL1 = MakeNzLayout<DTypeA>(curML1, curKL1) or MakeZnLayout(curML1, curKL1);
+        auto layoutBL1 = MakeNzLayout<DTypeB>(curKL1, curNL1) or MakeZnLayout(curKL1, curNL1);
+        auto tensorAL1 = MakeTensor(MakeL1memPtr<DTypeA>(0), layoutAL1);
+        auto tensorBL1 = MakeTensor(MakeL1memPtr<DTypeB>(256 * 128 or 384 * 1024), layoutBL1);
+
+        // 先slice，再随路copy,接口不传坐标，从src中获取shape
+        auto gmTileA = gmBlockA(MakeCoord(0, iter0 * kL1_), MakeShape(curML1, curKL1));
+        Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorAL1, gmTileA);
+        // 也可以不做slice，接口中传入坐标，src为大shape，dst为小shape，通过坐标和shape判断是否是尾块
+        Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorAL1, gmTileA, MakeCoord(0, iter0 * kL1_));
+
+        // 先slice，再随路copy
+        auto gmTileB = gmBlockB(MakeCoord(iter0 * kL1_, 0), MakeShape(curKL1, curNL1));
+        // auto gmTileB = Slice(gmBlockB, MakeCoord(iter0 * kL1_, 0), MakeShape(curKL1, curNL1));
+        Copy(CopyAtom<CopyTraits<CopyGM2L1>>{}, tensorBL1, gmTileB);
+        // 新增tag
+        // 新增 copy();
+
+        uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
+        for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
+            uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
+            // 直接送给接口，接口内部会向上取整，做对齐，伪量化A16W4   A8W4
+            auto layoutAL0 = MakeNzLayout<float>(curML0, curK0);
+            auto layoutBL0 = MakeZnLayout<DTypeB>(curK0, curNL0);
+            auto layoutL0C = MakeL0CLayout<float>(curML0, curNL0); // 16*16的分型
+            auto tensorAL0 = MakeTensor(MakeL0AmemPtr<DTypeA>(Ping or Pong), layoutAL0);
+            auto tensorBL0 = MakeTensor(MakeL0BmemPtr<DTypeB>(Ping or Pong), layoutBL0);
+            auto tensorL0C = MakeTensor(MakeL0CmemPtr<DTypeC>(Ping or Pong), layoutL0C);
+
+            Copy(
+                CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1,
+                MakeCoord(0, iter1 * curK0));
+            Copy(CopyAtom<CopyTraits<CopyL12L0>>{}, tensorBL0, tensorBL1, MakeCoord(iter1 * curK0, 0));
+            // 实际的m/k/n    参数是否可灵活从编译时改成运行时
+            Mmad(tensorL0C, tensorAL0, tensorBL0, params);
+        }
+    }
+    // 数据搬出到GM或者ub
+    Copy(CopyAtom<CopyTraits<CopyL0C2GM, FixpipeTraitDefault>>{}, gmBlockC, tensorL0C, MakeCoord(0, 0));
 }
