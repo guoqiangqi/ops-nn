@@ -30,9 +30,6 @@
 
 namespace AscendC {
 
-// Use Catlass namespace
-template<typename T> using GlobalTensor = Catlass::AscendC::GlobalTensor<T>;
-
 template<FusedOpType OpType>
 struct EpilogueTypeTraits;
 
@@ -359,15 +356,23 @@ private:
         uint64_t mBaseTail = m_ - (block_.params_.mTotalCnt - 1) * singleCoreM_;
         uint64_t nBaseTail = n_ - (block_.params_.nTotalCnt - 1) * singleCoreN_;
 
+        uint64_t baseMNext = 0;
+        uint64_t baseNNext = 0;
+
         if (isNextMBlockTail && isNextNBlockTail) {
-            Catlass::GemmCoord actualShapeNext(mBaseTail, nBaseTail, ka_); 
+            baseMNext = mBaseTail;
+            baseNNext = nBaseTail;
         } else if (isNextMBlockTail) {
-            Catlass::GemmCoord actualShapeNext(mBaseTail, baseN, ka_); 
+            baseMNext = mBaseTail;
+            baseNNext = baseN;
         } else if (isNextNBlockTail) {
-            Catlass::GemmCoord actualShapeNext(baseM, nBaseTail, ka_); 
+            baseMNext = baseM;
+            baseNNext = nBaseTail;
         } else {
-            Catlass::GemmCoord actualShapeNext(baseM, baseN, ka_); 
+            baseMNext = baseM;
+            baseNNext = baseN;
         }
+        Catlass::GemmCoord actualShapeNext(baseMNext, baseNNext, ka_); 
         
         // Create offsets for the current block
         Catlass::MatrixCoord offsetA(0, 0);
