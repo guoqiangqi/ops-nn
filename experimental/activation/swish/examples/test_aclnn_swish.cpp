@@ -84,7 +84,8 @@ int main() {
   aclTensor* out = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
-  double scale = 1.1;
+  float scaleValue = 1.1f;
+  aclScalar* scale = aclCreateScalar(&scaleValue, aclDataType::ACL_FLOAT);
 
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -125,6 +126,7 @@ int main() {
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(out);
+  aclDestroyScalar(scale);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
