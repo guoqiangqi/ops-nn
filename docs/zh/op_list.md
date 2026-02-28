@@ -306,7 +306,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_grad/README.md">logsoftmax_grad</a></td>
+    <td><a href="../../activation/log_softmax_grad/README.md">logsoftmax_grad</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -316,7 +316,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_v2/README.md">logsoftmax_v2</a></td>
+    <td><a href="../../activation/log_softmax_v2/README.md">logsoftmax_v2</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -356,23 +356,23 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_reduce/README.md">prelu_grad_reduce</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_reduce/README.md">p_relu_grad_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_update/README.md">prelu_grad_update</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_update/README.md">p_relu_grad_update</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2456,6 +2456,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/instance_norm/README.md">instance_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于执行Instance Normalization（实例归一化）操作。相比BatchNorm算子，InstanceNorm在每个样本的实例上进行归一化，而不是在整个批次上进行归一化，这使得该函数更适合处理图像等数据。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/instance_norm_v3/README.md">instance_norm_v3</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2463,16 +2473,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/kv_rms_norm_rope_cache/README.md">kv_rms_norm_rope_cache</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。</td>
   </tr>
   <tr>
     <td>norm</td>

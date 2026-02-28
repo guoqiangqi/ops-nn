@@ -806,6 +806,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -1088,8 +1089,9 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         selfCast = executor->CreateView(
             self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
         selfCast = SetTensorToNDFormat(selfCast);
+        CHECK_RET(selfCast != nullptr, nullptr);
     } else {
-        auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
+        selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCast != nullptr, nullptr);
     }
     auto mat2Cast = mat2;
@@ -1097,6 +1099,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -1124,7 +1127,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     }
     auto selfTransdata = selfReshape;
     if (static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
-        auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
+        selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
         CHECK_RET(selfTransdata != nullptr, nullptr);
     }
     auto mat2Transdata = mat2Reshape;
@@ -1156,7 +1159,7 @@ const aclTensor* ExecBmmOpV2(
     return ExecBmmOpWithBiasV2(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-const bool checkFusedmm(
+bool checkFusedmm(
     const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta,
     int8_t cubeMathType, bool& isNeedSwapInnerTwoDim)
 {
@@ -1221,6 +1224,7 @@ const aclTensor* ExecFusedmmOp(
     mat2Cast = executor->CreateView(
         contiguousMat2, contiguousMat2->GetViewShape(), contiguousMat2->GetStorageShape(),
         contiguousMat2->GetViewStrides(), contiguousMat2->GetViewOffset());
+    CHECK_RET(mat2Cast != nullptr, nullptr);
     mat2Cast = SetTensorToNDFormat(mat2Cast);
 
     // 处理self

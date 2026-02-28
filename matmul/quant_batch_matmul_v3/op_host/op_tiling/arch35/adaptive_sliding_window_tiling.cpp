@@ -18,7 +18,7 @@
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 #include "op_cache_tiling.h"
 #include "log/log.h"
-#include "common/inc/error_util.h"
+#include "error_util.h"
 #include "adaptive_sliding_window_tiling.h"
 
 using Ops::NN::MathUtil;
@@ -74,6 +74,9 @@ constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32 * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64 * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
 constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
+
+// 控核比例
+constexpr uint32_t CORE_RATIO = 2;
 } // namespace
 
 namespace optiling {
@@ -170,8 +173,26 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
+bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
+{
+    auto aicNum = compileInfo_.aicNum;
+    auto aivNum = compileInfo_.aivNum;
+    bool isScaleVecPostProcess = inputParams_.isPerChannel &&
+                                 !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+    if ((isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock) && aivNum != CORE_RATIO * aicNum) {
+        OP_LOGE(inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
 {
+    SetBf16Compat();
+    if (!CheckCoreNum()) {
+        OP_LOGE(inputParams_.opName, "CheckCoreNum fail.");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(inputParams_.opName, "DoOpTiling of adaptive sliding window tiling strategy.");
     if (!AnalyseSlidingWinInfo()) {
         OP_LOGE(inputParams_.opName, "DoOpTiling fail");
@@ -182,7 +203,6 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
         OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock fail");
         return ge::GRAPH_FAILED;
     }
-    SetBf16Compat();
     CalL1Tiling();
     if (inputParams_.isPertoken) {
         CalcUbTiling();
@@ -666,9 +686,43 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
     basicTiling_.stepKb = basicTiling_.depthB1 == 1U ? basicTiling_.depthB1 : basicTiling_.depthB1 / DB_SIZE;
 }
 
+bool AdaptiveSlidingWindowTiling::isA8W8GB() const
+{
+    if (context_ == nullptr) {
+        OP_LOGE(inputParams_.opName, "context_ is nullptr.");
+        return false;
+    }
+    auto* platformInfoPtr = context_->GetPlatformInfo();
+    if (platformInfoPtr == nullptr) {
+        OP_LOGE(inputParams_.opName, "platformInfoPtr is nullptr.");
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
+    auto x1Shape = context_->GetInputShape(GetX1Idx());
+    auto x2Shape = context_->GetInputShape(GetX2Idx());
+    auto x1ScaleShape = context_->GetOptionalInputShape(GetPertokenIdx());
+    auto x2ScaleShape = context_->GetOptionalInputShape(GetScaleIdx());
+    if (x1ScaleShape == nullptr || x2ScaleShape == nullptr) {
+        OP_LOGD(inputParams_.opName, "x1ScaleShape or x2ScaleShape is nullptr.");
+        return false;
+    }
+    auto x1OriginShapeLen = x1Shape->GetOriginShape().GetDimNum();
+    auto x2OriginShapeLen = x2Shape->GetOriginShape().GetDimNum();
+    auto x1ScaleOriginShapeLen = x1ScaleShape->GetOriginShape().GetDimNum();
+    auto x2ScaleOriginShapeLen = x2ScaleShape->GetOriginShape().GetDimNum();
+    // 检查是否符合A8W8GB量化场景
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510 &&
+           inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+           inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
+           inputParams_.cDtype == ge::DT_BF16 &&
+           ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias) &&
+           x1OriginShapeLen == x1ScaleOriginShapeLen && x2OriginShapeLen == x2ScaleOriginShapeLen;
+}
+
 void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Size)
 {
-    if (inputParams_.isMxPerGroup) {
+    if (inputParams_.isMxPerGroup || isA8W8GB()) {
         uint64_t baseASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
