@@ -47,6 +47,7 @@ public:
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-06);
         this->Attr("num_iters").AttrType(OPTIONAL).Int(20);
         this->Attr("out_flag").AttrType(OPTIONAL).Int(0);
+
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -54,8 +55,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("op.pattern", "formatAgnostic")
-            .ExtendCfgInfo("opFile.value", "mhc_sink_horn");
-        this->AICore().AddConfig("ascend950");
+            .ExtendCfgInfo("opFile.value", "mhc_sinkhorn_apt");
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 
