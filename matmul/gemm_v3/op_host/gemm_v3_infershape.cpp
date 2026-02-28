@@ -35,6 +35,7 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
     auto shape_c = context->GetOptionalInputShape(kMatmulV2MinShapeSize);
     auto shape_out = context->GetOutputShape(kOutputIdx);
     auto attrs = context->GetAttrs();
+    auto dtype_c = context->GetInputDesc(kMatmulV2MinShapeSize)->GetDataType();
     // 当前仅支持累加场景，shape_c不支持为空
     OP_CHECK_IF(
         shape_a == nullptr || shape_b == nullptr || shape_c == nullptr || shape_out == nullptr || attrs == nullptr,
@@ -45,10 +46,12 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
     OP_CHECK_IF(
         alpha == nullptr || beta == nullptr, CUBE_INNER_ERR_REPORT(op_name, "gemmv3 attribute is null"),
         return ge::GRAPH_FAILED);
-    // 校验alpha和beta是否等于1.0f
-    OP_CHECK_IF(
-        std::abs(*alpha - 1.0f) > epsilon || std::abs(*beta - 1.0f) > epsilon,
-        CUBE_INNER_ERR_REPORT(op_name, "alpha and beta must be 1.0"), return ge::GRAPH_FAILED);
+    if (dtype_c == ge::DT_FLOAT) {
+        // 校验alpha和beta是否等于1.0f
+        OP_CHECK_IF(std::abs(*alpha - 1.0f) > epsilon || std::abs(*beta - 1.0f) > epsilon,
+                    CUBE_INNER_ERR_REPORT(op_name, "alpha and beta must be 1.0"),
+                    return ge::GRAPH_FAILED);
+    }
     const bool* trans_a = attrs->GetAttrPointer<bool>(2);
     const bool* trans_b = attrs->GetAttrPointer<bool>(3);
     const bool* enable_hf32 = attrs->GetAttrPointer<bool>(4);
