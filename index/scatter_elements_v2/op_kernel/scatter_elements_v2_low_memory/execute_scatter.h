@@ -25,6 +25,27 @@ namespace ScatterElementsV2NS {
 using namespace AscendC;
 constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
 
+// 宏函数：执行转置操作
+#define EXECUTE_TRANSPOSE_OPERATION(obj, srcGm, dstGm, dim0, dim1, start, size) \
+    do { \
+        obj.SetCoreId(coreId); \
+        obj.Init(srcGm, dstGm, this->allUbLocal); \
+        obj.SetShape(dim0, dim1, start, size); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
+// 宏函数：执行scatter操作
+#define EXECUTE_SCATTER_OPERATION(obj, xGm, indicesGm, updatesGm, size, dim0) \
+    do { \
+        obj.Init(xGm, indicesGm, updatesGm, this->allUbLocal); \
+        obj.SetXInfo(size, dim0); \
+        obj.SetIndicesInfo(size, this->indicesDim0); \
+        obj.SetUpdatesInfo(size, this->updatesDim0); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
 template <typename T, typename U>
 class ExecuteScatter {
 public:
@@ -103,39 +124,24 @@ public:
             updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * this->xDim0 * sizeof(Q) +
                                                                      partSize * this->indicesDim0 * sizeof(int32_t)));
             // 先转置var
-            transposeVarTileForward.SetCoreId(coreId);
-            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.Process();
+            EXECUTE_TRANSPOSE_OPERATION(transposeVarTileForward, this->xGm, xDstGm, this->xDim0, this->xDim1, i * partSize, tileSize);
+            
             // 再转置indices
-            transposeIndicesTileForward.SetCoreId(coreId);
-            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
-            transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            transposeIndicesTileForward.Process();
+            EXECUTE_TRANSPOSE_OPERATION(transposeIndicesTileForward, this->indicesGm, indicesDstGm, this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+            
             // 最后转置updates
-            transposeUpdatesTileForward.SetCoreId(coreId);
-            transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
-            transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
-            transposeUpdatesTileForward.SetCoreNums(this->coreNums);
-            transposeUpdatesTileForward.Process();
+            EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+            
             SyncAll(); // todo: tiling里需要做相应的设置
+            
             // 最后scatter
-            scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElementsMteBase.SetXInfo(tileSize, this->xDim0);
-            scatterElementsMteBase.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElementsMteBase.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElementsMteBase.SetCoreNums(this->coreNums);
-            scatterElementsMteBase.Process();
+            EXECUTE_SCATTER_OPERATION(scatterElementsMteBase, xDstGm, indicesDstGm, updatesDstGm, tileSize, this->xDim0);
+            
             SyncAll();
+            
             // 最后转置回来
             coreId = 0;
-            transposeDataTileBackward.SetCoreId(coreId);
-            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
-            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
-            transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.Process();
+            EXECUTE_TRANSPOSE_OPERATION(transposeDataTileBackward, xDstGm, this->xGm, tileSize, this->xDim0, i * partSize, this->xDim1);
         }
 
     }
