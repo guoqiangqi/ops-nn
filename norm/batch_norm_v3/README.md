@@ -49,7 +49,7 @@
       <ul><li>进行批量归一化的输入张量，对应公式中的`x`。</li><li>shape支持4D、5D。</li></ul>
       </td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW/NHWC/NCDHW/NDHWC</td>NHWC/NDHWC
+      <td>NCHW/NHWC/NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>weight</td>
@@ -98,7 +98,7 @@
     <tr>
       <td>is_training</td>
       <td>可选属性</td>
-      <td><ul><li>标记是否训练场景，true表示训练场景，false表示推理场景。</li><li>默认值为true。</li></ul></td><!--当前仅支持配置为true的场景。-->
+      <td><ul><li>标记是否训练场景，true表示训练场景，false表示推理场景。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -107,7 +107,7 @@
       <td>输出</td>
       <td><ul><li>表示批量归一化后的输出结果，对应公式中的`y`。</li><li>数据类型、数据格式、shape与输入x保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW/NHWC/NCDHW/NDHWC</td>/NHWC/NDHWC
+      <td>NCHW/NHWC/NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>running_mean</td>

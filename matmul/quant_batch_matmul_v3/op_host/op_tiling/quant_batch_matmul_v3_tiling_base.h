@@ -20,7 +20,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 
@@ -213,7 +213,7 @@ protected:
     template <typename T>
     T GetShapeWithDataType(T size, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ) {
+        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
             return size + size;
         } else {
             return size / static_cast<T>(ge::GetSizeByDataType(dtype));
@@ -223,7 +223,7 @@ protected:
     template <typename T>
     T GetSizeWithDataType(T shape, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
+        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4) {
             return (shape + 1) >> 1;
         } else {
             return shape * static_cast<T>(ge::GetSizeByDataType(dtype));

@@ -1186,7 +1186,6 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
                                            const aclIntArray *dilation, int groups, const aclIntArray *outputPadding,
                                            bool useHf32, aclTensor *&output, aclOpExecutor *executor)
 {
-    L0_DFX(ConvTranspose3dWithFlag, input, weight, bias, stride, padding, dilation, groups, outputPadding, useHf32);
     const char *dataFormat = "NCDHW"; // 由于transpose中infershape的逻辑只支持dataformat为‘NCHW’,而不是input的GetOriginalForamt
     const int64_t hf32 = useHf32 ? 0x40 : 0x00;
     aclIntArray *stride5;
@@ -1252,6 +1251,7 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
         const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
     }
 
+    L0_DFX(ConvTranspose3dWithFlag, input, weight, bias, stride, padding, dilation, groups, outputPadding, useHf32);
     // 将inputSize刷新成预期的out的shape
     auto outputShapeVector = op::ToShapeVector(output->GetViewShape());
     inputSize = InitializeTensor(outputShapeVector, executor, input);
@@ -1263,9 +1263,10 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     if (groups > 1 || params.input->GetDataType() == DataType::DT_FLOAT ||
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) ||
         IsConv3DTransposeUseV2(params)) {
+        OP_LOGD("conv3dtranspose: useHf32 is: %d, hf32 is %ld", useHf32, hf32);
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr),
                                           OP_OUTPUT(output), OP_ATTR(stride5, pad5, dilation5, groups,
-                                          dataFormat, outputPad5, 0, paddingP, hf32),
+                                          dataFormat, outputPad5, 0, useHf32, paddingP, hf32),
                                           OP_MODE(execMode));
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),

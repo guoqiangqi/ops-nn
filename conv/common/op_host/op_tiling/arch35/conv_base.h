@@ -16,27 +16,15 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_BASE_H
 
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "log/log.h"
 #include "../cube_tiling.h"
 #include "conv_base_utils.h"
 #include "conv_api_tiling_util.h"
-#include "conv_base_blockdim_decision.h"
+#include "conv_base_numblocks_decision.h"
 #include "conv_template_utils.h"
 namespace optiling {
 namespace conv_ops_tiling {
-
-static std::map<NpuArch, std::string> socNameTab = {
-    {NpuArch::DAV_3510, "Ascend950"},
-    {NpuArch::DAV_5102, "MC62CM12A"}
-};
-
-static std::map<string, NpuArch> socConvertMap = {
-    {"DAV_3510", NpuArch::DAV_3510},
-    {"Ascend950", NpuArch::DAV_3510},
-    {"MC62CM12AA", NpuArch::DAV_5102},
-    {"DAV_5102", NpuArch::DAV_5102}
-};
 
 static std::map<ge::DataType, std::string> dtypeToStrTab = {
     {ge::DataType::DT_FLOAT, "float32"}, {ge::DataType::DT_FLOAT16, "float16"},
@@ -307,7 +295,6 @@ public:
     void ConvBaseInitFeatureFlag(const ConvAscendcFeatureFlag featureFlagInfo);
     void InitGroupInfo(ConvOriGroupInfo convOriGroupInfo,
                        ConvOptGroupInfo convOptGroupInfo);
-    void InitBlockDimConstParas();
     void UpdateFlagInfo(const ConvAscendcTilingFlag& flagInfo);
     void updatePlatformInfoFromOpInfo();
 

@@ -15,7 +15,7 @@
 #include "transpose_batch_mat_mul_base_tiling.h"
 #include "util/math_util.h"
 #include "log/log.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "error_util.h"
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
@@ -37,6 +37,7 @@ constexpr size_t KA_IDX = 2;
 constexpr size_t KB_IDX = 1;
 constexpr size_t N_IDX = 2;
 constexpr size_t BIAS_IDX = 2;
+constexpr size_t SCALE_IDX = 3;
 constexpr uint64_t BLOCK_CUBE = 16;
 constexpr uint64_t NO_BATCH_SHAPE_DIM = 2;
 constexpr uint64_t ONE_BATCH_SHAPE_DIM = 3;
@@ -47,6 +48,7 @@ constexpr uint64_t DEFAULT_SIZE = 32;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256;
+constexpr uint64_t kSupportedInnerAxis = 65536;
 }  // namespace
 
 
@@ -234,9 +236,8 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo &runInfo,
 
 void TransposeBatchMatMulBaseTiling::ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN)
 {
-    uint64_t baseKAlignNum = (!args_.isATrans && args_.isBTrans) ?
-                                GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
-                                GetAlignNumWithDataType(DEFAULT_SIZE, args_.aType);
+    uint64_t baseKAlignNum =
+        (!args_.isATrans && args_.isBTrans) ? GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) : BLOCK_CUBE;
     uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
     uint64_t maxBaseK =
         GetAlignNumWithDataType(compileInfo_.l0ASize / NUM_TWO, args_.aType) / std::max(tempBaseM, tempBaseN);
@@ -380,7 +381,7 @@ bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const {
 }
 
 ge::graphStatus TransposeBatchMatMulBaseTiling::PostTiling()
-{   
+{
     size_t tilingDataSize = sizeof(TBMMTilingData);
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
                     OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
@@ -421,6 +422,12 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::CheckArgs()
     idx++;
     if (context_->GetOptionalInputShape(2)!= nullptr) { // bias是第2入参
         args_.hasBias = true;
+    }
+    auto* shape_scale = context_->GetOptionalInputShape(SCALE_IDX);
+    if (shape_scale != nullptr) {
+        OP_TILING_CHECK(shape_scale->GetShape().GetDim(0) >= kSupportedInnerAxis,
+                        CUBE_INNER_ERR_REPORT(args_.opName, "batch mul n should be less than 65536."),
+                        return ge::GRAPH_FAILED);
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_,
@@ -607,8 +614,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     uint64_t input_batch = batchInfo_.batchC;
     uint64_t input_k = args_.kValue;
     uint64_t input_n = args_.nValue;
-    uint64_t alignLen = 256UL / dtypeSize;
-    bool support_k_n = (input_k % alignLen == 0UL) && (input_n % alignLen == 0UL);
+    bool support_k_n = (input_k % BLOCK_CUBE == 0UL) && (input_n % BLOCK_CUBE == 0UL);
     bool support_batch_m = true;
 
     if (transA_ == 213UL) { //213 指的是 {1,0,2} 转置

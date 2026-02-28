@@ -187,6 +187,7 @@ aclnnStatus ComputeAddRmsNorm(
     yComputeOut = std::get<IDX_0>(AddRmsNormOuts);
     rstdComputeOut = std::get<IDX_1>(AddRmsNormOuts);
     xComputeOut = std::get<IDX_2>(AddRmsNormOuts);
+    CHECK_RET(yComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将 yComputeOut 结果拷贝到 y 上
     auto viewCopyYResult = l0op::ViewCopy(yComputeOut, outputTensor.yOut, executor);
@@ -227,15 +228,6 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
     int64_t mode = AddRmsNormACLNN::ADD_RMS_NORM_MODE; // 0为addrmsnorm，1为preRmsNorm, 2为postRmsNorm
     auto ret = CheckParams(inputTensorOri, outputTensor, mode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    // 支持空tensor
-    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || yOut->IsEmpty();
-    if (anyEmptyTensor) {
-        OP_LOGW("Got empty tensor in aclnnAddRmsNorm!");
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验
     auto x1Cont = l0op::Contiguous(x1, uniqueExecutor.get());
