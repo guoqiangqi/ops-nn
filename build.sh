@@ -23,7 +23,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
-  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "bisheng_flags=" "tiling_key="
+  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "bisheng_flags=" "tiling_key=" "kernel_template_input="
 )
 
 source "./install_deps.sh"
@@ -160,6 +160,7 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling key for kernel precompiled file"
+        echo "    --kernel_template_input=kerneltemplateinput1,kerneltemplateinput2      Specify kernel template input for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
@@ -168,6 +169,7 @@ usage() {
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=add --bisheng_flags=ccec_g,oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --tiling_key=000001,020051"
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
         return
         ;;
       opkernel)
@@ -182,6 +184,7 @@ usage() {
         echo "    --no_force             Don't force dependency installation"
         echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling (comma-separated for multiple)"
+        echo "    --kernel_template_input=kerneltemplateinput1,kerneltemplateinput2      Specify kernel template input for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
@@ -189,6 +192,7 @@ usage() {
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --bisheng_flags=ccec_g,oom"
         echo "    bash build.sh --opkernel --soc=ascend950 --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=000001,020051"
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
         return
         ;;
       opkernel_aicpu)
@@ -364,6 +368,7 @@ usage() {
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
   echo "    --tiling_key Specify tiling key, like: --tiling_key=000001,020051"
+  echo "    --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
   echo "to be continued ..."
 }
 
@@ -469,6 +474,13 @@ check_param() {
   if [ -n "$TILING_KEY" ]; then
     if [[ -z "${COMPILED_OPS}" || "$COMPILED_OPS" == *","* ]]; then
       echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
+      exit 1
+    fi
+  fi
+
+  if [ -n "$KERNEL_TEMPLATE_INPUT" ]; then
+    if [[ -z "${COMPILED_OPS}" || "$COMPILED_OPS" == *","* ]]; then
+      echo "[ERROR] --kernel_template_input must be used with --ops= and can only specify a single operator"
       exit 1
     fi
   fi
@@ -611,6 +623,7 @@ checkopts() {
   USE_CMD="$*"
   BISHENG_FLAGS=""
   TILING_KEY=""
+  KERNEL_TEMPLATE_INPUT=""
 
   BUILD_TYPE="Release"
   ENABLE_MSSANITIZER=FALSE
@@ -787,6 +800,9 @@ checkopts() {
           ;;
         tiling_key=*)
           TILING_KEY=${OPTARG#*=}
+          ;;
+        kernel_template_input=*)
+          KERNEL_TEMPLATE_INPUT=${OPTARG#*=}
           ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
         noaicpu) NO_AICPU=TRUE ;;
@@ -975,6 +991,9 @@ assemble_cmake_args() {
   fi
   if [[ "x$BISHENG_FLAGS" != "x" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
+  fi
+  if [[ "x$KERNEL_TEMPLATE_INPUT" != "x" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_TEMPLATE_INPUT=${KERNEL_TEMPLATE_INPUT}"
   fi
 }
 

@@ -83,6 +83,7 @@ set(VENDOR_NAME
     CACHE STRING "vendor name")
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
 set(TILING_KEY "" CACHE STRING "tiling key")
+set(KERNEL_TEMPLATE_INPUT "" CACHE STRING "kernel template input")
 
 if(NOT ${BUILD_MODE} STREQUAL "" AND NOT ${BUILD_MODE} STREQUAL "FALSE")
   set(COMPILE_OP_MODE ${BUILD_MODE})

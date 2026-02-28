@@ -61,3 +61,4 @@ bash build.sh --help
 | --cann_3rd_lib_path| 可选   | 离线编译场景下第三方库存放的目录。                                                   |
 | --bisheng_flags  | 可选     | 指定毕昇编译器编译参数，多个编译参数用英文逗号“,”分隔，不可与--mssanitizer、--oom、--dump_cce同时使用。     |
 | --tiling-key     | 可选     | 指定编译kernel时的tilingkey，多个tilingkey用英文逗号“,”分隔，与--ops同时使用且只能指定一个算子。     |
+| --kernel-template-input    | 可选     | 指定编译kernel时的kernel模板，多个模板用英文逗号“,”分隔，与--ops同时使用且只能指定一个算子。     |

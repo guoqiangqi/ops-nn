@@ -94,7 +94,7 @@ main() {
   echo "[INFO] excute file: $0"
   if [ $# -lt 7 ]; then
     echo "[ERROR] input error"
-    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} bisheng_flags={bisheng_flags} tiling_key={tiling_key}"
+    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} bisheng_flags={bisheng_flags} tiling_key={tiling_key} kernel_template_input={kernel_template_input}"
     exit 1
   fi
   local workdir=$(
@@ -113,6 +113,7 @@ main() {
   local enable_dump_cce=$7
   local bisheng_flags="${8#*=}"
   local tiling_key="${9#*=}"
+  local kernel_template_input="${10#*=}"
   local is_need_gen_opc_info=TRUE
   local python_arg=${HI_PYTHON}
   if [ "${python_arg}" = "" ]; then
@@ -282,34 +283,52 @@ main() {
         else
           cmd="asc_opc ${op_python_path} --main_func=${op_func} --input_param=${new_file} --soc_version=${opc_soc_version} --output=${binary_bin_path} --impl_mode=${impl_mode} ${simplified_key_param} --op_mode=dynamic"
         fi
-
-        echo "bisheng_flags is: ${bisheng_flags}"
-        if [[ -n "$bisheng_flags" ]]; then
-          cmd="${cmd} --op_debug_config=${bisheng_flags}"
-        else
-          op_debug_configs=()
-          if [ "${enable_oom}" = "TRUE" ]; then
-            op_debug_configs+=("oom")
-          fi
-          if [ "${enable_dump_cce}" = "TRUE" ]; then
-            op_debug_configs+=("dump_cce")
-            cmd="${cmd} --debug_dir=${output_path}/kernel_metas"
-          fi
-          if [ ${#op_debug_configs[@]} -gt 0 ]; then
-            OLD_IFS="${IFS}"
-            IFS=','
-            cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
-            IFS="$OLD_IFS"
-          fi
+        op_debug_configs=()
+        if [ "${enable_oom}" = "TRUE" ]; then
+          op_debug_configs+=("oom")
         fi
+        if [ "${enable_dump_cce}" = "TRUE" ]; then
+          op_debug_configs+=("dump_cce")
+          cmd="${cmd} --debug_dir=${output_path}/kernel_metas"
+        fi
+        if [ ${#op_debug_configs[@]} -gt 0 ]; then
+          OLD_IFS="${IFS}"
+          IFS=','
+          cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
+          IFS="$OLD_IFS"
+        fi
+
         if [[ "$cmd" == *"dump_cce"* ]]; then
           cmd="${cmd} --debug_dir=${output_path}/kernel_metas"
         fi
-
         if [[ -n "$tiling_key" ]]; then
           echo "tiling_key is: ${tiling_key}"
           cmd="${cmd} --tiling_key=${tiling_key}"
         fi
+        if [[ -n "$kernel_template_input" ]]; then
+          echo "kernel_template_input is: ${kernel_template_input}"
+          cmd="${cmd} --kernel_template_input=${kernel_template_input}"
+        fi
+        # echo "bisheng_flags is: ${bisheng_flags}"
+        # if [[ -n "$bisheng_flags" ]]; then
+        #   cmd="${cmd} --op_debug_config=${bisheng_flags}"
+        # else
+        #   op_debug_configs=()
+        #   if [ "${enable_oom}" = "TRUE" ]; then
+        #     op_debug_configs+=("oom")
+        #   fi
+        #   if [ "${enable_dump_cce}" = "TRUE" ]; then
+        #     op_debug_configs+=("dump_cce")
+        #     cmd="${cmd} --debug_dir=${output_path}/kernel_metas"
+        #   fi
+        #   if [ ${#op_debug_configs[@]} -gt 0 ]; then
+        #     OLD_IFS="${IFS}"
+        #     IFS=','
+        #     cmd="${cmd} --op_debug_config=${op_debug_configs[*]}"
+        #     IFS="$OLD_IFS"
+        #   fi
+        # fi
+
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
         cmd="${python_arg} gen_output_json.py ${new_file} ${binary_bin_path} ${binary_compile_json_file}"
