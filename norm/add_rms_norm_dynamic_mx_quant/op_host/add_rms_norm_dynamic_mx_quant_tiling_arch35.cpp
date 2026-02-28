@@ -347,9 +347,15 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(AddRmsNormDynamicMxQuant)
-    .Tiling(TilingAddRmsNormDynamicMxQuant);
+ge::graphStatus TilingPrepare4AddRmsNormDynamicMxQuant(gert::TilingParseContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "TilingPrepare4AddRmsNormDynamicMxQuant entering.");
+    return ge::GRAPH_SUCCESS;
+}
 
+IMPL_OP_OPTILING(AddRmsNormDynamicMxQuant)
+    .Tiling(TilingAddRmsNormDynamicMxQuant)
+    .TilingParse<AddRmsNormDynamicMxQuantCompileInfo>(TilingPrepare4AddRmsNormDynamicMxQuant);
 } // namespace optiling
 
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_ARCH35_H_
