@@ -147,14 +147,14 @@ public:
     }
 
     __aicore__ inline void ProcessLastDim() {
-        // batchSize = 1
-        // ScatterElementsMteBase<T, U> scatterElementsMteBase;
-        // scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-        // scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
-        // scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-        // scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-        // scatterElementsMteBase.SetCoreNums(this->coreNums);
-        // scatterElementsMteBase.Process();
+        batchSize = 1;
+        ScatterElementsMteBase<T, U> scatterElementsMteBase;
+        scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+        scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
+        scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+        scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+        scatterElementsMteBase.SetCoreNums(this->coreNums);
+        scatterElementsMteBase.Process();
     }
 
 private:

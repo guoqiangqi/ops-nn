@@ -171,6 +171,13 @@ public:
         DataCopyPad(indicesLocalTensorU[dst], this->indicesGm[src], copyParams, padParams);
         if constexpr (std::is_same<U, int64_t>::value) {
             this->PIPE_MTE2_S();
+            for (uint64_t i = 0; i < rows; i++) {
+                uint64_t aligned = 32 / sizeof(U);
+                uint64_t colAligned = (cols + aliged - 1) / aliged * aliged;
+                uint64_t dst = i * colAligned;
+                uint64_t src = i * ((colAligned * sizeof(U) + 32 - 1) / 32 * 32) / sizeof(int32_t);
+                DataCopyPad(indicesLocalTensorU[dst], indicesLocalTensorU[src], copyParams, padParams); s
+            }
             Cast(this->indicesLocalTensor, indicesLocalTensorU, RoundMode::CAST_NONE, INDICES_LOCAL_LENGTH);
             this->PIPE_V_S();
         }
@@ -210,7 +217,7 @@ public:
         this->tasksBlocks = this->coreTasks / this->tasksBlockSize;
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
-        uint64_t aligned = 32 / sizeof(int32_t);
+        uint64_t aligned = 32 / sizeof(U);
         this->rowBlockSize = INDICES_LOCAL_LENGTH / this->tasksBlockSize; // 用空间除以行数，得到一次可以搬入多长的索引块。
         this->rowBlockSize = ((this->rowBlockSize + aligned - 1) / aligned) * aligned;
         this->rowBlocks = this->indicesDim1 / this->rowBlockSize;
