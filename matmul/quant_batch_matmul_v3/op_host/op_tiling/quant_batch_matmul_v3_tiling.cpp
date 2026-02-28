@@ -1551,9 +1551,9 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    if(!TilingPrepareForOpCache(context)){
-        return ge::GRAPH_FAILED;
-    }
+    // if(!TilingPrepareForOpCache(context)){
+    //     return ge::GRAPH_FAILED;
+    // }
 
     return ge::GRAPH_SUCCESS;
 }
