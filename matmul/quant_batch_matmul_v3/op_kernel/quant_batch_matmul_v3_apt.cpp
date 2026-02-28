@@ -13,9 +13,12 @@
  * \brief
  */
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
+
+#ifndef IS_A4W4I
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
+#endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
@@ -158,6 +161,20 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
+#ifdef IS_A4W4I
+static inline __aicore__ void int4_to_int8(const __gm__ uint8_t* src, __gm__ int8_t* dst, size_t count)
+{
+    size_t byteCount = count / 2;
+    for (size_t i = 0; i < byteCount; ++i) {
+        uint8_t byte = src[i];
+        uint8_t high = byte >> 4;
+        uint8_t low = byte & 0xF;
+        dst[2 * i] = (high & 0x8) ? high - 16 : high;
+        dst[2 * i + 1] = (low & 0x8) ? low - 16 : low;
+    }
+}
+#endif
+
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE>
 UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset, GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
@@ -173,6 +190,38 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     }
 
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+
+#ifdef IS_A4W4I
+    {
+        GET_TILING_DATA(tilingData, tiling);
+        auto batchA = tilingData.params.batchA;
+        auto batchB = tilingData.params.batchB;
+        auto m = tilingData.matmulTiling.M;
+        auto n = tilingData.matmulTiling.N;
+        auto k = tilingData.matmulTiling.Ka;
+        uint64_t aSize = (uint64_t)batchA * m * k;
+        uint64_t bSize = (uint64_t)batchB * k * n;
+        auto aSrcGlobal = (__gm__ uint8_t *)x1;
+        auto bSrcGlobal = (__gm__ uint8_t *)x2;
+        auto aDstGlobal = (__gm__ int8_t *)user1;
+        auto bDstGlobal = (__gm__ int8_t *)(user1 + aSize);
+
+        if ASCEND_IS_AIV {
+            auto blockIdx = AscendC::GetBlockIdx();
+            if (blockIdx == 0) {
+                int4_to_int8(aSrcGlobal, aDstGlobal, aSize);
+                dcci(static_cast<__gm__ void *>(0), static_cast<uint64_t>(1), static_cast<uint64_t>(0));
+            }
+            if (blockIdx == 1) {
+                int4_to_int8(bSrcGlobal, bDstGlobal, bSize);
+                dcci(static_cast<__gm__ void *>(0), static_cast<uint64_t>(1), static_cast<uint64_t>(0));
+            }
+        }
+        SyncAll<false>();
+        x1 = (__gm__ uint8_t *)aDstGlobal;
+        x2 = (__gm__ uint8_t *)bDstGlobal;
+    }
+#endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {         // Bias Mode = 0;
@@ -191,6 +240,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     }
 #endif
 
+#ifndef IS_A4W4I
     if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
 #if IS_MXFP8
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
@@ -349,6 +399,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
         }
     }
+#endif
+
 #define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                           \
     do {                                                                                                              \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);            \

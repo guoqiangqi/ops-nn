@@ -273,7 +273,7 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
 bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
 {
     static const std::vector<ge::DataType> legalInputDtypes = {
-        ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8, ge::DT_FLOAT4_E2M1};
+        ge::DT_INT4, ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8, ge::DT_FLOAT4_E2M1};
     static const std::vector<ge::DataType> legalOutputDtypes = {ge::DT_INT8,          ge::DT_FLOAT16,  ge::DT_BF16,
                                                                 ge::DT_FLOAT, ge::DT_INT32};
     OP_TILING_CHECK(
