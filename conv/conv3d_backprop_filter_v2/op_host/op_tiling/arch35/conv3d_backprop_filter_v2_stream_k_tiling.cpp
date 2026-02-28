@@ -36,7 +36,7 @@ constexpr uint32_t L0C_DTYPE_BYTE = 4; //注意，修改此处值需要联动修
 
 bool Conv3DBackpropFilterV2StreamKTiling::IsCapable()
 {
-    if (!IsSocVersion91095()) {
+    if (!IsNpuArch3510()) {
         return false;
     }
 

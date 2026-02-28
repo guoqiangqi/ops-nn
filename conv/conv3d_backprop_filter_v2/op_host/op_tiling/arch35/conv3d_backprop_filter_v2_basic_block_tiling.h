@@ -140,7 +140,7 @@ protected:
     // Conv3DBackpropFilterV2Tiling orginial methods
     void Reset();
 
-    bool IsSocVersion91095();
+    bool IsNpuArch3510();
 
     ge::graphStatus SetPlatformCompileInfo();
 
