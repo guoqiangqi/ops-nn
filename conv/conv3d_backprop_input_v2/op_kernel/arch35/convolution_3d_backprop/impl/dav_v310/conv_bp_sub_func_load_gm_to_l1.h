@@ -269,7 +269,7 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
         Dn2NzParams dn2NzParams;
         dn2NzParams.dnNum = self->ctx.splitWkList_[self->ctx.splitIndex_]; // B: hkwk
         dn2NzParams.srcDnMatrixStride = cinOffset * strideW; // src B stride (unit: element)
-        dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0Bits; // dst B stride (unit: element)
+        dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
 
         dn2NzParams.dValue = curCoutSize; // D: cout
         dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_; // src D stride (unit: element)
