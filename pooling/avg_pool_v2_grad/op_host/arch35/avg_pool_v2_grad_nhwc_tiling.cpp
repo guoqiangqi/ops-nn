@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -26,12 +26,10 @@ static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t DOUBLE_SIZE = 8;
 static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t UB_RESVERVED_SIZE = 1024;
+static constexpr int64_t UB_RESERVED_SIZE = 3072;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
-static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t SHAPE_BUFFER_SIZE = 16;  // orig_input_shape 可能使用buffer 4*int32
 
 bool AvgPoolV2GradCommonNHWCTiling::IsCapable()
 {
@@ -60,7 +58,7 @@ void AvgPoolV2GradCommonNHWCTiling::InitializationVars()  // 切分参数初始�
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.gradBytes = inputData.dtypeSize;
 
-    baseData.availableUb = ubSize - UB_RESVERVED_SIZE;
+    baseData.availableUb = ubSize - UB_RESERVED_SIZE;
     baseData.totalCoreNum = coreNum;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -95,8 +93,9 @@ uint64_t AvgPoolV2GradCommonNHWCTiling::GetTilingKey() const
     uint64_t schMode = TILING_KEY_NHWC;
     uint64_t format = FORMAT_NHWC;
     uint64_t countIncludePad = inputData.countIncludePad;
+    uint64_t isPad = 0;
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), static_cast<uint64_t>(baseData.isPad),
+        schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), isPad,
         static_cast<uint64_t>(splitData.isCheckRange), countIncludePad, static_cast<uint64_t>(inputData.hasDivisor)
     );
 
@@ -115,11 +114,10 @@ void AvgPoolV2GradCommonNHWCTiling::DoBufferCalculate()
     int64_t ncPlaneAlignedSize = cOutputAligned * splitData.nOutputInner;
 
     splitData.inputGradBufferSize = ncPlaneAlignedSize * inputPlaneSizeHW * baseData.gradBytes + EXTRA_BUFFER_SIZE;
-    splitData.shapeBufferSize = SHAPE_BUFFER_SIZE;
 
     splitData.outputBufferSize = ncPlaneAlignedSize * outputPlaneSizeHW * FLOAT32_SIZE;
 
-    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.inputGradBufferSize + splitData.shapeBufferSize;
+    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.inputGradBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
@@ -322,7 +320,6 @@ void AvgPoolV2GradCommonNHWCTiling::SplitUnalignHWC()
             splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeat;
             return;
         }
-    return;
 }
 
 void AvgPoolV2GradCommonNHWCTiling::DynamicAdjustmentWH()
@@ -458,7 +455,6 @@ void AvgPoolV2GradCommonNHWCTiling::PrintSplitData() const
 
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.inputGradBufferSize: " << splitData.inputGradBufferSize << std::endl;
-    info << "splitData.shapeBufferSize: " << splitData.shapeBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("AvgPoolV2GradNHWC", "%s", info.str().c_str());
