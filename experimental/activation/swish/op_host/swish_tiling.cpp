@@ -23,6 +23,8 @@
 
 namespace optiling {
 
+struct SwishCompileInfo {};
+
 const uint64_t BUFFER_NUM = 2;
 
 // tiling 分发入口
@@ -109,7 +111,19 @@ static ge::graphStatus SwishTilingFunc(gert::TilingContext* context)
     float scale = scaleValueAttr == nullptr ? 1.0f : *scaleValueAttr;
     tiling->scale = scale;
 
+    uint64_t attrWork = TPL_SCALE_OTHER;
+    constexpr float NEG_ONE = -1.0f;
+    constexpr float ZERO = 0.0f;
+    if (scale == NEG_ONE) {
+        attrWork = TPL_SCALE_NEG_ONE;
+    } else if (scale == ZERO) {
+        attrWork = TPL_SCALE_ZERO;
+    } else {
+        attrWork = TPL_SCALE_OTHER;
+    }
+
     context->SetBlockDim(coreNum);
+    context->SetTilingKey(GET_TPL_TILING_KEY(TPL_SCH_MODE_0, attrWork));
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = sysWorkspaceSize;
@@ -117,5 +131,10 @@ static ge::graphStatus SwishTilingFunc(gert::TilingContext* context)
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(Swish).Tiling(SwishTilingFunc);
+static ge::graphStatus TilingPrepare4Swish([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(Swish).Tiling(SwishTilingFunc).TilingParse<SwishCompileInfo>(TilingPrepare4Swish);
 } // namespace optiling
