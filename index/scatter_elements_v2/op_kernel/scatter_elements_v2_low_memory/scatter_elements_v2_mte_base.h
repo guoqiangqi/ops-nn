@@ -173,12 +173,12 @@ public:
             this->PIPE_MTE2_S();
             for (uint64_t i = 0; i < rows; i++) {
                 uint64_t aligned = 32 / sizeof(U);
-                uint64_t colAligned = (cols + aliged - 1) / aliged * aliged;
-                uint64_t dst = i * colAligned;
-                uint64_t src = i * ((colAligned * sizeof(U) + 32 - 1) / 32 * 32) / sizeof(int32_t);
-                DataCopyPad(indicesLocalTensorU[dst], indicesLocalTensorU[src], copyParams, padParams); s
+                uint64_t colAligned = (cols + aligned - 1) / aligned * aligned;
+                uint64_t src = i * colAligned;
+                uint64_t dst = i * ((colAligned * sizeof(U) + 32 - 1) / 32 * 32) / sizeof(int32_t);
+                Cast(this->indicesLocalTensor[dst], indicesLocalTensorU[src], RoundMode::CAST_NONE, colAligned);
+                PipeBarrier<PIPE_V>();
             }
-            Cast(this->indicesLocalTensor, indicesLocalTensorU, RoundMode::CAST_NONE, INDICES_LOCAL_LENGTH);
             this->PIPE_V_S();
         }
     }
