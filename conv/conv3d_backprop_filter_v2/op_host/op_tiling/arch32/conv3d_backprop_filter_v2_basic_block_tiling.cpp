@@ -218,12 +218,12 @@ bool Conv3DDWV2BasicBlockTiling::IsSplitBatchDoutBetter()
 
 void Conv3DDWV2BasicBlockTiling::DoStreamkByBatchDout()
 {
-    blockTiling_.singleCoreM = Ops::Base::CeilDiv(
+    uint64_t singleShapeBatchDout = Ops::Base::CeilDiv(
         static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
         static_cast<uint64_t>(blockTiling_.coreStreamK));
     uint64_t streamkBatchDim = Ops::Base::CeilDiv(
         static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
-        blockTiling_.singleCoreM);
+        singleShapeBatchDout);
     if (streamkBatchDim == 1) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
     } else {
@@ -234,8 +234,6 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByBatchDout()
 
 void Conv3DDWV2BasicBlockTiling::DoStreamkByHWout()
 {
-    blockTiling_.singleCoreM = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
-
     // 当前切HWout只对H方向切块
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(blockTiling_.singleCoreK, singleShapeK);
@@ -243,15 +241,7 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByHWout()
         blockTiling_.streamkType = NO_STREAMK_CALC;
     } else {
         blockTiling_.streamkType = STREAMK_HWOUT;
-        blockTiling_.singleCoreK = singleShapeK;
         blockTiling_.coreStreamK = streamkHWoutDim;
-        uint64_t blockBaseK = std::min(static_cast<uint64_t>(blockTiling_.blockBaseK), blockTiling_.singleCoreK);
-        blockBaseK = Ops::Base::CeilAlign(blockBaseK, static_cast<uint64_t>(BLOCK_CUBE));
-        blockTiling_.blockBaseK = blockBaseK;
-        blockTiling_.stepKa =
-            std::min(blockTiling_.stepKa, static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
-        blockTiling_.stepKb =
-            std::min(blockTiling_.stepKb, static_cast<uint32_t>(Ops::Base::CeilDiv(singleShapeK, blockBaseK)));
     }
 }
 
@@ -277,6 +267,7 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     if (coreStreamK <= 1) {
         return;
     }
+    blockTiling_.coreStreamK = coreStreamK;
 
     /*
         StreamK可选择切BatchDout或者HWout，此时优先级为：
