@@ -347,9 +347,6 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         tilingData_->inputDimNum = inputDimNum_;
         tilingData_->inputLength = inputLength_;
         tilingData_->outputLength = outputLength_;
-        tilingData_->indexedSizesNum = indexedSizesNum_;
-        tilingData_->indexedDimNum = indexedDimNum_;
-        tilingData_->indexSize = indexSize_;
     }
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
     context_->SetLocalMemorySize(DCACHE_SIZE);

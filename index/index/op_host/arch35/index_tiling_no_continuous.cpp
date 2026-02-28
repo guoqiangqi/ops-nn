@@ -404,7 +404,6 @@ void IndexNonContinuousTiling::PrintTilingData()
 
 ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
     // 获取 tiling 数据
-    m_tilingData_ = context_->GetTilingData<IndexNonContinuousTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
     OP_CHECK_IF(
         memset_s(m_tilingData_, sizeof(IndexNonContinuousTilingData), 0, sizeof(IndexNonContinuousTilingData)) != EOK,
@@ -503,6 +502,8 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
 }
 
 ge::graphStatus IndexNonContinuousTiling::DoOpTiling() {
+    m_tilingData_ = context_->GetTilingData<IndexNonContinuousTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
     CoalesceIndex(); 
     GenNonContinuousTilingKey(); 
     SetTilingData();
