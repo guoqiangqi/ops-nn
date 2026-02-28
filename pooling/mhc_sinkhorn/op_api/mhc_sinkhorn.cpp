@@ -51,13 +51,12 @@ static const aclTensor* MhcSinkhornAiCore(const aclTensor* x, int64_t outFlag, f
                                          OP_ATTR(outFlag, eps, numIters));
   OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MhcSinkhorn ADD_TO_LAUNCHER_LIST_AICORE failed."),
     return nullptr);
-  return out;
+  return output;
 }
 
 const aclTensor *MhcSinkhorn(const aclTensor* x, int64_t outFlag, float eps, int64_t numIters, aclTensor* output, 
                                          aclTensor* normOut, aclTensor* sumOut,aclOpExecutor* executor) 
 {
-  auto out = executor->AllocTensor(x->GetViewShape(), x->GetDataType());
   if (IsAiCoreSupport(x)) {
     return MhcSinkhornAiCore(x, outFlag, eps, numIters, output, normOut, sumOut, executor);
   } else {

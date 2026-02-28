@@ -37,6 +37,7 @@ constexpr int64_t DIM_ONE = 1;
 constexpr int64_t DIM_TWO = 2;
 
 constexpr int64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216;  // 16M
 constexpr int64_t MASK_BUFFER = 64;
 constexpr int64_t MAX_BUFFER = 256;
 
@@ -89,7 +90,7 @@ ge::graphStatus MhcSinkhornTiling::GetShapeAttrsInfo()
 ge::graphStatus MhcSinkhornTiling::CheckInputDtype()
 {
     auto xPtr = context_->GetInputDesc(X_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xPtrPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xPtr);
     xDtype_ = xPtr->GetDataType();
     OP_CHECK_IF(
         (X_DTYPE.find(xDtype_) == X_DTYPE.end()),
@@ -160,8 +161,9 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
     tUbFactorTail_ = blockFactorAlignT - (tNormCoreLoop_ - 1) * tUbFactor_;  // 正常核的尾循环大小（n*n的个数）
 
     int64_t blockTailAlignX = Ops::Base::CeilAlign(tTailCore_ * n_ * n_, ubBlockX);
+    int64_t tTailUbFactor = 0;
     if (blockTailAlignX * 4 <= ubSize_ / xDtypeSize) {
-        int64_t tTailUbFactor = Ops::Base::CeilAlign(blockTailAlignX, n_ * n_);
+        tTailUbFactor = Ops::Base::CeilAlign(blockTailAlignX, n_ * n_);
     } else {
         tTailUbFactor = Ops::Base::FloorAlign(ubSize_ / static_cast<int64_t>(4) / xDtypeSize, ubBlockX);
         tTailUbFactor = Ops::Base::CeilAlign(tTailUbFactor, n_ * n_);

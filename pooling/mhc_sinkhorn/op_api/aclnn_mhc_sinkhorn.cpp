@@ -1,5 +1,19 @@
 #include "aclnn_mhc_sinkhorn.h"
 #include "mhc_sinkhorn.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn/aclnn_base.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/op_log.h"
+#include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -12,6 +26,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
 static constexpr size_t DIM_ONE = 1;
 static constexpr size_t DIM_TWO = 2;
 static constexpr size_t DIM_THREE = 3;
+static constexpr size_t MAX_DIM = 8;
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* output, const aclTensor* normOut,
     const aclTensor* sumOut)
@@ -32,9 +47,9 @@ static bool CheckDtypeValid(
     // 检查output的数据类型是否在算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(output, DTYPE_SUPPORT_LIST, return false);
     // 检查normOut的数据类型是否在算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SAME(normOut, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(normOut, DTYPE_SUPPORT_LIST, return false);
     // 检查sumOut的数据类型是否在算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SAME(sumOut, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(sumOut, DTYPE_SUPPORT_LIST, return false);
     return true;
 }
 
@@ -64,7 +79,7 @@ static bool CheckShape(
     
     // 维度必须是3或4
     auto xShape = x->GetViewShape();
-    auto xDim = x->GetDimNum();
+    auto xDim = xShape.GetDimNum();
     if (xDim != 3 && xDim != 4) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim must be 3 or 4, but got Dim = %ld .", xDim);
@@ -75,11 +90,11 @@ static bool CheckShape(
     int64_t n0 = 0;
     int64_t n1 = 0;
     if (xDim == 3) {
-        n0 = x->GetDim(DIM_ONE);
-        n1 = x->GetDim(DIM_TWO);
+        n0 = xShape.GetDim(DIM_ONE);
+        n1 = xShape.GetDim(DIM_TWO);
     } else if (xDim == 4) {
-        n0 = x->GetDim(DIM_TWO);
-        n1 = x->GetDim(DIM_THREE);
+        n0 = xShape.GetDim(DIM_TWO);
+        n1 = xShape.GetDim(DIM_THREE);
     }
     if ((n0 != n1) || (n0 != 4 && n0 != 6 && n0 != 8)) {
         OP_LOGE(
@@ -105,7 +120,7 @@ static inline aclnnStatus CheckParams(
     CHECK_RET(CheckShape(x, output, normOut, sumOut), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查输入输出format是否一致
-    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, output), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -122,7 +137,7 @@ aclnnStatus aclnnMhcSinkhornGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(xContiguous, outFlag, eps, numIters, output, normOut, sumOut);
+    auto ret = CheckParams(x, outFlag, eps, numIters, output, normOut, sumOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (x->IsEmpty()) {
@@ -148,7 +163,7 @@ aclnnStatus aclnnMhcSinkhornGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnMhcSinkhorn(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnMhcSinkhorn(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnMhcSinkhorn);
     // 固定写法，调用框架能力，完成计算

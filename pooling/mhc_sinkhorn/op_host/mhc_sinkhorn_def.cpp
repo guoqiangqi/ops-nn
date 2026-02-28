@@ -45,8 +45,8 @@ public:
            .UnknownShapeFormat({ge::FORMAT_ND})
            .AutoContiguous();
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-06);
-        this->Attr("num_iters").AttrType(OPTIONAL).int(20);
-        this->Attr("out_flag").AttrType(OPTIONAL).int(0);
+        this->Attr("num_iters").AttrType(OPTIONAL).Int(20);
+        this->Attr("out_flag").AttrType(OPTIONAL).Int(0);
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
