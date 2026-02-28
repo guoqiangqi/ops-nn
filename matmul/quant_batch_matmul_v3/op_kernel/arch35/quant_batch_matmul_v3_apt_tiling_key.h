@@ -15,7 +15,28 @@
 #ifndef QBMMV3_ARCH35_TILING_KEY_H
 #define QBMMV3_ARCH35_TILING_KEY_H
 
+#if (define(__CCE_AICORE__))
+#if ASC_DEVKIT_MAJOR >= 0
+#include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
+#endif
+
 #include "ascendc/host_api/tiling/template_argument.h"
+
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
+    ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
+#define IS_A4W4I
+#undef DTYPE_X1
+#undef DTYPE_X2
+#undef ORIG_DTYPE_X1
+#undef ORIG_DTYPE_X2
+#define DTYPE_X1 int8_t
+#define DTYPE_X2 int8_t
+#define ORIG_DTYPE_X1 DT_INT8
+#define ORIG_DTYPE_X2 DT_INT8
+#endif
 
 namespace QuantBatchMatmulV3Arch35TilingKey {
 

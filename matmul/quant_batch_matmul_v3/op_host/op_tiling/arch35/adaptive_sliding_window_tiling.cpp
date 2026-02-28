@@ -170,7 +170,13 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    isW4A4Int_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4;
+    if (isW4A4Int_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+    return ret;
 }
 
 bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
@@ -250,6 +256,12 @@ uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    if (isW4A4Int_) {
+        uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+        uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_512) + ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_512);
+        workspaceSize_ += convertWorkspaceSize;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
