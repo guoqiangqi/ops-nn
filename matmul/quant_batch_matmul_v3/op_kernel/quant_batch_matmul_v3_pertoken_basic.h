@@ -375,9 +375,9 @@ private:
         Catlass::GemmCoord actualShapeNext(baseMNext, baseNNext, ka_); 
         
         // Create offsets for the current block
-        Catlass::MatrixCoord offsetA(0, 0);
-        Catlass::MatrixCoord offsetB(0, 0);
-        Catlass::MatrixCoord offsetC(0, 0);
+        Catlass::MatrixCoord offsetA(static_cast<Catlass::MatrixCoord::Index>(0), static_cast<Catlass::MatrixCoord::Index>(0));
+        Catlass::MatrixCoord offsetB(static_cast<Catlass::MatrixCoord::Index>(0), static_cast<Catlass::MatrixCoord::Index>(0));
+        Catlass::MatrixCoord offsetC(static_cast<Catlass::MatrixCoord::Index>(0), static_cast<Catlass::MatrixCoord::Index>(0));
         
         // Compute global offsets
         int64_t gmOffsetA = layoutA_.GetOffset(offsetA) + offset_.offsetA;
