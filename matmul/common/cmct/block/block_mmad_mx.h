@@ -24,6 +24,7 @@
 
 #include "include/experimental/tensor_api/tensor.h"
 #include "../tile/compute.h"
+#include "../tile/copy_l1_to_l0a.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -495,9 +496,22 @@ public:
         loadData2DMxParams.yStep = Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.srcStride = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
-        AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
-        // LocalTensor<AType> l0aTemp = l0aLocal.template ReinterpretCast<AType>();
-        // AscendC::LoadData(l0aTemp, al1Local, loadDataParams);
+        // AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
+        LocalTensor<AType> l0aTemp = l0aLocal.template ReinterpretCast<AType>();
+        AscendC::LoadData(l0aTemp, al1Local, loadDataParams);
+
+        auto layoutScaleAL0 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(
+            tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE) * 2);
+        auto tensorScaleAL0 =
+            AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType*)l0aLocal.GetPhyAddr()), layoutScaleAL0);
+        auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(
+            tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) * 2);
+        auto tensorScaleAL1 = AscendC::Te::MakeTensor(
+            AscendC::Te::MakeL0AmemPtr((__cbuf__ AType*)scaleAl1Local.GetPhyAddr()), layoutScaleAL0);
+        AscendC::Te::Copy(
+            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Tile::CopyL12L0MxScaleA3510>>{}, tensorScaleAL0,
+            tensorScaleAL1, MakeCoord(0, iter * baseK_));
+
         if constexpr (transA) {
             if ((m1 & 1) != 0) {
                 PipeBarrier<PIPE_MTE1>();
