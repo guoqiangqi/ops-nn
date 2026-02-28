@@ -264,7 +264,7 @@ private:
                 transDataParams.srcRepStride = 1;
                 transDataParams.dstRepStride = hAlign;
             }
-            TransDataTo5HD<T>(dstList, srcList, transDataParams);
+            TransDataTo5HD<float>(dstList, srcList, transDataParams);
         }
     }
 
@@ -291,7 +291,7 @@ private:
                 transDataParams.srcRepStride = 1;
                 transDataParams.dstRepStride = hAlign;
             }
-            TransDataTo5HD<T>(dstList, srcList, transDataParams);
+            TransDataTo5HD<half>(dstList, srcList, transDataParams);
         }
     }
 
