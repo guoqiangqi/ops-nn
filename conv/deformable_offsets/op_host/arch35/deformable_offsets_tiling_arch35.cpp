@@ -160,7 +160,7 @@ ge::graphStatus CheckDeformableOffsetAttrs(gert::TilingContext* context, Deforma
     OP_CHECK_IF(
         dilates->GetSize() != DIM_NUM_4D, OP_LOGE("DeformableOffsetTiling", "Not dilation support len"),
         return ge::GRAPH_FAILED);
-    const int64_t* dilatesData = reinterpret_cast<const int64_t*>(dilates->GetData());
+    const int64_t* dilatesData = static_cast<const int64_t*>(dilates->GetData());
 
     auto modulatePtr = attrs->GetAttrPointer<bool>(MODULATE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, modulatePtr);
