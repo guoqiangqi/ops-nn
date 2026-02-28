@@ -19,7 +19,7 @@ using namespace AscendC;
 using namespace AvgPoolV2Grad;
 template <
     uint32_t schMode, uint32_t format, uint32_t isInt32Meet, uint32_t isPad, uint32_t isCheckRange,
-    uint32_t countIncludePad, uint32_t hasDivsor>
+    uint32_t countIncludePad, uint32_t hasDivisor>
 __global__ __aicore__ void avg_pool_v2_grad(
     GM_ADDR orig_input_shape, GM_ADDR input_grad, GM_ADDR out_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -30,11 +30,11 @@ __global__ __aicore__ void avg_pool_v2_grad(
         REGISTER_TILING_FOR_TILINGKEY("schMode == TPL_SIMT_KERNEL", AvgPoolV2GradSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AvgPoolV2GradSimtTilingData, tilingData, tiling);
         if constexpr (isInt32Meet == TPL_INT32) {
-            AvgPoolV2GradSimtNamespace::AvgPoolV2GradSimt<DTYPE_INPUT_GRAD, int32_t, format, countIncludePad, hasDivsor> op(&pipe, &tilingData);
+            AvgPoolV2GradSimtNamespace::AvgPoolV2GradSimt<DTYPE_INPUT_GRAD, int32_t, format, countIncludePad, hasDivisor> op(&pipe, &tilingData);
             op.Init(input_grad, out_grad);
             op.Process();
         } else {
-            AvgPoolV2GradSimtNamespace::AvgPoolV2GradSimt<DTYPE_INPUT_GRAD, int64_t, format, countIncludePad, hasDivsor> op(&pipe, &tilingData);
+            AvgPoolV2GradSimtNamespace::AvgPoolV2GradSimt<DTYPE_INPUT_GRAD, int64_t, format, countIncludePad, hasDivisor> op(&pipe, &tilingData);
             op.Init(input_grad, out_grad);
             op.Process();
         }
