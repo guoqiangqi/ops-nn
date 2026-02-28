@@ -95,6 +95,10 @@ protected:
     uint64_t CalculateL1SizeGap();
     uint64_t IsCurBlockL1Invalid();
     uint64_t CalBL1Bound();
+    uint64_t GetSingleShapeKByStreamK();
+    bool IsSplitBatchDoutBetter();
+    void DoStreamkByBatchDout();
+    void DoStreamkByHWout();
 
     BasicBlockTilingParams blockTiling_;
     MatMulInfo mmInfo_;

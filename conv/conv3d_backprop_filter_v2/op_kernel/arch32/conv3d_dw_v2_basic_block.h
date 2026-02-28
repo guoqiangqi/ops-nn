@@ -25,6 +25,7 @@
 constexpr uint32_t ROW_FIRST = 1;
 constexpr uint32_t COL_FIRST = 2;
 constexpr uint32_t NO_STREAMK_CALC = 0;
+constexpr uint32_t STREAMK_BATCHDOUT = 1;
 constexpr uint32_t STREAMK_HWOUT = 2;
 
 namespace AscendC {
@@ -768,10 +769,136 @@ protected:
         uint64_t kSplitCnt;
         uint64_t kCoreUse;
         uint64_t savedSingleShapeK;
+        uint64_t batchDoutSplitIdx;
+        uint64_t streamSingleShapeBatchDout;
+        uint64_t batchDoutSplitCnt;
+        uint64_t batchDoutCoreUse;
 
-        if (tailCnt == 0 || this->coreStreamK_ == 0 || this->streamkType_ != STREAMK_HWOUT) {
+        if (tailCnt == 0 || this->coreStreamK_ == 0) {
             return;
         }
+
+        if (this->streamkType_ == STREAMK_BATCHDOUT) {
+            groupCnt = this->seperateDk_ ? static_cast<uint64_t>(this->group_) : 1UL;
+            dkCnt = this->seperateDk_ ? static_cast<uint64_t>(this->dk_) : 1UL;
+            mnCnt = mCnt * nCnt;
+            streamKCoreNum = static_cast<uint64_t>(tailCnt) * this->coreStreamK_;
+            isParticipant = block_idx < streamKCoreNum;
+
+            tailBlockIdx = static_cast<uint64_t>(block_idx) / this->coreStreamK_;
+            batchDoutSplitIdx = static_cast<uint64_t>(block_idx) % this->coreStreamK_;
+            basicBlockIdx = calRound * this->usedCoreNum_ + tailBlockIdx;
+            if (basicBlockIdx >= totalCnt) {
+                isParticipant = false;
+            }
+
+            groupDkIdx = basicBlockIdx / mnCnt;
+            localIdx = basicBlockIdx - groupDkIdx * mnCnt;
+            groupIdx = static_cast<uint32_t>(groupDkIdx % groupCnt);
+            dkIdx = static_cast<uint32_t>(groupDkIdx / groupCnt);
+
+            batchIdx = 0;
+        doutIdx = 0;
+        mCoreUse = 0;
+        nCoreUse = 0;
+        kCoreUse = this->singleShapeK_;
+        savedSingleShapeK = this->singleShapeK_;
+
+            if (isParticipant) {
+                if (this->coreBindOrder_ == ROW_FIRST) {
+                    this->mCoreIndx_ = localIdx / nCnt;
+                    this->nCoreIndx_ = localIdx - this->mCoreIndx_ * nCnt;
+                } else {
+                    uint64_t nIndex = localIdx / mCnt;
+                    this->mCoreIndx_ = localIdx - nIndex * mCnt;
+                    this->nCoreIndx_ = nIndex % nCnt;
+                }
+
+                mCoreUse = (this->mCoreIndx_ == (mCnt - 1)) ? mCoreTail : this->singleShapeM_;
+                nCoreUse = (this->nCoreIndx_ == (nCnt - 1)) ? nCoreTail : this->singleShapeN_;
+
+                streamSingleShapeBatchDout = DivCeil(batchDout, static_cast<uint64_t>(this->coreStreamK_));
+                batchDoutSplitCnt = DivCeil(batchDout, streamSingleShapeBatchDout);
+                if (batchDoutSplitIdx >= batchDoutSplitCnt) {
+                    isParticipant = false;
+                } else {
+                    batchDoutCoreUse = (batchDoutSplitIdx == (batchDoutSplitCnt - 1)) ?
+                                           (batchDout - (batchDoutSplitCnt - 1) * streamSingleShapeBatchDout) :
+                                           streamSingleShapeBatchDout;
+                    if (batchDoutCoreUse == 0) {
+                        isParticipant = false;
+                    }
+                }
+            }
+
+            if (isParticipant) {
+                this->singleCoreHo_ = this->singleShapeK_ / this->wo_;
+                this->kCoreIndx_ = 0;
+                this->hoStartIdx_ = 0;
+                if ASCEND_IS_AIV {
+                    this->CalcOffset(0, 0, groupIdx, dkIdx, true);
+                }
+                if ASCEND_IS_AIC {
+                    uint8_t enAtomic = 0;
+                    for (uint64_t batchDoutIndex = 0; batchDoutIndex < batchDoutCoreUse; ++batchDoutIndex) {
+                        uint64_t globalBatchDoutIndex = batchDoutSplitIdx * streamSingleShapeBatchDout + batchDoutIndex;
+                        batchIdx = globalBatchDoutIndex / this->dout_;
+                        doutIdx = globalBatchDoutIndex - batchIdx * this->dout_;
+                        this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, true);
+
+                        this->ReCalDkCinSingleCoreShape(batchIdx, doutIdx, groupIdx, dkIdx);
+                        if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
+                            continue;
+                        }
+                        uint64_t nCoreUseCur =
+                            nCoreUse > this->singleShapeNInCurrentHo_ ? this->singleShapeNInCurrentHo_ : nCoreUse;
+                        this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                        this->dw_.SetSingleShape(mCoreUse, nCoreUseCur, kCoreUse, this->hoStartIdx_);
+                        this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+                        this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
+                        while (this->dw_.Iterate()) {
+                            this->dw_.GetTensorC(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic, false);
+                        }
+                        this->dw_.ctx.isFirstIter_ = true;
+                        enAtomic = 1U;
+#else
+                        this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+#endif
+                    }
+                }
+
+                this->singleShapeK_ = savedSingleShapeK;
+            }
+
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+            if ASCEND_IS_AIC {
+                CrossCoreSetFlag<SYNC_MODE0, PIPE_FIX>(this->SYNC_AIC_ONLY_ALL_FLAG);
+                CrossCoreWaitFlag<SYNC_MODE0, PIPE_FIX>(this->SYNC_AIC_ONLY_ALL_FLAG);
+            }
+
+            if (isParticipant) {
+                if ASCEND_IS_AIC {
+                    CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(this->SYNC_AIC_AIV_FLAG);
+                }
+
+                if ASCEND_IS_AIV {
+                    CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG);
+
+                    uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
+                    if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
+                        ReduceStreamKToY(mCoreUse, nCoreUse, tailBlockIdx);
+                    }
+                }
+            }
+#endif
+            return;
+        }
+
+        if (this->streamkType_ != STREAMK_HWOUT) {
+            return;
+        }
+
         groupCnt = this->seperateDk_ ? static_cast<uint64_t>(this->group_) : 1UL;
         dkCnt = this->seperateDk_ ? static_cast<uint64_t>(this->dk_) : 1UL;
         mnCnt = mCnt * nCnt;
@@ -838,15 +965,10 @@ protected:
             this->singleShapeK_ = streamSingleShapeK;
             this->kCoreIndx_ = static_cast<uint32_t>(kSplitIdx);
             this->hoStartIdx_ = (kSplitIdx * streamSingleShapeK) / this->wo_;
-            // this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
-            // compute offsetC_ for this tile
             if ASCEND_IS_AIV {
                 this->CalcOffset(0, 0, groupIdx, dkIdx, true);
             }
             if ASCEND_IS_AIC {
-                // initialize workspace with current y (should be zero for tail block)
-                // TODO first
-
                 uint8_t enAtomic = 0;
                 for (uint64_t batchDoutIndex = 0; batchDoutIndex < batchDout; ++batchDoutIndex) {
                     batchIdx = batchDoutIndex / this->dout_;
@@ -863,9 +985,6 @@ protected:
                     this->dw_.SetSingleShape(mCoreUse, nCoreUseCur, kCoreUse, this->hoStartIdx_);
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-                    // TODO
-                    // CalcOffset 内部计算的判断了double buff
-                    // this->workspaceGm_需要先刷0？？？
                     this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
                     while (this->dw_.Iterate()) {
                         this->dw_.GetTensorC(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic, false);
