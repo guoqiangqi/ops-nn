@@ -119,6 +119,6 @@ def get_all_urls(directory: Path) -> list[str]:
 if __name__ == "__main__":
 
     script_path = Path(__file__).resolve()
-    cmake_dir = script_path.parent.parent.parent/ "cmake" / "third_party"
+    cmake_dir = script_path.parent.parent.parent / "cmake" / "third_party"
     all_urls = get_all_urls(cmake_dir)
     down_files_native(all_urls)
