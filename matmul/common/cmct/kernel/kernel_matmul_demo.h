@@ -191,8 +191,8 @@ public:
         auto gmB = MakeTensor(MakeGmemPtr<BType>(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
         auto gmC = MakeTensor(MakeGmemPtr<CType>(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            TileShape tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
-            TileCoord tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
+            auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
+            auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
             auto gmBlockA = gmA(MakeCoord(Get<0>(tileCoord), 0), MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
             auto gmBlockB = gmB(MakeCoord(0, Get<1>(tileCoord)), MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
             auto gmBlockC =
