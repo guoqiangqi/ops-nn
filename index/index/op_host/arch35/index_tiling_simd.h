@@ -94,6 +94,7 @@ private:
     uint32_t tilingKey_{0};
     bool isSimdTemplate_{false};
     int32_t isZeroOneZero_{0};
+    IndexSimdTilingData* simdTilingData_;
 };
 
 } // namespace optiling

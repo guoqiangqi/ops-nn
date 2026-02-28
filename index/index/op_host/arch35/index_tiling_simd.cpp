@@ -90,6 +90,13 @@ ge::graphStatus IndexTilingSimd::GetShapeDtypeSize()
 
 ge::graphStatus IndexTilingSimd::GetShapeAttrsInfo()
 {
+    // 获取 tiling 数据
+    simdTilingData_ = context_->GetTilingData<IndexSimdTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, simdTilingData_);
+    OP_CHECK_IF(
+        memset_s(simdTilingData_, sizeof(IndexSimdTilingData), 0, sizeof(IndexSimdTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
     if (CheckShapeInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -174,30 +181,25 @@ void IndexTilingSimd::CalcSimdTiling()
         needCoreNum_ = static_cast<int64_t>(coreNum_);
     }
 
-    IndexSimdTilingData* tiling = context_->GetTilingData<IndexSimdTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(IndexSimdTilingData), 0, sizeof(IndexSimdTilingData)) != EOK,
-        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return);
-
-    tiling->needCoreNum = needCoreNum_;
-    tiling->perCoreElements = blockFactor;
-    tiling->lastCoreElements = tailBlockFactor;
-    tiling->maxElement = ubAviable;
-    tiling->indiceUbSize = indexedDimNum_ * INDICES_SIZE;
-    tiling->inputDtypeSize = inputDtypeSize_;
-    tiling->indexedDimNum = indexedDimNum_;
+    // simdTilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    simdTilingData_->needCoreNum = needCoreNum_;
+    simdTilingData_->perCoreElements = blockFactor;
+    simdTilingData_->lastCoreElements = tailBlockFactor;
+    simdTilingData_->maxElement = ubAviable;
+    simdTilingData_->indiceUbSize = indexedDimNum_ * INDICES_SIZE;
+    simdTilingData_->inputDtypeSize = inputDtypeSize_;
+    simdTilingData_->indexedDimNum = indexedDimNum_;
     for (int i = 0; i < 8; i++) {
-        tiling->mergeInputShape[i] = mergeInputShape_[i];
-        tiling->mergeInputIndexed[i] = mergeInputIndexed_[i];
-        tiling->mergeOutputShape[i] = mergeOutputShape_[i];
-        tiling->mergeOutToInput[i] = mergeOutToInput_[i];
-        tiling->indicesToInput[i] = indicesToInput_[i];
+        simdTilingData_->mergeInputShape[i] = mergeInputShape_[i];
+        simdTilingData_->mergeInputIndexed[i] = mergeInputIndexed_[i];
+        simdTilingData_->mergeOutputShape[i] = mergeOutputShape_[i];
+        simdTilingData_->mergeOutToInput[i] = mergeOutToInput_[i];
+        simdTilingData_->indicesToInput[i] = indicesToInput_[i];
     }
-    tiling->mergeInputShapeDim = mergeInputShapeDim_;
-    tiling->mergeOutputShapeDim = mergeOutputShapeDim_;
-    tiling->isZeroOneZero = isZeroOneZero_;
-    tiling->indexSize = indexSize_;
+    simdTilingData_->mergeInputShapeDim = mergeInputShapeDim_;
+    simdTilingData_->mergeOutputShapeDim = mergeOutputShapeDim_;
+    simdTilingData_->isZeroOneZero = isZeroOneZero_;
+    simdTilingData_->indexSize = indexSize_;
 }
 
 bool IndexTilingSimd::IsIndexContinue()

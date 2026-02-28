@@ -338,54 +338,50 @@ void IndexNonContinuousTiling::SetTilingData()
         valueShape[i] = valueShape_[i]; 
     }
 
-    IndexNonContinuousTilingData* tiling = context_->GetTilingData<IndexNonContinuousTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(IndexNonContinuousTilingData), 0, sizeof(IndexNonContinuousTilingData)) != EOK,
-        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return);
+    // m_tilingData_ 已经在 GetShapeAttrsInfo 中初始化
     
     for (int i = 0; i < 4; i++) {
-        tiling->xShape[i] = xShape[i];
-        tiling->indexShape[i] = indexShape[i];
-        tiling->xStride[i] = xStride[i];
-        tiling->indexStride1[i] = indexStride1[i];
-        tiling->indexStride2[i] = indexStride2[i];
-        tiling->indexStride3[i] = indexStride3[i];
-        tiling->indexStride4[i] = indexStride4[i];
-        tiling->yStride[i] = yStride[i];
+        m_tilingData_->xShape[i] = xShape[i];
+        m_tilingData_->indexShape[i] = indexShape[i];
+        m_tilingData_->xStride[i] = xStride[i];
+        m_tilingData_->indexStride1[i] = indexStride1[i];
+        m_tilingData_->indexStride2[i] = indexStride2[i];
+        m_tilingData_->indexStride3[i] = indexStride3[i];
+        m_tilingData_->indexStride4[i] = indexStride4[i];
+        m_tilingData_->yStride[i] = yStride[i];
     }
     for (int i = 0; i < 8; i++) {
-        tiling->valueShape[i] = valueShape[i];
-        tiling->valueStride[i] = valueStride[i];
+        m_tilingData_->valueShape[i] = valueShape[i];
+        m_tilingData_->valueStride[i] = valueStride[i];
     }
 
-    tiling->indexSize = tensorNum_;
-    tiling->indexedDimNum = indexedDimNum_;
-    tiling->indexedSizesNum = indexedSizesNum_;
-    tiling->inputDimNum = inputDimNum_;
-    tiling->inputLength = inputLength_;
-    tiling->outputLength = outputLength_;
-    tiling->valueDimNum = valueDimNum_;
-    tiling->accumulateMode = accumulateMode_ ? 1 : 0;
+    m_tilingData_->indexSize = tensorNum_;
+    m_tilingData_->indexedDimNum = indexedDimNum_;
+    m_tilingData_->indexedSizesNum = indexedSizesNum_;
+    m_tilingData_->inputDimNum = inputDimNum_;
+    m_tilingData_->inputLength = inputLength_;
+    m_tilingData_->outputLength = outputLength_;
+    m_tilingData_->valueDimNum = valueDimNum_;
+    m_tilingData_->accumulateMode = accumulateMode_ ? 1 : 0;
 }
 
 void IndexNonContinuousTiling::PrintTilingData()
 {
-    IndexNonContinuousTilingData* tiling = context_->GetTilingData<IndexNonContinuousTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
+    // m_tilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
 
     OP_LOGI(opName_, 
         "indexSize = %ld, indexedDimNum = %ld, indexedSizesNum = %ld, "
         "inputDimNum = %ld, inputLength = %ld, outputLength = %ld, "
         "accumulateMode = %ld, valueDimNum=%ld",
-        tiling->indexSize,
-        tiling->indexedDimNum,
-        tiling->indexedSizesNum,
-        tiling->inputDimNum,
-        tiling->inputLength,
-        tiling->outputLength,
-        tiling->accumulateMode,
-        tiling->valueDimNum);
+        m_tilingData_->indexSize,
+        m_tilingData_->indexedDimNum,
+        m_tilingData_->indexedSizesNum,
+        m_tilingData_->inputDimNum,
+        m_tilingData_->inputLength,
+        m_tilingData_->outputLength,
+        m_tilingData_->accumulateMode,
+        m_tilingData_->valueDimNum);
 
     for (int64_t i = 0; i < ARRAY_LEN_FOUR; i++) {
         OP_LOGI(opName_, 
@@ -393,20 +389,27 @@ void IndexNonContinuousTiling::PrintTilingData()
             "indexStride1[%ld] = %ld, indexStride2[%ld] = %ld, indexStride3[%ld] = %ld, "
             "indexStride4[%ld] = %ld, valueStride[%ld] = %ld, yStride[%ld] = %ld",
             i,
-            i, tiling->xShape[i],
-            i, tiling->indexShape[i],
-            i, tiling->valueShape[i],
-            i, tiling->xStride[i],
-            i, tiling->indexStride1[i],
-            i, tiling->indexStride2[i],
-            i, tiling->indexStride3[i],
-            i, tiling->indexStride4[i],
-            i, tiling->valueStride[i],
-            i, tiling->yStride[i]);
+            i, m_tilingData_->xShape[i],
+            i, m_tilingData_->indexShape[i],
+            i, m_tilingData_->valueShape[i],
+            i, m_tilingData_->xStride[i],
+            i, m_tilingData_->indexStride1[i],
+            i, m_tilingData_->indexStride2[i],
+            i, m_tilingData_->indexStride3[i],
+            i, m_tilingData_->indexStride4[i],
+            i, m_tilingData_->valueStride[i],
+            i, m_tilingData_->yStride[i]);
     }
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
+    // 获取 tiling 数据
+    m_tilingData_ = context_->GetTilingData<IndexNonContinuousTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
+    OP_CHECK_IF(
+        memset_s(m_tilingData_, sizeof(IndexNonContinuousTilingData), 0, sizeof(IndexNonContinuousTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
     paramIndexedSizesIdx_ = isIndexPut_ ? INDEXPUT_INDEXSIZE_IDX : IN_INDEXSIZE_IDX;
     paramIndicesIdx_ = isIndexPut_ ? INDEXPUT_INDEX_IDX : IN_INDEX_IDX;
     auto xDesc = context_->GetRequiredInputDesc(IN_X_IDX);
@@ -466,7 +469,7 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
 
     if (isIndexPut_ == false) {
         accumulateMode_ = false;
-        m_tilingData_.accumulateMode = 0;
+        m_tilingData_->accumulateMode = 0;
         GetTensorInfo(yShape_, yStride_, OUT_Y_IDX, true);
         auto yDimNum = yShape_.GetDimNum();
         OP_LOGI("IndexNonContinuous", "y dim Num: %u", yDimNum);
@@ -479,12 +482,12 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
-            m_tilingData_.accumulateMode = 1;
+            m_tilingData_->accumulateMode = 1;
             accumulateMode_ = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
             accumulateMode_ = false;
-            m_tilingData_.accumulateMode = 0;
+            m_tilingData_->accumulateMode = 0;
             OP_LOGD("IndexPutV2", "accumulate mode disable.");
         }
         GetTensorInfo(valueShape_, valueStride_, INDEXPUT_VALUE_IDX, false);

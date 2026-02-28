@@ -79,6 +79,7 @@ private:
     int64_t blockSize_{0};
     uint8_t maskMode_{0};
     int64_t lastAxisSize_{1};
+    IndexFullLoadTilingData* tilingData_;
 };
 } // namespace optiling
 #endif

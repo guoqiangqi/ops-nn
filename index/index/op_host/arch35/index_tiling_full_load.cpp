@@ -53,6 +53,13 @@ inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, co
 }
 ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 {
+    // 获取 tiling 数据
+    tilingData_ = context_->GetTilingData<IndexFullLoadTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
+    OP_CHECK_IF(
+        memset_s(tilingData_, sizeof(IndexFullLoadTilingData), 0, sizeof(IndexFullLoadTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
     inputShape_ = Ops::Base::EnsureNotScalar(xInputShape->GetStorageShape());
@@ -190,29 +197,24 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t tailCoreTail = tailCoreSize - (tailCoreLoop - 1) * ubIndices_;
     usedCoreNum_ = usedCoreNum;
 
-    IndexFullLoadTilingData* tiling = context_->GetTilingData<IndexFullLoadTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(IndexFullLoadTilingData), 0, sizeof(IndexFullLoadTilingData)) != EOK,
-        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->eachCoreSize = eachCoreSize;
-    tiling->normalCoreLoop = normalCoreLoop;
-    tiling->normalCoreTail = normalCoreTail;
-    tiling->tailCoreLoop = tailCoreLoop;
-    tiling->tailCoreTail = tailCoreTail;
-    tiling->indicesNum = indicesTensorNum_;
-    tiling->usedCoreNum = usedCoreNum_;
-    tiling->ubIndices = ubIndices_;
-    tiling->lastDimSize = lastAxisSize_;
-    tiling->inputShapeSize = inputShape_.GetShapeSize();
+    // tilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    tilingData_->eachCoreSize = eachCoreSize;
+    tilingData_->normalCoreLoop = normalCoreLoop;
+    tilingData_->normalCoreTail = normalCoreTail;
+    tilingData_->tailCoreLoop = tailCoreLoop;
+    tilingData_->tailCoreTail = tailCoreTail;
+    tilingData_->indicesNum = indicesTensorNum_;
+    tilingData_->usedCoreNum = usedCoreNum_;
+    tilingData_->ubIndices = ubIndices_;
+    tilingData_->lastDimSize = lastAxisSize_;
+    tilingData_->inputShapeSize = inputShape_.GetShapeSize();
     std::vector<uint32_t> inputShapeVector(MAX_DIM_NUM, 0);
     int64_t baseOffset = MAX_DIM_NUM - inputShape_.GetDimNum();
     for (size_t i = 0; i < inputShape_.GetDimNum(); i++) {
         inputShapeVector[baseOffset + i] = inputShape_.GetDim(i);
     }
     for (size_t i = 0; i < MAX_DIM_NUM; i++) {
-        tiling->inputShape[i] = inputShapeVector[i];
+        tilingData_->inputShape[i] = inputShapeVector[i];
     }
     std::vector<uint32_t> inputStrideVector(MAX_DIM_NUM, 0);
     uint32_t stride = 1;
@@ -222,7 +224,7 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
         stride *= inputShape_.GetDim(i);
     }
     for (size_t i = 0; i < MAX_DIM_NUM; i++) {
-        tiling->inputStride[i] = inputStrideVector[i];
+        tilingData_->inputStride[i] = inputStrideVector[i];
     }
     int64_t inputOutputDtypeSize = ge::GetSizeByDataType(inputDtype_);
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
@@ -234,9 +236,9 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }
     int64_t outputQueueSize = Ops::Base::CeilAlign(ubIndices_ * lastAxisSize_ * inputOutputDtypeSize, blockSize_);
-    tiling->inputQueSize = inputQueueSize;
-    tiling->indicesQueSize = indicesQueueSize;
-    tiling->outputQueSize = outputQueueSize;
+    tilingData_->inputQueSize = inputQueueSize;
+    tilingData_->indicesQueSize = indicesQueueSize;
+    tilingData_->outputQueSize = outputQueueSize;
     return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus IndexFullLoadTiling::DoLibApiTiling()

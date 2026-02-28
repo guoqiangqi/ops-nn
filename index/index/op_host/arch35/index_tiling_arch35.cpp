@@ -166,9 +166,9 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     }
     if (!isIndexPut_ && inputDimNum_ == static_cast<uint32_t>(DIM_2) && indicesNum == DIM_2) {
         isPerfTemplate_ = true;
-        PerfTilingData_.outputLength = outputLength_;
-        PerfTilingData_.inputShape0 = inputShapes_[0];
-        PerfTilingData_.inputShape1 = inputShapes_[1];
+        perfTilingData_->outputLength = outputLength_;
+        perfTilingData_->inputShape0 = inputShapes_[0];
+        perfTilingData_->inputShape1 = inputShapes_[1];
     }
     const int64_t paramIndexedSizesIdx = isIndexPut_ ? INDEXED_SIZES_IDX + 1 : INDEXED_SIZES_IDX;
     auto const indexedSizes = context_->GetInputShape(paramIndexedSizesIdx);
@@ -176,34 +176,47 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     auto const indexedSizesShape = indexedSizes->GetStorageShape();
     auto const indexedSizesNum = indexedSizesShape.GetDim(0);
     OP_LOGI("IndexSimt", "input indexed_sizes size: %ld", indexedSizesNum);
-    tilingData_.indexedSizesNum = indexedSizesNum;
-    tilingData_.indexedDimNum = indicesNum;
+    tilingData_->indexedSizesNum = indexedSizesNum;
+    tilingData_->indexedDimNum = indicesNum;
     auto curIndexShape = context_->GetDynamicInputShape(paramIndicesIdx, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     uint64_t indexLength = indexSizeVal.GetShapeSize();
     // the length of index tensor since they shoud be the same for every dim
-    tilingData_.indexSize = indexLength;
+    tilingData_->indexSize = indexLength;
     OP_LOGD("IndexSimt", "indices number: %d, index length: %lu", indicesNum, indexLength);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 {
+    // 获取 tiling 数据
+    tilingData_ = context_->GetTilingData<IndexSimtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
+    OP_CHECK_IF(
+        memset_s(tilingData_, sizeof(IndexSimtTilingData), 0, sizeof(IndexSimtTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
+    perfTilingData_ = context_->GetTilingData<IndexPerfSimtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, perfTilingData_);
+    OP_CHECK_IF(
+        memset_s(perfTilingData_, sizeof(IndexPerfSimtTilingData), 0, sizeof(IndexPerfSimtTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set perf tiling data error"), return ge::GRAPH_FAILED);
+
     if (!isIndexPut_) {
         accumulateMode_ = false;
-        tilingData_.accumulateMode = 0;
+        tilingData_->accumulateMode = 0;
     } else {
         // attr
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
-            tilingData_.accumulateMode = 1;
+            tilingData_->accumulateMode = 1;
             accumulateMode_ = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
             accumulateMode_ = false;
-            tilingData_.accumulateMode = 0;
+            tilingData_->accumulateMode = 0;
         }
     }
 
@@ -325,30 +338,18 @@ ge::graphStatus IndexSimtTiling::PostTiling()
     uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
     if (isPerfTemplate_) {
         usedThread = MAX_THREAD;
-        IndexPerfSimtTilingData* perfTiling = context_->GetTilingData<IndexPerfSimtTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context_, perfTiling);
-        OP_CHECK_IF(
-            memset_s(perfTiling, sizeof(IndexPerfSimtTilingData), 0, sizeof(IndexPerfSimtTilingData)) != EOK,
-            OP_LOGE(context_->GetNodeName(), "set perf tiling data error"), return ge::GRAPH_FAILED);
-        perfTiling->outputLength = outputLength_;
-        perfTiling->inputShape0 = inputShapes_[0];
-        perfTiling->inputShape1 = inputShapes_[1];
+        // perfTilingData_ 已经在 GetShapeAttrsInfo 中初始化
     } else {
-        IndexSimtTilingData* tiling = context_->GetTilingData<IndexSimtTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context_, tiling);
-        OP_CHECK_IF(
-            memset_s(tiling, sizeof(IndexSimtTilingData), 0, sizeof(IndexSimtTilingData)) != EOK,
-            OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+        // tilingData_ 已经在 GetShapeAttrsInfo 中初始化
         for (int i = 0; i < 8; i++) {
-            tiling->inputShape[i] = inputShapes_[i];
+            tilingData_->inputShape[i] = inputShapes_[i];
         }
-        tiling->inputDimNum = inputDimNum_;
-        tiling->inputLength = inputLength_;
-        tiling->outputLength = outputLength_;
-        tiling->indexedSizesNum = indexedSizesNum_;
-        tiling->indexedDimNum = indexedDimNum_;
-        tiling->indexSize = indexSize_;
-        tiling->accumulateMode = accumulateMode_ ? 1 : 0;
+        tilingData_->inputDimNum = inputDimNum_;
+        tilingData_->inputLength = inputLength_;
+        tilingData_->outputLength = outputLength_;
+        tilingData_->indexedSizesNum = indexedSizesNum_;
+        tilingData_->indexedDimNum = indexedDimNum_;
+        tilingData_->indexSize = indexSize_;
     }
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
     context_->SetLocalMemorySize(DCACHE_SIZE);
