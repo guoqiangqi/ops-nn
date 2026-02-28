@@ -80,6 +80,7 @@ protected:
     uint32_t kSUseWorkSpace_ = 0;
     uint64_t kSM_ = 0;
     uint64_t kSTailM_ = 0;
+    static constexpr uint32_t MULTIPLE_AIV_TO_AIC = 2;
 
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
@@ -315,8 +316,8 @@ protected:
 
     __aicore__ inline void ClearWorkspace(const GlobalTensor<yType> &workspace)
     {
-        int32_t clearSize = 65536;
-        uint64_int dstGmOffset = static_cast<uint64_int>(clearSize) * sizeof(yType) * (GetAicBlockIdx() * 2 + GetSubBlockIdx());
+        int32_t clearSize = DivCeil(this->tiling_->batch * this->tiling_->cin * this->tiling_->di * this->tiling_->hi * this->tiling_->wi, GetBlockNum() * MULTIPLE_AIV_TO_AIC);
+        uint64_t dstGmOffset = static_cast<uint64_int>(clearSize) * sizeof(yType) * (GetAicBlockIdx() * MULTIPLE_AIV_TO_AIC + GetSubBlockIdx());
         Fill(workspace[dstGmOffset], clearSize, (yType)(0));
         event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
