@@ -143,7 +143,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         tPipe.Destroy();                                                                                     \
     } while (0)
 
-
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(transposeX1, transposeX2)                                  \
     do {                                                                                                              \
         const QuantBatchMatmulV3TilingData *qBmmV3TilingData = &tilingData;                                           \
