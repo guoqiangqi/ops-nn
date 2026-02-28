@@ -16,7 +16,7 @@
 #define OPS_NORM_ADD_LAYER_NORM_PROTO_H_
 
 #include "graph/operator_reg.h"
-
+//for test
 namespace ge {
 /**
 * @brief Fused Operator of Add and LayerNorm. \n
