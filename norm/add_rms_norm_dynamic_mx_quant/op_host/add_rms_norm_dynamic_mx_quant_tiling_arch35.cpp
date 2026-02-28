@@ -336,6 +336,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         tiling.set_nUbLoops(nUbLoops);
         tiling.set_binAddQuotient(recomputeBinAdd);
         tiling.set_powerSplit(powerSplit);
+        tiling.set_powerSplitLog2(static_cast<uint64_t>(__builtin_ctzl(powerSplit)));
         tiling.set_mainFoldCount(mainFoldCount);
         tiling.set_foldTail(foldTail);
         tiling.set_scaleNum(scaleNum);

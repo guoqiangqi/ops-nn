@@ -18,7 +18,8 @@
  *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), quant_alg=0, round_mode="rint"
  *
  * Env vars: TEST_ROWS, TEST_COLS, TEST_BETA=1 (enable beta), TEST_ROUND_MODE,
- *           TEST_INPUT_DTYPE=bf16|fp16 (default: bf16)
+ *           TEST_INPUT_DTYPE=bf16|fp16|fp32 (default: bf16),
+ *           TEST_QUANT_ALG=0|1 (default: 0; 1=ceil exponent, FP8 only)
  *
  * Generates deterministic input data from fp32 random seed, saves all
  * input/output tensors to binary files for golden reference comparison.
@@ -238,6 +239,8 @@ int main()
     double  epsilon  = 1e-6;
     int64_t dstType  = 36;   // ACL_FLOAT8_E4M3FN
     int64_t quantAlg = 0;    // standard MX floor-log2
+    const char* envQuantAlg = std::getenv("TEST_QUANT_ALG");
+    if (envQuantAlg) quantAlg = std::atol(envQuantAlg);
     char roundMode[16] = "rint";
     const char* envRoundMode = std::getenv("TEST_ROUND_MODE");
     if (envRoundMode) {
@@ -249,14 +252,19 @@ int main()
     if (envDstType) dstType = std::atol(envDstType);
     bool isFp4 = (dstType == 40 || dstType == 41);  // ACL_FLOAT4_E2M1 or ACL_FLOAT4_E1M2
 
-    // TEST_INPUT_DTYPE: "bf16" (default) or "fp16"
-    bool useFp16Input = false;
+    // TEST_INPUT_DTYPE: "bf16" (default), "fp16", or "fp32"
+    int inputMode = 0;  // 0=bf16, 1=fp16, 2=fp32
     aclDataType inputAclType = aclDataType::ACL_BF16;
     const char* envInputDtype = std::getenv("TEST_INPUT_DTYPE");
     if (envInputDtype && std::string(envInputDtype) == "fp16") {
-        useFp16Input = true;
+        inputMode = 1;
         inputAclType = aclDataType::ACL_FLOAT16;
+    } else if (envInputDtype && std::string(envInputDtype) == "fp32") {
+        inputMode = 2;
+        inputAclType = aclDataType::ACL_FLOAT;
     }
+    bool useFp16Input = (inputMode == 1);
+    bool useFp32Input = (inputMode == 2);
 
     // Optional beta
     bool useBeta = false;
@@ -265,8 +273,9 @@ int main()
         useBeta = true;
     }
 
+    const char* inputDtypeStr = useFp32Input ? "fp32" : (useFp16Input ? "fp16" : "bf16");
     LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, quant_alg=%ld, round_mode=%s, beta=%d\n",
-              dstType, useFp16Input ? "fp16" : "bf16", quantAlg, roundMode, useBeta ? 1 : 0);
+              dstType, inputDtypeStr, quantAlg, roundMode, useBeta ? 1 : 0);
 
     // scale_dim computation depends on output dtype
     int64_t scaleNum = ((numCols + 31) / 32);  // ceil(numCols / MX_BLOCK_SIZE)
@@ -279,7 +288,7 @@ int main()
     // Kernel writes output with aligned strides (all 32-byte multiples) so that
     // DataCopyPad GM destination addresses are always 32-byte aligned.
     // These sizes must match the kernel's yUbStride / scaleUbStride calculations.
-    const int64_t ELEM_BYTES_HOST = 2;  // bf16/fp16 both 2 bytes
+    const int64_t ELEM_BYTES_HOST = useFp32Input ? 4 : 2;  // fp32=4, bf16/fp16=2
     int64_t numColAlign_host = ((numCols * ELEM_BYTES_HOST + 31) / 32) * 32 / ELEM_BYTES_HOST;
     const int64_t VL_BF16_HOST = 128;  // VL_SIZE(256) / sizeof(bf16)(2)
     int64_t dataLoopNum_host = (numCols + VL_BF16_HOST * 2 - 1) / (VL_BF16_HOST * 2);  // ceil(numCols/256)
@@ -326,7 +335,24 @@ int main()
 
     // -----------------------------------------------------------------------
     // 3. Generate deterministic random input data in fp32, convert to bf16
+    //    TEST_DATA_MODE selects boundary-value scenarios (0 = default)
+    //    TEST_GAMMA_VAL / TEST_BETA_VAL override gamma/beta fixed values
     // -----------------------------------------------------------------------
+    int dataMode = 0;
+    const char* envDataMode = std::getenv("TEST_DATA_MODE");
+    if (envDataMode) dataMode = std::atoi(envDataMode);
+
+    float gammaFixedVal = 0.0f;
+    const char* envGammaVal = std::getenv("TEST_GAMMA_VAL");
+    if (envGammaVal) gammaFixedVal = std::atof(envGammaVal);
+
+    float betaFixedVal = 0.0f;
+    const char* envBetaVal = std::getenv("TEST_BETA_VAL");
+    if (envBetaVal) betaFixedVal = std::atof(envBetaVal);
+
+    LOG_PRINT("DataMode: %d, gammaFixedVal=%f, betaFixedVal=%f\n",
+              dataMode, gammaFixedVal, betaFixedVal);
+
     std::mt19937 gen(42);  // fixed seed for reproducibility
     std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
 
@@ -334,22 +360,140 @@ int main()
     std::vector<float> x1Fp32(xShapeSize);
     std::vector<float> x2Fp32(xShapeSize);
     std::vector<float> gammaFp32(gammaShapeSize);
+    std::vector<float> betaFp32(gammaShapeSize, 0.0f);
 
-    for (int64_t i = 0; i < xShapeSize; i++) {
-        x1Fp32[i] = dist(gen);
-    }
-    for (int64_t i = 0; i < xShapeSize; i++) {
-        x2Fp32[i] = dist(gen);
-    }
-    for (int64_t i = 0; i < gammaShapeSize; i++) {
-        gammaFp32[i] = 0.5f + 0.5f * dist(gen);  // gamma in [0, 1] for stability
-    }
-
-    std::vector<float> betaFp32(gammaShapeSize);
-    if (useBeta) {
-        for (int64_t i = 0; i < gammaShapeSize; i++) {
-            betaFp32[i] = 0.1f * dist(gen);  // small beta values
+    switch (dataMode) {
+    case 0:  // default — existing behavior
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 0.5f + 0.5f * dist(gen);
+        if (useBeta) {
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaFp32[i] = 0.1f * dist(gen);
         }
+        break;
+
+    case 1: {  // large: x in [-100, 100], gamma=2
+        std::uniform_real_distribution<float> distL(-100.0f, 100.0f);
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = distL(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = distL(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 2.0f;
+        if (useBeta) {
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaFp32[i] = dist(gen);
+        }
+        break;
+    }
+
+    case 2: {  // huge: x in [-30000, 30000], gamma=10
+        std::uniform_real_distribution<float> distH(-30000.0f, 30000.0f);
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = distH(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = distH(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 10.0f;
+        if (useBeta) {
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaFp32[i] = 5.0f * dist(gen);
+        }
+        break;
+    }
+
+    case 3:  // zeros: all zero input
+        std::memset(x1Fp32.data(), 0, xShapeSize * sizeof(float));
+        std::memset(x2Fp32.data(), 0, xShapeSize * sizeof(float));
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        // beta stays 0
+        break;
+
+    case 4: {  // cancellation: x2 ≈ -x1
+        std::uniform_real_distribution<float> distC(100.0f, 200.0f);
+        std::uniform_real_distribution<float> noise(-0.01f, 0.01f);
+        for (int64_t i = 0; i < xShapeSize; i++) {
+            x1Fp32[i] = distC(gen);
+            x2Fp32[i] = -x1Fp32[i] + noise(gen);
+        }
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        break;
+    }
+
+    case 5: {  // tiny: x in [-1e-4, 1e-4], gamma=0.01
+        std::uniform_real_distribution<float> distT(-1e-4f, 1e-4f);
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = distT(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = distT(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 0.01f;
+        break;
+    }
+
+    case 6:  // identical: all x1=5.0, x2=0
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = 5.0f;
+        std::memset(x2Fp32.data(), 0, xShapeSize * sizeof(float));
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        break;
+
+    case 7:  // single_spike: row[0]=10000, rest=0
+        std::memset(x1Fp32.data(), 0, xShapeSize * sizeof(float));
+        for (int64_t r = 0; r < numRows; r++) x1Fp32[r * numCols] = 10000.0f;
+        std::memset(x2Fp32.data(), 0, xShapeSize * sizeof(float));
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        break;
+
+    case 8:  // large_gamma: x in [-1,1], gamma=500 (or TEST_GAMMA_VAL)
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        {
+            float g = (gammaFixedVal > 0.0f) ? gammaFixedVal : 500.0f;
+            for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = g;
+        }
+        break;
+
+    case 9:  // zero_gamma: gamma=0
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        std::memset(gammaFp32.data(), 0, gammaShapeSize * sizeof(float));
+        break;
+
+    case 10:  // neg_gamma: gamma=-1.0
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = -1.0f;
+        break;
+
+    case 11:  // large_beta: gamma=1, beta=100 (or TEST_BETA_VAL)
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        if (useBeta) {
+            float b = (betaFixedVal != 0.0f) ? betaFixedVal : 100.0f;
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaFp32[i] = b;
+        }
+        break;
+
+    case 12: {  // outlier_block: pos0 of each 32-block = 100, rest tiny
+        std::uniform_real_distribution<float> distS(-0.1f, 0.1f);
+        for (int64_t i = 0; i < xShapeSize; i++)
+            x1Fp32[i] = (i % 32 == 0) ? 100.0f : distS(gen);
+        std::memset(x2Fp32.data(), 0, xShapeSize * sizeof(float));
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 1.0f;
+        break;
+    }
+
+    case 13: {  // near_type_max: gamma chosen so y_norm ≈ 95% of type_max
+        float typeMax = 448.0f;  // E4M3 default
+        if (dstType == 35) typeMax = 57344.0f;
+        else if (dstType == 40) typeMax = 6.0f;
+        else if (dstType == 41) typeMax = 1.75f;
+        float targetGamma = typeMax / 1.73f * 0.95f;
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = targetGamma;
+        break;
+    }
+
+    default:
+        LOG_PRINT("WARNING: Unknown TEST_DATA_MODE=%d, using mode 0\n", dataMode);
+        for (int64_t i = 0; i < xShapeSize; i++) x1Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Fp32[i] = dist(gen);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaFp32[i] = 0.5f + 0.5f * dist(gen);
+        if (useBeta) {
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaFp32[i] = 0.1f * dist(gen);
+        }
+        break;
     }
 
     // Save fp32 source data for golden reference
@@ -360,36 +504,34 @@ int main()
         SaveBinaryFile("input_beta_fp32.bin", betaFp32.data(), betaFp32.size() * sizeof(float));
     }
 
-    // Convert fp32 -> bf16 or fp16 (stored as uint16_t)
-    auto ConvertFn = useFp16Input ? Float32ToFp16 : Float32ToBf16;
-
+    // Convert fp32 -> bf16/fp16 (stored as uint16_t), or keep fp32
     std::vector<uint16_t> x1Half(xShapeSize);
     std::vector<uint16_t> x2Half(xShapeSize);
     std::vector<uint16_t> gammaHalf(gammaShapeSize);
-
-    for (int64_t i = 0; i < xShapeSize; i++) {
-        x1Half[i] = ConvertFn(x1Fp32[i]);
-    }
-    for (int64_t i = 0; i < xShapeSize; i++) {
-        x2Half[i] = ConvertFn(x2Fp32[i]);
-    }
-    for (int64_t i = 0; i < gammaShapeSize; i++) {
-        gammaHalf[i] = ConvertFn(gammaFp32[i]);
-    }
-
     std::vector<uint16_t> betaHalf(gammaShapeSize);
-    if (useBeta) {
-        for (int64_t i = 0; i < gammaShapeSize; i++) {
-            betaHalf[i] = ConvertFn(betaFp32[i]);
-        }
-    }
 
-    // Save converted input data (the actual data sent to device)
-    SaveBinaryFile("input_x1.bin", x1Half.data(), x1Half.size() * sizeof(uint16_t));
-    SaveBinaryFile("input_x2.bin", x2Half.data(), x2Half.size() * sizeof(uint16_t));
-    SaveBinaryFile("input_gamma.bin", gammaHalf.data(), gammaHalf.size() * sizeof(uint16_t));
-    if (useBeta) {
-        SaveBinaryFile("input_beta.bin", betaHalf.data(), betaHalf.size() * sizeof(uint16_t));
+    if (!useFp32Input) {
+        auto ConvertFn = useFp16Input ? Float32ToFp16 : Float32ToBf16;
+        for (int64_t i = 0; i < xShapeSize; i++) x1Half[i] = ConvertFn(x1Fp32[i]);
+        for (int64_t i = 0; i < xShapeSize; i++) x2Half[i] = ConvertFn(x2Fp32[i]);
+        for (int64_t i = 0; i < gammaShapeSize; i++) gammaHalf[i] = ConvertFn(gammaFp32[i]);
+        if (useBeta) {
+            for (int64_t i = 0; i < gammaShapeSize; i++) betaHalf[i] = ConvertFn(betaFp32[i]);
+        }
+        SaveBinaryFile("input_x1.bin", x1Half.data(), x1Half.size() * sizeof(uint16_t));
+        SaveBinaryFile("input_x2.bin", x2Half.data(), x2Half.size() * sizeof(uint16_t));
+        SaveBinaryFile("input_gamma.bin", gammaHalf.data(), gammaHalf.size() * sizeof(uint16_t));
+        if (useBeta) {
+            SaveBinaryFile("input_beta.bin", betaHalf.data(), betaHalf.size() * sizeof(uint16_t));
+        }
+    } else {
+        // fp32 mode: save fp32 data as "input_*.bin" (golden script reads input_*_fp32.bin)
+        SaveBinaryFile("input_x1.bin", x1Fp32.data(), x1Fp32.size() * sizeof(float));
+        SaveBinaryFile("input_x2.bin", x2Fp32.data(), x2Fp32.size() * sizeof(float));
+        SaveBinaryFile("input_gamma.bin", gammaFp32.data(), gammaFp32.size() * sizeof(float));
+        if (useBeta) {
+            SaveBinaryFile("input_beta.bin", betaFp32.data(), betaFp32.size() * sizeof(float));
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -402,19 +544,30 @@ int main()
     aclTensor* x2Tensor    = nullptr;
     aclTensor* gammaTensor = nullptr;
 
-    ret = CreateAclTensor(x1Half, xShape, &x1DeviceAddr, inputAclType, &x1Tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    ret = CreateAclTensor(x2Half, xShape, &x2DeviceAddr, inputAclType, &x2Tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    ret = CreateAclTensor(gammaHalf, gammaShape, &gammaDeviceAddr, inputAclType, &gammaTensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (useFp32Input) {
+        ret = CreateAclTensor(x1Fp32, xShape, &x1DeviceAddr, inputAclType, &x1Tensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(x2Fp32, xShape, &x2DeviceAddr, inputAclType, &x2Tensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(gammaFp32, gammaShape, &gammaDeviceAddr, inputAclType, &gammaTensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    } else {
+        ret = CreateAclTensor(x1Half, xShape, &x1DeviceAddr, inputAclType, &x1Tensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(x2Half, xShape, &x2DeviceAddr, inputAclType, &x2Tensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(gammaHalf, gammaShape, &gammaDeviceAddr, inputAclType, &gammaTensor);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
 
     void* betaDeviceAddr = nullptr;
     aclTensor* betaTensor = nullptr;
     if (useBeta) {
-        ret = CreateAclTensor(betaHalf, betaShape, &betaDeviceAddr, inputAclType, &betaTensor);
+        if (useFp32Input) {
+            ret = CreateAclTensor(betaFp32, betaShape, &betaDeviceAddr, inputAclType, &betaTensor);
+        } else {
+            ret = CreateAclTensor(betaHalf, betaShape, &betaDeviceAddr, inputAclType, &betaTensor);
+        }
         CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
 
@@ -441,8 +594,9 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // x_out: same dtype as input, allocate aligned buffer (kernel writes numColAlign elems/row)
-    ret = CreateOutputAclTensor(xOutShape, 2, &xOutDeviceAddr, inputAclType, &xOutTensor,
-                                static_cast<size_t>(numRows * numColAlign_host * 2));
+    size_t xOutElemBytes = useFp32Input ? 4 : 2;
+    ret = CreateOutputAclTensor(xOutShape, xOutElemBytes, &xOutDeviceAddr, inputAclType, &xOutTensor,
+                                static_cast<size_t>(numRows * numColAlign_host * xOutElemBytes));
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // -----------------------------------------------------------------------
@@ -506,8 +660,8 @@ int main()
     SaveBinaryFile("output_mxscale.bin", mxscaleHostData.data(), static_cast<size_t>(mxscaleBytesAligned));
 
     // x_out: copy back aligned bytes (kernel wrote numColAlign elems/row)
-    int64_t xOutBytesAligned = numRows * numColAlign_host * 2;
-    std::vector<uint16_t> xOutHostData(static_cast<size_t>(numRows * numColAlign_host));
+    int64_t xOutBytesAligned = numRows * numColAlign_host * static_cast<int64_t>(xOutElemBytes);
+    std::vector<uint8_t> xOutHostData(static_cast<size_t>(xOutBytesAligned));
     ret = aclrtMemcpy(xOutHostData.data(), static_cast<size_t>(xOutBytesAligned),
                       xOutDeviceAddr, static_cast<size_t>(xOutBytesAligned),
                       ACL_MEMCPY_DEVICE_TO_HOST);
@@ -530,9 +684,17 @@ int main()
     }
 
     int64_t xOutNumElem = numRows * numCols;  // logical count for display
-    LOG_PRINT("\n--- x_out (%s, raw hex) first 16 elements ---\n", useFp16Input ? "fp16" : "bf16");
-    for (int64_t i = 0; i < 16 && i < xOutNumElem; i++) {
-        LOG_PRINT("  x_out[%ld] = 0x%04X\n", i, xOutHostData[static_cast<size_t>(i)]);
+    LOG_PRINT("\n--- x_out (%s, raw hex) first 16 elements ---\n", inputDtypeStr);
+    if (useFp32Input) {
+        const float* xOutFloat = reinterpret_cast<const float*>(xOutHostData.data());
+        for (int64_t i = 0; i < 16 && i < xOutNumElem; i++) {
+            LOG_PRINT("  x_out[%ld] = %f\n", i, xOutFloat[i]);
+        }
+    } else {
+        const uint16_t* xOutHalf = reinterpret_cast<const uint16_t*>(xOutHostData.data());
+        for (int64_t i = 0; i < 16 && i < xOutNumElem; i++) {
+            LOG_PRINT("  x_out[%ld] = 0x%04X\n", i, xOutHalf[i]);
+        }
     }
 
     // Save test metadata for golden comparison
@@ -544,10 +706,11 @@ int main()
             fprintf(fp, "scale_num=%ld\n", scaleNum);
             fprintf(fp, "is_fp4=%d\n", isFp4 ? 1 : 0);
             fprintf(fp, "dst_type=%ld\n", dstType);
-            fprintf(fp, "input_dtype=%s\n", useFp16Input ? "fp16" : "bf16");
+            fprintf(fp, "input_dtype=%s\n", inputDtypeStr);
             fprintf(fp, "quant_alg=%ld\n", quantAlg);
             fprintf(fp, "round_mode=%s\n", roundMode);
             fprintf(fp, "use_beta=%d\n", useBeta ? 1 : 0);
+            fprintf(fp, "data_mode=%d\n", dataMode);
             // Aligned stride params (for golden script to read output bins correctly)
             fprintf(fp, "num_col_align=%ld\n", numColAlign_host);
             fprintf(fp, "y_ub_stride=%ld\n", yUbStride_host);

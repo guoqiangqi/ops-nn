@@ -59,6 +59,7 @@ TILING_DATA_FIELD_DEF(uint64_t, mLastCore);       // rows for the last core
 TILING_DATA_FIELD_DEF(uint64_t, nUbLoops);        // column loop count
 TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);  // UB-internal binary-add split point
 TILING_DATA_FIELD_DEF(uint64_t, powerSplit);       // UB-inter power-of-2 split
+TILING_DATA_FIELD_DEF(uint64_t, powerSplitLog2);   // log2(powerSplit), pre-computed on host
 TILING_DATA_FIELD_DEF(uint64_t, mainFoldCount);   // fold main block count
 TILING_DATA_FIELD_DEF(uint64_t, foldTail);        // fold tail element count
 TILING_DATA_FIELD_DEF(uint64_t, scaleNum);        // ceil(numN / 32)
@@ -85,6 +86,7 @@ TILING_DATA_FIELD_DEF(uint64_t, mLastCore);
 TILING_DATA_FIELD_DEF(uint64_t, nUbLoops);
 TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);
 TILING_DATA_FIELD_DEF(uint64_t, powerSplit);
+TILING_DATA_FIELD_DEF(uint64_t, powerSplitLog2);
 TILING_DATA_FIELD_DEF(uint64_t, mainFoldCount);
 TILING_DATA_FIELD_DEF(uint64_t, foldTail);
 TILING_DATA_FIELD_DEF(uint64_t, scaleNum);
