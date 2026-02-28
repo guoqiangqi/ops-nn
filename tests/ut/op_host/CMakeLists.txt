@@ -35,6 +35,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT)
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
         rt2_registry_static
+        $<$<TARGET_EXISTS:opbase_ut_common>:opbase_ut_common>
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
@@ -51,6 +52,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT)
         dlog
         dl
     )
+    target_link_directories(ophost_${PKG_NAME}_ut PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
 
     ## add ophost ut exe:  nn_op_host_ut
     set(OP_HOST_UT_EXE ${PKG_NAME}_op_host_ut)
