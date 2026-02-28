@@ -45,6 +45,23 @@ function(kernel_src_copy)
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
     endif()
   endforeach()
+
+  # common install
+  add_custom_target(
+    atvoss_src_copy
+    COMMAND
+      ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/common
+    COMMAND
+      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
+    COMMAND
+      bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
+    VERBATIM
+  )
+  add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
+  if(ENABLE_PACKAGE)
+    install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss DESTINATION ${IMPL_INSTALL_DIR}/common)
+    install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel DESTINATION ${IMPL_INSTALL_DIR}/common)
+  endif()
 endfunction()
 
 function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is_valid_var)
@@ -416,7 +433,7 @@ function(compile_from_config)
     List(APPEND _BUILD_COMMAND export BIN_FILENAME_HASHED=1 &&)
     List(APPEND _BUILD_COMMAND export ASCEND_SLOG_PRINT_TO_STDOUT=1 &&)
     List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} stdbuf -oL bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task.sh ${CONFCMP_OUT_DIR}/bin ${idx})
-    List(APPEND _BUILD_COMMAND && echo $(MAKE) &> /dev/null)
+    List(APPEND _BUILD_COMMAND && echo $(MAKE))
     add_custom_target(exe_compile_${CONFCMP_COMPUTE_UNIT}_${idx}
       COMMAND ${_BUILD_COMMAND}
       WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}

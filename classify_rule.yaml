@@ -524,7 +524,6 @@ convolution_backprop@ops-nn:
       style:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_graph
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling.cpp
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h
@@ -543,7 +542,8 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_transpose_v2/tests
         - ops/ops-nn/conv/conv3d_backprop_input_v2/tests
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests
-      non_delivery: null
+      non_delivery:
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling.cpp
       open_source: null
 activation-c@ops-nn:
   src:
@@ -987,9 +987,9 @@ HPTG5@ops-nn:
   src:
     release:
       style:
-        - ops-nn/foreach/foreach_div_scalar_list/op_host/foreach_div_scalar_list_def.cpp
-        - ops-nn/activation/swi_glu/op_host/swi_glu_def.cpp
-        - ops-nn/norm/group_norm_silu/op_host/group_norm_silu_def.cpp
+        - ops/ops-nn/foreach/foreach_div_scalar_list/op_host/foreach_div_scalar_list_def.cpp
+        - ops/ops-nn/activation/swi_glu/op_host/swi_glu_def.cpp
+        - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_def.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1328,8 +1328,10 @@ VC6@ops-nn:
     release:
       style:
         - ops/ops-nn/index/non_zero/
-        - ops/ops-nn/index/index/
-        - ops/ops-nn/index/index_put_v2/
+        - ops/ops-nn/index/index/op_kernel/
+        - ops/ops-nn/index/index/op_host/
+        - ops/ops-nn/index/index_put_v2/op_kernel/
+        - ops/ops-nn/index/index_put_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:

@@ -47,7 +47,6 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT)
         platform
         register
         opp_registry
-        opsbase
         tiling_api
         dlog
         dl
@@ -83,11 +82,13 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT)
         platform
         register
         opp_registry
-        opsbase
         tiling_api
         dlog
+        unified_dlog
         dl
     )
+
+    target_link_directories(${OP_HOST_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
 
     add_dependencies(${OP_HOST_UT_EXE} json)
 

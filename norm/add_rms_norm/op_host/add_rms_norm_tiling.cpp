@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
 
 namespace optiling {
@@ -108,9 +108,6 @@ static bool CheckNullptr(const gert::TilingContext* context)
     const gert::StorageShape* y_shape = context->GetOutputShape(OUTPUT_Y_INDEX);
     const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
-
-    size_t rstdDimNum = rstd_shape->GetStorageShape().GetDimNum();
-    size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
 
     norm_key = RMS_NORM_KEY;
     if(rstd_shape->GetOriginShape().GetShapeSize() <= 0 && x_shape->GetOriginShape().GetShapeSize() <= 0){
