@@ -20,6 +20,7 @@ using HighPreciseType = int32_t;
 using HighPerformanceType = half;
 enum class QuantType
 {
+    
     NONE = 0,
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
