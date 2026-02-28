@@ -27,7 +27,7 @@ using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
 __aicore__ inline void MatMulMNEqualOneActKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const MatMulV3MNEqOneBasicTilingData& tilingData, int64_t batch = 0)
+    const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -44,16 +44,24 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-<<<<<<< HEAD
     using BlockScheduler = BuiltInOneScheduler;
 
     // 定义MMAD类型
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         MatmulMNEqualOne<>>;
-=======
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 
     // 定义MMAD类型
+    using BlockScheduler = BuiltInAswtScheduler<>;
+
+    // 定义MMAD类型
+    using BlockMmad = Block::BlockMmadBuilder<
+        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        MatmulMNEqualOne<>>;
+
+    // 定义Fusion类型
+    using FusionOp = Block::DefaultFusion<OutType, OutType>;
+
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueEmpty;
     
@@ -61,20 +69,12 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
-<<<<<<< HEAD
     using MatmulKernel = Kernel::KernelMatmulMNEqualOne<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-=======
-    using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
->>>>>>> 51dda409d (增加tiling侧代码)
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, yGM, biasGM},                           // gm addr
-<<<<<<< HEAD
         {},                                     // epilogue and fusion args
-=======
-        {yGM},                                     // epilogue and fusion args
->>>>>>> 51dda409d (增加tiling侧代码)
         {&tilingData}};
    
     MatmulKernel mm;

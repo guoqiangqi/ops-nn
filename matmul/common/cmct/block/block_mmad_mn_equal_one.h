@@ -41,7 +41,6 @@ public:
     uint64_t baseK_{256};
     uint64_t baseMN_{32};
     uint64_t loopK_{1};
-    uint64_t loopMN_{1};
     uint64_t shapeMN_{n_};
     bool hasBias_{false};
     bool dataCopyMode_{false};
@@ -52,74 +51,6 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x1);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x1);
-    }
-
-    __aicore__ inline ~BlockMmad()
-    {
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x0);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x1);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x1);
-    }
-
-public:
-    __aicore__ inline void Init(const TupleShape& shape, int64_t loopK, bool hasBias, bool dataCopyMode)
-    {
-        m_ = Get<DIMENSION_M>(shape);
-        n_ = Get<DIMENSION_N>(shape);
-        k_ = Get<DIMENSION_K>(shape);
-        loopK_ = loopK * 2;
-        hasBias_ = hasBias;
-        dataCopyMode_ = dataCopyMode;
-        shapeMN_ = m_ == 1 ? n_ : m_;
-    }
-
-    __aicore__ inline void CopyInA(
-        const AscendC::GlobalTensor<float>& aGlobal, const AscendC::LocalTensor<float>& aubLocal)
-    {
-        if (dataCopyMode_) {
-            AscendC::MultiCopyParams<float, 2> ndDmaParams;
-            ndDmaParams.loopInfo.loopSrcStride[0] = 0;
-            ndDmaParams.loopInfo.loopSrcStride[1] = 1;
-            ndDmaParams.loopInfo.loopDstStride[0] = 1;
-            ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopLpSize[0] = 0;
-            ndDmaParams.loopInfo.loopLpSize[1] = 0;
-            ndDmaParams.loopInfo.loopRpSize[0] = 0;
-            ndDmaParams.loopInfo.loopRpSize[1] = 0;
-            AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
-        } else {
-            AscendC::MultiCopyParams<float, 2> ndDmaParams;
-            ndDmaParams.loopInfo.loopSrcStride[0] = 1;
-            ndDmaParams.loopInfo.loopSrcStride[1] = 0;
-            ndDmaParams.loopInfo.loopDstStride[0] = 1;
-            ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopLpSize[0] = 0;
-            ndDmaParams.loopInfo.loopLpSize[1] = 0;
-            ndDmaParams.loopInfo.loopRpSize[0] = 0;
-            ndDmaParams.loopInfo.loopRpSize[1] = 0;
-            AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
-        }
-    }
-
-    __aicore__ inline void CopyInB(
-        const AscendC::GlobalTensor<float>& bGlobal, const AscendC::LocalTensor<float>& bubLocal)
-    {
-        if (dataCopyMode_) {
-            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - baseMN_) * sizeof(float));
-            AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseK_), static_cast<uint32_t>(baseMN_ * sizeof(float)), srcStride, 0, 0};
-            AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
-        } else {
-            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride = static_cast<uint32_t>((k_ - baseK_) * sizeof(float));
-            AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseMN_), static_cast<uint32_t>(baseK_ * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
     }
