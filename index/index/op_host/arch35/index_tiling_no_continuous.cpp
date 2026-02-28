@@ -560,6 +560,6 @@ ge::graphStatus IndexNonContinuousTiling::PostTiling() {
   context_->SetLocalMemorySize(DCACHE_SIZE);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_TILING_TEMPLATE("Index", IndexNonContinuousTiling, 0);
+REGISTER_TILING_TEMPLATE("Index", IndexNonContinuousTiling, 0);;
 } // namespace optiling
 

@@ -94,7 +94,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0) {
                                         })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
-    map<string, string> intrinsics;
+    map<string, string> intrinsics;;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
