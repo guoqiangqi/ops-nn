@@ -28,7 +28,7 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3MNEqOneTiling, DAV_3510, MN_EQUAL_
 bool MatMulV3MNEqOneTiling::IsCapable()
 {
     // m=1 || n=1
-    if (args_.mValue != 1UL || args_.nValue != 1UL) {
+    if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
     // limit of ub size
