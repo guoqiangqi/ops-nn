@@ -60,7 +60,6 @@ private:
 template <typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR value)
 {
-    AscendC::printf("------------------------index_fill_init---------");
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
     fillValue = valueGm_.GetValue(0);
