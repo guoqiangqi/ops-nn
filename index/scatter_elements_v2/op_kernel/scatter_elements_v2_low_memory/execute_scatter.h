@@ -115,9 +115,9 @@ public:
                 indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + this->xDim1 * this->xDim0 * sizeof(Q)));
                 updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + this->xDim1 * this->xDim0 * sizeof(Q) +
                                                                      this->indicesDim1 * this->indicesDim0 * sizeof(int32_t)));
-                GlobalTensor<Q> xSrcGm;
-                GlobalTensor<int32_t> indicesSrcGm;
-                GlobalTensor<Q> updatesSrcGm;
+                GlobalTensor<T> xSrcGm;
+                GlobalTensor<U> indicesSrcGm;
+                GlobalTensor<T> updatesSrcGm;
                 xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + i * this->xDim1 * this->xDim0);
                 indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + i * this->indicesDim1 * this->indicesDim0);
                 updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + i * this->updatesDim1 * this->updatesDim0);
@@ -129,19 +129,19 @@ public:
                 ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
 
                 transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
-                transposeVarBatchForward.SetCoreId(coreId);
+                transposeVarBatchForward.SetCoreId(&coreId);
                 transposeVarBatchForward.SetShape(1, this->xDim0, this->xDim1);
                 transposeVarBatchForward.SetCoreNums(this->coreNums);
                 transposeVarBatchForward.Process();
 
                 transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesBatchForward.SetCoreId(coreId);
+                transposeUpdatesBatchForward.SetCoreId(&coreId);
                 transposeUpdatesBatchForward.SetShape(1, this->updatesDim0, this->updatesDim1);
                 transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
                 transposeUpdatesBatchForward.Process();
                 
                 transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
-                transposeIndicesBatchForward.SetCoreId(coreId);
+                transposeIndicesBatchForward.SetCoreId(&coreId);
                 transposeIndicesBatchForward.SetShape(1, this->indicesDim0, this->indicesDim1);
                 transposeIndicesBatchForward.SetCoreNums(this->coreNums);
                 transposeIndicesBatchForward.Process();
@@ -156,7 +156,7 @@ public:
                 SyncAll();
                 coreId = 0;
                 transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-                transposeDataBatchBackward.SetCoreId(coreId);
+                transposeDataBatchBackward.SetCoreId(&coreId);
                 transposeDataBatchBackward.SetShape(1, this->xDim1, this->xDim0);
                 transposeDataBatchBackward.SetCoreNums(this->coreNums);
                 transposeDataBatchBackward.Process();

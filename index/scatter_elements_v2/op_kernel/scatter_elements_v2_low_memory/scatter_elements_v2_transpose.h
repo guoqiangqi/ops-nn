@@ -62,7 +62,7 @@ public:
         this->cols = cols;
     }
 
-    __aicore__ inline void SetCoreId(uint32_t& coreId) {
+    __aicore__ inline void SetCoreId(uint32_t* coreId) {
         this->coreId = coreId;
     }
 
@@ -107,8 +107,8 @@ private:
                 }
                 uint64_t transposeCols = j == batchCores ? extraCols : baseCols; // 要处理的列数
                 uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
-                this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
-                if (GetBlockIdx() != coreId) {
+                this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
+                if (GetBlockIdx() != *this->coreId) {
                     continue;
                 }
                 // 当前核处理当前块
@@ -143,8 +143,8 @@ private:
                 uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
                 uint64_t transposeCols = this->cols; // 要处理的列数
                 uint64_t transposeStartCol = 0; // 要处理的起始列
-                this->GetNextCore(coreId); // 获取下一个核，用于处理当前块
-                if (GetBlockIdx() != coreId) {
+                this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
+                if (GetBlockIdx() != *this->coreId) {
                     continue;
                 }
                 // 当前核处理当前块
@@ -173,10 +173,10 @@ private:
         }
     }
 
-    __aicore__ inline void GetNextCore(uint32_t& coreId) {
-        coreId += 1;
-        if (coreId == this->coreNums) {
-            coreId = 0;
+    __aicore__ inline void GetNextCore(uint32_t* coreId) {
+        *coreId += 1;
+        if (*coreId == this->coreNums) {
+            *coreId = 0;
         }
     }
 
@@ -367,7 +367,7 @@ private:
     uint32_t rows;
     uint32_t cols;
     uint32_t coreNums;
-    uint32_t& coreId;
+    uint32_t* coreId;
     
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
